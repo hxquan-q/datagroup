@@ -1,14 +1,33 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { AxiosResponse, InternalAxiosRequestConfig } from "axios";
 
-vi.mock("vue-sonner", () => ({ toast: { error: vi.fn() } }));
+vi.mock("vue-sonner", () => ({ toast: { error: vi.fn(), warning: vi.fn() } }));
 
 import { i18n } from "~/plugins/i18n";
 import en from "~/locales/en";
+import zh from "~/locales/zh";
+import { decideAssistantProposal } from "../assistantChat";
+import { saveColumnMetadata } from "../column";
 import { ApiError } from "../error";
 import { acceptLanguageHeader, http, isAuthEntryUrl, isHandledError } from "../http";
+import { applySemanticWorkbook } from "../semantic-workbook";
+
+const originalAdapter = http.defaults.adapter;
+
+function adapterReturning(data: unknown) {
+  return async (config: InternalAxiosRequestConfig): Promise<AxiosResponse> => ({
+    data,
+    status: 200,
+    statusText: "OK",
+    headers: {},
+    config,
+  });
+}
 
 beforeEach(() => {
+  vi.clearAllMocks();
   i18n.global.setLocaleMessage("en", en);
+  i18n.global.setLocaleMessage("zh", zh);
   i18n.global.locale.value = "en";
   vi.stubGlobal("localStorage", {
     getItem: vi.fn(() => "token-123"),
@@ -17,6 +36,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  http.defaults.adapter = originalAdapter;
   vi.unstubAllGlobals();
 });
 
@@ -63,5 +83,128 @@ describe("http interceptors", () => {
     expect(result).toEqual({ ok: true });
     expect(captured.headers.get("Authorization")).toBe("Bearer token-123");
     expect(captured.headers.get("Accept-Language")).toBe("zh-CN");
+  });
+
+  it("shows a localized recovery warning toast when a response carries index_sync_warning", async () => {
+    const { toast } = await import("vue-sonner");
+    const adapter = async (config: any) => ({
+      data: { id: "tbl-1", index_sync_warning: "INDEX_SYNC_FAILED" },
+      status: 200,
+      statusText: "OK",
+      headers: {},
+      config,
+    });
+
+    const result = await http.put("/v1/data-sources/ds-1/tables/tbl-1", {}, { adapter });
+
+    expect(result).toEqual({ id: "tbl-1", index_sync_warning: "INDEX_SYNC_FAILED" });
+    expect(toast.warning).toHaveBeenCalledWith(
+      en.common.indexSyncWarning,
+      expect.objectContaining({ id: "index-sync-warning:INDEX_SYNC_FAILED", duration: 6000 }),
+    );
+  });
+
+  it("returns the workbook apply response as-is without a global toast when the request opts out", async () => {
+    const { toast } = await import("vue-sonner");
+    const body = {
+      created: 2,
+      updated: 1,
+      skipped: 3,
+      index_sync_warning: "INDEX_SYNC_FAILED",
+    };
+    let captured: InternalAxiosRequestConfig | undefined;
+    http.defaults.adapter = async (config: InternalAxiosRequestConfig) => {
+      captured = config;
+      return {
+        data: body,
+        status: 200,
+        statusText: "OK",
+        headers: {},
+        config,
+      };
+    };
+    const signal = new AbortController().signal;
+    const file = new File(["xlsx"], "semantic.xlsx");
+
+    const result = await applySemanticWorkbook("sub/1", file, "preview-alpha", signal);
+
+    expect(result).toEqual(body);
+    expect(result.index_sync_warning).toBe("INDEX_SYNC_FAILED");
+    expect(toast.warning).not.toHaveBeenCalled();
+    expect(captured?.method).toBe("post");
+    expect(captured?.url).toBe("/v1/subjects/sub%2F1/semantic-workbook/apply");
+    expect(captured?.timeout).toBe(120_000);
+    expect(captured?.signal).toBe(signal);
+    expect(captured?.suppressIndexSyncWarningToast).toBe(true);
+    expect(captured?.headers.get("Authorization")).toBe("Bearer token-123");
+    expect(captured?.headers.get("Accept-Language")).toBe("en");
+    expect(captured?.data).toBeInstanceOf(FormData);
+    expect((captured?.data.get("file") as File).name).toBe("semantic.xlsx");
+    expect(captured?.data.get("preview_token")).toBe("preview-alpha");
+  });
+
+  it("returns a normal workbook apply response without any toast", async () => {
+    const { toast } = await import("vue-sonner");
+    http.defaults.adapter = adapterReturning({ created: 1, updated: 0, skipped: 0 });
+
+    const result = await applySemanticWorkbook(
+      "sub-1",
+      new File(["xlsx"], "semantic.xlsx"),
+      "preview-beta",
+    );
+
+    expect(result).toEqual({ created: 1, updated: 0, skipped: 0 });
+    expect(toast.warning).not.toHaveBeenCalled();
+  });
+
+  it("keeps localized warning toasts for ordinary edits and proposal requests with known or unknown codes", async () => {
+    const { toast } = await import("vue-sonner");
+    for (const [locale, expected] of [
+      ["en", en.common.indexSyncWarning],
+      ["zh", zh.common.indexSyncWarning],
+    ] as const) {
+      i18n.global.locale.value = locale;
+      for (const code of ["INDEX_SYNC_FAILED", "UNEXPECTED_SYNC_CODE_42"]) {
+        http.defaults.adapter = adapterReturning({ id: "col-1", index_sync_warning: code });
+        await saveColumnMetadata(1, "tbl-1", { id: "col-1", name: "status", description: "state" });
+        expect(toast.warning).toHaveBeenLastCalledWith(
+          expected,
+          expect.objectContaining({
+            id: `index-sync-warning:${code}`,
+            duration: 6000,
+          }),
+        );
+        const editMessage = vi.mocked(toast.warning).mock.calls.at(-1)?.[0];
+        expect(editMessage).toBe(expected);
+        expect(editMessage).not.toContain(code);
+
+        http.defaults.adapter = adapterReturning({
+          id: "proposal-1",
+          index_sync_warning: code,
+        });
+        await decideAssistantProposal("proposal-1", "apply");
+        expect(toast.warning).toHaveBeenLastCalledWith(
+          expected,
+          expect.objectContaining({
+            id: `index-sync-warning:${code}`,
+            duration: 6000,
+          }),
+        );
+        const proposalMessage = vi.mocked(toast.warning).mock.calls.at(-1)?.[0];
+        expect(proposalMessage).toBe(expected);
+        expect(proposalMessage).not.toContain(code);
+      }
+    }
+  });
+
+  it("does not toast for ordinary requests without an index sync warning", async () => {
+    const { toast } = await import("vue-sonner");
+    http.defaults.adapter = adapterReturning({ id: "col-1" });
+
+    await saveColumnMetadata(1, "tbl-1", { id: "col-1", name: "status" });
+    http.defaults.adapter = adapterReturning({ id: "proposal-1", status: "APPLIED" });
+    await decideAssistantProposal("proposal-1", "apply");
+
+    expect(toast.warning).not.toHaveBeenCalled();
   });
 });

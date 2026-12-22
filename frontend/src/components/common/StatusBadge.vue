@@ -24,12 +24,12 @@ withDefaults(defineProps<{ tone?: StatusTone; dot?: boolean }>(), { tone: "neutr
   gap: 6px;
   padding: 0 9px;
   overflow: hidden;
-  border: 1px solid color-mix(in srgb, var(--badge-tone) 22%, transparent);
+  border: 1px solid color-mix(in srgb, var(--badge-tone) 20%, transparent);
   border-radius: var(--radius-pill);
-  background: color-mix(in srgb, var(--badge-tone) 8%, transparent);
+  background: color-mix(in srgb, var(--badge-tone) 10%, var(--surface-default));
   color: var(--badge-tone);
   font-size: var(--font-size-support);
-  font-weight: 500;
+  font-weight: 600;
   line-height: 1;
   white-space: nowrap;
 }

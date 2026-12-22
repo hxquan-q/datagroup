@@ -52,6 +52,18 @@ const repeatedIdentifier = computed(() => props.title === props.technicalName);
 </template>
 
 <style scoped>
+.mcp-tool-card {
+  border-color: var(--stroke-default);
+  background: var(--surface-default);
+  box-shadow: var(--shadow-card);
+  transition:
+    border-color var(--xiaoai-motion),
+    box-shadow var(--xiaoai-motion);
+}
+.mcp-tool-card:hover {
+  border-color: var(--selection-border);
+  box-shadow: var(--shadow-card-hover);
+}
 .tool-card-header {
   display: grid;
   min-width: 0;
@@ -60,6 +72,7 @@ const repeatedIdentifier = computed(() => props.title === props.technicalName);
 .tool-card-title {
   display: -webkit-box;
   overflow: hidden;
+  color: var(--ink-heading);
   overflow-wrap: anywhere;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
@@ -74,7 +87,7 @@ const repeatedIdentifier = computed(() => props.title === props.technicalName);
   min-width: 0;
   padding: 0;
   background: transparent;
-  color: var(--ink-secondary);
+  color: var(--ink-muted);
   font-size: var(--font-size-support);
   line-height: 1.5;
   white-space: normal;

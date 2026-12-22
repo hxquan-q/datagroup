@@ -2,6 +2,8 @@ package com.dati.semantic.domain.service;
 
 import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
+import com.dati.common.HashUtils;
+import com.dati.common.JsonUtils;
 import com.dati.datasource.repository.dao.ColumnInfoDAO;
 import com.dati.permission.domain.model.Permission;
 import com.dati.permission.domain.service.PermissionService;
@@ -22,6 +24,10 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.regex.Pattern;
 
 @Service
@@ -35,6 +41,12 @@ public class OntologyService {
     private final TableRelationDAO tableRelations;
     private final ColumnInfoDAO columns;
     private final PermissionService permissions;
+    private SemanticRevisionRegistry revisionRegistry;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setRevisionRegistry(SemanticRevisionRegistry revisionRegistry) {
+        this.revisionRegistry = revisionRegistry;
+    }
 
     @Transactional(readOnly = true)
     public Page<Concept> listConcepts(String subjectId, Pageable pageable) {
@@ -116,9 +128,16 @@ public class OntologyService {
         if (concept.displayColumn() != null) {
             requireColumn(concept.tableId(), concept.displayColumn());
         }
+        String beforeRef = po.getId() == null ? "0" : conceptFingerprint(po);
         OntologyMapper.applyConcept(po, concept, subjectTable);
         try {
-            return OntologyMapper.toConcept(concepts.saveAndFlush(po));
+            ConceptPO saved = concepts.saveAndFlush(po);
+            if (revisionRegistry != null) {
+                revisionRegistry.record(SemanticRevisionRegistry.ObjectType.CONCEPT, saved.getId(),
+                        null, subjectId, beforeRef, conceptFingerprint(saved),
+                        SemanticRevisionRegistry.IndexSyncStatus.NOT_APPLICABLE);
+            }
+            return OntologyMapper.toConcept(saved);
         } catch (DataIntegrityViolationException error) {
             for (Throwable cause = error.getCause(); cause != null; cause = cause.getCause()) {
                 if (cause instanceof ConstraintViolationException violation
@@ -140,8 +159,72 @@ public class OntologyService {
             .filter(join -> (from.equals(join.getFactTableId()) && to.equals(join.getDimensionTableId()))
                 || (to.equals(join.getFactTableId()) && from.equals(join.getDimensionTableId())))
             .orElseThrow(() -> new DatiException(ErrorCode.SM_CONCEPT_RELATION_INVALID));
+        String beforeRef = po.getId() == null ? "0" : conceptRelationFingerprint(po);
         OntologyMapper.applyRelation(po, relation);
-        return OntologyMapper.toRelation(relations.saveAndFlush(po));
+        ConceptRelationPO saved = relations.saveAndFlush(po);
+        if (revisionRegistry != null) {
+            revisionRegistry.record(SemanticRevisionRegistry.ObjectType.CONCEPT_RELATION, saved.getId(),
+                    null, subjectId, beforeRef, conceptRelationFingerprint(saved),
+                    SemanticRevisionRegistry.IndexSyncStatus.NOT_APPLICABLE);
+        }
+        return OntologyMapper.toRelation(saved);
+    }
+
+    public static String conceptFingerprint(ConceptPO po) {
+        return conceptFingerprint(
+                po.getId(),
+                po.getSubjectId(),
+                po.getCode(),
+                po.getName(),
+                po.getDescription(),
+                po.getSynonyms(),
+                po.getSubjectTable() == null ? "" : po.getSubjectTable().getTableId(),
+                po.getPrimaryKeyColumn(),
+                po.getDisplayColumn());
+    }
+
+    public static String conceptFingerprint(String id, String subjectId, String code, String name,
+                                            String definition, List<String> synonyms, String tableId,
+                                            String primaryKeyColumn, String displayColumn) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("id", Objects.requireNonNullElse(id, ""));
+        payload.put("subject_id", Objects.requireNonNullElse(subjectId, ""));
+        payload.put("code", Objects.requireNonNullElse(code, ""));
+        payload.put("name", Objects.requireNonNullElse(name, ""));
+        payload.put("definition", Objects.requireNonNullElse(definition, ""));
+        payload.put("synonyms", synonyms == null ? List.of()
+                : synonyms.stream().filter(Objects::nonNull).sorted().toList());
+        payload.put("table_id", Objects.requireNonNullElse(tableId, ""));
+        payload.put("primary_key_column", Objects.requireNonNullElse(primaryKeyColumn, ""));
+        payload.put("display_column", Objects.requireNonNullElse(displayColumn, ""));
+        return HashUtils.sha256Hex(JsonUtils.toJson(payload));
+    }
+
+    public static String conceptRelationFingerprint(ConceptRelationPO po) {
+        return conceptRelationFingerprint(
+                po.getId(),
+                po.getSubjectId(),
+                po.getFromConceptId(),
+                po.getToConceptId(),
+                po.getName(),
+                po.getCardinality() == null ? "" : po.getCardinality().name(),
+                po.getDescription(),
+                po.getTableRelationId());
+    }
+
+    public static String conceptRelationFingerprint(String id, String subjectId, String fromConceptId,
+                                                    String toConceptId, String name, String cardinality,
+                                                    String definition, String tableRelationId) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("id", Objects.requireNonNullElse(id, ""));
+        payload.put("subject_id", Objects.requireNonNullElse(subjectId, ""));
+        payload.put("from_concept_id", Objects.requireNonNullElse(fromConceptId, ""));
+        payload.put("to_concept_id", Objects.requireNonNullElse(toConceptId, ""));
+        payload.put("name", Objects.requireNonNullElse(name, ""));
+        payload.put("cardinality", Objects.requireNonNullElse(cardinality, ""));
+        payload.put("definition", Objects.requireNonNullElse(definition, ""));
+        payload.put("table_relation_id", Objects.requireNonNullElse(tableRelationId, ""));
+        return HashUtils.sha256Hex(JsonUtils.toJson(payload));
     }
 
     private ConceptPO requireConcept(String subjectId, String id) {

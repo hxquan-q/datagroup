@@ -13,7 +13,7 @@
    NOT in this file — hence !important here is one-directional (not a race). */
 .cm-editor .cm-tpl-var,
 .cm-editor .cm-tpl-var * {
-  color: var(--brand-primary) !important;
+  color: var(--brand-link) !important;
   font-weight: 600 !important;
 }
 

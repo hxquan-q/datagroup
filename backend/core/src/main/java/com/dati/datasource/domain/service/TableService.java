@@ -5,7 +5,13 @@ import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
 import com.dati.base.pojo.BasePO;
 import com.dati.base.pojo.PageReq;
+import com.dati.common.HashUtils;
+import com.dati.common.JsonUtils;
 import com.dati.common.StringUtils;
+import com.dati.semantic.domain.model.MetadataIndexRefreshedEvent;
+import com.dati.semantic.domain.service.SemanticIndexUpdates;
+import com.dati.semantic.domain.service.SemanticRevisionRegistry;
+import org.springframework.beans.factory.annotation.Autowired;
 import com.dati.datasource.domain.model.ColumnInfo;
 import com.dati.datasource.domain.model.TableInfo;
 import com.dati.datasource.repository.dao.ColumnInfoDAO;
@@ -58,6 +64,12 @@ public class TableService {
     private final TableForeignKeyDAO tableForeignKeyDAO;
     private final TableStructureSyncService tableStructureSyncService;
     private final ApplicationEventPublisher events;
+    private SemanticRevisionRegistry revisionRegistry;
+
+    @Autowired(required = false)
+    void setRevisionRegistry(SemanticRevisionRegistry revisionRegistry) {
+        this.revisionRegistry = revisionRegistry;
+    }
 
     public TableService(TableInfoDAO tableInfoDAO, ColumnInfoDAO columnInfoDAO,
                         JdbcMetaService jdbcMetaService, SemanticSearchEngine semanticIndexService,
@@ -238,6 +250,7 @@ public class TableService {
     public void updateTable(String datasourceId, String tableId, TableInfo tableInfo) {
         TableInfoPO existingPO = requireTableInDatasource(datasourceId, tableId);
         permissionService.requireDataSource(existingPO.getDataSourceId(), Permission.EDIT);
+        String beforeRef = tableFingerprint(existingPO);
 
         existingPO.setAliases(tableInfo.getAliases());
         existingPO.setDescription(tableInfo.getDescription());
@@ -258,9 +271,36 @@ public class TableService {
         }
         // Flush before updating the derived table document.
         tableInfoDAO.saveAndFlush(existingPO);
-        events.publishEvent(new DatasourceRefreshedEvent(datasourceId));
+        String afterRef = tableFingerprint(existingPO);
+        if (revisionRegistry != null) {
+            revisionRegistry.record(SemanticRevisionRegistry.ObjectType.TABLE, existingPO.getId(),
+                    datasourceId, null, beforeRef, afterRef,
+                    SemanticRevisionRegistry.IndexSyncStatus.PENDING);
+        }
+        events.publishEvent(revisionRegistry != null
+                ? DatasourceRefreshedEvent.nonMetadataOnly(datasourceId)
+                : new DatasourceRefreshedEvent(datasourceId));
 
-        semanticIndexService.save(SemanticDocumentMapper.fromTable(existingPO));
+        var doc = SemanticDocumentMapper.fromTable(existingPO);
+        if (revisionRegistry != null) {
+            SemanticIndexUpdates.afterCommit(() -> revisionRegistry.runIndexAndEvict(
+                    SemanticRevisionRegistry.ObjectType.TABLE, existingPO.getId(), afterRef,
+                    MetadataIndexRefreshedEvent.forDatasource(datasourceId),
+                    () -> semanticIndexService.save(doc)));
+        } else {
+            semanticIndexService.save(doc);
+        }
+    }
+
+    public static String tableFingerprint(TableInfoPO po) {
+        java.util.Map<String, Object> payload = new java.util.LinkedHashMap<>();
+        payload.put("description", Objects.requireNonNullElse(po.getDescription(), ""));
+        payload.put("aliases", po.getAliases() == null ? List.of() : po.getAliases());
+        payload.put("time_column", Objects.requireNonNullElse(po.getTimeColumn(), ""));
+        payload.put("time_window_required", po.isTimeWindowRequired());
+        payload.put("max_range_days", po.getMaxRangeDays() == null ? "" : po.getMaxRangeDays().toString());
+        payload.put("sql_blocked", po.isSqlBlocked());
+        return HashUtils.sha256Hex(JsonUtils.toJson(payload));
     }
 
     /**

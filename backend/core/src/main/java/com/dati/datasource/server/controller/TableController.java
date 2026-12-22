@@ -65,8 +65,10 @@ public class TableController {
             @Valid @RequestBody UpdateTableRequest request) {
         var tableInfo = tableAssembler.toTableInfo(request);
         tableAssembler.fillUpdateUserFromRequest(tableInfo);
-        tableService.updateTable(datasourceId, tableId, tableInfo);
-        return new IdResponse(tableId);
+        try (var warnings = com.dati.semantic.domain.service.IndexSyncWarningContext.begin()) {
+            tableService.updateTable(datasourceId, tableId, tableInfo);
+            return new IdResponse(tableId, warnings.summary());
+        }
     }
 
 }

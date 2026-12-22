@@ -5,6 +5,12 @@ export const defaultDockWidth = 420;
 export const minDockWidth = 360;
 export const maxDockWidth = 600;
 export const assistantWorkspaceChange = "assistant-workspace-change";
+export const assistantDockLaunch = "assistant-dock-launch";
+
+export interface AssistantDockLaunchPayload {
+  prompt: string;
+  startNew?: boolean;
+}
 
 export function dockWidthLimit(viewport: number) {
   return Math.max(minDockWidth, Math.min(maxDockWidth, viewport - 640));

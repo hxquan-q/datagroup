@@ -3,7 +3,7 @@
 import { useId } from "vue";
 import { useVModel } from "@vueuse/core";
 import { sql } from "@codemirror/lang-sql";
-import { Maximize2 as FullScreen } from "@lucide/vue";
+import { Maximize2, Minimize2 } from "@lucide/vue";
 import { useI18n } from "vue-i18n";
 import { useCodeMirror } from "~/composables/useCodeMirror";
 import { useEditorFullscreen } from "~/composables/useEditorFullscreen";
@@ -40,14 +40,12 @@ const cm = useCodeMirror({
         >{{ label }}
       </span>
       <el-button
-        :icon="isFullscreen ? undefined : FullScreen"
+        :icon="isFullscreen ? Minimize2 : Maximize2"
         size="small"
         text
         :aria-label="isFullscreen ? t('common.exitFullscreen') : t('common.fullscreen')"
         @click="toggle"
-      >
-        <span v-if="isFullscreen" class="icon-[mdi--fullscreen-exit]"></span>
-      </el-button>
+      />
     </div>
     <div :ref="cm.containerRef" class="cm-editor-wrapper sql-editor flex-1" />
   </div>

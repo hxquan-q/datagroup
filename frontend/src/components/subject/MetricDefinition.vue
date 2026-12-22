@@ -155,7 +155,7 @@ const missingLabels = computed(() => {
 
 .definition-section h3 {
   margin: 0;
-  color: var(--ink-secondary);
+  color: var(--ink-heading);
   font-size: var(--font-size-support);
   font-weight: 600;
 }
@@ -178,6 +178,7 @@ const missingLabels = computed(() => {
   flex-direction: column;
   gap: 8px;
   padding: 12px 16px;
+  border: 1px solid var(--stroke-default);
   border-radius: var(--radius-control);
   background: var(--surface-subtle);
 }
@@ -228,12 +229,19 @@ const missingLabels = computed(() => {
 }
 .dimension-row {
   display: grid;
+  min-width: 0;
   gap: 2px;
-  padding-block: 8px;
+  padding: 8px 6px;
   border-block-end: 1px solid var(--stroke-default);
+  border-radius: var(--radius-control);
   overflow-wrap: anywhere;
+  transition: background-color var(--xiaoai-motion);
+}
+.dimension-row:hover {
+  background: var(--surface-subtle);
 }
 .dimension-row dt {
+  color: var(--ink-heading);
   font-size: var(--font-size-body);
   font-weight: 600;
 }

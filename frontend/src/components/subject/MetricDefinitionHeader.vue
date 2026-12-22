@@ -190,9 +190,10 @@ async function removeMetric() {
   min-width: 0;
   margin: 0;
   overflow-wrap: anywhere;
-  color: var(--ink-primary);
+  color: var(--ink-heading);
   font-size: var(--font-size-section);
   font-weight: 600;
+  letter-spacing: -0.01em;
   line-height: 1.3;
 }
 
@@ -208,6 +209,11 @@ async function removeMetric() {
 }
 
 .definition-meta code {
+  padding: 1px 6px;
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--radius-control);
+  background: var(--surface-subtle);
+  color: var(--ink-primary);
   font-family: var(--font-mono);
 }
 

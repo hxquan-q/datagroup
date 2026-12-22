@@ -139,13 +139,13 @@ const option = computed<EChartsOption>(() => {
       <div class="inline-flex items-center gap-2.5">
         <el-button v-if="chart" link type="primary" size="small" @click="downloadChartPng">
           <span class="inline-flex items-center gap-1">
-            <ImageDown :size="15" :stroke-width="1.75" />
+            <ImageDown :size="15" :stroke-width="1.75" aria-hidden="true" />
             <span>{{ t("assistantChat.exportChart") }}</span>
           </span>
         </el-button>
         <el-button link type="primary" size="small" @click="downloadQueryResultCsv(result)">
           <span class="inline-flex items-center gap-1">
-            <Download :size="15" :stroke-width="1.75" />
+            <Download :size="15" :stroke-width="1.75" aria-hidden="true" />
             <span>{{ t("assistantChat.exportCsv") }}</span>
           </span>
         </el-button>
@@ -227,12 +227,12 @@ const option = computed<EChartsOption>(() => {
   border-radius: var(--radius-control);
 }
 .query-result h3 {
-  font-size: 14px;
+  font-size: var(--font-size-body);
   font-weight: 600;
 }
 .query-result p,
 figcaption {
-  font-size: 12px;
+  font-size: var(--font-size-support);
   color: var(--ep-text-color-secondary);
 }
 .result-table {
@@ -245,7 +245,7 @@ figcaption {
 table {
   width: 100%;
   text-align: left;
-  font-size: 12px;
+  font-size: var(--font-size-support);
 }
 th,
 td {

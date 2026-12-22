@@ -3,12 +3,7 @@ import { ref, watch } from "vue";
 import { ElMessage } from "element-plus";
 import { useI18n } from "vue-i18n";
 import { useDebounceFn } from "@vueuse/core";
-import {
-  UserRound as UserFilled,
-  Eye as View,
-  PenLine as EditPen,
-  Trash2 as Delete,
-} from "@lucide/vue";
+import { UserRound, Eye, Pencil, Trash2 } from "@lucide/vue";
 import { grantAcl, listAcl, revokeAcl } from "~/api/permission";
 import { searchUsers } from "~/api/user";
 import { notifyError } from "~/api/http";
@@ -180,7 +175,7 @@ function getAvatarChar(name?: string): string {
           @keyup.enter="add"
         >
           <template #prefix>
-            <el-icon><UserFilled /></el-icon>
+            <el-icon><UserRound /></el-icon>
           </template>
           <el-option
             v-for="u in userOptions"
@@ -242,7 +237,7 @@ function getAvatarChar(name?: string): string {
           <div class="flex items-center gap-3 min-w-0">
             <el-avatar
               :size="28"
-              class="flex-shrink-0 bg-[var(--ep-color-primary-light-9)] text-[var(--ep-color-primary)] font-semibold text-xs"
+              class="flex-shrink-0 bg-[var(--ep-color-primary-light-9)] text-[var(--brand-link)] font-semibold text-xs"
             >
               {{ getAvatarChar(entry.principal_name || entry.principal_id) }}
             </el-avatar>
@@ -252,7 +247,7 @@ function getAvatarChar(name?: string): string {
             </span>
 
             <StatusBadge :tone="entry.permission === 'EDIT' ? 'primary' : 'neutral'">
-              <el-icon><EditPen v-if="entry.permission === 'EDIT'" /><View v-else /></el-icon>
+              <el-icon><Pencil v-if="entry.permission === 'EDIT'" /><Eye v-else /></el-icon>
               {{
                 entry.permission === "EDIT"
                   ? t("permission.roleEditor")
@@ -270,7 +265,7 @@ function getAvatarChar(name?: string): string {
             @click="revoke(entry)"
           >
             <template #icon>
-              <el-icon><Delete /></el-icon>
+              <el-icon><Trash2 /></el-icon>
             </template>
             {{ t("permission.revoke") }}
           </el-button>

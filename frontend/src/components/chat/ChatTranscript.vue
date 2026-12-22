@@ -43,6 +43,8 @@ interface Props {
   turnsLocked?: boolean;
   trace?: { reasoning: string; tools: AssistantToolEvent[] };
   feedbackPending?: Set<string>;
+  gapReportPending?: Set<string>;
+  gapReported?: Set<string>;
   queriesDisabled?: boolean;
 }
 const props = defineProps<Props>();
@@ -52,6 +54,7 @@ const emit = defineEmits<{
   edit: [turn: AssistantTurn];
   retry: [turn: AssistantTurn];
   feedback: [turn: AssistantTurn, rating: NonNullable<AssistantFeedback>];
+  reportGap: [turn: AssistantTurn];
   preview: [artifact: ChatArtifact];
 }>();
 const { t } = useI18n();
@@ -106,12 +109,15 @@ watch(
         :process-open="index === displayedTurns.length - 1 ? liveProcessOpen : undefined"
         :busy="busy || turnsLocked || turn.status === 'RUNNING'"
         :feedback-pending="!!turn.reply_id && feedbackPending?.has(turn.reply_id)"
+        :gap-report-pending="!!gapReportPending?.has(turn.id)"
+        :gap-reported="!!gapReported?.has(turn.id)"
         :queries-disabled="queriesDisabled"
         @rerun="(turnId, queryId) => emit('rerun', turnId, queryId)"
         @copy="emit('copy', turn)"
         @edit="emit('edit', turn)"
         @retry="emit('retry', turn)"
         @feedback="emit('feedback', turn, $event)"
+        @report-gap="emit('reportGap', turn)"
         @preview="emit('preview', $event)"
       >
         <template v-if="$slots.proposals" #proposals="scope">

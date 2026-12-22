@@ -1,4 +1,9 @@
+import { semanticWorkbookEn } from "./semantic-workbook.ts";
+import { chatFeedbackEn } from "./chat-feedback.ts";
+
 export default {
+  ...semanticWorkbookEn,
+  ...chatFeedbackEn,
   home: {
     heroTitle: "Bring Databases to AI Agents",
     heroDesc:
@@ -344,6 +349,8 @@ export default {
     deleteSuccess: "Deleted successfully",
     loadFailed: "Failed to load",
     operationFailed: "Operation failed",
+    indexSyncWarning:
+      "Changes were saved, but semantic search index sync failed. Rebuild the search index and re-verify before closing QA logs.",
     copySuccess: "Copied to clipboard",
     copyFailed: "Copy failed",
     confirmDelete: 'Are you sure you want to delete "{name}"?',
@@ -1011,6 +1018,8 @@ export default {
       dataSource: "Data source",
       toolState: "Tool state",
       warnings: "Warnings",
+      columnValue: "Column value",
+      checkEntry: "Verification entry",
     },
     values: { enabled: "Enabled", disabled: "Disabled" },
     notice: {
@@ -1044,6 +1053,8 @@ export default {
       mcp_service_enable: "Enable MCP service",
       column: "Field edit",
       column_update: "Field edit",
+      column_value_upsert: "Upsert column value",
+      qa_log_triage: "Update QA triage status",
       provider_create: "New model provider",
       provider_model_create: "New model",
       concept_create: "New concept",
@@ -1055,6 +1066,10 @@ export default {
     },
     applySelected: "Apply selected ({count})",
     rejectAll: "Reject all",
+    busyCannotLaunch:
+      "The platform assistant is still working on the current turn. Wait for it to finish or stop it before starting another repair.",
+    dependentProposalsSkipped:
+      "Skipped {count} dependent proposal(s) because an earlier prerequisite failed.",
     empty:
       "Ask me anything about business semantics: explain a metric definition, or revise descriptions and aliases. Every change requires your confirmation before it is saved.",
     placeholder: "Type a message, Enter to send",
@@ -2359,8 +2374,8 @@ export default {
       outcomeAll: "All outcomes",
       outcomes: {
         answered: "Answered",
-        partial: "Partly answered",
-        clarification: "Needs clarification",
+        partial: "Partial",
+        clarification: "Needs info",
         failed: "Unresolved",
       },
       knowledgeGaps: "Semantic gaps",
@@ -2382,8 +2397,72 @@ export default {
       emptyHint: "Change or clear your filters to see other records.",
       noRecords: "No QA records yet",
       noRecordsHint: "A question and answer appears here once a client reports it.",
+      triageStatus: "Triage status",
+      triageAll: "All triage statuses",
+      triageStatuses: {
+        NONE: "No action",
+        OPEN: "Open",
+        RESOLVED: "Resolved",
+        IGNORED: "Ignored",
+        WITHDRAWN: "Withdrawn",
+      },
+      triageReason: "Triage reason",
+      unknownRecord: "This QA record",
+      fixWithAssistant: "Fix with assistant",
+      batchFixWithAssistant: "Fix selected with assistant",
+      ignore: "Ignore",
+      batchIgnore: "Ignore selected",
+      ignoreTitle: "Ignore QA record",
+      batchIgnoreTitle: "Ignore {count} QA records",
+      ignoreReason: "Reason",
+      ignoreReasonPlaceholder: "Explain why this QA record does not require a semantic fix",
+      ignoreReasonRequired: "A reason is required to ignore a QA record.",
+      reopen: "Reopen",
+      selectedCount: "{count} selected",
+      maxSelectHint: "Select up to 5 open records for a single assistant repair batch",
+      resolutionEvidence: "Resolution & verification evidence",
+      resolutionMode: "Resolution mode",
+      resolutionModes: {
+        LIVE_METADATA: "Live metadata",
+        PUBLISHED_SNAPSHOT: "Published snapshot",
+      },
+      fixedInVersion: "Fixed in version",
+      verifiedInVersion: "Verified in version",
+      checkEntry: "Verification entry",
+      evidenceObjectType: "Object type",
+      evidenceObjectId: "Object ID",
+      evidenceIndexSyncStatus: "Index sync",
+      evidenceObjectTypes: {
+        TABLE: "Table",
+        COLUMN: "Column",
+        COLUMN_VALUE: "Column value",
+        TERM: "Term",
+        METRIC: "Metric",
+        TABLE_RELATION: "Table relation",
+        CONCEPT: "Concept",
+        CONCEPT_RELATION: "Concept relation",
+        UNKNOWN: "Other object",
+      },
+      indexSyncStatuses: {
+        SYNCED: "Synced",
+        PENDING: "Pending sync",
+        FAILED: "Sync failed",
+        NOT_APPLICABLE: "Not applicable",
+        UNKNOWN: "Status unavailable",
+      },
+      feedbackSummary: "Feedback summary",
+      feedbackCategory: "Issue category",
+      feedbackMetrics: "Referenced metrics",
+      metricRevision: "Revision {revision}",
+      noFeedbackMetrics: "No metrics were recorded for this feedback.",
+      triageSuccess: "Triage status updated",
+      triagePartialFailed: "Partial triage update ({updated} updated, {failed} failed)",
+      triageFailedItem: "{target}: {reason}",
+      triageConflict: "This QA record changed since you loaded it. Refresh and try again.",
+      triageConflictReviewHint:
+        "The list has been refreshed. Close this dialog to review the latest record before confirming again.",
       scopeNote:
-        "QA records are complete questions and answers reported by clients through report_query_session, showing what was answered and which semantic gaps surfaced. For the per-call technical detail, see the call audit.",
+        "QA records from external MCP clients and active feedback in Experience Chat. External client text is shown verbatim; internal feedback shows category and metric summaries. See the call audit for technical details.",
     },
     stats: {
       title: "Usage Stats",

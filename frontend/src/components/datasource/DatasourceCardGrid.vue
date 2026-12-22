@@ -30,7 +30,7 @@ function metaText(datasource: DatasourceVO): string {
 <template>
   <ResourceCardGrid :count="datasources.length" :empty="emptyDescription">
     <ResourceCard v-for="datasource in datasources" :key="datasource.id" :to="to(datasource)">
-      <template #icon><Database :size="20" :stroke-width="1.75" /></template>
+      <template #icon><Database :size="20" :stroke-width="1.75" aria-hidden="true" /></template>
       <div class="card-stat-row">
         <span class="card-count">{{ datasource.table_count ?? 0 }}</span>
         <span class="card-unit">{{ t("common.tableUnit") }}</span>

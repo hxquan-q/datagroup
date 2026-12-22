@@ -1,6 +1,8 @@
 package com.dati.base;
 
 import javax.crypto.Cipher;
+import javax.crypto.Mac;
+import javax.crypto.SecretKey;
 import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
 import java.nio.charset.StandardCharsets;
@@ -21,7 +23,11 @@ public class EncryptionUtils {
     private static final int GCM_TAG_BITS = 128;
     private static final int IV_BYTES = 12;
     private static final SecureRandom RANDOM = new SecureRandom();
+    private static final String WORKBOOK_SIGNING_ALGORITHM = "HmacSHA256";
+    private static final String WORKBOOK_SIGNING_LABEL =
+        "dati:semantic-workbook:baseline-signing:v1";
     private static volatile SecretKeySpec key;
+    private static volatile SecretKeySpec workbookSigningKey;
 
     private EncryptionUtils() {
     }
@@ -114,5 +120,48 @@ public class EncryptionUtils {
             }
         }
         return key;
+    }
+
+    /**
+     * Returns the purpose-isolated signing key for semantic workbook baselines. The key is derived
+     * from the existing persistent root secret with HMAC-SHA256 and a fixed versioned label.
+     */
+    public static SecretKey semanticWorkbookSigningKey() {
+        SecretKeySpec current = workbookSigningKey;
+        if (current == null) {
+            synchronized (EncryptionUtils.class) {
+                if (workbookSigningKey == null) {
+                    workbookSigningKey = deriveSemanticWorkbookSigningKey(workbookRootSecret());
+                }
+                current = workbookSigningKey;
+            }
+        }
+        return current;
+    }
+
+    static SecretKeySpec deriveSemanticWorkbookSigningKey(String rootSecret) {
+        if (rootSecret == null || rootSecret.isBlank()) {
+            throw new IllegalArgumentException("root secret is required");
+        }
+        try {
+            Mac mac = Mac.getInstance(WORKBOOK_SIGNING_ALGORITHM);
+            mac.init(new SecretKeySpec(
+                rootSecret.getBytes(StandardCharsets.UTF_8), WORKBOOK_SIGNING_ALGORITHM));
+            byte[] derived = mac.doFinal(WORKBOOK_SIGNING_LABEL.getBytes(StandardCharsets.UTF_8));
+            return new SecretKeySpec(derived, WORKBOOK_SIGNING_ALGORITHM);
+        } catch (Exception e) {
+            throw new IllegalStateException("workbook signing key derivation failed", e);
+        }
+    }
+
+    private static String workbookRootSecret() {
+        String secret = System.getenv("DATI_ENCRYPTION_KEY");
+        if (secret == null || secret.isBlank()) {
+            secret = System.getenv("JWT_SECRET");
+        }
+        if (secret == null || secret.isBlank()) {
+            secret = persistedLocalKey();
+        }
+        return secret;
     }
 }

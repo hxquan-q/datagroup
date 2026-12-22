@@ -62,6 +62,59 @@ describe("assistant proposal diffs", () => {
     expect(isVisibleField("code")).toBe(true);
   });
 
+  it("maps column_value_upsert and qa_log_triage proposals with readable labels and status keys", () => {
+    const cv = mapAssistantDiff({
+      kind: "column_value_upsert",
+      target_name: "t_order.status",
+      field: "upsert",
+      proposed_value: JSON.stringify({ value: "3", synonyms: ["返工待检"] }),
+      reason: "补充码值",
+    });
+    expect(cv.fields).toEqual([
+      expect.objectContaining({
+        field: "value",
+        label: "assistantChat.fields.columnValue",
+        after: "3",
+      }),
+      expect.objectContaining({
+        field: "synonyms",
+        label: "ontology.synonyms",
+        after: "返工待检",
+      }),
+    ]);
+
+    const triage = mapAssistantDiff({
+      kind: "qa_log_triage",
+      target_name: "MES / QA log-1",
+      field: "triage_status",
+      current_value: "OPEN",
+      proposed_value: JSON.stringify({
+        service_id: "svc-1",
+        target_status: "RESOLVED",
+        check_entry: "query_metric",
+        verified_snapshot_id: "snap-14",
+        changes: [{ object_type: "METRIC", object_id: "m-1", after_ref: "2" }],
+      }),
+      reason: "已复验",
+    });
+    expect(triage.fields).toEqual([
+      expect.objectContaining({
+        field: "target_status",
+        label: "mcpService.qaLogs.triageStatus",
+        afterKey: "mcpService.qaLogs.triageStatuses.RESOLVED",
+      }),
+      expect.objectContaining({
+        field: "check_entry",
+        label: "assistantChat.fields.checkEntry",
+        after: "query_metric",
+      }),
+      expect.objectContaining({
+        field: "changes",
+        after: "METRIC:m-1 (2)",
+      }),
+    ]);
+  });
+
   it("marks delete proposals so the card can say what will be removed", () => {
     const result = mapAssistantDiff({
       kind: "term_delete",

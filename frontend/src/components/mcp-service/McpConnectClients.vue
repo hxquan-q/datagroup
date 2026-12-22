@@ -469,15 +469,16 @@ watch(
   place-items: center;
   width: 22px;
   height: 22px;
-  border: 1px solid var(--stroke-default);
+  border: 1px solid var(--selection-border);
   border-radius: var(--radius-pill);
-  color: var(--ink-secondary);
+  background: var(--brand-soft);
+  color: var(--brand-link);
   font: 600 var(--font-size-support) / 1 var(--font-mono);
 }
 
 .connect-step-title {
   margin: 0;
-  color: var(--ink-primary);
+  color: var(--ink-heading);
   font-size: var(--font-size-body);
   font-weight: 600;
   line-height: 22px;
@@ -496,8 +497,8 @@ watch(
   min-width: 0;
   align-items: center;
   gap: 8px;
-  padding: 4px 8px;
-  border: 1px solid var(--ep-border-color-lighter);
+  padding: 6px 10px;
+  border: 1px solid var(--stroke-default);
   border-radius: var(--radius-control);
   background: var(--surface-subtle);
   font-family: var(--font-mono);

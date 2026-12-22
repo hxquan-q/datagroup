@@ -20,7 +20,7 @@ defineProps<{
         <slot name="icon" />
       </span>
       <span class="card-arrow" aria-hidden="true">
-        <ArrowUpRight :size="17" :stroke-width="1.75" />
+        <ArrowUpRight :size="17" :stroke-width="1.75" aria-hidden="true" />
       </span>
     </div>
     <slot />

@@ -42,6 +42,15 @@ body {
   background: var(--xiaoai-canvas);
 }
 
+/* Lucide icons share the 1.75 stroke from the design system; the checkbox glyph stays heavier. */
+:where(svg.lucide) {
+  stroke-width: 1.75;
+}
+
+[data-slot="checkbox"] svg.lucide {
+  stroke-width: 3;
+}
+
 // Slim rounded scrollbars instead of the classic Windows gutter with arrow buttons.
 // Chromium ignores ::-webkit-scrollbar once scrollbar-width/color is set, so the
 // standard properties are only applied where the pseudo-elements are unsupported.
@@ -252,7 +261,7 @@ code {
 /* Keep headers distinct from the first data row even on sparse tables. */
 :root .ep-table,
 :root .el-table {
-  --ep-table-header-bg-color: color-mix(in srgb, var(--surface-subtle) 62%, var(--surface-default));
+  --ep-table-header-bg-color: var(--surface-subtle);
   --el-table-header-bg-color: var(--ep-table-header-bg-color);
 }
 
@@ -292,7 +301,7 @@ code {
 .el-tag.semantic-entity-tag {
   border-color: var(--ep-color-primary-light-8);
   background: var(--ep-color-primary-light-9);
-  color: var(--ep-color-primary);
+  color: var(--brand-link);
   font-family: var(--font-mono);
   font-size: var(--font-size-support);
 }
@@ -405,13 +414,13 @@ code {
 // `el-popover` shares the popper markup, so it is excluded from these rules.
 .ep-popper.is-dark:not(.ep-popover) {
   max-width: min(280px, calc(100vw - 32px));
-  background: #303133;
+  background: var(--tooltip-bg);
   border-color: rgba(255, 255, 255, 0.08);
   color: rgba(255, 255, 255, 0.92);
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.16);
 
   > .ep-popper__arrow::before {
-    background: #303133;
+    background: var(--tooltip-bg);
     border-color: rgba(255, 255, 255, 0.08);
   }
 }
@@ -600,7 +609,9 @@ html.dark .ep-popper.is-dark:not(.ep-popover) {
   color: inherit;
   cursor: pointer;
   text-decoration: none;
-  transition: border-color var(--xiaoai-motion);
+  transition:
+    border-color var(--xiaoai-motion),
+    box-shadow var(--xiaoai-motion);
 
   &:hover {
     border-color: var(--brand-link);
@@ -705,7 +716,7 @@ html.dark .ep-popper.is-dark:not(.ep-popover) {
   white-space: nowrap;
 }
 
-/* Work pages: one 12px hairline surface, no shadow, no nested cards. */
+/* Work pages: one 12px hairline surface lifted subtly off the canvas, no nested cards. */
 .work-surface {
   display: flex;
   min-width: 0;
@@ -715,6 +726,7 @@ html.dark .ep-popper.is-dark:not(.ep-popover) {
   border: 1px solid var(--stroke-default);
   border-radius: var(--radius-panel);
   background: var(--surface-default);
+  box-shadow: var(--shadow-card);
 }
 
 .surface-note {
@@ -903,7 +915,7 @@ html.dark .ep-popper.is-dark:not(.ep-popover) {
   color: var(--ink-heading);
   font-size: var(--font-size-page);
   font-weight: 600;
-  letter-spacing: 0;
+  letter-spacing: -0.015em;
   line-height: 1.2;
   text-wrap: balance;
 }
@@ -1006,7 +1018,7 @@ html.dark .ep-popper.is-dark:not(.ep-popover) {
     text-overflow: ellipsis;
   }
 
-  @media (max-width: 768px) {
+  @media (width < 768px) {
     --list-cell-size: var(--ep-component-size-large);
   }
 }
@@ -1032,8 +1044,21 @@ html.dark .ep-popper.is-dark:not(.ep-popover) {
     height: var(--list-row-height);
   }
 
-  /* Page tables align their first and last cells with the toolbar edge. */
+  /* Card-framed page tables align their first and last cells with the 16px toolbar inset;
+     frameless tables align to the edge. */
   :where([data-workspace-shell], .app-main > .table-page) .data-table-shell .console-list-table {
+    :is(th, td):first-child > .cell {
+      padding-inline-start: 16px;
+    }
+
+    :is(th, td):last-child > .cell {
+      padding-inline-end: 16px;
+    }
+  }
+
+  :where([data-workspace-shell], .app-main > .table-page)
+    .data-table-shell--frameless
+    .console-list-table {
     :is(th, td):first-child > .cell {
       padding-inline-start: 0;
     }
@@ -1118,7 +1143,7 @@ html.dark .ep-popper.is-dark:not(.ep-popover) {
             background: transparent;
             pointer-events: none;
             color: var(--ep-text-color-secondary);
-            font-size: 12px;
+            font-size: var(--font-size-support);
             overflow-wrap: anywhere;
           }
         }
@@ -1248,7 +1273,7 @@ html.dark .ep-popper.is-dark:not(.ep-popover) {
 .tool-test-field-error {
   margin: 0;
   color: var(--ep-color-danger);
-  font-size: 12px;
+  font-size: var(--font-size-support);
   line-height: 18px;
 }
 
@@ -1317,5 +1342,38 @@ html.dark .ep-popper.is-dark:not(.ep-popover) {
   .console-card-grid {
     grid-template-columns: minmax(0, 1fr);
     grid-auto-rows: auto;
+  }
+}
+
+/* High-contrast mode keeps focus rings, active states, status badges and button borders visible. */
+@media (forced-colors: active) {
+  :focus-visible {
+    outline: 2px solid Highlight !important;
+    outline-offset: 2px;
+  }
+
+  :is(.ep-button, .el-button, button) {
+    border-color: ButtonText;
+  }
+
+  html .status-badge:not(.has-dot) {
+    border-color: CanvasText;
+  }
+
+  html .status-badge .status-badge-dot {
+    forced-color-adjust: none;
+    background-color: CanvasText;
+  }
+
+  html
+    :is(
+      [aria-current="page"],
+      [aria-current="step"],
+      [aria-selected="true"],
+      [aria-pressed="true"],
+      .tab-btn.active
+    ) {
+    outline: 1px solid Highlight !important;
+    outline-offset: -1px;
   }
 }

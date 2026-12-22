@@ -2,9 +2,9 @@
 
 > **Project**: XIAOAI — Intelligent Data Q&A Platform
 > **Stack**: Vue 3 + TypeScript + Element Plus + TailwindCSS 4
-> **Visual direction**: enterprise data console — SAP-style application frame with white working surfaces and compact object navigation
+> **Visual direction**: refined enterprise studio — cool gray-blue canvas (`#f5f7fb`) lifting crisp white chrome and working surfaces (`#ffffff`) with 1px hairlines, subtle `--shadow-card` elevation, and refined cobalt (`#1d5fe6`)
 
-XIAOAI is a professional data product, not a marketing site. Use a cool gray canvas, white surfaces, visible hierarchy, and one blue brand color. Light mode has no black blocks.
+XIAOAI is a professional data product, not a marketing site. Use a cool gray-blue canvas, crisp white working surfaces with subtle elevation, clear typographic hierarchy, and one cobalt brand color. Light mode has no black blocks.
 
 ## 1. Design Principles
 
@@ -24,10 +24,10 @@ The product uses one consistent shell for authenticated pages:
 
 ```
 ┌────────────────────────────────────────────────────────────┐
-│ Header — 44px desktop / 56px mobile                       │
+│ Header — 52px desktop (64px docked) / 56px mobile         │
 ├───────────┬────────────────────────────────────────────────┤
 │ Sidebar   │ Main workspace — scoped scrolling, not the body │
-│ 216/72px  │                                                │
+│ 208/64px  │                                                │
 └───────────┴────────────────────────────────────────────────┘
 ```
 
@@ -36,7 +36,7 @@ Rules:
 - `AppShell` supplies the production app frame using Element Plus Container/Main; its main landmark and `resetContent({ preserveAnchor })` keep routing out of the layout. Fill `#header`, `#navigation`, the default route body and optional `#auxiliary`; `rail` is visual and `contentPaused` makes only the body inactive. The rail uses the installed Element Plus Aside and its native Scrollbar ([Container](https://element-plus.org/en-US/component/container.html), [Scrollbar](https://element-plus.org/en-US/component/scrollbar.html)). Route links and workspace spacing tokens stay local; the mobile dialog comes from the existing shadcn-vue/Reka Sheet.
 - Keep the header and app navigation frames fixed, full height regardless of links. A short desktop does not collapse groups or turn links into a flyout. Only a navigation list whose links exceed the available height scrolls; its header and footer stay fixed. Ordinary content scrolls in `.app-main`; a bounded workspace uses its own body instead.
 - An open Platform Assistant has fixed controls and paged history. Its full conversation is an explicit content view: reading it suspends scrolling and keyboard interaction in the page underneath until the user returns to the workspace. Do not put two vertical reading panes side by side.
-- Sidebar width is `216px` expanded and `72px` collapsed. Persist the collapsed state.
+- Sidebar width is `208px` expanded and `64px` collapsed. Persist the collapsed state.
 - Sidebar navigation uses Lucide icons. Labels are hidden when collapsed; every item keeps a `title`.
 - Sidebar order: 问数, 工作台, 数据源, 业务主题, MCP 服务; 设置 (API 密钥, 助手, 网络访问) sits at the bottom with the collapse control. 问数 (`/chat`) always shows the icon rail so the conversation history gets the room.
 - Use the shared focus and selection tokens for active navigation, not gradients.
@@ -65,11 +65,14 @@ Light-mode values:
 
 | Role | Value |
 |---|---|
-| Navigation chrome / canvas | `#f5f6f7` / `#ffffff` |
-| Text primary / secondary / muted | `#223548` / `#475e75` / `#546a7f` |
-| Hairline / strong stroke | `#d9dfe5` / `#a9b5c1` |
-| Blue fill / link | `#0057d2` / `#0057d2` |
-| Status dots | `#34c759` / `#ff9500` / `#ff3b30` |
+| Navigation chrome / surface / canvas | `#ffffff` / `#ffffff` / `#f5f7fb` |
+| Subtle surface | `#f1f4f9` |
+| Text heading / primary / secondary / muted | `#111827` / `#1f2937` / `#526077` / `#76849b` |
+| Hairline / strong / selection stroke | `#e2e7f0` / `#b6c2d6` / `#bfd6ff` |
+| Cobalt fill / hover / link / soft | `#1d5fe6` / `#154ec4` / `#1a56db` / `#ebf2ff` |
+| Status text (success / warning / danger) | `#166534` / `#92400e` / `#b91c1c` |
+| Status dots | `#16a34a` / `#f59e0b` / `#dc2626` |
+| Card elevation (`--shadow-card` / `--shadow-card-hover`) | `0 1px 2px rgb(16 24 40 / 4%), 0 0 0 1px rgb(16 24 40 / 2%)` / `0 4px 12px rgb(16 24 40 / 7%), 0 1px 2px rgb(16 24 40 / 4%)` |
 
 ### 3.2 Element Plus tokens
 
@@ -180,7 +183,7 @@ Only show what the API can back. Stats are per natural day, so the runtime card 
 - Toolbar controls belong in `DataTableShell`'s `toolbar` slot so search/filter, table, and pagination read as one workbench surface.
 - Page tables sit directly on the canvas with a hairline toolbar divider, table header/row separators, and footer divider; first and last cells align with the toolbar edges. Tables inside dialogs or pickers keep the flat neutral panel frame (1px border, `12px` radius). Do not box a table inside another card.
 - Tables use quiet light-gray headers, horizontal row separators, compact action links, and no zebra striping.
-- Desktop: `14px` table body, data and desktop field and virtual tree rows `28px`, field table header `32px`, field text `12px` (`--table-row-min`), clickable list rows and single-row toolbars `44px` (`--list-row-height`), controls `30px / 26px`. Below 768px retain existing touch target sizes, stacked rows and wrapping tools.
+- Desktop: `14px` table body; data, virtual tree and field rows `40px` (`--table-row-min`); field table header `32px` and field text `12px`; clickable list rows and single-row toolbars `44px` (`--list-row-height`); controls `30px / 26px`. Below 768px retain existing touch target sizes, stacked rows and wrapping tools.
 - Tables load with `v-loading`; cards and panels with `Skeleton`. A view-level empty state — a tab body or a collection grid — uses `Empty` (`components/ui/empty`) with contextual copy and at most one action that fixes the state; a single line inside a panel keeps `.surface-empty`.
 
 ### 6.5 Detail pages
@@ -266,17 +269,18 @@ Use this layout where users pick one object from a large hierarchy and work on i
 
 ## 7. Icons
 
-- Use `@lucide/vue` for new or restyled product icons.
+- Use `@lucide/vue` for new or restyled product icons and import each icon under its real Lucide name; legacy aliases such as `*Filled` are not allowed. Use `Pencil` for edit actions and `Ellipsis` for overflow menus.
 - Never use emoji as structural icons.
-- Sizes: 15–16px with a 1.75 stroke width for new or restyled icons.
+- Sizes follow an even-pixel grid: `12 / 14 / 16 / 20px` (default 16px for new or restyled inline icons). Lucide icons default to a `1.75` stroke width; override it only when a specific glyph needs it.
+- Decorative icons that sit beside visible text or inside a labelled button carry `aria-hidden="true"`.
 - Icon-only buttons require accessible names and visible focus states.
 
 ## 8. Dark Mode
 
 - Test every page in light and dark mode.
-- Dark mode uses a near-black neutral canvas (`#161b22`), `#1a1a1c` surfaces, a `#0071e3` fill and a brighter `#4ca6ff` link color.
+- Dark mode uses a deep navy-neutral canvas (`#0f131b`), `#181e2a` working surfaces (`#151a24` chrome, `#222938` subtle), a `#3b7ff5` fill, `#5390f7` hover, `#8bb8ff` link color, and `rgb(76 141 255 / 16%)` soft selection; text runs `#f3f6fc` / `#dce3f0` / `#9ba8bf` / `#7a8aa5` over `#2a3344` / `#4a5873` / `#35548a` strokes, status text uses `#86efac` / `#fcd34d` / `#fca5a5`, and card elevation uses `0 1px 2px rgb(0 0 0 / 26%)` (`0 6px 16px rgb(0 0 0 / 36%)` on hover).
 - Avoid pure black cards and overly bright saturated backgrounds.
-- Verify foreground contrast on primary actions. Use elevation only for overlays in both themes.
+- Verify foreground contrast on primary actions and focus rings in both themes.
 
 ## 9. Accessibility
 

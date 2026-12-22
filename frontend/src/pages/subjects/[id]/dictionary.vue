@@ -1,18 +1,65 @@
+<script lang="ts">
+import type { QueryClient } from "@tanstack/vue-query";
+import {
+  datasourceKeys,
+  mcpReleaseKeys,
+  ontologyKeys,
+  relationColumnKeys,
+  subjectKeys,
+  tableInfoKeys,
+  workbenchKeys,
+} from "~/api/query-keys";
+
+export type DictionaryTab = "workbook" | "ai-dictionary";
+
+/** Marks cached views that can show workbook-managed semantics as stale after a save. */
+export function invalidateWorkbookQueries(
+  client: Pick<QueryClient, "invalidateQueries">,
+  subjectId: string,
+  datasourceId?: string,
+) {
+  return Promise.all([
+    client.invalidateQueries({ queryKey: subjectKeys.subject(subjectId) }),
+    client.invalidateQueries({ queryKey: subjectKeys.lists() }),
+    client.invalidateQueries({
+      queryKey: datasourceId ? tableInfoKeys.list(datasourceId) : datasourceKeys.all,
+    }),
+    client.invalidateQueries({ queryKey: relationColumnKeys.all }),
+    client.invalidateQueries({ queryKey: ontologyKeys.subject(subjectId) }),
+    client.invalidateQueries({ queryKey: workbenchKeys.all }),
+    client.invalidateQueries({ queryKey: mcpReleaseKeys.all }),
+  ]);
+}
+</script>
+
 <script setup lang="ts">
-import { ref, watch } from "vue";
+import { computed, ref, watch } from "vue";
+import { useQueryClient } from "@tanstack/vue-query";
 import { useI18n } from "vue-i18n";
 import type { UploadFile } from "element-plus";
 import { Upload } from "@lucide/vue";
 import type { AssistantDraftItem } from "~/api/assistant";
 import { notifyError } from "~/api/http";
+import DataTableShell from "~/components/common/DataTableShell.vue";
+import ListCellText from "~/components/common/ListCellText.vue";
+import SegmentedTabs, { type SegmentedTabItem } from "~/components/common/SegmentedTabs.vue";
+import StatusBadge from "~/components/common/StatusBadge.vue";
+import WorkSurface from "~/components/common/WorkSurface.vue";
+import SemanticWorkbookPanel from "~/components/subject/SemanticWorkbookPanel.vue";
 import { useDictionaryImport } from "~/components/subject/useDictionaryImport";
 import Empty from "~/components/ui/empty/Empty.vue";
 import EmptyDescription from "~/components/ui/empty/EmptyDescription.vue";
 import EmptyHeader from "~/components/ui/empty/EmptyHeader.vue";
 
 defineOptions({ inheritAttrs: false });
-const props = defineProps<{ subjectId: string }>();
+const props = defineProps<{ subjectId: string; datasourceId?: string }>();
+const activeTab = defineModel<DictionaryTab>("tab", { default: "workbook" });
 const { t } = useI18n();
+const queryClient = useQueryClient();
+const tabs = computed<SegmentedTabItem[]>(() => [
+  { key: "workbook", label: t("semanticWorkbook.dictionary.workbook") },
+  { key: "ai-dictionary", label: t("semanticWorkbook.dictionary.aiDictionary") },
+]);
 const dictionary = useDictionaryImport(() => props.subjectId);
 const file = ref<File>();
 const instructions = ref("");
@@ -38,6 +85,21 @@ watch([file, instructions, invalidFile], () => {
   previewed.value = false;
   modelMissing.value = false;
 });
+watch(
+  () => props.subjectId,
+  () => {
+    file.value = undefined;
+    instructions.value = "";
+    items.value = [];
+    previewed.value = false;
+    modelMissing.value = false;
+    invalidFile.value = false;
+  },
+);
+
+function onWorkbookApplied() {
+  void invalidateWorkbookQueries(queryClient, props.subjectId, props.datasourceId);
+}
 
 async function preview() {
   if (loading.value || applying.value || invalidFile.value) return;
@@ -68,7 +130,19 @@ async function apply(item: AssistantDraftItem) {
 </script>
 
 <template>
-  <WorkSurface fill-available :title="t('assistant.dictionary')">
+  <SegmentedTabs
+    v-model="activeTab"
+    :tabs="tabs"
+    class="dictionary-tabs"
+    :aria-label="t('semanticWorkbook.dictionary.label')"
+  />
+  <SemanticWorkbookPanel
+    v-if="activeTab === 'workbook'"
+    :key="subjectId"
+    :subject-id="subjectId"
+    @applied="onWorkbookApplied"
+  />
+  <WorkSurface v-else fill-available :title="t('assistant.dictionary')">
     <div class="flex flex-col gap-4">
       <form class="dictionary-form flex flex-col gap-4" @submit.prevent="preview">
         <div class="flex flex-wrap items-center gap-3">
@@ -131,7 +205,6 @@ async function apply(item: AssistantDraftItem) {
           <el-table-column prop="evidence" :label="t('assistant.evidence')" min-width="140">
             <template #default="{ row }"><ListCellText :value="row.evidence" /></template>
           </el-table-column>
-          <!-- @vue-generic {AssistantDraftItem} -->
           <el-table-column :label="t('assistant.reviewStatus')" min-width="145" align="right">
             <template #default="{ row }">
               <StatusBadge v-if="row.status === 'already_applied'" tone="success">{{
@@ -143,7 +216,7 @@ async function apply(item: AssistantDraftItem) {
                 link
                 :disabled="!!applying || loading"
                 :loading="applying === row"
-                @click="apply(row)"
+                @click="apply(row as AssistantDraftItem)"
               >
                 {{ t("assistant.apply") }}
               </el-button>
@@ -157,6 +230,10 @@ async function apply(item: AssistantDraftItem) {
 </template>
 
 <style scoped>
+.dictionary-tabs {
+  margin-bottom: 12px;
+}
+
 .dictionary-file {
   min-width: 0;
   overflow: hidden;

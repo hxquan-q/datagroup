@@ -185,7 +185,7 @@ const groups = computed(() => {
                 :title="t('assistantChat.rename')"
                 @click="emit('manage', item, false)"
               >
-                <Pencil :size="14" />
+                <Pencil :size="14" aria-hidden="true" />
               </button>
               <button
                 type="button"
@@ -195,7 +195,7 @@ const groups = computed(() => {
                 :title="t('assistantChat.delete')"
                 @click="emit('manage', item, true)"
               >
-                <Trash2 :size="14" />
+                <Trash2 :size="14" aria-hidden="true" />
               </button>
             </div>
           </li>

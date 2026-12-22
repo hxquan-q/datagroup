@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
-import { CircleCheck as CircleCheckFilled, CircleX as CircleCloseFilled } from "@lucide/vue";
+import { CircleCheck, CircleX } from "@lucide/vue";
 import type { MetricExecution, SelectResult } from "~/api/mcp-tool-test";
 import SqlViewer from "~/components/common/editors/SqlViewer.vue";
 import type { InfoListItem } from "~/components/common/InfoList.vue";
@@ -89,9 +89,9 @@ const statusText = computed(() => {
     >
       <div class="flex flex-wrap items-center gap-2">
         <el-icon v-if="failedResults.length" class="text-[var(--ep-color-danger)]"
-          ><CircleCloseFilled
+          ><CircleX
         /></el-icon>
-        <el-icon v-else class="text-[var(--ep-color-success)]"><CircleCheckFilled /></el-icon>
+        <el-icon v-else class="text-[var(--ep-color-success)]"><CircleCheck /></el-icon>
         <span class="text-sm font-semibold text-[var(--ep-text-color-primary)]">{{
           data.metric.name
         }}</span>
@@ -208,7 +208,7 @@ const statusText = computed(() => {
               :key="i"
               class="text-[var(--ep-text-color-secondary)]"
             >
-              ?{{ i + 1 }} = <code class="text-[var(--ep-color-primary)]">{{ val }}</code>
+              ?{{ i + 1 }} = <code class="text-[var(--brand-link)]">{{ val }}</code>
             </span>
           </div>
         </div>

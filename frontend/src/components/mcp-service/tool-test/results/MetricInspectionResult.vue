@@ -108,7 +108,7 @@ const grainLabels = computed(() => ({
 
 <style scoped>
 .section-caption {
-  font-size: 12px;
+  font-size: var(--font-size-support);
   font-weight: 600;
   color: var(--ep-text-color-secondary);
   margin-bottom: 8px;
@@ -120,7 +120,7 @@ const grainLabels = computed(() => ({
   margin: 0;
 }
 .inspection-list dt {
-  font-size: 12px;
+  font-size: var(--font-size-support);
   color: var(--ep-text-color-secondary);
 }
 .inspection-list dd {
@@ -130,7 +130,7 @@ const grainLabels = computed(() => ({
 }
 .example-pre {
   font-family: monospace;
-  font-size: 12px;
+  font-size: var(--font-size-support);
   background: var(--ep-fill-color-light);
   border-radius: var(--radius-control);
   padding: 10px 12px;

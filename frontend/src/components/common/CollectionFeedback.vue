@@ -27,7 +27,6 @@ const icons = { empty: PackageOpen, filtered: SearchX, match: Table2, error: Cir
           class="collection-feedback-icon"
           :data-kind="kind"
           :size="24"
-          :stroke-width="1.5"
           aria-hidden="true"
         />
       </EmptyMedia>

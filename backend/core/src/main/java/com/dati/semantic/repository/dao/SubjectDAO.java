@@ -1,9 +1,11 @@
 package com.dati.semantic.repository.dao;
 
 import com.dati.semantic.repository.po.SubjectPO;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -11,9 +13,14 @@ import org.springframework.stereotype.Repository;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 
 @Repository
 public interface SubjectDAO extends JpaRepository<SubjectPO, String> {
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT s FROM SubjectPO s WHERE s.id = :id")
+    Optional<SubjectPO> lockById(@Param("id") String id);
 
     List<SubjectPO> findByDatasourceId(String datasourceId);
 

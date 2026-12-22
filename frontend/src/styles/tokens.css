@@ -38,27 +38,27 @@
 }
 
 html:root {
-  /* A quiet navigation rail borders the white reading canvas. */
-  --surface-canvas: #ffffff;
-  --surface-chrome: #f7f8fa;
+  /* Cool gray-blue canvas lifts crisp white chrome and working surfaces. */
+  --surface-canvas: #f5f7fb;
+  --surface-chrome: #ffffff;
   --surface-default: #ffffff;
-  --surface-subtle: #f4f6fa;
-  --stroke-default: #e2e6ef;
-  --stroke-strong: #a3afc4;
-  --selection-border: #c9dbf5;
+  --surface-subtle: #f1f4f9;
+  --stroke-default: #e2e7f0;
+  --stroke-strong: #b6c2d6;
+  --selection-border: #bfd6ff;
   --nav-hover: color-mix(in srgb, var(--brand-link) 6%, transparent);
 
   /* Slate body and secondary text distinguish content from navigation. */
-  --ink-heading: #1c2238;
-  --ink-primary: #252b49;
-  --ink-secondary: #56637c;
-  --ink-muted: #626e86;
+  --ink-heading: #111827;
+  --ink-primary: #1f2937;
+  --ink-secondary: #526077;
+  --ink-muted: #76849b;
 
-  /* Blue identifies actions, selections and keyboard focus. */
-  --brand-primary: #0868e5;
-  --brand-hover: #0059c9;
-  --brand-link: #0065df;
-  --brand-soft: #e9f1ff;
+  /* Cobalt identifies actions, selections and keyboard focus. */
+  --brand-primary: #1d5fe6;
+  --brand-hover: #154ec4;
+  --brand-link: #1a56db;
+  --brand-soft: #ebf2ff;
   --brand-on-primary: #ffffff;
   --brand-light-3: color-mix(in srgb, var(--brand-primary) 60%, var(--surface-default));
   --brand-light-5: color-mix(in srgb, var(--brand-primary) 42%, var(--surface-default));
@@ -67,12 +67,12 @@ html:root {
   --focus-ring: var(--brand-link);
 
   /* Semantic text colors stay AA on white; dots carry the vivid system colors. */
-  --status-success: #15803d;
-  --status-warning: #b45309;
-  --status-danger: #dc2626;
-  --status-success-dot: #34c759;
-  --status-warning-dot: #ff9500;
-  --status-danger-dot: #ff3b30;
+  --status-success: #166534;
+  --status-warning: #92400e;
+  --status-danger: #b91c1c;
+  --status-success-dot: #16a34a;
+  --status-warning-dot: #f59e0b;
+  --status-danger-dot: #dc2626;
   --status-on-solid: #ffffff;
 
   --code-keyword: #6945a0;
@@ -102,10 +102,11 @@ html:root {
   --workbench-row-height: 40px;
   --workbench-inset: 24px;
 
-  --shadow-card: none;
+  --shadow-card: 0 1px 2px rgb(16 24 40 / 4%), 0 0 0 1px rgb(16 24 40 / 2%);
+  --tooltip-bg: #303133;
   --shadow-composer: 0 6px 20px rgb(27 39 69 / 6%);
   --shadow-segment: 0 1px 3px rgb(0 0 0 / 8%);
-  --shadow-card-hover: none;
+  --shadow-card-hover: 0 4px 12px rgb(16 24 40 / 7%), 0 1px 2px rgb(16 24 40 / 4%);
   --shadow-overlay: 0 20px 40px rgb(15 23 42 / 12%);
 
   --ep-font-family: var(--font-sans);
@@ -158,7 +159,7 @@ html:root {
 
   --workspace-gutter: 24px;
   --workspace-block-space: 20px;
-  --console-sidebar-expanded: 208px;
+  --console-sidebar-expanded: 216px;
   --console-sidebar-rail: 64px;
   --console-topbar-size: 52px;
   --xiaoai-canvas: var(--surface-canvas);
@@ -170,7 +171,7 @@ html:root {
   --xiaoai-header-border: var(--stroke-default);
   --xiaoai-surface-radius: var(--radius-panel);
   --xiaoai-surface-border: var(--stroke-default);
-  --xiaoai-surface-shadow: none;
+  --xiaoai-surface-shadow: var(--shadow-card);
   --xiaoai-motion: 220ms cubic-bezier(0.25, 0.1, 0.25, 1);
 }
 
@@ -183,22 +184,22 @@ html:root {
 }
 
 html:root.dark {
-  --surface-canvas: #141821;
-  --surface-chrome: #1b202c;
-  --surface-default: #1f2531;
-  --surface-subtle: #292f3d;
-  --stroke-default: #394253;
-  --stroke-strong: #687891;
-  --selection-border: #435e87;
+  --surface-canvas: #0f131b;
+  --surface-chrome: #151a24;
+  --surface-default: #181e2a;
+  --surface-subtle: #222938;
+  --stroke-default: #2a3344;
+  --stroke-strong: #4a5873;
+  --selection-border: #35548a;
   --nav-hover: color-mix(in srgb, var(--brand-link) 10%, transparent);
-  --ink-heading: #f1f4fb;
-  --ink-primary: #e0e5f0;
-  --ink-secondary: #bac4d5;
-  --ink-muted: #a3aec1;
-  --brand-primary: #1764d3;
-  --brand-hover: #1c69d2;
-  --brand-link: #8bbaff;
-  --brand-soft: #263958;
+  --ink-heading: #f3f6fc;
+  --ink-primary: #dce3f0;
+  --ink-secondary: #9ba8bf;
+  --ink-muted: #7a8aa5;
+  --brand-primary: #2563eb;
+  --brand-hover: #3b7ff5;
+  --brand-link: #8bb8ff;
+  --brand-soft: rgb(76 141 255 / 16%);
   --brand-on-primary: #ffffff;
   --status-success: #86efac;
   --status-warning: #fcd34d;
@@ -214,10 +215,10 @@ html:root.dark {
   --chart-amber: #c7a570;
   --chart-slate: #a0aec0;
   --chart-red: #d998a0;
-  --shadow-card: none;
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 26%);
   --shadow-composer: 0 6px 20px rgb(0 0 0 / 20%);
   --shadow-segment: 0 1px 2px rgb(0 0 0 / 40%);
-  --shadow-card-hover: none;
+  --shadow-card-hover: 0 6px 16px rgb(0 0 0 / 36%);
   --shadow-overlay: 0 20px 40px rgb(0 0 0 / 55%);
 }
 

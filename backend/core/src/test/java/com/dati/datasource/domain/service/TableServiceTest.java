@@ -16,8 +16,17 @@ import com.dati.datasource.repository.po.TableInfoPO;
 import com.dati.datasource.server.pojo.AddTableRequest;
 import com.dati.db.Column;
 import com.dati.db.Table;
+import com.dati.mcp.domain.model.McpToolType;
+import com.dati.mcp.domain.service.ToolResultCache;
+import com.dati.mcp.server.pojo.SqlExecution;
+import com.dati.mcp.server.pojo.StatementResult;
+import com.dati.mcp.server.pojo.TableListData;
+import com.dati.mcp.server.pojo.ToolTestData;
 import com.dati.permission.domain.model.Permission;
 import com.dati.permission.domain.service.PermissionService;
+import com.dati.semantic.domain.model.MetadataIndexRefreshedEvent;
+import com.dati.semantic.domain.service.IndexSyncWarningContext;
+import com.dati.semantic.domain.service.SemanticRevisionRegistry;
 import com.dati.semantic.search.SemanticSearchEngine;
 import com.dati.semantic.repository.dao.TermRelationDAO;
 import com.dati.semantic.repository.dao.TableRelationDAO;
@@ -34,9 +43,14 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 
 import java.sql.SQLException;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -51,6 +65,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("TableService unit tests")
@@ -476,6 +492,139 @@ class TableServiceTest {
         verify(tableInfoDAO).saveAndFlush(testTableInfoPO);
         verify(semanticIndexService).save(any());
         verify(events).publishEvent(new DatasourceRefreshedEvent(TestFixtures.TEST_DATASOURCE_ID));
+    }
+
+    @Test
+    @DisplayName("Update table - keeps metadata cache, marks fact FAILED and surfaces a warning when index save fails")
+    void updateTable_withRevisionRegistry_keepsMetadataCacheAndWarnsWhenIndexSaveFails() {
+        String datasourceId = TestFixtures.TEST_DATASOURCE_ID;
+        String tableId = TestFixtures.TEST_TABLE_ID;
+        when(tableInfoDAO.findById(tableId)).thenReturn(Optional.of(testTableInfoPO));
+
+        ToolResultCache cache = new ToolResultCache();
+        List<Object> published = new ArrayList<>();
+        java.util.function.Consumer<Object> dispatch = event -> {
+            published.add(event);
+            if (event instanceof DatasourceRefreshedEvent refreshed) {
+                cache.onDatasourceRefreshed(refreshed);
+            } else if (event instanceof MetadataIndexRefreshedEvent refreshed) {
+                cache.onMetadataIndexRefreshed(refreshed);
+            }
+        };
+        doAnswer(inv -> {
+            dispatch.accept(inv.getArgument(0));
+            return null;
+        }).when(events).publishEvent(any(Object.class));
+        SemanticRevisionRegistry registry = new SemanticRevisionRegistry(dispatch::accept);
+        tableService.setRevisionRegistry(registry);
+        doThrow(new RuntimeException("ES unavailable")).when(semanticIndexService).save(any());
+
+        var scope = new ToolResultCache.Scope("svc1", 1, "u1", "p1", Set.of(), Set.of(datasourceId));
+        AtomicInteger metadataLoads = new AtomicInteger();
+        AtomicInteger sqlLoads = new AtomicInteger();
+        ToolTestData metadata = new TableListData(List.of(), List.of());
+        ToolTestData sql = new SqlExecution("select 1", List.of(StatementResult.select(
+            List.of("c"), List.of(List.of(1)), false)), null);
+        Map<String, Object> metadataArgs = Map.of("keywords", List.of("status"));
+        Map<String, Object> sqlArgs = Map.of("data_source_id", datasourceId, "sql", "select 1");
+        cache.getOrExecute(scope, McpToolType.LIST_TABLES, "list_tables", metadataArgs, ZoneOffset.UTC,
+            () -> { metadataLoads.incrementAndGet(); return metadata; });
+        cache.getOrExecute(scope, McpToolType.EXECUTE_SQL, "execute_sql", sqlArgs, ZoneOffset.UTC,
+            () -> { sqlLoads.incrementAndGet(); return sql; });
+
+        TableInfo update = new TableInfo();
+        update.setAliases(List.of("orders"));
+        update.setDescription("Order facts");
+        update.setUpdatedBy("user-2");
+
+        String warning;
+        try (var warnings = IndexSyncWarningContext.begin()) {
+            tableService.updateTable(datasourceId, tableId, update);
+            warning = warnings.summary();
+        }
+
+        verify(tableInfoDAO).saveAndFlush(testTableInfoPO);
+        assertThat(testTableInfoPO.getDescription()).isEqualTo("Order facts");
+        assertThat(published).containsExactly(DatasourceRefreshedEvent.nonMetadataOnly(datasourceId));
+        var fact = registry.factsFor(SemanticRevisionRegistry.ObjectType.TABLE, tableId).getLast();
+        assertThat(fact.indexSyncStatus()).isEqualTo(SemanticRevisionRegistry.IndexSyncStatus.FAILED);
+        assertThat(fact.indexSyncError()).contains("ES unavailable");
+        assertThat(warning).isEqualTo(IndexSyncWarningContext.INDEX_SYNC_FAILED)
+            .doesNotContain("ES unavailable")
+            .doesNotContain(tableId)
+            .doesNotContain("RuntimeException");
+
+        cache.getOrExecute(scope, McpToolType.LIST_TABLES, "list_tables", metadataArgs, ZoneOffset.UTC,
+            () -> { metadataLoads.incrementAndGet(); return metadata; });
+        cache.getOrExecute(scope, McpToolType.EXECUTE_SQL, "execute_sql", sqlArgs, ZoneOffset.UTC,
+            () -> { sqlLoads.incrementAndGet(); return sql; });
+        assertThat(metadataLoads.get()).isEqualTo(1);
+        assertThat(sqlLoads.get()).isEqualTo(2);
+
+        registry.markObjectRebuilt(SemanticRevisionRegistry.ObjectType.TABLE, tableId, datasourceId);
+
+        assertThat(registry.factsFor(SemanticRevisionRegistry.ObjectType.TABLE, tableId).getLast().indexSyncStatus())
+            .isEqualTo(SemanticRevisionRegistry.IndexSyncStatus.SYNCED);
+        assertThat(published).containsExactly(
+            DatasourceRefreshedEvent.nonMetadataOnly(datasourceId),
+            MetadataIndexRefreshedEvent.forDatasource(datasourceId));
+        cache.getOrExecute(scope, McpToolType.LIST_TABLES, "list_tables", metadataArgs, ZoneOffset.UTC,
+            () -> { metadataLoads.incrementAndGet(); return metadata; });
+        cache.getOrExecute(scope, McpToolType.EXECUTE_SQL, "execute_sql", sqlArgs, ZoneOffset.UTC,
+            () -> { sqlLoads.incrementAndGet(); return sql; });
+        assertThat(metadataLoads.get()).isEqualTo(2);
+        assertThat(sqlLoads.get()).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("Update table - evicts metadata cache only after the index save succeeds")
+    void updateTable_withRevisionRegistry_evictsMetadataOnlyAfterIndexSaveSucceeds() {
+        String datasourceId = TestFixtures.TEST_DATASOURCE_ID;
+        String tableId = TestFixtures.TEST_TABLE_ID;
+        when(tableInfoDAO.findById(tableId)).thenReturn(Optional.of(testTableInfoPO));
+
+        ToolResultCache cache = new ToolResultCache();
+        List<Object> published = new ArrayList<>();
+        java.util.function.Consumer<Object> dispatch = event -> {
+            published.add(event);
+            if (event instanceof DatasourceRefreshedEvent refreshed) {
+                cache.onDatasourceRefreshed(refreshed);
+            } else if (event instanceof MetadataIndexRefreshedEvent refreshed) {
+                cache.onMetadataIndexRefreshed(refreshed);
+            }
+        };
+        doAnswer(inv -> {
+            dispatch.accept(inv.getArgument(0));
+            return null;
+        }).when(events).publishEvent(any(Object.class));
+        SemanticRevisionRegistry registry = new SemanticRevisionRegistry(dispatch::accept);
+        tableService.setRevisionRegistry(registry);
+
+        var scope = new ToolResultCache.Scope("svc1", 1, "u1", "p1", Set.of(), Set.of(datasourceId));
+        AtomicInteger metadataLoads = new AtomicInteger();
+        ToolTestData metadata = new TableListData(List.of(), List.of());
+        Map<String, Object> metadataArgs = Map.of("keywords", List.of("status"));
+        cache.getOrExecute(scope, McpToolType.LIST_TABLES, "list_tables", metadataArgs, ZoneOffset.UTC,
+            () -> { metadataLoads.incrementAndGet(); return metadata; });
+
+        TableInfo update = new TableInfo();
+        update.setDescription("Order facts");
+
+        String warning;
+        try (var warnings = IndexSyncWarningContext.begin()) {
+            tableService.updateTable(datasourceId, tableId, update);
+            warning = warnings.summary();
+        }
+
+        assertThat(warning).isNull();
+        assertThat(published).containsExactly(
+            DatasourceRefreshedEvent.nonMetadataOnly(datasourceId),
+            MetadataIndexRefreshedEvent.forDatasource(datasourceId));
+        assertThat(registry.factsFor(SemanticRevisionRegistry.ObjectType.TABLE, tableId).getLast().indexSyncStatus())
+            .isEqualTo(SemanticRevisionRegistry.IndexSyncStatus.SYNCED);
+        cache.getOrExecute(scope, McpToolType.LIST_TABLES, "list_tables", metadataArgs, ZoneOffset.UTC,
+            () -> { metadataLoads.incrementAndGet(); return metadata; });
+        assertThat(metadataLoads.get()).isEqualTo(2);
     }
 
     @Test

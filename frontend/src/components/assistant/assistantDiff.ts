@@ -89,6 +89,10 @@ const fieldLabels: Record<string, string> = {
   parameters: "metric.parameters",
   timeout: "metric.timeout",
   max_rows: "metric.maxRows",
+  value: "assistantChat.fields.columnValue",
+  target_status: "mcpService.qaLogs.triageStatus",
+  reason: "mcpService.qaLogs.triageReason",
+  check_entry: "assistantChat.fields.checkEntry",
 };
 
 /** Actions that drop the target itself rather than editing its fields. */
@@ -154,6 +158,11 @@ const valueLabels: Record<string, string> = {
   disabled: "assistantChat.values.disabled",
   PUBLISHED: "mcpService.status.published",
   DISABLED: "mcpService.status.disabled",
+  OPEN: "mcpService.qaLogs.triageStatuses.OPEN",
+  RESOLVED: "mcpService.qaLogs.triageStatuses.RESOLVED",
+  IGNORED: "mcpService.qaLogs.triageStatuses.IGNORED",
+  WITHDRAWN: "mcpService.qaLogs.triageStatuses.WITHDRAWN",
+  NONE: "mcpService.qaLogs.triageStatuses.NONE",
 };
 
 function valueLabel(value: unknown) {
@@ -167,12 +176,26 @@ function displayScopeList(field: string, value: unknown) {
 }
 
 /** Release changes name a service component, which the version page already translates. */
-function changeItems(field: string, value: unknown): DiffItem[] | undefined {
-  if (field !== "changes" || !Array.isArray(value)) return undefined;
+function changeItems(field: string, value: unknown, kind?: string): DiffItem[] | undefined {
+  if (field !== "changes" || !Array.isArray(value) || kind === "qa_log_triage") return undefined;
   return value.map((item) => ({
     text: displayValue(item),
     key: `mcpService.release.components.${displayValue(item)}`,
   }));
+}
+
+function displayQaChanges(field: string, value: unknown, kind?: string) {
+  if (kind !== "qa_log_triage" || field !== "changes" || !Array.isArray(value)) return undefined;
+  return value
+    .map((entry) => {
+      if (!entry || typeof entry !== "object") return displayValue(entry);
+      const item = entry as Record<string, unknown>;
+      const type = displayValue(item.object_type);
+      const id = displayValue(item.object_id);
+      const ref = item.after_ref ? ` (${displayValue(item.after_ref).slice(0, 12)})` : "";
+      return `${type}:${id}${ref}`;
+    })
+    .join("\n");
 }
 
 export function mapAssistantDiff(change: ReviewProposal["change"], current?: string): ProposalDiff {
@@ -186,7 +209,10 @@ export function mapAssistantDiff(change: ReviewProposal["change"], current?: str
   if (after) {
     for (const [field, value] of Object.entries(after)) {
       if (!isVisibleField(field) || isEmptyList(value) || field === "warnings") continue;
-      const show = (shown: unknown) => displayScopeList(field, shown) ?? displayField(field, shown);
+      const show = (shown: unknown) =>
+        displayQaChanges(field, shown, change.kind) ??
+        displayScopeList(field, shown) ??
+        displayField(field, shown);
       const next = show(value);
       const previous = before && Object.hasOwn(before, field) ? show(before[field]) : undefined;
       fields.push({
@@ -196,7 +222,7 @@ export function mapAssistantDiff(change: ReviewProposal["change"], current?: str
         after: next,
         beforeKey: before && Object.hasOwn(before, field) ? valueLabel(before[field]) : undefined,
         afterKey: valueLabel(value),
-        afterItems: changeItems(field, value),
+        afterItems: changeItems(field, value, change.kind),
       });
     }
   } else if (!remove) {

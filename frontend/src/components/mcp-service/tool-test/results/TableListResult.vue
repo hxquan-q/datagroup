@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { useI18n } from "vue-i18n";
-import { Coins as Coin, Menu as IconMenu } from "@lucide/vue";
+import { Coins, Menu } from "@lucide/vue";
 import type { TableListData } from "~/api/mcp-tool-test";
 import { useSystemStore } from "~/stores/system";
 
@@ -27,7 +27,7 @@ const getDbTypeLabel = (type?: string) => {
     <!-- Business terms section (if any) -->
     <div v-if="data.terms?.length" class="mb-6">
       <div class="result-section-header mb-3">
-        <el-icon class="text-[var(--ep-color-primary)]"><IconMenu /></el-icon>
+        <el-icon class="text-[var(--brand-link)]"><Menu /></el-icon>
         <span>{{ t("mcpService.toolTest.listTermsTitle") }}</span>
         <StatusBadge class="ml-1"
           >{{ totalTerms }} {{ t("mcpService.toolTest.terms") }}</StatusBadge
@@ -53,7 +53,7 @@ const getDbTypeLabel = (type?: string) => {
     <!-- Data sources and tables section -->
     <div v-if="data.data_sources?.length">
       <div class="result-section-header mb-3">
-        <el-icon class="text-[var(--ep-color-primary)]"><Coin /></el-icon>
+        <el-icon class="text-[var(--brand-link)]"><Coins /></el-icon>
         <span>{{ t("mcpService.toolTest.listTablesTitle") }}</span>
         <StatusBadge class="ml-1"
           >{{ totalTables }} {{ t("mcpService.toolTest.tables") }}</StatusBadge
@@ -116,7 +116,7 @@ const getDbTypeLabel = (type?: string) => {
 
 <style scoped>
 .table-name {
-  font-size: 12px;
+  font-size: var(--font-size-support);
   color: var(--ep-text-color-primary);
   background: var(--ep-fill-color);
   padding: 1px 6px;

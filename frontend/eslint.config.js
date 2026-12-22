@@ -32,7 +32,7 @@ const PAGE_SKELETON_ELEMENTS = [
 const OFF_SCALE_CLASSES = [
   // Use text-body (14px), text-xs (12px) or another Tailwind font size.
   "/(^|:)!?text-\\[\\d+(\\.\\d+)?(px|rem)\\]!?$/",
-  // rounded-xl maps to --radius-card (24px); larger steps and literal radii are off the pill/card/panel scale.
+  // rounded-xl maps to --radius-card (12px); larger steps and literal radii are off the pill/card/panel scale.
   "/(^|:)!?rounded(-[a-z]{1,2})?-([2-4]xl|\\[\\d+(\\.\\d+)?(px|rem)\\])!?$/",
 ];
 const STRIPED_TABLE = {

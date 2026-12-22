@@ -172,12 +172,24 @@ watch(
 }
 
 .section-tab-badge {
-  color: var(--ink-muted);
+  min-width: 18px;
+  padding: 1px 7px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-subtle);
+  color: var(--ink-secondary);
+  font-family: var(--font-mono);
   font-size: var(--font-size-support);
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
+  line-height: 16px;
+  text-align: center;
+  transition:
+    background-color var(--xiaoai-motion),
+    color var(--xiaoai-motion);
 }
 
 .section-tab[aria-current="page"] .section-tab-badge {
+  background: var(--brand-soft);
   color: var(--brand-link);
 }
 

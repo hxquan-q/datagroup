@@ -12,6 +12,9 @@ import com.dati.datasource.repository.po.ColumnValuePO;
 import com.dati.datasource.repository.po.TableInfoPO;
 import com.dati.permission.domain.service.PermissionService;
 import com.dati.semantic.domain.SemanticEntityType;
+import com.dati.semantic.domain.model.MetadataIndexRefreshedEvent;
+import com.dati.semantic.domain.service.SemanticRevisionRegistry.IndexSyncStatus;
+import com.dati.semantic.domain.service.SemanticRevisionRegistry.ObjectType;
 import com.dati.semantic.repository.dao.SubjectDAO;
 import com.dati.semantic.repository.dao.MetricDAO;
 import com.dati.semantic.repository.dao.TermDAO;
@@ -35,6 +38,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import java.time.Instant;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -235,6 +239,112 @@ class SemanticIndexRebuildServiceTest {
             .containsExactly("subject:first", "subject:first", "subject:second");
     }
 
+    @Test
+    void rebuildMarksOnlyActuallyIndexedObjectsSynced() {
+        SubjectPO subject = new SubjectPO();
+        subject.setId("subject-1");
+        subject.setDatasourceId("source-1");
+        subject.setName("Assembly");
+        when(subjectDAO.findAll(any(PageRequest.class))).thenReturn(page(subject));
+
+        TableInfoPO table = new TableInfoPO();
+        table.setId("table-1");
+        table.setDataSourceId("source-1");
+        table.setSchema("mes");
+        table.setName("inspection");
+        when(tableInfoDAO.findAll(any(PageRequest.class))).thenReturn(page(table));
+        when(tableInfoDAO.findAllById(List.of("table-1"))).thenReturn(List.of(table));
+
+        ColumnInfoPO enabledColumn = new ColumnInfoPO();
+        enabledColumn.setId("column-1");
+        enabledColumn.setTableId("table-1");
+        enabledColumn.setName("line_name");
+        enabledColumn.setExtractValueEnabled(true);
+        ColumnInfoPO disabledColumn = new ColumnInfoPO();
+        disabledColumn.setId("disabled-column");
+        disabledColumn.setTableId("table-1");
+        disabledColumn.setName("remark");
+        when(columnInfoDAO.findAll(any(PageRequest.class)))
+            .thenReturn(new PageImpl<>(List.of(enabledColumn, disabledColumn), PageRequest.of(0, 500), 2));
+        when(columnInfoDAO.findAllById(List.of("column-1", "disabled-column")))
+            .thenReturn(List.of(enabledColumn, disabledColumn));
+
+        TermPO term = new TermPO();
+        term.setId("term-1");
+        term.setSubjectId("subject-1");
+        term.setName("First-pass yield");
+        when(termDAO.findAll(any(PageRequest.class))).thenReturn(page(term));
+        when(metricDAO.findAll(any(PageRequest.class))).thenReturn(Page.empty());
+
+        ColumnValuePO enabledValue = new ColumnValuePO();
+        enabledValue.setId("value-1");
+        enabledValue.setDataSourceId("source-1");
+        enabledValue.setTableId("table-1");
+        enabledValue.setColumnId("column-1");
+        enabledValue.setValue("Line A");
+        ColumnValuePO disabledValue = new ColumnValuePO();
+        disabledValue.setId("value-2");
+        disabledValue.setDataSourceId("source-1");
+        disabledValue.setTableId("table-1");
+        disabledValue.setColumnId("disabled-column");
+        disabledValue.setValue("ignored");
+        when(columnValueDAO.findAll(any(PageRequest.class)))
+            .thenReturn(new PageImpl<>(List.of(enabledValue, disabledValue), PageRequest.of(0, 500), 2));
+
+        SemanticIndexRebuildService rebuild = service();
+        List<MetadataIndexRefreshedEvent> evicted = new ArrayList<>();
+        SemanticRevisionRegistry registry = attachRegistry(rebuild, evicted);
+        registry.record(ObjectType.TABLE, "table-1", "source-1", null, "old", "new-t", IndexSyncStatus.FAILED);
+        registry.record(ObjectType.COLUMN, "column-1", "source-1", null, "old", "new-c", IndexSyncStatus.PENDING);
+        registry.record(ObjectType.COLUMN, "disabled-column", "source-1", null, "old", "new-dc", IndexSyncStatus.PENDING);
+        registry.record(ObjectType.TERM, "term-1", null, "subject-1", "old", "new-term", IndexSyncStatus.FAILED);
+        registry.record(ObjectType.COLUMN_VALUE, "column-1", "source-1", null, "old", "new-v", IndexSyncStatus.FAILED);
+        registry.record(ObjectType.COLUMN_VALUE, "disabled-column", "source-1", null, "old", "new-dv", IndexSyncStatus.FAILED);
+        registry.record(ObjectType.COLUMN_VALUE, "deleted-column", "source-1", null, "old", "new-x", IndexSyncStatus.FAILED);
+
+        rebuild.rebuildIndex();
+
+        assertThat(registry.factsFor(ObjectType.TABLE, "table-1").getLast().indexSyncStatus())
+            .isEqualTo(IndexSyncStatus.SYNCED);
+        assertThat(registry.factsFor(ObjectType.COLUMN, "column-1").getLast().indexSyncStatus())
+            .isEqualTo(IndexSyncStatus.SYNCED);
+        assertThat(registry.factsFor(ObjectType.COLUMN, "disabled-column").getLast().indexSyncStatus())
+            .isEqualTo(IndexSyncStatus.SYNCED);
+        assertThat(registry.factsFor(ObjectType.TERM, "term-1").getLast().indexSyncStatus())
+            .isEqualTo(IndexSyncStatus.SYNCED);
+        assertThat(registry.factsFor(ObjectType.COLUMN_VALUE, "column-1").getLast().indexSyncStatus())
+            .isEqualTo(IndexSyncStatus.SYNCED);
+        assertThat(registry.factsFor(ObjectType.COLUMN_VALUE, "disabled-column").getLast().indexSyncStatus())
+            .isEqualTo(IndexSyncStatus.FAILED);
+        assertThat(registry.factsFor(ObjectType.COLUMN_VALUE, "deleted-column").getLast().indexSyncStatus())
+            .isEqualTo(IndexSyncStatus.FAILED);
+        assertThat(evicted).containsExactly(MetadataIndexRefreshedEvent.fullRebuild());
+    }
+
+    @Test
+    void failedRebuildDoesNotMarkAnyFactSynced() {
+        SubjectPO subject = new SubjectPO();
+        subject.setId("subject-1");
+        subject.setName("Assembly");
+        when(subjectDAO.findAll(any(PageRequest.class))).thenReturn(page(subject));
+        doThrow(new DataAccessResourceFailureException("Index is unavailable"))
+            .when(semanticIndexService).rebuildBatch(any());
+
+        SemanticIndexRebuildService rebuild = service();
+        List<MetadataIndexRefreshedEvent> evicted = new ArrayList<>();
+        SemanticRevisionRegistry registry = attachRegistry(rebuild, evicted);
+        registry.record(ObjectType.TABLE, "table-1", "source-1", null, "old", "new-t", IndexSyncStatus.PENDING);
+        registry.record(ObjectType.COLUMN_VALUE, "column-1", "source-1", null, "old", "new-v", IndexSyncStatus.FAILED);
+
+        assertThatThrownBy(rebuild::rebuildIndex).isInstanceOf(DataAccessResourceFailureException.class);
+
+        assertThat(registry.factsFor(ObjectType.TABLE, "table-1").getLast().indexSyncStatus())
+            .isEqualTo(IndexSyncStatus.PENDING);
+        assertThat(registry.factsFor(ObjectType.COLUMN_VALUE, "column-1").getLast().indexSyncStatus())
+            .isEqualTo(IndexSyncStatus.FAILED);
+        assertThat(evicted).isEmpty();
+    }
+
     private void authenticateAdmin() {
         User user = new User();
         user.setId("admin-id");
@@ -251,6 +361,17 @@ class SemanticIndexRebuildServiceTest {
     private SemanticIndexRebuildService service() {
         return new SemanticIndexRebuildService(subjectDAO, tableInfoDAO, columnInfoDAO, termDAO, metricDAO,
             columnValueDAO, semanticIndexService, permissionService);
+    }
+
+    private SemanticRevisionRegistry attachRegistry(SemanticIndexRebuildService rebuild,
+                                                    List<MetadataIndexRefreshedEvent> evicted) {
+        SemanticRevisionRegistry registry = new SemanticRevisionRegistry(event -> {
+            if (event instanceof MetadataIndexRefreshedEvent refreshed) {
+                evicted.add(refreshed);
+            }
+        });
+        rebuild.setRevisionRegistry(registry);
+        return registry;
     }
 
     private static <T> PageImpl<T> page(T value) {

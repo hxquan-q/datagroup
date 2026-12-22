@@ -49,7 +49,7 @@ const summaryType = computed(() => {
   margin-bottom: 6px;
 }
 .step-sql {
-  font-size: 12px;
+  font-size: var(--font-size-support);
   color: var(--ep-text-color-secondary);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -57,7 +57,7 @@ const summaryType = computed(() => {
 }
 .step-error {
   font-family: monospace;
-  font-size: 12px;
+  font-size: var(--font-size-support);
   color: var(--ep-color-danger);
   background: var(--ep-color-danger-light-9);
   border-radius: var(--radius-control);

@@ -32,7 +32,9 @@ public class TermController {
         term.setDescription(request.getDescription());
         term.setAliases(request.getAliases());
         termAssembler.fillUsersFromRequest(term);
-        return new IdResponse(termService.createTerm(term).getId());
+        try (var warnings = com.dati.semantic.domain.service.IndexSyncWarningContext.begin()) {
+            return new IdResponse(termService.createTerm(term).getId(), warnings.summary());
+        }
     }
 
     @PutMapping("/terms/{id}")
@@ -42,8 +44,10 @@ public class TermController {
         term.setDescription(request.getDescription());
         term.setAliases(request.getAliases());
         termAssembler.fillUpdateUserFromRequest(term);
-        termService.updateTerm(id, term);
-        return new IdResponse(id);
+        try (var warnings = com.dati.semantic.domain.service.IndexSyncWarningContext.begin()) {
+            termService.updateTerm(id, term);
+            return new IdResponse(id, warnings.summary());
+        }
     }
 
     @DeleteMapping("/terms/{id}")

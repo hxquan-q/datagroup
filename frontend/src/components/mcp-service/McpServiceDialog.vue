@@ -2,7 +2,7 @@
 import { ref, computed, watch } from "vue";
 import { ElMessage } from "element-plus";
 import { useI18n } from "vue-i18n";
-import { Plus, Trash2 as Delete, Menu as IconMenu } from "@lucide/vue";
+import { Plus, Trash2, Menu, Database } from "@lucide/vue";
 import type { McpServicePayload, DataScopeItem } from "~/api/mcp-service";
 import { createMcpService } from "~/api/mcp-service";
 import { notifyError } from "~/api/http";
@@ -121,11 +121,8 @@ const handleCancel = () => {
         >
           <div class="flex min-w-0 items-center gap-2">
             <el-icon class="text-[var(--ink-secondary)]" aria-hidden="true">
-              <span
-                v-if="item.scope_type === 'DATA_SOURCE'"
-                class="icon-[codicon--database]"
-              ></span>
-              <IconMenu v-else />
+              <Database v-if="item.scope_type === 'DATA_SOURCE'" aria-hidden="true" />
+              <Menu v-else />
             </el-icon>
             <span class="truncate text-sm text-[var(--ep-text-color-primary)]">
               {{ item.reference_name || item.reference_id }}
@@ -137,7 +134,7 @@ const handleCancel = () => {
           <el-button
             link
             type="danger"
-            :icon="Delete"
+            :icon="Trash2"
             :aria-label="
               t('mcpService.configuration.removeScope', {
                 name: item.reference_name || item.reference_id,

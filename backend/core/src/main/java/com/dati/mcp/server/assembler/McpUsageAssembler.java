@@ -24,7 +24,18 @@ public class McpUsageAssembler {
         vo.setAnswerSummary(po.getAnswerSummary());
         vo.setOutcome(po.getOutcome());
         vo.setKnowledgeGaps(po.getKnowledgeGaps());
+        vo.setTriageStatus(po.getTriageStatus());
+        vo.setResolutionMode(po.getResolutionMode());
+        vo.setResolvedInVersion(po.getResolvedInVersion());
+        vo.setVerifiedInVersion(po.getVerifiedInVersion());
+        vo.setTriageReason(po.getTriageReason());
+        vo.setTriagedBy(po.getTriagedBy());
+        vo.setTriagedAt(po.getTriagedAt());
+        vo.setSourceType(po.getSourceType());
+        vo.setSourceCategory(po.getSourceCategory());
+        vo.setResolutionEvidence(po.getResolutionEvidence());
         vo.setCreatedAt(po.getCreatedAt());
+        vo.setUpdatedAt(po.getUpdatedAt());
         return vo;
     }
 

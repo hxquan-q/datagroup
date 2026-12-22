@@ -23,24 +23,19 @@ const settingsT = useAssistantSettingsMessages();
 </script>
 
 <template>
-  <div class="border-t border-[var(--ep-border-color-lighter)] pt-3">
-    <p v-if="!models.length" class="m-0 py-1 text-body text-[var(--ep-text-color-secondary)]">
+  <div class="border-t border-[var(--stroke-default)] pt-3">
+    <p v-if="!models.length" class="m-0 py-1 text-body text-[var(--ink-secondary)]">
       {{ t("assistantSettings.noModels") }}
     </p>
 
-    <ul
-      v-else
-      class="m-0 flex list-none flex-col divide-y divide-[var(--ep-border-color-lighter)] p-0"
-    >
+    <ul v-else class="m-0 flex list-none flex-col divide-y divide-[var(--stroke-default)] p-0">
       <li
         v-for="model in models"
         :key="model.id"
-        class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-2.5 first:pt-0 last:pb-0"
+        class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-lg px-2 py-2.5 transition-colors hover:bg-[var(--surface-subtle)]"
       >
         <div class="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-          <span
-            class="break-all font-mono text-body font-medium text-[var(--ep-text-color-primary)]"
-          >
+          <span class="break-all font-mono text-body font-semibold text-[var(--ink-heading)]">
             {{ model.model_name }}
           </span>
           <StatusBadge v-if="model.is_default" tone="primary">

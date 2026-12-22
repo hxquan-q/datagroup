@@ -284,7 +284,7 @@ defineExpose({ outsideFilter, clearSearch, openMatch });
         :aria-label="t('tableInfo.treeSearchPlaceholder')"
         clearable
       >
-        <template #prefix><Search :size="15" :stroke-width="1.75" /></template>
+        <template #prefix><Search :size="15" :stroke-width="1.75" aria-hidden="true" /></template>
       </el-input>
       <p class="tree-caption" role="status">
         {{
@@ -390,13 +390,16 @@ defineExpose({ outsideFilter, clearSearch, openMatch });
 }
 
 .tree-search :deep(.ep-input__wrapper) {
+  border: 1px solid var(--stroke-default);
   border-radius: var(--radius-control);
-  background: var(--ep-fill-color-light);
+  background: var(--surface-default);
   box-shadow: none;
+  transition: border-color var(--xiaoai-motion);
 }
 
 .tree-search :deep(.ep-input__wrapper.is-focus) {
-  box-shadow: 0 0 0 1px var(--ep-color-primary) inset;
+  border-color: var(--brand-primary);
+  box-shadow: none;
 }
 
 .tree-caption,
@@ -432,8 +435,8 @@ defineExpose({ outsideFilter, clearSearch, openMatch });
   user-select: none;
 }
 
-.tree-row:hover {
-  background: var(--ep-fill-color-light);
+.tree-row:hover:not(.is-active) {
+  background: color-mix(in srgb, var(--surface-default) 70%, transparent);
 }
 
 .tree-scroll:focus-visible .tree-row.is-focused {
@@ -446,8 +449,8 @@ defineExpose({ outsideFilter, clearSearch, openMatch });
 }
 
 .tree-row.is-active {
-  background: var(--surface-subtle);
-  color: var(--ink-primary);
+  background: var(--brand-soft);
+  color: var(--brand-link);
   font-weight: 600;
 }
 
@@ -474,9 +477,14 @@ defineExpose({ outsideFilter, clearSearch, openMatch });
 .tree-count {
   font-family: var(--font-mono);
   flex: none;
-  color: var(--ep-text-color-secondary);
+  padding: 1px 6px;
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--radius-pill);
+  background: var(--surface-default);
+  color: var(--ink-secondary);
   font-size: var(--font-size-support);
   font-variant-numeric: tabular-nums;
+  line-height: 1.3;
 }
 
 .tree-name {
@@ -501,7 +509,8 @@ defineExpose({ outsideFilter, clearSearch, openMatch });
 }
 
 .tree-row.is-active .tree-note {
-  color: var(--ink-secondary);
+  color: var(--brand-link);
+  opacity: 0.85;
 }
 
 .mobile-tree {

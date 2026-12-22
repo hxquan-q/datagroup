@@ -60,7 +60,12 @@ const guide = computed(() =>
 
 <style scoped>
 .mcp-overview-guide {
-  padding-block: 2px 0;
+  padding: 16px 20px;
+  border: 1px solid var(--selection-border);
+  border-inline-start: 3px solid var(--brand-primary);
+  border-radius: var(--radius-card);
+  background: var(--surface-default);
+  box-shadow: var(--shadow-card);
 }
 .overview-guide-copy {
   display: grid;
@@ -84,6 +89,9 @@ const guide = computed(() =>
   margin-top: 12px;
 }
 @media (width < 768px) {
+  .mcp-overview-guide {
+    padding: 14px 16px;
+  }
   .overview-guide-primary,
   .overview-guide-link {
     min-height: var(--list-row-height);

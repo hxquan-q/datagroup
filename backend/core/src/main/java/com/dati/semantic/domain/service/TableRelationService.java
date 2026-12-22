@@ -2,6 +2,8 @@ package com.dati.semantic.domain.service;
 
 import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
+import com.dati.common.HashUtils;
+import com.dati.common.JsonUtils;
 import com.dati.datasource.domain.model.ColumnInfo;
 import com.dati.datasource.repository.dao.ColumnInfoDAO;
 import com.dati.datasource.repository.dao.DataSourceDAO;
@@ -18,6 +20,7 @@ import com.dati.semantic.repository.dao.TableRelationDAO;
 import com.dati.semantic.repository.mapper.TableRelationMapper;
 import com.dati.datasource.repository.po.DataSourcePO;
 import com.dati.db.DbType;
+import com.dati.mcp.domain.model.McpServiceSnapshot;
 import com.dati.semantic.repository.po.SubjectPO;
 import com.dati.semantic.repository.po.TableRelationPO;
 import org.springframework.data.domain.Page;
@@ -25,7 +28,10 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -40,6 +46,12 @@ public class TableRelationService {
     private final DataSourceDAO dataSourceDAO;
     private final TableForeignKeyDAO tableForeignKeyDAO;
     private final PermissionService permissionService;
+    private SemanticRevisionRegistry revisionRegistry;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setRevisionRegistry(SemanticRevisionRegistry revisionRegistry) {
+        this.revisionRegistry = revisionRegistry;
+    }
 
     public TableRelationService(TableRelationDAO tableRelationDAO, ConceptRelationDAO conceptRelationDAO,
                                 SubjectDAO subjectDAO,
@@ -63,7 +75,13 @@ public class TableRelationService {
         item.setRevision(1);
         if (item.getCardinality() == null || item.getCardinality().isBlank()) item.setCardinality("MANY_TO_ONE");
         item.setName(item.getFactColumn() + " -> " + item.getDimensionColumn());
-        return TableRelationMapper.toModel(tableRelationDAO.save(TableRelationMapper.toPO(item)));
+        TableRelationPO saved = tableRelationDAO.save(TableRelationMapper.toPO(item));
+        if (revisionRegistry != null) {
+            revisionRegistry.record(SemanticRevisionRegistry.ObjectType.TABLE_RELATION, saved.getId(),
+                    null, subjectId, "0", relationFingerprint(saved),
+                    SemanticRevisionRegistry.IndexSyncStatus.NOT_APPLICABLE);
+        }
+        return TableRelationMapper.toModel(saved);
     }
 
     /**
@@ -98,6 +116,7 @@ public class TableRelationService {
             requireColumn(po.getDimensionTableId(), nextDimensionColumn);
         }
         requireUniqueJoin(po.getSubjectId(), po.getFactTableId(), nextFactColumn, po.getDimensionTableId(), nextDimensionColumn, po.getId(), usesCaseInsensitiveColumns(subject));
+        String beforeRef = relationFingerprint(po);
         po.setFactColumn(nextFactColumn);
         po.setDimensionColumn(nextDimensionColumn);
         if (patch.getCardinality() != null) {
@@ -109,7 +128,55 @@ public class TableRelationService {
         if (patch.getUpdatedBy() != null) po.setUpdatedBy(patch.getUpdatedBy());
         po.setName(po.getFactColumn() + " -> " + po.getDimensionColumn());
         po.setRevision((po.getRevision() == null ? 1 : po.getRevision()) + 1);
-        return TableRelationMapper.toModel(tableRelationDAO.save(po));
+        TableRelationPO saved = tableRelationDAO.save(po);
+        if (revisionRegistry != null) {
+            revisionRegistry.record(SemanticRevisionRegistry.ObjectType.TABLE_RELATION, saved.getId(),
+                    null, saved.getSubjectId(), beforeRef, relationFingerprint(saved),
+                    SemanticRevisionRegistry.IndexSyncStatus.NOT_APPLICABLE);
+        }
+        return TableRelationMapper.toModel(saved);
+    }
+
+    public static String relationFingerprint(TableRelationPO po) {
+        return relationFingerprint(
+                po.getId(),
+                po.getSubjectId(),
+                po.getFactTableId(),
+                po.getFactColumn(),
+                po.getDimensionTableId(),
+                po.getDimensionColumn(),
+                po.getCardinality(),
+                po.getOwner(),
+                po.getRevision());
+    }
+
+    public static String relationFingerprint(McpServiceSnapshot.TableRelationDraft draft) {
+        return relationFingerprint(
+                draft.tableRelationId(),
+                draft.subjectId(),
+                draft.factTableId(),
+                draft.factColumn(),
+                draft.dimensionTableId(),
+                draft.dimensionColumn(),
+                draft.cardinality(),
+                draft.owner(),
+                draft.revision());
+    }
+
+    public static String relationFingerprint(String id, String subjectId, String factTableId, String factColumn,
+                                             String dimensionTableId, String dimensionColumn, String cardinality,
+                                             String owner, Integer revision) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("id", Objects.requireNonNullElse(id, ""));
+        payload.put("subject_id", Objects.requireNonNullElse(subjectId, ""));
+        payload.put("fact_table_id", Objects.requireNonNullElse(factTableId, ""));
+        payload.put("fact_column", Objects.requireNonNullElse(factColumn, ""));
+        payload.put("dimension_table_id", Objects.requireNonNullElse(dimensionTableId, ""));
+        payload.put("dimension_column", Objects.requireNonNullElse(dimensionColumn, ""));
+        payload.put("cardinality", Objects.requireNonNullElse(cardinality, ""));
+        payload.put("owner", Objects.requireNonNullElse(owner, ""));
+        payload.put("revision", String.valueOf(revision == null ? 1 : revision));
+        return HashUtils.sha256Hex(JsonUtils.toJson(payload));
     }
 
     @Transactional(readOnly = true)

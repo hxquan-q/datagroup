@@ -3,7 +3,7 @@ import { defineAsyncComponent, onMounted, ref, watch } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { useI18n } from "vue-i18n";
 import { useRoute, useRouter } from "vue-router";
-import { Coins as Coin } from "@lucide/vue";
+import { Coins } from "@lucide/vue";
 import { Pencil, Plus, Trash2 } from "@lucide/vue";
 import type { McpToolVO } from "~/api/mcp-tool";
 import { updateTool, deleteCustomTool } from "~/api/mcp-tool";
@@ -136,7 +136,7 @@ const handleDelete = async (tool: McpToolVO) => {
             :aria-label="t('common.detail')"
           >
             <span class="flex items-center gap-1">
-              <el-icon><Coin /></el-icon>
+              <el-icon><Coins /></el-icon>
               {{ dsNameMap[tool.config.data_source_id] || tool.config.data_source_id }}
             </span>
             <span class="text-[var(--ep-border-color)]">|</span>

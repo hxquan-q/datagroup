@@ -688,7 +688,7 @@ const handleRemoveRelation = async (termId: string, relation: TermRelationVO) =>
                   size="small"
                   class="semantic-entity-tag"
                 >
-                  <Link2 class="semantic-entity-link-icon" :size="11" />
+                  <Link2 class="semantic-entity-link-icon" :size="11" aria-hidden="true" />
                   <RouterLink
                     v-if="getRelationLink(rel)"
                     class="relation-link truncate"

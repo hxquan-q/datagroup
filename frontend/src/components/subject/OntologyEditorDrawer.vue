@@ -465,7 +465,7 @@ async function close() {
             v-if="dirty"
             class="drawer-status flex min-w-0 items-center gap-1 text-xs text-[var(--ep-color-warning)]"
           >
-            <Info :size="14" />{{ t("common.unsavedChanges") }}
+            <Info :size="14" aria-hidden="true" />{{ t("common.unsavedChanges") }}
           </span>
           <el-button :disabled="saving" @click="close">{{ t("common.cancel") }}</el-button>
           <el-button

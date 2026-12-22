@@ -67,9 +67,11 @@ defineSlots<{
   min-inline-size: 0;
   min-block-size: 0;
   flex: none;
+  overflow: clip;
   border: 1px solid var(--stroke-default);
   border-radius: var(--radius-panel);
-  background: var(--ep-bg-color);
+  background: var(--surface-default);
+  box-shadow: var(--shadow-card);
 }
 
 .workbench[aria-busy="true"] {
@@ -112,6 +114,10 @@ defineSlots<{
   .workbench-body,
   .workbench-rail {
     grid-template-rows: minmax(0, 1fr);
+  }
+
+  .workbench-rail {
+    background: var(--surface-subtle);
   }
 
   /* The feature supplies the two data scroll areas (e.g. a virtualized picker and a table).

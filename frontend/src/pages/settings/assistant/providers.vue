@@ -322,17 +322,23 @@ async function changeModel(model: ModelVO, action: "toggle" | "allowChat" | "def
         </EmptyHeader>
       </Empty>
 
-      <WorkSurface v-for="provider in providers" v-else :key="provider.id" as="div">
+      <WorkSurface
+        v-for="provider in providers"
+        v-else
+        :key="provider.id"
+        as="div"
+        class="provider-surface"
+      >
         <div class="flex min-w-0 flex-wrap items-start justify-between gap-3">
           <div class="flex min-w-0 flex-1 items-start gap-3">
             <!-- Pointer shortcut for the chevron toggle at the end of the row, which is the
                  keyboard and screen reader control. -->
             <span
               aria-hidden="true"
-              class="mt-0.5 flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-control bg-[var(--surface-subtle)] text-[var(--ink-secondary)]"
+              class="mt-0.5 flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-control border border-[var(--stroke-default)] bg-[var(--surface-subtle)] text-[var(--brand-link)]"
               @click="toggleExpand(provider.id)"
             >
-              <Box :size="16" :stroke-width="1.75" />
+              <Box :size="16" :stroke-width="1.75" aria-hidden="true" />
             </span>
 
             <div class="min-w-0 flex-1">
@@ -349,9 +355,12 @@ async function changeModel(model: ModelVO, action: "toggle" | "allowChat" | "def
                 </StatusBadge>
               </div>
               <div
-                class="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-body text-[var(--ep-text-color-secondary)]"
+                class="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-body text-[var(--ink-secondary)]"
               >
-                <span class="min-w-0 break-all font-mono" :title="provider.base_url">
+                <span
+                  class="min-w-0 break-all font-mono text-[var(--ink-secondary)]"
+                  :title="provider.base_url"
+                >
                   {{ formatHost(provider.base_url) }}
                 </span>
                 <span aria-hidden="true">·</span>
@@ -585,3 +594,16 @@ async function changeModel(model: ModelVO, action: "toggle" | "allowChat" | "def
     </el-dialog>
   </PageSection>
 </template>
+
+<style scoped>
+.provider-surface {
+  transition:
+    border-color var(--xiaoai-motion),
+    box-shadow var(--xiaoai-motion);
+}
+
+.provider-surface:hover {
+  border-color: var(--selection-border);
+  box-shadow: var(--shadow-card-hover);
+}
+</style>

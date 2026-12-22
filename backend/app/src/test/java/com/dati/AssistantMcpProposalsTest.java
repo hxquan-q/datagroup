@@ -193,11 +193,12 @@ class AssistantMcpProposalsTest {
         assertThat(JsonUtils.parseJson(release.currentValue())).isEqualTo(JsonUtils.parseJson(
             "{\"active_version\":null,\"changes\":[\"INITIAL_RELEASE\"]}"));
         assertThat(JsonUtils.parseJson(release.proposedValue()).path("release_note").asText()).isEqualTo("first release");
-        proposals.decide(OWNER, store(release), true, null);
+        String releaseSnapshotId = proposals.decide(OWNER, store(release), true, null).resultId();
 
         McpServicePO published = serviceDAO.findById(serviceId).orElseThrow();
         assertThat(published.getStatus()).isEqualTo(McpServiceStatus.PUBLISHED);
         assertThat(published.getActiveVersionNumber()).isEqualTo(1);
+        assertThat(releaseSnapshotId).isNotBlank().isEqualTo(published.getActiveVersionId());
         assertCode(() -> publish(serviceId), ErrorCode.SM_ASSISTANT_INVALID_DRAFT);
     }
 

@@ -338,6 +338,12 @@ async function remove(table: TableInfoVO) {
 .linked-row {
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: start;
+  transition: background-color var(--xiaoai-motion);
+}
+@media (width >= 768px) {
+  .linked-row:hover {
+    background: var(--surface-subtle);
+  }
 }
 .linked-row + .linked-row,
 .linked-skeleton + .linked-skeleton {
@@ -371,6 +377,7 @@ async function remove(table: TableInfoVO) {
   flex-wrap: wrap;
   gap: 8px;
   padding: 8px 12px;
+  border-inline-start: 3px solid var(--status-warning-dot);
   border-block-end: 1px solid var(--stroke-default);
   background: var(--surface-subtle);
   color: var(--ink-primary);

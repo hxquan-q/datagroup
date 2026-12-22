@@ -190,10 +190,14 @@ function checkDocked(box) {
   assert.ok(box.body.bottom <= box.footer.top + 1, "pagination does not cover any row area");
   assert.equal(box.footerPosition, "static");
   assert.ok(box.flatSurface, "positive result sets render the table surface");
-  assert.equal(box.flatSurface.border, 0, "directory table sits flat on the canvas");
-  assert.equal(box.flatSurface.background, "rgba(0, 0, 0, 0)");
-  assert.equal(box.flatSurface.toolbarInset, 0, "toolbar aligns with the content lane");
-  assert.equal(box.flatSurface.firstCellInset, 0, "first column aligns with the toolbar");
+  assert.equal(
+    box.flatSurface.border,
+    1,
+    "directory table renders inside a 1px elevated card surface",
+  );
+  assert.notEqual(box.flatSurface.background, "rgba(0, 0, 0, 0)");
+  assert.equal(box.flatSurface.toolbarInset, 16, "toolbar uses card horizontal padding");
+  assert.equal(box.flatSurface.firstCellInset, 16, "first column aligns with the toolbar");
   assert.equal(box.mainRange, 0, "the app main has no additional desktop vertical scrolling");
   assert.equal(box.containerOverflow, 0);
 }

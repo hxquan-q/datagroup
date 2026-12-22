@@ -236,13 +236,13 @@ const handleConfirm = async () => {
 }
 
 .mode-title {
-  font-size: 14px;
+  font-size: var(--font-size-body);
   font-weight: 600;
   color: var(--ep-text-color-primary);
 }
 
 .mode-desc {
-  font-size: 12px;
+  font-size: var(--font-size-support);
   line-height: 1.5;
   color: var(--ep-text-color-secondary);
 }

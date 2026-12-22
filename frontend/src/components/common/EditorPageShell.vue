@@ -118,7 +118,8 @@ const cancel = () => (props.creating ? router.replace(props.back) : router.push(
   overflow: hidden;
   border: 1px solid var(--stroke-default);
   border-radius: var(--radius-panel);
-  background: var(--ep-bg-color);
+  background: var(--surface-default);
+  box-shadow: var(--shadow-card);
 }
 
 .editor-grid {
@@ -138,6 +139,12 @@ const cancel = () => (props.creating ? router.replace(props.back) : router.push(
   min-height: 0;
   padding: 24px;
   overflow-y: auto;
+}
+
+@media (width >= 1024px) {
+  .editor-aside {
+    background: var(--surface-subtle);
+  }
 }
 
 .editor-divider {
@@ -180,6 +187,7 @@ const cancel = () => (props.creating ? router.replace(props.back) : router.push(
   border: 1px solid var(--stroke-default);
   border-radius: var(--radius-panel);
   background: var(--surface-default);
+  box-shadow: var(--shadow-card);
 }
 .editor-footer-meta {
   min-width: 0;

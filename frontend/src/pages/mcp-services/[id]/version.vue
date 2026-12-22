@@ -460,6 +460,11 @@ const statusTone = computed<StatusTone>(() =>
   gap: 12px;
 }
 
+.release-footer {
+  padding-top: 12px;
+  border-top: 1px solid var(--stroke-default);
+}
+
 .release-hint {
   display: inline-flex;
   min-width: 0;
@@ -507,6 +512,10 @@ const statusTone = computed<StatusTone>(() =>
   border-bottom: 1px solid var(--stroke-default);
 }
 
+.access-list > div:last-child {
+  border-bottom: 0;
+}
+
 .access-list dt {
   color: var(--ink-secondary);
   font-size: var(--font-size-support);
@@ -522,7 +531,12 @@ const statusTone = computed<StatusTone>(() =>
 }
 
 .endpoint {
+  min-width: 0;
+  padding: 2px 8px;
   overflow: hidden;
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--radius-control);
+  background: var(--surface-subtle);
   color: var(--ink-primary);
   font-family: var(--font-mono);
   font-size: var(--font-size-support);

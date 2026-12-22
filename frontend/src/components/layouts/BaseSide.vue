@@ -177,8 +177,9 @@ const collapseText = computed(() =>
   padding: 4px 10px 6px;
   color: var(--ink-muted);
   font-size: var(--font-size-support);
-  font-weight: 400;
-  letter-spacing: 0.01em;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
 }
 .sidebar-links {
   display: grid;
@@ -208,9 +209,7 @@ const collapseText = computed(() =>
 }
 .sidebar-link[data-current] {
   background: var(--brand-soft);
-  outline: 1px solid var(--selection-border);
-  outline-offset: -1px;
-  color: var(--ink-heading);
+  color: var(--brand-link);
 }
 .sidebar-link[data-current] :deep(svg) {
   color: var(--brand-link);

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import { TriangleAlert as WarningFilled } from "@lucide/vue";
+import { TriangleAlert } from "@lucide/vue";
 import { useI18n } from "vue-i18n";
 
 const { t } = useI18n();
@@ -113,7 +113,7 @@ const annotations = computed(() => {
         </button>
       </div>
       <p class="flex items-start gap-1 mt-2 text-xs text-[var(--ep-color-warning)]">
-        <el-icon><WarningFilled /></el-icon>
+        <el-icon><TriangleAlert /></el-icon>
         {{ t("mcpService.tool.sqlRiskWarning") }}
       </p>
     </div>
@@ -172,7 +172,7 @@ const annotations = computed(() => {
   padding: 4px 12px;
   border: 1.5px solid var(--ep-border-color);
   border-radius: var(--radius-control);
-  font-size: 12px;
+  font-size: var(--font-size-support);
   cursor: pointer;
   background: var(--ep-bg-color);
   color: var(--ep-text-color-regular);
@@ -184,7 +184,7 @@ const annotations = computed(() => {
 .perm-pill.active {
   background: var(--ep-color-primary-light-9);
   border-color: var(--ep-color-primary);
-  color: var(--ep-color-primary);
+  color: var(--brand-link);
   font-weight: 600;
 }
 </style>

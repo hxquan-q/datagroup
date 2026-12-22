@@ -222,12 +222,14 @@ function changeTypeLabel(changeType: string): string {
 }
 
 .sync-log-entry {
-  border: 1px solid var(--ep-border-color-lighter);
-  border-radius: var(--radius-panel);
-  padding: 12px 16px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
+  padding: 14px 16px;
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--radius-card);
+  background: var(--surface-default);
+  box-shadow: var(--shadow-card);
 }
 
 .sync-log-header {
@@ -238,18 +240,25 @@ function changeTypeLabel(changeType: string): string {
 }
 
 .sync-log-time {
+  color: var(--ink-heading);
+  font-family: var(--font-mono);
   font-size: var(--font-size-body);
-  color: var(--ep-text-color-primary);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
 }
 
 .sync-log-meta {
-  font-size: 12px;
-  color: var(--ep-text-color-secondary);
+  font-size: var(--font-size-support);
+  color: var(--ink-secondary);
 }
 
 .sync-log-error {
-  font-size: 12px;
-  color: var(--ep-color-danger);
+  padding: 8px 12px;
+  border-radius: var(--radius-control);
+  border-inline-start: 3px solid var(--status-danger);
+  background: color-mix(in srgb, var(--status-danger) 8%, var(--surface-default));
+  color: var(--status-danger);
+  font-size: var(--font-size-support);
   word-break: break-all;
 }
 </style>

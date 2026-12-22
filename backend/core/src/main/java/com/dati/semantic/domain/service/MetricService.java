@@ -53,6 +53,12 @@ public class MetricService {
     private final DataSourceService dataSources;
     private final ConceptDAO concepts;
     private final OntologyGraphService ontology;
+    private SemanticRevisionRegistry revisionRegistry;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setRevisionRegistry(SemanticRevisionRegistry revisionRegistry) {
+        this.revisionRegistry = revisionRegistry;
+    }
 
     public MetricService(MetricDAO metricDAO, SubjectDAO subjectDAO, ValidationCaseDAO validationCaseDAO,
                          PermissionService permissionService, McpScopeResolver scopeResolver,
@@ -84,6 +90,11 @@ public class MetricService {
                 throw new DatiException(ErrorCode.SM_METRIC_CODE_EXISTS, metric.getCode());
             }
             throw error;
+        }
+        if (revisionRegistry != null) {
+            revisionRegistry.record(SemanticRevisionRegistry.ObjectType.METRIC, saved.getId(),
+                    saved.getDataSourceId(), saved.getSubjectId(), "0", String.valueOf(saved.getRevision()),
+                    SemanticRevisionRegistry.IndexSyncStatus.NOT_APPLICABLE);
         }
         indexMetric(saved);
         return MetricMapper.toMetric(saved);
@@ -147,8 +158,14 @@ public class MetricService {
             po.getPermissionDimension(), po.getFactTableName(), po.getDimensionMappings());
         validateFirstPass(po.getFirstPassDedup(), po.getFactTableName(), po.getMeasureExpression(),
             po.getNumeratorExpression(), po.getDenominatorExpression(), po.getPermissionDimension(), subject.getDatasourceId());
-        po.setRevision((po.getRevision() == null ? 1 : po.getRevision()) + 1);
+        int previousRevision = po.getRevision() == null ? 1 : po.getRevision();
+        po.setRevision(previousRevision + 1);
         MetricPO saved = metricDAO.saveAndFlush(po);
+        if (revisionRegistry != null) {
+            revisionRegistry.record(SemanticRevisionRegistry.ObjectType.METRIC, saved.getId(),
+                    saved.getDataSourceId(), saved.getSubjectId(), String.valueOf(previousRevision),
+                    String.valueOf(saved.getRevision()), SemanticRevisionRegistry.IndexSyncStatus.NOT_APPLICABLE);
+        }
         indexMetric(saved);
         return MetricMapper.toMetric(saved);
     }

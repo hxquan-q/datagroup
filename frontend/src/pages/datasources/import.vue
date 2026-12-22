@@ -133,7 +133,7 @@ async function apply() {
         :aria-current="item.number === step ? 'step' : undefined"
       >
         <span class="import-step-index" aria-hidden="true">
-          <Check v-if="item.number < step" :size="14" :stroke-width="2" />
+          <Check v-if="item.number < step" :size="14" aria-hidden="true" />
           <template v-else>{{ item.number }}</template>
         </span>
         <span>{{ item.label }}</span>
@@ -183,9 +183,13 @@ async function apply() {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 24px;
+  gap: 10px 20px;
   margin: 0;
-  padding: 0;
+  padding: 10px 16px;
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--radius-card);
+  background: var(--surface-default);
+  box-shadow: var(--shadow-card);
   list-style: none;
   color: var(--ink-secondary);
   font-size: var(--font-size-body);
@@ -221,9 +225,14 @@ async function apply() {
   color: var(--brand-on-primary);
 }
 
+.import-steps li[data-state="done"] {
+  color: var(--ink-primary);
+}
+
 .import-steps li[data-state="done"] .import-step-index {
-  border-color: var(--stroke-default);
-  color: var(--ink-secondary);
+  border-color: var(--selection-border);
+  background: var(--brand-soft);
+  color: var(--brand-link);
 }
 
 .import-body {

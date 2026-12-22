@@ -13,6 +13,13 @@ export { ApiError, isHandledError, normalizeError, notifyError };
 export type { ApiErrorKind } from "./error";
 import type { PageResponse } from "./types";
 
+declare module "axios" {
+  interface AxiosRequestConfig {
+    /** Lets the caller render index_sync_warning instead of the global warning toast. */
+    suppressIndexSyncWarningToast?: boolean;
+  }
+}
+
 // 可从 import.meta.env 加载
 const BASE_URL = import.meta.env.VITE_API_BASE_URL as string | undefined;
 
@@ -69,8 +76,20 @@ function handleUnauthorized(apiError: ApiError): void {
 
 http.interceptors.response.use(
   (resp) => {
-    // 后端统一返回数据结构时在这里解包；当前直接返回响应体
-    return resp.data;
+    const data = resp.data;
+    if (
+      !resp.config?.suppressIndexSyncWarningToast &&
+      data &&
+      typeof data === "object" &&
+      "index_sync_warning" in data &&
+      typeof (data as { index_sync_warning?: unknown }).index_sync_warning === "string" &&
+      (data as { index_sync_warning: string }).index_sync_warning.trim()
+    ) {
+      const code = (data as { index_sync_warning: string }).index_sync_warning.trim();
+      const message = i18n.global.t("common.indexSyncWarning");
+      toast.warning(message, { id: `index-sync-warning:${code}`, duration: 6000 });
+    }
+    return data;
   },
   (error) => {
     const apiError = normalizeError(error);
@@ -114,6 +133,10 @@ export async function post<T, B = any>(
 
 export async function put<T, B = any>(url: string, body?: B, signal?: AbortSignal): Promise<T> {
   return http.put<unknown, T, B>(url, body, { signal }) as Promise<T>;
+}
+
+export async function patch<T, B = any>(url: string, body?: B, signal?: AbortSignal): Promise<T> {
+  return http.patch<unknown, T, B>(url, body, { signal }) as Promise<T>;
 }
 
 export async function del<T>(

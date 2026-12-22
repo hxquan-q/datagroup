@@ -331,7 +331,7 @@ function handleRetry(turnIdx: number) {
       <el-popover v-model:visible="historyOpen" placement="bottom-end" :width="300" trigger="click">
         <template #reference>
           <el-button link type="primary" :aria-label="t('playground.history')">
-            <History :size="13" class="mr-1" />{{ t("playground.history") }}
+            <History :size="13" class="mr-1" aria-hidden="true" />{{ t("playground.history") }}
           </el-button>
         </template>
         <div class="max-h-72 overflow-auto">
@@ -358,7 +358,7 @@ function handleRetry(turnIdx: number) {
               :disabled="sending || restoring"
               @click="handleDeleteSession(session)"
             >
-              <Trash2 :size="12" />
+              <Trash2 :size="12" aria-hidden="true" />
             </button>
           </div>
         </div>
@@ -369,7 +369,7 @@ function handleRetry(turnIdx: number) {
         :disabled="sending || (turns.length === 0 && !restoring)"
         @click="handleReset"
       >
-        <RotateCcw :size="13" class="mr-1" />{{ t("playground.reset") }}
+        <RotateCcw :size="13" class="mr-1" aria-hidden="true" />{{ t("playground.reset") }}
       </el-button>
     </template>
 
@@ -453,7 +453,7 @@ function handleRetry(turnIdx: number) {
                     :aria-label="t('playground.retry')"
                     @click="handleRetry(turnIdx)"
                   >
-                    <RotateCcw :size="13" />
+                    <RotateCcw :size="13" aria-hidden="true" />
                   </button>
                   <span class="ml-2 text-xs tabular-nums">
                     {{
@@ -509,7 +509,7 @@ function handleRetry(turnIdx: number) {
               :aria-label="t('playground.modelPicker')"
             >
               {{ currentModelName }}
-              <ChevronDown :size="12" />
+              <ChevronDown :size="12" aria-hidden="true" />
             </ModelSelectorTrigger>
             <ModelSelectorContent>
               <ModelSelectorInput :placeholder="t('playground.modelPicker')" />
@@ -518,7 +518,7 @@ function handleRetry(turnIdx: number) {
                 <ModelSelectorGroup>
                   <ModelSelectorItem value="" @select="pickModel('')">
                     <span>{{ t("playground.defaultModel") }}</span>
-                    <Check v-if="!selectedModelId" :size="13" class="ml-auto" />
+                    <Check v-if="!selectedModelId" :size="13" class="ml-auto" aria-hidden="true" />
                   </ModelSelectorItem>
                   <ModelSelectorItem
                     v-for="m in models"
@@ -527,7 +527,12 @@ function handleRetry(turnIdx: number) {
                     @select="pickModel(m.id)"
                   >
                     <span>{{ m.name }}</span>
-                    <Check v-if="m.id === selectedModelId" :size="13" class="ml-auto" />
+                    <Check
+                      v-if="m.id === selectedModelId"
+                      :size="13"
+                      class="ml-auto"
+                      aria-hidden="true"
+                    />
                   </ModelSelectorItem>
                 </ModelSelectorGroup>
               </ModelSelectorList>
@@ -538,7 +543,7 @@ function handleRetry(turnIdx: number) {
         <button
           v-if="sending"
           type="button"
-          class="inline-flex items-center gap-1 rounded-md border border-[var(--ep-border-color)] px-2.5 py-1 text-xs text-[var(--ep-text-color-secondary)] hover:text-[var(--ep-color-primary)] hover:border-[var(--ep-color-primary-light-5)] cursor-pointer"
+          class="inline-flex items-center gap-1 rounded-md border border-[var(--ep-border-color)] px-2.5 py-1 text-xs text-[var(--ep-text-color-secondary)] hover:text-[var(--brand-link)] hover:border-[var(--ep-color-primary-light-5)] cursor-pointer"
           :aria-label="t('playground.stop')"
           @click="handleStop"
         >

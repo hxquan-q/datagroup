@@ -34,8 +34,10 @@ public class AssistantProposalService {
      * records the error on the still pending proposal, and the error is rethrown; a later decision clears it.
      */
     public SavedProposal decide(String userId, String id, boolean apply, String secret) {
-        try {
-            return transactions.execute(status -> decideLocked(userId, id, apply, secret));
+        try (var warnings = IndexSyncWarningContext.begin()) {
+            SavedProposal saved = transactions.execute(status -> decideLocked(userId, id, apply, secret));
+            String warning = warnings.summary();
+            return warning != null && saved != null ? saved.withIndexSyncWarning(warning) : saved;
         } catch (DatiException error) {
             if (apply) {
                 transactions.executeWithoutResult(status -> recordFailure(userId, id, error));

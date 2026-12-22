@@ -749,6 +749,27 @@ class AssistantChatServiceTest {
     }
 
     @Test
+    @DisplayName("platform assistant on an MCP service reads draft metrics via DAO instead of published snapshot")
+    void platformModeOnServiceReadsDraftMetricsNotSnapshot() {
+        seedCatalog();
+        var context = new AssistantPageContext(null, "service", null, null, null);
+        when(scopes.resolve(context, true)).thenReturn(new AssistantToolScope.Scope(Set.of("s1"), "service", true));
+        when(llmClient.chat(eq(model), anyList(), anyList(), any(), any(), any()))
+            .thenReturn(toolCallResult("search_metrics", "{\"keyword\":\"yield\"}"))
+            .thenReturn(toolCallResult("get_metric_detail", "{\"id\":\"m1\"}"))
+            .thenReturn(finalReply("Inspected draft metric"));
+
+        ChatReply reply = chat(AssistantMode.platform,
+            List.of(Map.of("role", "user", "content", "check draft metric on this service")), context, ignored -> {});
+
+        assertThat(reply.reply()).isEqualTo("Inspected draft metric");
+        verify(metricDAO).searchAssistantCatalog(eq(List.of("s1")), eq("yield"), any(PageRequest.class));
+        verify(metricDAO).findById("m1");
+        verify(queries, never()).search(any(AssistantGovernedQuery.Publication.class), any(), any());
+        verify(queries, never()).detail(any(AssistantGovernedQuery.Publication.class), any());
+    }
+
+    @Test
     @DisplayName("only the platform assistant is offered the tool that drafts changes")
     void writeToolsArePlatformOnly() {
         var offered = new ArrayList<List<String>>();

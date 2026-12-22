@@ -177,6 +177,6 @@ function downloadSource() {
   flex: none;
   margin: 0;
   color: var(--ep-text-color-secondary);
-  font-size: 12px;
+  font-size: var(--font-size-support);
 }
 </style>

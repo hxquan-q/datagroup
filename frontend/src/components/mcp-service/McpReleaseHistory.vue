@@ -214,12 +214,14 @@ async function restore() {
         <li
           v-for="snapshot in snapshots"
           :key="snapshot.id"
-          class="grid min-h-12 grid-cols-[minmax(0,1fr)_auto] items-start gap-x-2 gap-y-1 py-2 sm:items-center sm:gap-x-4"
+          class="grid min-h-12 grid-cols-[minmax(0,1fr)_auto] items-start gap-x-2 gap-y-1 rounded-lg px-2 py-2 transition-colors hover:bg-(--surface-subtle) sm:items-center sm:gap-x-4"
           :data-snapshot-id="snapshot.id"
         >
           <div class="min-w-0">
             <div class="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-              <span class="text-sm font-semibold">v{{ snapshot.version_number }}</span>
+              <span class="font-mono text-sm font-semibold tabular-nums text-(--ink-heading)">
+                v{{ snapshot.version_number }}
+              </span>
               <StatusBadge v-if="isActive(snapshot)" dot tone="success">
                 {{ t("mcpService.release.historyActive") }}
               </StatusBadge>

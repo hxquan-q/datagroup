@@ -422,7 +422,7 @@ watch(
       :collapse="900"
       gap="16"
     >
-      <WorkSurface density="compact">
+      <WorkSurface density="compact" class="stats-kpi-card">
         <div class="metric-label">{{ t("mcpService.stats.totalCalls") }}</div>
         <div class="metric-value font-semibold">
           {{ stats.total_calls }}
@@ -430,7 +430,7 @@ watch(
         </div>
       </WorkSurface>
 
-      <WorkSurface density="compact">
+      <WorkSurface density="compact" class="stats-kpi-card">
         <div class="metric-label">{{ t("mcpService.stats.todayCalls") }}</div>
         <div class="metric-value font-semibold">
           {{ stats.today_calls }}
@@ -438,7 +438,7 @@ watch(
         </div>
       </WorkSurface>
 
-      <WorkSurface density="compact">
+      <WorkSurface density="compact" class="stats-kpi-card">
         <div class="flex items-center justify-between gap-2">
           <span class="metric-label">{{ t("mcpService.stats.successRate") }}</span>
           <StatusBadge v-if="successRateHealth" :tone="successRateHealth.tone">
@@ -450,7 +450,7 @@ watch(
         </div>
       </WorkSurface>
 
-      <WorkSurface density="compact">
+      <WorkSurface density="compact" class="stats-kpi-card">
         <div class="metric-label">{{ t("mcpService.stats.avgDuration") }}</div>
         <div class="metric-value font-semibold">
           {{ stats.avg_duration_ms }}
@@ -836,17 +836,33 @@ watch(
   font-weight: 600;
 }
 
+.stats-kpi-card {
+  transition:
+    border-color var(--xiaoai-motion),
+    box-shadow var(--xiaoai-motion);
+}
+
+.stats-kpi-card:hover {
+  border-color: var(--selection-border);
+  box-shadow: var(--shadow-card-hover);
+}
+
 .metric-label {
-  font-size: var(--font-size-body);
-  color: var(--ep-text-color-secondary);
+  color: var(--ink-secondary);
+  font-size: var(--font-size-support);
+  font-weight: 600;
 }
 
 .metric-value {
-  font-size: var(--font-size-page);
-  color: var(--ep-text-color-primary);
   display: flex;
+  margin-top: 6px;
   align-items: baseline;
   gap: 4px;
+  color: var(--ink-heading);
+  font-size: var(--font-size-page);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
 }
 
 .metric-unit {
@@ -861,6 +877,11 @@ watch(
 
 .detail-pre {
   margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--radius-control);
+  background: var(--surface-subtle);
+  color: var(--ink-primary);
   font-family: var(--font-mono);
   font-size: var(--font-size-support);
   line-height: 1.6;

@@ -17,9 +17,12 @@ import com.dati.semantic.domain.model.AssistantArtifacts.QueryReference;
 import com.dati.semantic.domain.model.AssistantArtifacts.Source;
 import com.dati.semantic.domain.service.AssistantChatService.ChatReply;
 import com.dati.semantic.domain.service.AssistantChatService.Proposal;
+import com.dati.semantic.repository.dao.AssistantMessageDAO;
+import com.dati.semantic.repository.po.AssistantMessagePO;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.context.annotation.Import;
@@ -35,9 +38,15 @@ import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.Map;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -54,11 +63,15 @@ class AssistantConversationServiceTest {
     @Autowired
     private com.dati.semantic.repository.dao.AssistantProposalDAO proposals;
     @Autowired
+    private AssistantMessageDAO messageDAO;
+    @Autowired
     private jakarta.persistence.EntityManager entityManager;
     @MockitoBean
     private AssistantProposalRegistry registry;
     @MockitoBean
     private PermissionService permissions;
+    @MockitoBean
+    private AssistantGapLogService gaps;
 
     @Test
     void proposalDecisionsUseTheStoredChangeAndKeepApplicationAudit() {
@@ -380,6 +393,193 @@ class AssistantConversationServiceTest {
         });
         service.setFeedback("alice", reply, null);
         assertThat(service.read("alice", session).turns().getFirst().feedback()).isNull();
+    }
+
+    @Test
+    void gapReportableAndDownReportFollowServiceAccessAndWithdrawOnRatingChange() {
+        when(permissions.canMcpService("svc", Permission.VIEW)).thenReturn(true);
+        var session = service.create("gap-alice", AssistantMode.chat).id();
+        var result = answeredTurn("gap-alice", session, "svc", "Service answer", Set.of());
+        var turn = result.turn();
+        assertThat(turn.gapReportable()).isTrue();
+        assertThat(service.read("gap-alice", session).turns().getFirst().gapReportable()).isTrue();
+
+        service.setFeedback("gap-alice", turn.replyId(), Feedback.DOWN, true, "WRONG_ANSWER", "incorrect number");
+        var promptCaptor = ArgumentCaptor.forClass(AssistantMessagePO.class);
+        var answerCaptor = ArgumentCaptor.forClass(AssistantMessagePO.class);
+        verify(gaps).report(promptCaptor.capture(), answerCaptor.capture(), eq("WRONG_ANSWER"), eq("incorrect number"));
+        assertThat(promptCaptor.getValue().getId()).isEqualTo(turn.id());
+        assertThat(answerCaptor.getValue().getId()).isEqualTo(turn.replyId());
+        assertThat(service.read("gap-alice", session).turns().getFirst().feedback()).isEqualTo(Feedback.DOWN);
+
+        service.setFeedback("gap-alice", turn.replyId(), Feedback.UP);
+        service.setFeedback("gap-alice", turn.replyId(), null);
+        verify(gaps, times(2)).withdraw(turn.replyId());
+    }
+
+    @Test
+    void ordinaryNonServiceFeedbackDoesNotCreateOrWithdrawGapReports() {
+        var session = service.create("plain-alice", AssistantMode.chat).id();
+        var result = answeredTurn("plain-alice", session, null, "Plain answer", Set.of());
+        assertThat(result.turn().gapReportable()).isFalse();
+
+        service.setFeedback("plain-alice", result.turn().replyId(), Feedback.DOWN);
+        service.setFeedback("plain-alice", result.turn().replyId(), Feedback.DOWN, true, "OTHER", "not a service turn");
+        verify(gaps, never()).report(any(), any(), any(), any());
+        assertThat(service.read("plain-alice", session).turns().getFirst().feedback()).isEqualTo(Feedback.DOWN);
+
+        service.setFeedback("plain-alice", result.turn().replyId(), Feedback.UP);
+        verify(gaps).withdraw(result.turn().replyId());
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void activeGapReportIsForbiddenAfterServiceAccessIsRevoked() {
+        when(permissions.canMcpService("svc", Permission.VIEW)).thenReturn(true);
+        var session = service.create("revoke-alice", AssistantMode.chat).id();
+        var result = answeredTurn("revoke-alice", session, "svc", "Service answer", Set.of());
+        var replyId = result.turn().replyId();
+
+        when(permissions.canMcpService("svc", Permission.VIEW)).thenReturn(false);
+        assertThat(service.read("revoke-alice", session).turns().getFirst().gapReportable()).isFalse();
+        assertThatThrownBy(() -> service.setFeedback("revoke-alice", replyId, Feedback.DOWN, true, "WRONG_ANSWER", "x"))
+            .isInstanceOfSatisfying(DatiException.class,
+                ex -> assertThat(ex.getCode()).isEqualTo(ErrorCode.PERMISSION_DENIED));
+        verify(gaps, never()).report(any(), any(), any(), any());
+
+        service.setFeedback("revoke-alice", replyId, Feedback.DOWN);
+        assertThat(service.read("revoke-alice", session).turns().getFirst().feedback()).isEqualTo(Feedback.DOWN);
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void failedTurnGapReportUsesPersistedPromptAndRequiresOwnerAndViewPermission() {
+        when(permissions.canMcpService("svc", Permission.VIEW)).thenReturn(true);
+        var session = service.create("failed-alice", AssistantMode.chat).id();
+        var context = new AssistantPageContext(null, "svc", null, null, null);
+        var started = service.start("failed-alice", session, "Run failed", false, null, context, TIMEOUT);
+        service.fail("failed-alice", started);
+        var failed = service.read("failed-alice", session).turns().getFirst();
+        assertThat(failed.status()).isEqualTo(AssistantConversationService.Status.FAILED);
+        assertThat(failed.gapReportable()).isTrue();
+
+        service.reportFailedGap("failed-alice", failed.id(), "QUERY_FAILED", "database offline");
+        var promptCaptor = ArgumentCaptor.forClass(AssistantMessagePO.class);
+        verify(gaps).report(promptCaptor.capture(), isNull(), eq("QUERY_FAILED"), eq("database offline"));
+        assertThat(promptCaptor.getValue().getId()).isEqualTo(failed.id());
+        assertThat(promptCaptor.getValue().getContext()).contains("svc");
+
+        assertNotFound(() -> service.reportFailedGap("bob", failed.id(), "QUERY_FAILED", "x"));
+        verify(gaps, times(1)).report(any(), any(), any(), any());
+
+        when(permissions.canMcpService("svc", Permission.VIEW)).thenReturn(false);
+        assertThat(service.read("failed-alice", session).turns().getFirst().gapReportable()).isFalse();
+        assertThatThrownBy(() -> service.reportFailedGap("failed-alice", failed.id(), "QUERY_FAILED", "x"))
+            .isInstanceOfSatisfying(DatiException.class,
+                ex -> assertThat(ex.getCode()).isEqualTo(ErrorCode.PERMISSION_DENIED));
+        verify(gaps, times(1)).report(any(), any(), any(), any());
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void failedGapReportRejectsRunningSucceededAndNonServiceTurns() {
+        when(permissions.canMcpService("svc", Permission.VIEW)).thenReturn(true);
+        var session = service.create("reject-alice", AssistantMode.chat).id();
+        var context = new AssistantPageContext(null, "svc", null, null, null);
+        var running = service.start("reject-alice", session, "Still running", false, null, context, TIMEOUT);
+        assertInvalidDraft(() -> service.reportFailedGap("reject-alice", running.turnId(), "OTHER", null));
+        var succeeded = service.finish("reject-alice", running,
+            new ChatReply("Done", List.of(), true, AssistantArtifacts.EMPTY, AssistantTrace.EMPTY)).turn();
+        assertInvalidDraft(() -> service.reportFailedGap("reject-alice", succeeded.id(), "OTHER", null));
+
+        var plainSession = service.create("reject-alice", AssistantMode.chat).id();
+        var plain = service.start("reject-alice", plainSession, "No service", false, null, null, TIMEOUT);
+        service.fail("reject-alice", plain);
+        assertInvalidDraft(() -> service.reportFailedGap("reject-alice", plain.turnId(), "OTHER", null));
+        verify(gaps, never()).report(any(), any(), any(), any());
+    }
+
+    @Test
+    void gapReportableUsesPersistedTurnContextAndLatestPermission() {
+        when(permissions.canMcpService("svc", Permission.VIEW)).thenReturn(true);
+        var session = service.create("ctx-alice", AssistantMode.chat).id();
+        var result = answeredTurn("ctx-alice", session, "svc", "Service answer", Set.of());
+        assertThat(result.turn().gapReportable()).isTrue();
+
+        when(permissions.canMcpService("other", Permission.VIEW)).thenReturn(true);
+        service.start("ctx-alice", session, "Next", false, null,
+            new AssistantPageContext(null, "other", null, null, null), TIMEOUT);
+        assertThat(service.read("ctx-alice", session).turns().getFirst().gapReportable()).isTrue();
+        when(permissions.canMcpService("svc", Permission.VIEW)).thenReturn(false);
+        assertThat(service.read("ctx-alice", session).turns().getFirst().gapReportable()).isFalse();
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void finishPersistsReplyEditScopeAndReadRequiresCurrentEdit() {
+        when(permissions.canMcpService("svc", Permission.VIEW)).thenReturn(true);
+        when(permissions.canMcpService("svc", Permission.EDIT)).thenReturn(true);
+        var session = service.create("edit-alice", AssistantMode.chat).id();
+        var result = answeredTurn("edit-alice", session, null, "Sensitive answer", Set.of("svc"));
+        assertThat(result.turn().gapReportable()).isFalse();
+        assertThat(service.read("edit-alice", session).turns().getFirst().reply()).isEqualTo("Sensitive answer");
+        var persisted = messageDAO.findBySessionIdOrderByCreatedAtAsc(session).stream()
+            .filter(message -> "assistant".equals(message.getRole())).findFirst().orElseThrow();
+        assertThat(persisted.getArtifacts().readScope().editServiceIds()).containsExactly("svc");
+
+        when(permissions.canMcpService("svc", Permission.EDIT)).thenReturn(false);
+        assertThat(service.read("edit-alice", session).turns().getFirst().reply())
+            .isNotBlank().doesNotContain("Sensitive answer");
+        var next = service.start("edit-alice", session, "Continue", false, null, null, TIMEOUT);
+        assertThat(next.history()).containsExactly(Map.of("role", "user", "content", "Continue"));
+        assertThat(next.historyScope().editServiceIds()).isEmpty();
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void startCarriesEditScopeAndPersistedHistoryButDropsRevokedOutcomes() {
+        when(permissions.canMcpService("svc", Permission.VIEW)).thenReturn(true);
+        when(permissions.canMcpService("svc", Permission.EDIT)).thenReturn(true);
+        var session = service.create("history-alice", AssistantMode.platform).id();
+        var draft = new Proposal("metric", "m1", "Yield", "description", "old", "new", "asked", "v1");
+        var first = service.start("history-alice", session, "Read sensitive feedback", false, null, null, TIMEOUT);
+        var firstResult = service.finish("history-alice", first, new ChatReply("Sensitive answer", List.of(draft), true,
+            AssistantArtifacts.EMPTY, AssistantTrace.EMPTY, Set.of(), Set.of("svc")));
+        assertThat(firstResult.turn().proposals()).hasSize(1);
+
+        var second = service.start("history-alice", session, "Follow up", false, null, null, TIMEOUT);
+        assertThat(second.history()).extracting(message -> message.get("content")).contains("Sensitive answer");
+        assertThat(second.history().getFirst().get("content")).contains("\"kind\":\"metric\"");
+        assertThat(second.historyScope().editServiceIds()).containsExactly("svc");
+        service.finish("history-alice", second, new ChatReply("Downstream answer", List.of(), true,
+            AssistantArtifacts.EMPTY, AssistantTrace.EMPTY));
+
+        var answers = messageDAO.findBySessionIdOrderByCreatedAtAsc(session).stream()
+            .filter(message -> "assistant".equals(message.getRole())).toList();
+        assertThat(answers).hasSize(2);
+        assertThat(answers).allSatisfy(answer ->
+            assertThat(answer.getArtifacts().readScope().editServiceIds()).contains("svc"));
+
+        when(permissions.canMcpService("svc", Permission.EDIT)).thenReturn(false);
+        assertThat(service.read("history-alice", session).turns()).allSatisfy(turn ->
+            assertThat(turn.reply()).isNotBlank().doesNotContain("Sensitive answer", "Downstream answer"));
+        var third = service.start("history-alice", session, "After revoke", false, null, null, TIMEOUT);
+        assertThat(third.history()).containsExactly(Map.of("role", "user", "content", "After revoke"));
+        assertThat(third.historyScope().editServiceIds()).isEmpty();
+    }
+
+    private AssistantConversationService.TurnResult answeredTurn(String userId, String sessionId, String serviceId,
+                                                                  String answer, Set<String> editServiceIds) {
+        var context = serviceId == null ? null : new AssistantPageContext(null, serviceId, null, null, null);
+        var started = service.start(userId, sessionId, "Question for " + answer, false, null, context, TIMEOUT);
+        var reply = new ChatReply(answer, List.of(), true, AssistantArtifacts.EMPTY, AssistantTrace.EMPTY,
+            Set.of(), editServiceIds);
+        return service.finish(userId, started, reply);
+    }
+
+    private void assertInvalidDraft(org.assertj.core.api.ThrowableAssert.ThrowingCallable call) {
+        assertThatThrownBy(call).isInstanceOfSatisfying(DatiException.class,
+            ex -> assertThat(ex.getCode()).isEqualTo(ErrorCode.SM_ASSISTANT_INVALID_DRAFT));
     }
 
     private void assertNotFound(org.assertj.core.api.ThrowableAssert.ThrowingCallable call) {

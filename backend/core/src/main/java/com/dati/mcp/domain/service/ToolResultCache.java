@@ -12,6 +12,8 @@ import com.dati.mcp.server.pojo.SqlExecution;
 import com.dati.mcp.server.pojo.StatementResult;
 import com.dati.mcp.server.pojo.ToolTestData;
 import com.dati.permission.domain.model.RowPermissionChangedEvent;
+import com.dati.semantic.domain.model.MetadataIndexRefreshedEvent;
+import org.springframework.context.event.EventListener;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 import com.github.benmanes.caffeine.cache.AsyncCache;
@@ -181,7 +183,11 @@ public class ToolResultCache {
 
     @TransactionalEventListener(fallbackExecution = true)
     public void onDatasourceRefreshed(DatasourceRefreshedEvent event) {
-        evict(scope -> scope.datasources().contains(event.datasourceId()));
+        if (event.evictMetadataTier()) {
+            evict(scope -> scope.datasources().contains(event.datasourceId()));
+        } else {
+            evictNonMetadata(scope -> scope.datasources().contains(event.datasourceId()));
+        }
     }
 
     /** Row policies and user attributes decide which rows and sample values a caller sees. */
@@ -190,8 +196,32 @@ public class ToolResultCache {
         evict(scope -> true);
     }
 
+    /**
+     * Evicts L1 metadata entries after live metadata search index updates finish.
+     * Listens synchronously (not before index writes) so concurrent callers never re-populate stale metadata.
+     */
+    @EventListener
+    public void onMetadataIndexRefreshed(MetadataIndexRefreshedEvent event) {
+        if (event == null) {
+            return;
+        }
+        if (event.datasourceId() == null && event.subjectId() == null) {
+            metadataTier.cache().synchronous().invalidateAll();
+            return;
+        }
+        metadataTier.cache().asMap().keySet().removeIf(key ->
+            (event.datasourceId() != null && key.scope().datasources().contains(event.datasourceId()))
+                || (event.subjectId() != null && key.scope().subjects().contains(event.subjectId())));
+    }
+
     private void evict(Predicate<Scope> filter) {
         for (var tier : List.of(metadataTier, metricHotTier, metricColdTier, sqlTier)) {
+            tier.cache().asMap().keySet().removeIf(key -> filter.test(key.scope()));
+        }
+    }
+
+    private void evictNonMetadata(Predicate<Scope> filter) {
+        for (var tier : List.of(metricHotTier, metricColdTier, sqlTier)) {
             tier.cache().asMap().keySet().removeIf(key -> filter.test(key.scope()));
         }
     }

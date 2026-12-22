@@ -1,6 +1,7 @@
 package com.dati.mcp.domain.service;
 
 import com.dati.common.template.PreparedSql.ParameterUse;
+import com.dati.datasource.domain.service.DatasourceRefreshedEvent;
 import com.dati.mcp.domain.model.McpToolType;
 import com.dati.mcp.server.pojo.BatchExecution;
 import com.dati.mcp.server.pojo.MetricExecution;
@@ -8,6 +9,7 @@ import com.dati.mcp.server.pojo.SqlExecution;
 import com.dati.mcp.server.pojo.StatementResult;
 import com.dati.mcp.server.pojo.TableListData;
 import com.dati.mcp.server.pojo.ToolTestData;
+import com.dati.semantic.domain.model.MetadataIndexRefreshedEvent;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -108,6 +110,56 @@ class ToolResultCacheTest {
         cache.onDatasourceRefreshed(new com.dati.datasource.domain.service.DatasourceRefreshedEvent("ds1"));
         assertNotSame(second, selectResult(first, SQL_ARGS, 3));
         assertSame(originalUnrelated, selectResult(unrelated, SQL_ARGS, 3));
+    }
+
+    @Test
+    @DisplayName("Non-metadata refresh evicts SQL and metric tiers but keeps metadata until the index refresh event")
+    void nonMetadataRefreshKeepsMetadataTierUntilIndexRefreshed() {
+        var scope = new ToolResultCache.Scope("svc1", 1, "alice", "scope-a", Set.of(), Set.of("ds1"));
+        AtomicInteger metadataLoads = new AtomicInteger();
+        AtomicInteger sqlLoads = new AtomicInteger();
+        AtomicInteger hotLoads = new AtomicInteger();
+        AtomicInteger coldLoads = new AtomicInteger();
+        ToolTestData metadata = new TableListData(List.of(), List.of());
+        ToolTestData sql = select(1);
+        ToolTestData hot = new MetricExecution(null, Map.of(), List.of(), (SqlExecution) select(1));
+        ToolTestData cold = new MetricExecution(null, Map.of(), List.of(), (SqlExecution) select(2));
+        Map<String, Object> metadataArgs = Map.of("keywords", List.of("status"));
+        Map<String, Object> hotArgs = Map.of("metric", "m1");
+        Map<String, Object> coldArgs = Map.of("metric", "m1", "arguments", Map.of("end_time", "2020-01-01"));
+
+        assertSame(metadata, cache.getOrExecute(scope, McpToolType.LIST_TABLES, "list_tables", metadataArgs,
+            java.time.ZoneOffset.UTC, counting(metadataLoads, metadata)));
+        assertSame(sql, cache.getOrExecute(scope, McpToolType.EXECUTE_SQL, "execute_sql", SQL_ARGS,
+            java.time.ZoneOffset.UTC, counting(sqlLoads, sql)));
+        assertSame(hot, cache.getOrExecute(scope, McpToolType.QUERY_METRIC, "query_metric", hotArgs,
+            java.time.ZoneOffset.UTC, counting(hotLoads, hot)));
+        assertSame(cold, cache.getOrExecute(scope, McpToolType.QUERY_METRIC, "query_metric", coldArgs,
+            java.time.ZoneOffset.UTC, counting(coldLoads, cold)));
+
+        cache.onDatasourceRefreshed(DatasourceRefreshedEvent.nonMetadataOnly("ds1"));
+
+        assertSame(metadata, cache.getOrExecute(scope, McpToolType.LIST_TABLES, "list_tables", metadataArgs,
+            java.time.ZoneOffset.UTC, counting(metadataLoads, metadata)));
+        assertEquals(1, metadataLoads.get());
+        assertSame(sql, cache.getOrExecute(scope, McpToolType.EXECUTE_SQL, "execute_sql", SQL_ARGS,
+            java.time.ZoneOffset.UTC, counting(sqlLoads, sql)));
+        assertEquals(2, sqlLoads.get());
+        assertSame(hot, cache.getOrExecute(scope, McpToolType.QUERY_METRIC, "query_metric", hotArgs,
+            java.time.ZoneOffset.UTC, counting(hotLoads, hot)));
+        assertEquals(2, hotLoads.get());
+        assertSame(cold, cache.getOrExecute(scope, McpToolType.QUERY_METRIC, "query_metric", coldArgs,
+            java.time.ZoneOffset.UTC, counting(coldLoads, cold)));
+        assertEquals(2, coldLoads.get());
+
+        cache.onMetadataIndexRefreshed(MetadataIndexRefreshedEvent.forDatasource("ds1"));
+
+        assertSame(metadata, cache.getOrExecute(scope, McpToolType.LIST_TABLES, "list_tables", metadataArgs,
+            java.time.ZoneOffset.UTC, counting(metadataLoads, metadata)));
+        assertEquals(2, metadataLoads.get());
+        assertSame(sql, cache.getOrExecute(scope, McpToolType.EXECUTE_SQL, "execute_sql", SQL_ARGS,
+            java.time.ZoneOffset.UTC, counting(sqlLoads, sql)));
+        assertEquals(2, sqlLoads.get());
     }
 
     @Test

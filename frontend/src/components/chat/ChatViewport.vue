@@ -225,7 +225,7 @@ useResizeObserver([viewport, content], () => {
       class="absolute bottom-4 left-1/2 -translate-x-1/2 rounded-full bg-background shadow-sm"
       @click="showLatest"
     >
-      <ArrowDown :size="17" />
+      <ArrowDown :size="17" aria-hidden="true" />
     </MessageAction>
   </div>
 </template>

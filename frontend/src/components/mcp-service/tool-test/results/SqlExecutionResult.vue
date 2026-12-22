@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useI18n } from "vue-i18n";
-import { CircleCheck as CircleCheckFilled, CircleX as CircleCloseFilled } from "@lucide/vue";
+import { CircleCheck, CircleX } from "@lucide/vue";
 import type { SqlExecution, SelectResult, WriteResult } from "~/api/mcp-tool-test";
 import SqlViewer from "~/components/common/editors/SqlViewer.vue";
 
@@ -39,10 +39,10 @@ const { t } = useI18n();
         :class="{ 'header-failed': !r.success }"
       >
         <template v-if="r.success">
-          <el-icon class="text-[var(--ep-color-success)]"><CircleCheckFilled /></el-icon>
+          <el-icon class="text-[var(--ep-color-success)]"><CircleCheck /></el-icon>
         </template>
         <template v-else>
-          <el-icon class="text-[var(--ep-color-danger)]"><CircleCloseFilled /></el-icon>
+          <el-icon class="text-[var(--ep-color-danger)]"><CircleX /></el-icon>
         </template>
         <span>{{
           t(
@@ -132,7 +132,7 @@ const { t } = useI18n();
   overflow: hidden;
 }
 .output-block-title {
-  font-size: 12px;
+  font-size: var(--font-size-support);
   font-weight: 500;
   color: var(--ep-text-color-secondary);
   background: var(--ep-fill-color);
@@ -143,7 +143,7 @@ const { t } = useI18n();
   background: var(--ep-fill-color-lighter);
   padding: 10px 14px;
   font-family: monospace;
-  font-size: 12px;
+  font-size: var(--font-size-support);
   white-space: pre-wrap;
   word-break: break-all;
   color: var(--ep-text-color-primary);
@@ -152,7 +152,7 @@ const { t } = useI18n();
 }
 .binding-item code {
   font-family: monospace;
-  color: var(--ep-color-primary);
+  color: var(--brand-link);
   background-color: transparent;
   padding: 0;
   border-radius: 0;

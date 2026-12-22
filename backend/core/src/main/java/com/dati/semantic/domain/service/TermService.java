@@ -3,7 +3,11 @@ package com.dati.semantic.domain.service;
 import com.dati.semantic.search.SemanticSearchEngine;
 import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
+import com.dati.common.HashUtils;
+import com.dati.common.JsonUtils;
 import com.dati.common.StringUtils;
+import com.dati.semantic.domain.model.MetadataIndexRefreshedEvent;
+import org.springframework.beans.factory.annotation.Autowired;
 import com.dati.datasource.repository.dao.ColumnInfoDAO;
 import com.dati.datasource.repository.dao.TableInfoDAO;
 import com.dati.datasource.repository.po.TableInfoPO;
@@ -48,6 +52,12 @@ public class TermService {
     private final SemanticSearchEngine semanticIndexService;
     private final SubjectDAO subjectDAO;
     private final PermissionService permissionService;
+    private SemanticRevisionRegistry revisionRegistry;
+
+    @Autowired(required = false)
+    void setRevisionRegistry(SemanticRevisionRegistry revisionRegistry) {
+        this.revisionRegistry = revisionRegistry;
+    }
 
     public TermService(TermDAO termDAO, TermRelationDAO termRelationDAO,
                        SubjectTableDAO subjectTableDAO, TableInfoDAO tableInfoDAO,
@@ -66,19 +76,42 @@ public class TermService {
 
     @Transactional
     public Term createTerm(Term term) {
-        permissionService.requireSubject(term.getSubjectId(), Permission.EDIT);
+        SubjectPO subject = subjectDAO.lockById(term.getSubjectId())
+                .orElseThrow(() -> new DatiException(ErrorCode.SM_SUBJECT_NOT_FOUND, term.getSubjectId()));
+        permissionService.requireSubject(subject, Permission.EDIT);
+        if (termDAO.existsBySubjectIdAndName(subject.getId(), term.getName())) {
+            throw new DatiException(ErrorCode.INVALID_PARAMETER,
+                    "Term name already exists in this subject: " + term.getName());
+        }
         TermPO termPO = TermMapper.toPO(term);
         // Flush before indexing so DB errors surface before the derived document is written.
         termDAO.saveAndFlush(termPO);
+        String afterRef = termFingerprint(termPO);
+        if (revisionRegistry != null) {
+            revisionRegistry.record(SemanticRevisionRegistry.ObjectType.TERM, termPO.getId(),
+                    null, termPO.getSubjectId(), "", afterRef,
+                    SemanticRevisionRegistry.IndexSyncStatus.PENDING);
+        }
 
-        indexTerm(termPO);
+        indexTerm(termPO, afterRef);
 
         return TermMapper.toTerm(termPO);
     }
 
-    private void indexTerm(TermPO term) {
+    private void indexTerm(TermPO term, String afterRef) {
         var document = SemanticDocumentMapper.fromTerm(term);
-        SemanticIndexUpdates.afterCommit(() -> semanticIndexService.save(document));
+        String termId = term.getId();
+        String subjectId = term.getSubjectId();
+        SemanticIndexUpdates.afterCommit(() -> {
+            if (revisionRegistry != null) {
+                revisionRegistry.runIndexAndEvict(
+                        SemanticRevisionRegistry.ObjectType.TERM, termId, afterRef,
+                        MetadataIndexRefreshedEvent.forSubject(subjectId),
+                        () -> semanticIndexService.save(document));
+            } else {
+                semanticIndexService.save(document);
+            }
+        });
     }
 
     @Transactional
@@ -86,6 +119,7 @@ public class TermService {
         TermPO termPO = termDAO.findById(id)
                 .orElseThrow(() -> new DatiException(ErrorCode.SM_TERM_NOT_FOUND, id));
         permissionService.requireSubject(termPO.getSubjectId(), Permission.EDIT);
+        String beforeRef = termFingerprint(termPO);
 
         if (term.getName() != null) {
             termPO.setName(term.getName());
@@ -101,10 +135,24 @@ public class TermService {
         }
         // Flush before re-indexing for the same reason as create.
         termDAO.saveAndFlush(termPO);
+        String afterRef = termFingerprint(termPO);
+        if (revisionRegistry != null) {
+            revisionRegistry.record(SemanticRevisionRegistry.ObjectType.TERM, termPO.getId(),
+                    null, termPO.getSubjectId(), beforeRef, afterRef,
+                    SemanticRevisionRegistry.IndexSyncStatus.PENDING);
+        }
 
-        indexTerm(termPO);
+        indexTerm(termPO, afterRef);
 
         return TermMapper.toTerm(termPO);
+    }
+
+    public static String termFingerprint(TermPO po) {
+        java.util.Map<String, Object> payload = new java.util.LinkedHashMap<>();
+        payload.put("name", java.util.Objects.requireNonNullElse(po.getName(), ""));
+        payload.put("description", java.util.Objects.requireNonNullElse(po.getDescription(), ""));
+        payload.put("aliases", po.getAliases() == null ? List.of() : po.getAliases());
+        return HashUtils.sha256Hex(JsonUtils.toJson(payload));
     }
 
     @Transactional
@@ -112,11 +160,20 @@ public class TermService {
         TermPO termPO = termDAO.findById(id)
                 .orElseThrow(() -> new DatiException(ErrorCode.SM_TERM_NOT_FOUND, id));
         permissionService.requireSubject(termPO.getSubjectId(), Permission.EDIT);
+        String subjectId = termPO.getSubjectId();
         termRelationDAO.deleteByTermId(id);
         termDAO.deleteById(id);
         // Flush the delete before removing the derived term document.
         termDAO.flush();
-        SemanticIndexUpdates.afterCommit(() -> semanticIndexService.deleteById("term:" + id));
+        SemanticIndexUpdates.afterCommit(() -> {
+            if (revisionRegistry != null) {
+                revisionRegistry.runIndexAndEvict(null, null, null,
+                        MetadataIndexRefreshedEvent.forSubject(subjectId),
+                        () -> semanticIndexService.deleteById("term:" + id));
+            } else {
+                semanticIndexService.deleteById("term:" + id);
+            }
+        });
     }
 
     @Transactional

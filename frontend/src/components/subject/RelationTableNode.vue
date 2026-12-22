@@ -151,7 +151,7 @@ const { t } = useI18n();
 .table-column-row:hover,
 .table-column-active {
   background: var(--brand-soft);
-  color: var(--brand-primary);
+  color: var(--brand-link);
 }
 .column-name {
   overflow: hidden;

@@ -17,12 +17,14 @@ import com.dati.semantic.repository.dao.TermRelationDAO;
 import com.dati.semantic.search.SemanticSearchDocument;
 import com.dati.semantic.repository.po.TermPO;
 import com.dati.semantic.repository.po.TermRelationPO;
+import com.dati.semantic.repository.po.SubjectPO;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.Page;
@@ -40,9 +42,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -80,6 +84,11 @@ class TermServiceTest {
     void stubExistingTables() {
         // linkEntity validates table existence before subject membership; default to an existing table
         lenient().when(tableInfoDAO.findById(anyString())).thenReturn(Optional.of(new TableInfoPO()));
+        lenient().when(subjectDAO.lockById(anyString())).thenAnswer(invocation -> {
+            SubjectPO subject = new SubjectPO();
+            subject.setId(invocation.getArgument(0));
+            return Optional.of(subject);
+        });
     }
 
     @Test
@@ -112,6 +121,47 @@ class TermServiceTest {
         assertThat(savedDoc.getKeywords()).contains(name);
         assertThat(savedDoc.getDescription()).isEqualTo(description);
         assertThat(savedDoc.getEntity().getSubjectId()).isEqualTo(subjectId);
+    }
+
+    @Test
+    @DisplayName("createTerm - locks the subject before rejecting a duplicate name")
+    void createTerm_rejectsDuplicateNameAfterLockingSubject() {
+        String subjectId = "subject-001";
+        String name = "SecondGMV";
+        SubjectPO subject = new SubjectPO();
+        subject.setId(subjectId);
+        when(subjectDAO.lockById(subjectId)).thenReturn(Optional.of(subject));
+        when(termDAO.existsBySubjectIdAndName(subjectId, name)).thenReturn(true);
+
+        com.dati.semantic.domain.model.Term model = new com.dati.semantic.domain.model.Term();
+        model.setSubjectId(subjectId);
+        model.setName(name);
+
+        assertThatThrownBy(() -> termService.createTerm(model))
+                .isInstanceOfSatisfying(DatiException.class,
+                        error -> assertThat(error.getCode()).isEqualTo(ErrorCode.INVALID_PARAMETER));
+        InOrder order = inOrder(subjectDAO, termDAO);
+        order.verify(subjectDAO).lockById(subjectId);
+        order.verify(termDAO).existsBySubjectIdAndName(subjectId, name);
+        verify(termDAO, never()).saveAndFlush(any());
+        verifyNoInteractions(semanticIndexService);
+    }
+
+    @Test
+    @DisplayName("createTerm - missing subject throws SM_SUBJECT_NOT_FOUND before duplicate lookup")
+    void createTerm_missingSubject_throwsSubjectNotFound() {
+        String subjectId = "missing-subject";
+        when(subjectDAO.lockById(subjectId)).thenReturn(Optional.empty());
+
+        com.dati.semantic.domain.model.Term model = new com.dati.semantic.domain.model.Term();
+        model.setSubjectId(subjectId);
+        model.setName("SecondGMV");
+
+        assertThatThrownBy(() -> termService.createTerm(model))
+                .isInstanceOfSatisfying(DatiException.class,
+                        error -> assertThat(error.getCode()).isEqualTo(ErrorCode.SM_SUBJECT_NOT_FOUND));
+        verify(termDAO, never()).existsBySubjectIdAndName(anyString(), anyString());
+        verify(termDAO, never()).saveAndFlush(any());
     }
 
     @Test

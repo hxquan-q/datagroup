@@ -140,6 +140,7 @@ defineExpose({ compact, focusList, focusDetail });
   border: 1px solid var(--stroke-default);
   border-radius: var(--radius-panel);
   background: var(--surface-default);
+  box-shadow: var(--shadow-card);
 }
 
 .master-detail--compact {
@@ -159,6 +160,7 @@ defineExpose({ compact, focusList, focusDetail });
 
 .master-detail:not(.master-detail--compact) [data-master-detail-pane="list"] {
   border-inline-end: 1px solid var(--stroke-default);
+  background: var(--surface-subtle);
 }
 
 .master-detail-header,

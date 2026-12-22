@@ -81,6 +81,7 @@ const conflicted = computed(
 <template>
   <section
     class="assistant-diff"
+    :class="{ 'is-selected': selected, 'is-conflicted': conflicted }"
     :aria-label="t('assistantChat.changeTarget', { target: diff.target })"
   >
     <header class="diff-heading">
@@ -164,7 +165,17 @@ const conflicted = computed(
   border: 1px solid var(--stroke-default);
   border-radius: var(--radius-panel);
   background: var(--surface-default);
+  box-shadow: var(--shadow-card);
   font-size: var(--font-size-support);
+  transition: border-color var(--xiaoai-motion);
+}
+
+.assistant-diff.is-selected {
+  border-color: var(--selection-border);
+}
+
+.assistant-diff.is-conflicted {
+  border-color: var(--status-danger);
 }
 
 .diff-heading,
@@ -176,7 +187,8 @@ const conflicted = computed(
 
 .diff-heading {
   flex-wrap: wrap;
-  padding: 8px;
+  padding: 10px 12px;
+  background: var(--surface-subtle);
 }
 
 .diff-target {
@@ -189,30 +201,39 @@ const conflicted = computed(
   accent-color: var(--brand-primary);
 }
 
-.diff-kind,
+.diff-kind {
+  margin-inline-start: auto;
+  padding: 1px 8px;
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--radius-pill);
+  background: var(--surface-default);
+  color: var(--ink-secondary);
+  font-weight: 500;
+}
+
 .diff-note {
+  padding: 7px 12px;
   color: var(--ink-secondary);
 }
 
-.diff-note {
-  padding: 6px 8px;
-}
-
 .diff-note.diff-alert {
+  border-block-start: 1px solid var(--stroke-default);
+  background: var(--ep-color-danger-light-9);
   color: var(--status-danger);
+  font-weight: 500;
 }
 
 .diff-secret {
   display: grid;
   gap: 4px;
-  padding: 6px 8px;
+  padding: 8px 12px;
   border-block-start: 1px solid var(--stroke-default);
 }
 
 .diff-warnings {
   display: grid;
   gap: 2px;
-  padding: 6px 8px;
+  padding: 7px 12px;
   border-block-start: 1px solid var(--stroke-default);
   color: var(--ep-color-warning);
 }
@@ -233,11 +254,21 @@ table {
 
 th,
 td {
-  padding: 6px 8px;
+  padding: 7px 12px;
   border-block-start: 1px solid var(--stroke-default);
   text-align: start;
   vertical-align: top;
   overflow-wrap: anywhere;
+}
+
+thead th {
+  font-weight: 600;
+  color: var(--ink-secondary);
+}
+
+tbody th {
+  font-weight: 500;
+  color: var(--ink-secondary);
 }
 
 th:first-child {
@@ -250,13 +281,19 @@ thead {
 
 td {
   white-space: pre-wrap;
+  font-family: var(--font-mono);
+  line-height: 1.5;
 }
 
 .diff-before {
+  border-inline-start: 1px solid var(--stroke-default);
   background: var(--ep-color-danger-light-9);
+  color: var(--ink-primary);
 }
 
 .diff-after {
+  border-inline-start: 1px solid var(--stroke-default);
   background: var(--ep-color-success-light-9);
+  color: var(--ink-primary);
 }
 </style>

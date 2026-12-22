@@ -19,7 +19,9 @@ import com.dati.semantic.domain.service.AssistantConfigService;
 import com.dati.semantic.domain.service.AssistantConversationService;
 import com.dati.semantic.domain.service.AssistantGovernedQuery;
 import com.dati.semantic.domain.service.AssistantProposalService;
+import com.dati.semantic.repository.po.AssistantMessagePO.Feedback;
 import org.junit.jupiter.api.Test;
+import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.request.async.WebAsyncTask;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
@@ -30,9 +32,12 @@ import java.util.Map;
 import java.util.function.Consumer;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsString;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -375,5 +380,227 @@ class AssistantChatControllerTest {
         } finally {
             RequestContext.clear();
         }
+    }
+
+    @Test
+    void feedbackKeepsOrdinaryRatingAndWithdrawalCallsWithoutReportFields() throws Exception {
+        var conversations = mock(AssistantConversationService.class);
+        var mvc = conversationMvc(conversations);
+        var user = mock(User.class);
+        when(user.getName()).thenReturn("alice");
+        RequestContext.setUser(user);
+        try {
+            mvc.perform(put("/v1/assistant/messages/reply-1/feedback").contentType("application/json")
+                    .content("{\"feedback\":\"UP\"}"))
+                .andExpect(status().isNoContent());
+            mvc.perform(put("/v1/assistant/messages/reply-1/feedback").contentType("application/json")
+                    .content("{\"feedback\":\"DOWN\",\"report_gap\":false,\"category\":\"WRONG_ANSWER\"}"))
+                .andExpect(status().isNoContent());
+            mvc.perform(put("/v1/assistant/messages/reply-1/feedback").contentType("application/json")
+                    .content("{\"feedback\":null}"))
+                .andExpect(status().isNoContent());
+            verify(conversations).setFeedback("alice", "reply-1", Feedback.UP);
+            verify(conversations).setFeedback("alice", "reply-1", Feedback.DOWN);
+            verify(conversations).setFeedback("alice", "reply-1", null);
+            verify(conversations, never()).setFeedback(any(), any(), any(), anyBoolean(), any(), any());
+        } finally {
+            RequestContext.clear();
+        }
+    }
+
+    @Test
+    void feedbackReportsGapForEveryLegalCategoryOnlyWhenExplicitlyRequested() throws Exception {
+        var conversations = mock(AssistantConversationService.class);
+        var mvc = conversationMvc(conversations);
+        var user = mock(User.class);
+        when(user.getName()).thenReturn("alice");
+        RequestContext.setUser(user);
+        try {
+            for (String category : List.of("WRONG_ANSWER", "MISSING_KNOWLEDGE", "QUERY_FAILED", "OTHER")) {
+                mvc.perform(put("/v1/assistant/messages/reply-1/feedback").contentType("application/json")
+                        .content("{\"feedback\":\"DOWN\",\"report_gap\":true,\"category\":\"" + category + "\"}"))
+                    .andExpect(status().isNoContent());
+                verify(conversations).setFeedback("alice", "reply-1", Feedback.DOWN, true, category, null);
+            }
+            mvc.perform(put("/v1/assistant/messages/reply-1/feedback").contentType("application/json")
+                    .content("{\"feedback\":\"DOWN\",\"report_gap\":true,\"category\":\"WRONG_ANSWER\","
+                        + "\"description\":\"wrong total\"}"))
+                .andExpect(status().isNoContent());
+            verify(conversations).setFeedback("alice", "reply-1", Feedback.DOWN, true, "WRONG_ANSWER", "wrong total");
+            verify(conversations, never()).setFeedback(any(), any(), any());
+        } finally {
+            RequestContext.clear();
+        }
+    }
+
+    @Test
+    void feedbackRejectsGapReportsThatAreNotDownOrHaveInvalidCategory() throws Exception {
+        var conversations = mock(AssistantConversationService.class);
+        var mvc = conversationMvc(conversations);
+        var user = mock(User.class);
+        when(user.getName()).thenReturn("alice");
+        RequestContext.setUser(user);
+        try {
+            for (String body : List.of(
+                "{\"feedback\":\"DOWN\",\"report_gap\":true}",
+                "{\"feedback\":\"DOWN\",\"report_gap\":true,\"category\":null}",
+                "{\"feedback\":\"DOWN\",\"report_gap\":true,\"category\":\"UNKNOWN\"}",
+                "{\"feedback\":\"DOWN\",\"report_gap\":true,\"category\":\"wrong_answer\"}",
+                "{\"feedback\":\"UP\",\"report_gap\":true,\"category\":\"WRONG_ANSWER\"}",
+                "{\"feedback\":null,\"report_gap\":true,\"category\":\"WRONG_ANSWER\"}"
+            )) {
+                mvc.perform(put("/v1/assistant/messages/reply-1/feedback").contentType("application/json")
+                        .content(body))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("CM001"));
+            }
+            verifyNoInteractions(conversations);
+        } finally {
+            RequestContext.clear();
+        }
+    }
+
+    @Test
+    void gapRequestsRejectClientSuppliedOwnershipFields() throws Exception {
+        var conversations = mock(AssistantConversationService.class);
+        var mvc = conversationMvc(conversations);
+        var user = mock(User.class);
+        when(user.getName()).thenReturn("alice");
+        RequestContext.setUser(user);
+        try {
+            for (String field : List.of(
+                "service_id", "mcp_service_id", "service_version", "version", "user_id", "created_by"
+            )) {
+                mvc.perform(put("/v1/assistant/messages/reply-1/feedback").contentType("application/json")
+                        .content("{\"feedback\":\"DOWN\",\"report_gap\":true,\"category\":\"WRONG_ANSWER\",\""
+                            + field + "\":\"forged\"}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("CM001"))
+                    .andExpect(jsonPath("$.message").value(containsString(field)));
+                mvc.perform(post("/v1/assistant/turns/turn-1/report-gap").contentType("application/json")
+                        .content("{\"category\":\"QUERY_FAILED\",\"" + field + "\":\"forged\"}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("CM001"))
+                    .andExpect(jsonPath("$.message").value(containsString(field)));
+            }
+            mvc.perform(put("/v1/assistant/messages/reply-1/feedback").contentType("application/json")
+                    .content("{\"feedback\":\"UP\",\"service_id\":\"forged\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("CM001"))
+                .andExpect(jsonPath("$.message").value(containsString("service_id")));
+            verifyNoInteractions(conversations);
+        } finally {
+            RequestContext.clear();
+        }
+    }
+
+    @Test
+    void failedTurnGapReportPostsCategoryAndOptionalDescriptionThroughTheService() throws Exception {
+        var conversations = mock(AssistantConversationService.class);
+        var mvc = conversationMvc(conversations);
+        var user = mock(User.class);
+        when(user.getName()).thenReturn("alice");
+        RequestContext.setUser(user);
+        try {
+            mvc.perform(post("/v1/assistant/turns/turn-1/report-gap").contentType("application/json")
+                    .content("{\"category\":\"QUERY_FAILED\",\"description\":\"timeout\"}"))
+                .andExpect(status().isNoContent());
+            mvc.perform(post("/v1/assistant/turns/turn-1/report-gap").contentType("application/json")
+                    .content("{\"category\":\"OTHER\"}"))
+                .andExpect(status().isNoContent());
+            verify(conversations).reportFailedGap("alice", "turn-1", "QUERY_FAILED", "timeout");
+            verify(conversations).reportFailedGap("alice", "turn-1", "OTHER", null);
+            verify(conversations, never()).setFeedback(any(), any(), any());
+            verify(conversations, never()).setFeedback(any(), any(), any(), anyBoolean(), any(), any());
+        } finally {
+            RequestContext.clear();
+        }
+    }
+
+    @Test
+    void failedTurnGapReportRejectsMissingOrInvalidCategory() throws Exception {
+        var conversations = mock(AssistantConversationService.class);
+        var mvc = conversationMvc(conversations);
+        var user = mock(User.class);
+        when(user.getName()).thenReturn("alice");
+        RequestContext.setUser(user);
+        try {
+            for (String body : List.of(
+                "{}",
+                "{\"category\":null}",
+                "{\"category\":\"UNKNOWN\"}",
+                "{\"category\":\"other\"}"
+            )) {
+                mvc.perform(post("/v1/assistant/turns/turn-1/report-gap").contentType("application/json")
+                        .content(body))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("CM001"));
+            }
+            verifyNoInteractions(conversations);
+        } finally {
+            RequestContext.clear();
+        }
+    }
+
+    @Test
+    void gapEndpointsRequireAuthenticationAndPropagateOwnershipFailures() throws Exception {
+        var conversations = mock(AssistantConversationService.class);
+        var mvc = conversationMvc(conversations);
+        try {
+            mvc.perform(put("/v1/assistant/messages/reply-1/feedback").contentType("application/json")
+                    .content("{\"feedback\":\"DOWN\",\"report_gap\":true,\"category\":\"WRONG_ANSWER\"}"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("AUTH009"));
+            mvc.perform(post("/v1/assistant/turns/turn-1/report-gap").contentType("application/json")
+                    .content("{\"category\":\"QUERY_FAILED\"}"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("AUTH009"));
+            verifyNoInteractions(conversations);
+
+            var user = mock(User.class);
+            when(user.getName()).thenReturn("alice");
+            RequestContext.setUser(user);
+            doThrow(new DatiException(ErrorCode.PERMISSION_DENIED)).when(conversations)
+                .setFeedback("alice", "reply-1", Feedback.DOWN, true, "WRONG_ANSWER", null);
+            doThrow(new DatiException(ErrorCode.NOT_FOUND)).when(conversations)
+                .reportFailedGap("alice", "turn-1", "QUERY_FAILED", null);
+            mvc.perform(put("/v1/assistant/messages/reply-1/feedback").contentType("application/json")
+                    .content("{\"feedback\":\"DOWN\",\"report_gap\":true,\"category\":\"WRONG_ANSWER\"}"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("PM001"));
+            mvc.perform(post("/v1/assistant/turns/turn-1/report-gap").contentType("application/json")
+                    .content("{\"category\":\"QUERY_FAILED\"}"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("CM002"));
+        } finally {
+            RequestContext.clear();
+        }
+    }
+
+    @Test
+    void otherAssistantEndpointsKeepGlobalUnknownPropertyHandling() throws Exception {
+        var conversations = mock(AssistantConversationService.class);
+        when(conversations.create("alice", AssistantMode.chat)).thenReturn(
+            new AssistantConversationService.Conversation("c", "title", "now", AssistantMode.chat));
+        var mvc = conversationMvc(conversations);
+        var user = mock(User.class);
+        when(user.getName()).thenReturn("alice");
+        RequestContext.setUser(user);
+        try {
+            mvc.perform(post("/v1/assistant/sessions").contentType("application/json")
+                    .content("{\"mode\":\"chat\",\"service_id\":\"ignored\"}"))
+                .andExpect(status().isOk());
+            verify(conversations).create("alice", AssistantMode.chat);
+        } finally {
+            RequestContext.clear();
+        }
+    }
+
+    private MockMvc conversationMvc(AssistantConversationService conversations) {
+        var controller = new AssistantChatController(mock(AssistantChatService.class), conversations,
+            mock(AssistantProposalService.class), mock(AssistantTurnStream.class),
+            mock(AssistantGovernedQuery.class), config());
+        return MockMvcBuilders.standaloneSetup(controller)
+            .setControllerAdvice(new GlobalExceptionHandler()).build();
     }
 }

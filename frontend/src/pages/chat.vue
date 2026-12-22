@@ -9,10 +9,14 @@ import { confirm } from "~/composables/confirm";
 import { useI18n } from "vue-i18n";
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from "vue-router";
 import {
+  canReportFailureGap,
   listAssistantCapabilities,
   listAssistantConversations,
+  reportAssistantGap,
+  resolveFeedbackAction,
   setAssistantFeedback,
   type AssistantFeedback,
+  type AssistantGapReport,
   type AssistantReasoningEffort,
   type AssistantTurn,
 } from "~/api/assistantChat";
@@ -36,6 +40,10 @@ import ChatComposer from "~/components/chat/ChatComposer.vue";
 import ChatWelcome from "~/components/chat/ChatWelcome.vue";
 import ChatHistory from "~/components/chat/ChatHistory.vue";
 import ChatTranscript from "~/components/chat/ChatTranscript.vue";
+import ChatFeedbackDialog, {
+  type ChatFeedbackMode,
+  type ChatFeedbackSubmission,
+} from "~/components/chat/ChatFeedbackDialog.vue";
 import ConversationWorkspaceShell from "~/components/layouts/ConversationWorkspaceShell.vue";
 import type { ChatArtifact } from "~/components/chat/rich/chatArtifact";
 import { useRunningConversation } from "~/composables/useRunningConversation";
@@ -100,6 +108,42 @@ const editTarget = ref<AssistantTurn>();
 const editedText = ref("");
 const editorOpen = ref(false);
 const feedbackPending = ref(new Set<string>());
+const gapReportPending = ref(new Set<string>());
+const gapReported = ref(new Set<string>());
+type FeedbackDialogTarget =
+  | {
+      mode: "feedback";
+      conversationId: string;
+      turnId: string;
+      replyId: string;
+      turn: AssistantTurn;
+    }
+  | {
+      mode: "gap";
+      conversationId: string;
+      turnId: string;
+      turn: AssistantTurn;
+    };
+const feedbackDialog = ref<FeedbackDialogTarget>();
+const feedbackDialogPending = computed(() => {
+  const target = feedbackDialog.value;
+  if (!target) return false;
+  return target.mode === "feedback"
+    ? feedbackPending.value.has(target.replyId)
+    : gapReportPending.value.has(target.turnId);
+});
+const feedbackDialogOpen = computed({
+  get: () => !!feedbackDialog.value,
+  set: (value: boolean) => {
+    if (!value) {
+      if (feedbackDialogPending.value) return;
+      feedbackDialog.value = undefined;
+    }
+  },
+});
+const feedbackDialogMode = computed<ChatFeedbackMode>(
+  () => feedbackDialog.value?.mode ?? "feedback",
+);
 const historyControl = ref<{ $el: HTMLElement }>();
 const artifact = shallowRef<ChatArtifact>();
 const artifactRegion = ref<HTMLElement>();
@@ -222,6 +266,9 @@ const { failed: followFailed, retry: retryFollow } = useRunningConversation(
   },
 );
 const unavailable = computed(() => switching.value && loadFailed.value);
+watch([requestedId, current], () => {
+  feedbackDialog.value = undefined;
+});
 const welcome = computed(
   () =>
     !loading.value &&
@@ -432,6 +479,7 @@ async function retry(turn: AssistantTurn) {
   }
   if (current.value === id && !runningConversation.value) {
     clearPreview();
+    resetGapReport(turn);
     await send(true, turn.message, turn.id);
   }
 }
@@ -446,7 +494,15 @@ function resend() {
   if (!editTarget.value || runningConversation.value) return;
   editorOpen.value = false;
   clearPreview();
+  resetGapReport(editTarget.value);
   void send(false, editedText.value, editTarget.value.id);
+}
+
+function resetGapReport(turn: AssistantTurn) {
+  const index = turns.value.findIndex(({ id }) => id === turn.id);
+  const affected = index < 0 ? [turn] : turns.value.slice(index);
+  for (const item of affected) gapReported.value.delete(item.id);
+  feedbackDialog.value = undefined;
 }
 
 async function openPreview(item: ChatArtifact) {
@@ -481,6 +537,18 @@ async function feedback(turn: AssistantTurn, rating: NonNullable<AssistantFeedba
   const id = turn.reply_id;
   if (!id || feedbackPending.value.has(id)) return;
   const next = turn.feedback === rating ? null : rating;
+  if (resolveFeedbackAction(turn, rating) === "report-gap") {
+    const conversationId = current.value;
+    if (!conversationId || busy.value) return;
+    feedbackDialog.value = {
+      mode: "feedback",
+      conversationId,
+      turnId: turn.id,
+      replyId: id,
+      turn,
+    };
+    return;
+  }
   feedbackPending.value.add(id);
   try {
     await setAssistantFeedback(id, next);
@@ -489,6 +557,61 @@ async function feedback(turn: AssistantTurn, rating: NonNullable<AssistantFeedba
     notifyError(error, t("common.operationFailed"));
   } finally {
     feedbackPending.value.delete(id);
+  }
+}
+
+function openGapReport(turn: AssistantTurn) {
+  const conversationId = current.value;
+  if (!conversationId || busy.value || !canReportFailureGap(turn)) return;
+  if (gapReportPending.value.has(turn.id) || gapReported.value.has(turn.id)) return;
+  feedbackDialog.value = {
+    mode: "gap",
+    conversationId,
+    turnId: turn.id,
+    turn,
+  };
+}
+
+async function submitFeedbackDialog(submission: ChatFeedbackSubmission) {
+  const target = feedbackDialog.value;
+  if (!target) return;
+  if (target.mode === "feedback") {
+    if (feedbackPending.value.has(target.replyId)) return;
+    const report: AssistantGapReport | undefined =
+      submission.reportGap && submission.category
+        ? { category: submission.category, description: submission.description }
+        : undefined;
+    feedbackPending.value.add(target.replyId);
+    try {
+      await setAssistantFeedback(target.replyId, "DOWN", undefined, report);
+      if (current.value === target.conversationId) {
+        const liveTurn = turns.value.find((item) => item.reply_id === target.replyId);
+        if (liveTurn) liveTurn.feedback = "DOWN";
+      }
+      if (report) toast.success(t("chatFeedback.reportSuccess"));
+      if (feedbackDialog.value === target) feedbackDialog.value = undefined;
+    } catch (error) {
+      notifyError(error, t("common.operationFailed"));
+    } finally {
+      feedbackPending.value.delete(target.replyId);
+    }
+    return;
+  }
+  if (gapReportPending.value.has(target.turnId) || gapReported.value.has(target.turnId)) return;
+  if (!submission.category) return;
+  gapReportPending.value.add(target.turnId);
+  try {
+    await reportAssistantGap(target.turnId, {
+      category: submission.category,
+      description: submission.description,
+    });
+    gapReported.value.add(target.turnId);
+    toast.success(t("chatFeedback.gapReportSuccess"));
+    if (feedbackDialog.value === target) feedbackDialog.value = undefined;
+  } catch (error) {
+    notifyError(error, t("common.operationFailed"));
+  } finally {
+    gapReportPending.value.delete(target.turnId);
   }
 }
 </script>
@@ -609,6 +732,8 @@ async function feedback(turn: AssistantTurn, rating: NonNullable<AssistantFeedba
           :rerunning="rerunning"
           :rerun-results="rerunResults"
           :feedback-pending="feedbackPending"
+          :gap-report-pending="gapReportPending"
+          :gap-reported="gapReported"
           :queries-disabled="!mcpEnabled"
           content-class="mx-auto w-[var(--chat-content-width)] gap-6 px-0 py-6"
           full-page
@@ -617,6 +742,7 @@ async function feedback(turn: AssistantTurn, rating: NonNullable<AssistantFeedba
           @edit="openEditor"
           @retry="retry"
           @feedback="feedback"
+          @report-gap="openGapReport"
           @preview="openPreview"
         />
         <div class="composer-region" :class="{ 'welcome-composer': welcome }">
@@ -732,6 +858,12 @@ async function feedback(turn: AssistantTurn, rating: NonNullable<AssistantFeedba
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      <ChatFeedbackDialog
+        v-model="feedbackDialogOpen"
+        :mode="feedbackDialogMode"
+        :pending="feedbackDialogPending"
+        @submit="submitFeedbackDialog"
+      />
     </template>
   </ConversationWorkspaceShell>
 </template>
@@ -744,7 +876,7 @@ async function feedback(turn: AssistantTurn, rating: NonNullable<AssistantFeedba
 
 .chat-main {
   --chat-content-width: min(48rem, 100% - 2 * var(--workspace-gutter));
-  background: var(--surface-canvas);
+  background: var(--surface-default);
 }
 
 .composer-region {
@@ -763,13 +895,18 @@ async function feedback(turn: AssistantTurn, rating: NonNullable<AssistantFeedba
   border-color: var(--stroke-default);
   background: var(--surface-default);
   box-shadow: var(--shadow-composer);
-  transition: border-color 160ms ease;
+  transition:
+    border-color 160ms ease,
+    box-shadow 160ms ease;
 }
 .chat-composer :deep([data-slot="input-group"]):hover {
   border-color: var(--stroke-strong);
 }
 .chat-composer :deep([data-slot="input-group"]):focus-within {
   border-color: var(--focus-ring);
+  box-shadow:
+    0 0 0 3px color-mix(in srgb, var(--brand-primary) 14%, transparent),
+    var(--shadow-composer);
 }
 .chat-composer :deep([data-slot="input-group"] textarea) {
   min-height: 76px;

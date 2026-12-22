@@ -304,13 +304,20 @@ async function saveBehavior() {
 
 .behavior-option {
   display: grid;
+  width: 100%;
   min-inline-size: 0;
+  box-sizing: border-box;
   justify-items: start;
-  gap: 4px;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--radius-control);
+  background: var(--surface-subtle);
 }
 
 .behavior-hint {
   margin: 0;
+  max-inline-size: 100%;
   color: var(--ink-secondary);
   font-size: var(--font-size-support);
   line-height: 1.4;

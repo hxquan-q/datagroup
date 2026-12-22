@@ -337,6 +337,10 @@ const serviceAction = (line: ReleaseIssueLine) =>
   flex-wrap: wrap;
   align-items: center;
   gap: 6px 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--radius-control);
+  background: var(--surface-subtle);
 }
 .release-preflight-note,
 .release-status-copy {
@@ -360,12 +364,17 @@ const serviceAction = (line: ReleaseIssueLine) =>
   gap: 8px;
   width: 100%;
   min-height: 44px;
-  padding: 6px 4px;
+  padding: 6px 8px;
+  border-radius: var(--radius-control);
   font-weight: 600;
   text-align: start;
+  transition: background-color var(--xiaoai-motion);
 }
 .release-group-trigger:hover {
   background: var(--surface-subtle);
+}
+.release-group-trigger[data-release-selected="true"] {
+  background: var(--brand-soft);
 }
 .release-group-trigger:focus-visible {
   outline: 2px solid var(--brand-link);
@@ -374,6 +383,7 @@ const serviceAction = (line: ReleaseIssueLine) =>
 .release-group-chevron {
   color: var(--ink-secondary);
   transform: rotate(-90deg);
+  transition: transform var(--xiaoai-motion);
 }
 .release-group-trigger[data-state="open"] .release-group-chevron {
   transform: rotate(0);
@@ -402,9 +412,20 @@ const serviceAction = (line: ReleaseIssueLine) =>
   margin-top: 6px;
 }
 .release-source-list {
-  display: grid;
-  gap: 4px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
   margin-bottom: 8px;
+}
+.release-source-list li {
+  max-width: 100%;
+  padding: 4px 10px;
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--radius-control);
+  background: var(--surface-subtle);
+  color: var(--ink-primary);
+  font-size: var(--font-size-support);
   overflow-wrap: anywhere;
 }
 </style>

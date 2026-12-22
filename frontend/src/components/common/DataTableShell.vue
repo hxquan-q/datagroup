@@ -252,13 +252,57 @@ const emit = defineEmits<{
 }
 
 @media (width >= 768px) {
-  :where(.table-page) > .data-table-shell--frameless,
-  :where(.app-main > .table-page) > .data-table-shell--catalog,
-  :where([data-workspace-shell] .table-page) > .data-table-shell,
-  :where(.detail-page-content .scope-panel)
-    .data-table-shell--compact:not(.ep-dialog *, .ep-drawer *),
+  /* Catalog, workspace and subject sub-tab tables sit on a crisp white card surface lifted off the canvas. */
+  :where(.app-main > .table-page) > .data-table-shell--catalog:not(.data-table-shell--frameless),
+  :where([data-workspace-shell] .table-page) > .data-table-shell:not(.data-table-shell--frameless),
   :where(.detail-page-content)
-    .data-table-shell:not(.data-table-shell--compact, .ep-dialog *, .ep-drawer *) {
+    .data-table-shell:not(
+      .data-table-shell--compact,
+      .data-table-shell--frameless,
+      .ep-dialog *,
+      .ep-drawer *
+    ) {
+    overflow: clip;
+    border: 1px solid var(--stroke-default);
+    border-radius: var(--radius-panel);
+    background: var(--surface-default);
+    box-shadow: var(--shadow-card);
+
+    .data-table-toolbar,
+    .data-table-footer {
+      border-inline: 0;
+      border-radius: 0;
+      box-shadow: none;
+    }
+
+    .data-table-toolbar {
+      padding-inline: 16px;
+      border-block-start: 0;
+      border-block-end: 1px solid var(--stroke-default);
+      background: var(--surface-default);
+    }
+
+    .data-table-footer {
+      min-height: 40px;
+      padding-block: 4px;
+      padding-inline: 16px;
+      border-block-start: 1px solid var(--stroke-default);
+      border-block-end: 0;
+      background: var(--surface-default);
+    }
+
+    .total-text {
+      font-size: var(--font-size-support);
+    }
+
+    .data-table-pagination {
+      --ep-pagination-bg-color: transparent;
+      --ep-pagination-button-disabled-bg-color: transparent;
+    }
+  }
+
+  /* Frameless shells stay flush without adding a card frame. */
+  :where(.table-page) > .data-table-shell--frameless {
     overflow: visible;
     border: 0;
     border-radius: 0;
@@ -295,10 +339,6 @@ const emit = defineEmits<{
     .data-table-pagination {
       --ep-pagination-bg-color: transparent;
       --ep-pagination-button-disabled-bg-color: transparent;
-    }
-
-    &:not(.data-table-shell--frameless, :has(> .data-table-toolbar)) .data-table-body {
-      border-block-start: 1px solid var(--stroke-default);
     }
   }
 }

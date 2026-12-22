@@ -25,14 +25,16 @@
   border: 1px solid var(--stroke-default);
   border-radius: var(--radius-panel);
   background: var(--surface-default);
+  box-shadow: var(--shadow-card-hover);
 }
 .auth-brand {
   display: flex;
   align-items: center;
   gap: 8px;
   margin-bottom: 24px;
-  color: var(--ink-primary);
+  color: var(--ink-heading);
   font-size: var(--font-size-section);
   font-weight: 600;
+  letter-spacing: -0.01em;
 }
 </style>

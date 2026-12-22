@@ -396,7 +396,10 @@ const draftText = (entry: SubjectService) => {
   font-size: var(--font-size-support);
 }
 .impact-outcome {
-  border-block-end: 1px solid var(--stroke-default);
+  padding: 10px 12px;
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--radius-control);
+  background: var(--surface-subtle);
 }
 .impact-reasons,
 .impact-services {
@@ -413,13 +416,18 @@ const draftText = (entry: SubjectService) => {
   gap: 8px;
   width: 100%;
   min-height: 42px;
-  padding: 6px 4px;
+  padding: 6px 8px;
+  border-radius: var(--radius-control);
   color: var(--ink-primary);
   font-weight: 600;
   text-align: start;
+  transition: background-color var(--xiaoai-motion);
 }
 .impact-reason-trigger:hover {
   background: var(--surface-subtle);
+}
+.impact-reason-trigger[data-preflight-selected="true"] {
+  background: var(--brand-soft);
 }
 .impact-reason-trigger:focus-visible {
   outline: 2px solid var(--brand-link);
@@ -428,6 +436,7 @@ const draftText = (entry: SubjectService) => {
 .impact-reason-chevron {
   color: var(--ink-secondary);
   transform: rotate(-90deg);
+  transition: transform var(--xiaoai-motion);
 }
 .impact-reason-trigger[data-state="open"] .impact-reason-chevron {
   transform: rotate(0);
@@ -476,8 +485,13 @@ const draftText = (entry: SubjectService) => {
 .impact-services > li {
   display: grid;
   gap: 8px;
-  padding: 10px 0;
+  padding: 12px 10px;
+  border-radius: var(--radius-control);
   min-width: 0;
+  transition: background-color var(--xiaoai-motion);
+}
+.impact-services > li:hover {
+  background: var(--surface-subtle);
 }
 .impact-service-name {
   display: flex;
@@ -488,6 +502,7 @@ const draftText = (entry: SubjectService) => {
 .impact-service-name > a {
   min-width: 0;
   color: var(--brand-link);
+  font-weight: 600;
   overflow-wrap: anywhere;
 }
 .impact-service-facts {

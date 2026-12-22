@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useLocalStorage, useMediaQuery } from "@vueuse/core";
+import { useEventBus, useLocalStorage, useMediaQuery } from "@vueuse/core";
 import { computed, nextTick, provide, ref, shallowRef, watch } from "vue";
 import { Menu } from "@lucide/vue";
 import { useRoute } from "vue-router";
@@ -25,7 +25,11 @@ import { isDark } from "~/composables/dark";
 import { useSystemStore } from "~/stores/system";
 import { useAuthStore } from "~/stores/auth";
 import { workspaceBreadcrumbs } from "~/composables/workspaceBreadcrumbs";
-import { useAssistantDock } from "~/composables/useAssistantDock";
+import {
+  assistantDockLaunch,
+  type AssistantDockLaunchPayload,
+  useAssistantDock,
+} from "~/composables/useAssistantDock";
 
 const systemStore = useSystemStore();
 const authStore = useAuthStore();
@@ -40,6 +44,12 @@ const assistantAvailable = computed(
   () => authStore.isLoggedIn && !isAuthPage.value && !isAskDataPage.value,
 );
 const dock = useAssistantDock(assistantAvailable);
+const dockLaunchBus = useEventBus<AssistantDockLaunchPayload>(assistantDockLaunch);
+dockLaunchBus.on(() => {
+  if (assistantAvailable.value) {
+    dock.open.value = true;
+  }
+});
 const assistantReading = ref(false);
 const assistantOwnsContent = computed(
   () => dock.open.value && (dock.mobile.value || assistantReading.value),

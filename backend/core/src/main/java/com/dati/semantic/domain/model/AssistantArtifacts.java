@@ -44,13 +44,21 @@ public record AssistantArtifacts(List<Source> sources, List<QueryResult> results
         }
     }
 
-    /** Services and subjects whose content could inform a persisted answer. */
-    public record ReadScope(Set<String> serviceIds, Set<String> subjectIds) {
-        public static final ReadScope EMPTY = new ReadScope(Set.of(), Set.of());
+    /**
+     * Services and subjects whose content could inform a persisted answer. {@code editServiceIds} names
+     * services whose internal chat feedback the answer relied on, so viewing it requires service EDIT.
+     */
+    public record ReadScope(Set<String> serviceIds, Set<String> subjectIds, Set<String> editServiceIds) {
+        public static final ReadScope EMPTY = new ReadScope(Set.of(), Set.of(), Set.of());
+
+        public ReadScope(Set<String> serviceIds, Set<String> subjectIds) {
+            this(serviceIds, subjectIds, Set.of());
+        }
 
         public ReadScope {
-            serviceIds = Set.copyOf(serviceIds);
-            subjectIds = Set.copyOf(subjectIds);
+            serviceIds = serviceIds == null ? Set.of() : Set.copyOf(serviceIds);
+            subjectIds = subjectIds == null ? Set.of() : Set.copyOf(subjectIds);
+            editServiceIds = editServiceIds == null ? Set.of() : Set.copyOf(editServiceIds);
         }
     }
 

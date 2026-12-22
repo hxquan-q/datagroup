@@ -35,9 +35,10 @@ watch(
 <style scoped>
 .code-block {
   min-width: 0;
-  border: 1px solid var(--ep-border-color-lighter);
+  overflow: hidden;
+  border: 1px solid var(--stroke-default);
   border-radius: var(--radius-control);
-  background: var(--surface-subtle);
+  background: var(--surface-default);
 }
 
 .code-block-heading {
@@ -46,8 +47,9 @@ watch(
   align-items: center;
   justify-content: space-between;
   gap: 6px 12px;
-  padding: 4px 8px 4px 12px;
-  border-bottom: 1px solid var(--ep-border-color-lighter);
+  padding: 6px 8px 6px 12px;
+  border-bottom: 1px solid var(--stroke-default);
+  background: var(--surface-subtle);
   font-size: var(--font-size-support);
 }
 
@@ -64,7 +66,8 @@ watch(
   max-width: 100%;
   overflow-x: auto;
   margin: 0;
-  padding: 10px 12px;
+  padding: 12px;
+  background: var(--surface-default);
   font: 12px/1.6 var(--font-mono);
 }
 

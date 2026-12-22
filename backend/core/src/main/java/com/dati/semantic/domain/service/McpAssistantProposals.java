@@ -248,7 +248,8 @@ public class McpAssistantProposals implements AssistantProposalHandler {
                 ENABLED.equals(proposal.proposedValue()));
             case "mcp_publish" -> {
                 String note = JsonUtils.parseJson(proposal.proposedValue()).path("release_note").asText("");
-                publisher.publish(id, note.isEmpty() ? null : note);
+                var published = publisher.publish(id, note.isEmpty() ? null : note);
+                return published == null ? null : published.getId();
             }
             case "mcp_service_disable" -> publisher.disable(id);
             case "mcp_service_enable" -> publisher.enable(id);
@@ -294,6 +295,7 @@ public class McpAssistantProposals implements AssistantProposalHandler {
         result.put("description", Objects.requireNonNullElse(service.getDescription(), ""));
         result.put("status", service.getStatus().name());
         result.put("endpoint_path", assembler.endpointPath(service.getCode()));
+        result.put("active_version_id", service.getActiveVersionId());
         result.put("active_version_number", service.getActiveVersionNumber());
         result.put("scopes", dataScopes.getDataScope(serviceId).stream().map(scope -> {
             Map<String, Object> item = ref(scope);

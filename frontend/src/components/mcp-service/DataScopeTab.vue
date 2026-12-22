@@ -2,13 +2,7 @@
 import { computed, onMounted, ref, watch } from "vue";
 import { ElMessageBox } from "element-plus";
 import { useI18n } from "vue-i18n";
-import {
-  CircleAlert,
-  Trash2 as Delete,
-  SquarePen as Edit,
-  Menu as IconMenu,
-  Plus,
-} from "@lucide/vue";
+import { CircleAlert, Trash2, Pencil, Menu, Plus, Database } from "@lucide/vue";
 import type { DataScopeAccessMode, DataScopeItem } from "~/api/mcp-service";
 import { getDataScope, saveDataScope } from "~/api/mcp-service";
 import { notifyError } from "~/api/http";
@@ -183,8 +177,8 @@ onMounted(() => {
       >
         <div class="flex min-w-0 flex-1 items-start gap-3">
           <el-icon class="scope-icon">
-            <span v-if="item.scope_type === 'DATA_SOURCE'" class="icon-[codicon--database]"></span>
-            <IconMenu v-else />
+            <Database v-if="item.scope_type === 'DATA_SOURCE'" aria-hidden="true" />
+            <Menu v-else aria-hidden="true" />
           </el-icon>
           <div class="flex min-w-0 flex-col gap-1.5">
             <div class="flex min-w-0 items-center gap-2">
@@ -231,7 +225,7 @@ onMounted(() => {
                   >
                     {{ accessSchemas(item).join(", ") }}
                   </span>
-                  <el-icon class="pill-icon"><Edit /></el-icon>
+                  <el-icon class="pill-icon"><Pencil /></el-icon>
                 </button>
               </template>
               <StatusBadge v-else>{{ t("mcpService.dataScope.subjectScope") }}</StatusBadge>
@@ -244,7 +238,7 @@ onMounted(() => {
             link
             class="scope-remove"
             type="danger"
-            :icon="Delete"
+            :icon="Trash2"
             :disabled="saving"
             @click="handleRemove(index)"
           >
@@ -272,14 +266,27 @@ onMounted(() => {
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 8px 12px;
-  padding-block: 8px;
+  margin-inline: 0;
+  padding: 12px 8px;
+  border-radius: var(--radius-control);
+  transition: background-color var(--xiaoai-motion);
+}
+
+.scope-entry:hover {
+  background: var(--surface-subtle);
 }
 
 .scope-icon {
-  width: 18px;
-  height: 20px;
+  display: inline-flex;
+  width: 30px;
+  height: 30px;
   flex: 0 0 auto;
-  color: var(--ink-secondary);
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--radius-control);
+  background: var(--surface-subtle);
+  color: var(--brand-link);
 }
 
 .scope-name {
@@ -307,30 +314,33 @@ onMounted(() => {
   gap: 6px;
   padding: 2px 8px;
   border-radius: var(--radius-control);
-  border: 1px solid var(--ep-border-color-light);
-  background-color: var(--ep-fill-color-blank);
-  color: var(--ep-text-color-regular);
+  border: 1px solid var(--stroke-default);
+  background-color: var(--surface-default);
+  color: var(--ink-primary);
   font-size: var(--font-size-support);
   line-height: 20px;
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition:
+    border-color var(--xiaoai-motion),
+    background-color var(--xiaoai-motion),
+    color var(--xiaoai-motion);
 }
 
 .scope-access-pill:hover {
-  border-color: var(--ep-color-primary);
-  color: var(--ep-color-primary);
-  background-color: var(--ep-color-primary-light-9);
+  border-color: var(--selection-border);
+  background-color: var(--brand-soft);
+  color: var(--brand-link);
 }
 
 .scope-access-pill.schema-scope {
-  border-color: var(--ep-color-primary-light-5);
-  background-color: var(--ep-color-primary-light-9);
-  color: var(--ep-color-primary-dark-2);
+  border-color: var(--selection-border);
+  background-color: var(--brand-soft);
+  color: var(--brand-link);
 }
 
 .scope-access-pill.schema-scope:hover {
-  border-color: var(--ep-color-primary);
-  background-color: var(--ep-color-primary-light-8);
+  border-color: var(--brand-primary);
+  background-color: var(--brand-soft);
 }
 
 .pill-text {
@@ -344,7 +354,7 @@ onMounted(() => {
 }
 
 .scope-access-pill:hover .pill-icon {
-  color: var(--ep-color-primary);
+  color: var(--brand-link);
 }
 
 .schema-badge {
@@ -352,7 +362,7 @@ onMounted(() => {
   border-radius: var(--radius-control);
   background-color: var(--ep-bg-color);
   border: 1px solid var(--ep-color-primary-light-7);
-  color: var(--ep-color-primary);
+  color: var(--brand-link);
   font-family: var(--font-mono);
   font-size: var(--font-size-support);
   min-width: 0;

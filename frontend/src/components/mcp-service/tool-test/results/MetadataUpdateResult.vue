@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { useI18n } from "vue-i18n";
-import { CircleCheck as CircleCheckFilled, CircleX as CircleCloseFilled } from "@lucide/vue";
+import { CircleCheck, CircleX } from "@lucide/vue";
 import type { MetadataUpdateData, MetadataUpdateResult as ResultItem } from "~/api/mcp-tool-test";
 
 const props = defineProps<{ data: MetadataUpdateData }>();
@@ -64,10 +64,10 @@ const isItemUnchanged = (r: ResultItem) => {
           :class="{ 'header-failed': !r.success }"
         >
           <el-icon v-if="r.success" class="text-[var(--ep-color-success)] text-sm">
-            <CircleCheckFilled />
+            <CircleCheck />
           </el-icon>
           <el-icon v-else class="text-[var(--ep-color-danger)] text-sm">
-            <CircleCloseFilled />
+            <CircleX />
           </el-icon>
 
           <StatusBadge>
@@ -185,7 +185,7 @@ const isItemUnchanged = (r: ResultItem) => {
               <div
                 class="diff-box p-2 rounded bg-[var(--ep-bg-color)] border border-[var(--ep-color-primary-light-8)]"
               >
-                <div class="text-xs font-medium text-[var(--ep-color-primary)] mb-1">
+                <div class="text-xs font-medium text-[var(--brand-link)] mb-1">
                   {{ t("mcpService.toolTest.newValue") }}
                 </div>
                 <p
@@ -246,7 +246,7 @@ const isItemUnchanged = (r: ResultItem) => {
               <div
                 class="diff-box p-2 rounded bg-[var(--ep-bg-color)] border border-[var(--ep-color-primary-light-8)]"
               >
-                <div class="text-xs font-medium text-[var(--ep-color-primary)] mb-1">
+                <div class="text-xs font-medium text-[var(--brand-link)] mb-1">
                   {{ t("mcpService.toolTest.newValue") }}
                 </div>
                 <div v-if="r.new?.aliases?.length" class="flex flex-wrap gap-1">
@@ -297,6 +297,6 @@ const isItemUnchanged = (r: ResultItem) => {
   background: var(--ep-fill-color-darker);
   padding: 1px 6px;
   border-radius: var(--radius-control);
-  font-size: 12px;
+  font-size: var(--font-size-support);
 }
 </style>

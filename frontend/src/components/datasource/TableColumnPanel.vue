@@ -506,8 +506,10 @@ function openValues(column: TableColumnVO) {
   align-items: baseline;
   gap: 12px;
   margin: 0;
+  color: var(--ink-heading);
   font-size: var(--font-size-section);
   font-weight: 600;
+  letter-spacing: -0.01em;
   line-height: 1.35;
 }
 
@@ -552,7 +554,7 @@ function openValues(column: TableColumnVO) {
 .panel-facts {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 32px;
+  gap: 4px 28px;
   margin: 0;
   font-size: var(--font-size-body);
   line-height: 22px;
@@ -561,11 +563,12 @@ function openValues(column: TableColumnVO) {
 .panel-facts > div {
   display: flex;
   min-width: 0;
+  align-items: baseline;
   gap: 8px;
 }
 
 .panel-facts dt {
-  color: var(--ep-text-color-secondary);
+  color: var(--ink-secondary);
 }
 
 .panel-facts dd {
@@ -573,7 +576,8 @@ function openValues(column: TableColumnVO) {
   max-width: 36ch;
   margin: 0;
   overflow: hidden;
-  color: var(--ep-text-color-primary);
+  color: var(--ink-primary);
+  font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -585,6 +589,7 @@ function openValues(column: TableColumnVO) {
   justify-content: space-between;
   gap: 12px;
   padding-block: 16px 12px;
+  border-block-end: 1px solid var(--stroke-default);
 }
 
 .panel-search {
@@ -595,13 +600,16 @@ function openValues(column: TableColumnVO) {
 }
 
 .panel-search :deep(.ep-input__wrapper) {
+  border: 1px solid var(--stroke-default);
   border-radius: var(--radius-control);
-  background: var(--ep-fill-color-light);
+  background: var(--surface-default);
   box-shadow: none;
+  transition: border-color var(--xiaoai-motion);
 }
 
 .panel-search :deep(.ep-input__wrapper.is-focus) {
-  box-shadow: 0 0 0 1px var(--ep-color-primary) inset;
+  border-color: var(--brand-primary);
+  box-shadow: none;
 }
 
 /* 分段控件与搜索框同高 32px，靠右放在同一行 */

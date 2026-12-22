@@ -145,8 +145,13 @@ function trendPoints(index: number) {
   min-width: 0;
   padding: 16px;
   cursor: default;
+  transition:
+    border-color var(--xiaoai-motion),
+    box-shadow var(--xiaoai-motion);
 }
 .mcp-card:hover {
+  border-color: var(--selection-border);
+  box-shadow: var(--shadow-card-hover);
   transform: none;
 }
 .mcp-card-heading {
@@ -181,7 +186,7 @@ function trendPoints(index: number) {
 }
 .mcp-card-code {
   margin-block: 2px 8px;
-  color: var(--ink-secondary);
+  color: var(--ink-muted);
   font-size: var(--font-size-support);
   overflow-wrap: anywhere;
   white-space: normal;
@@ -200,8 +205,10 @@ function trendPoints(index: number) {
 }
 
 .mcp-card-telemetry-count {
+  color: var(--ink-heading);
   font-size: var(--font-size-section);
-  letter-spacing: normal;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
   line-height: 1.25;
 }
 

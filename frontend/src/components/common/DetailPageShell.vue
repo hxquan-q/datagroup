@@ -144,7 +144,7 @@ watch(
   color: var(--ink-heading);
   font-size: var(--font-size-page);
   font-weight: 600;
-  letter-spacing: 0;
+  letter-spacing: -0.015em;
   line-height: 1.25;
   overflow-wrap: anywhere;
   text-wrap: balance;
@@ -202,7 +202,8 @@ watch(
   min-width: 0;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 14px;
+  gap: 8px 16px;
+  padding-block-start: 2px;
   color: var(--ink-secondary);
   font-size: var(--font-size-support);
 }
@@ -225,7 +226,7 @@ watch(
   }
 }
 
-@media (max-width: 768px) {
+@media (width < 768px) {
   .detail-shell {
     flex-direction: column;
     padding: 2px 0 0;

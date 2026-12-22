@@ -2,8 +2,13 @@
 import { defineAsyncComponent } from "vue";
 import { useI18n } from "vue-i18n";
 import { RouterLink } from "vue-router";
-import { Copy, Link, Pencil, RotateCcw, ThumbsDown, ThumbsUp } from "@lucide/vue";
-import type { AssistantFeedback, AssistantRerun, AssistantTurn } from "~/api/assistantChat";
+import { Copy, Flag, Link, Pencil, RotateCcw, ThumbsDown, ThumbsUp } from "@lucide/vue";
+import {
+  canReportFailureGap,
+  type AssistantFeedback,
+  type AssistantRerun,
+  type AssistantTurn,
+} from "~/api/assistantChat";
 import Message from "~/components/ai-elements/message/Message.vue";
 import MessageAction from "~/components/ai-elements/message/MessageAction.vue";
 import MessageActions from "~/components/ai-elements/message/MessageActions.vue";
@@ -29,6 +34,8 @@ interface Props {
   latest?: boolean;
   busy?: boolean;
   feedbackPending?: boolean;
+  gapReportPending?: boolean;
+  gapReported?: boolean;
   processOpen?: boolean;
   queriesDisabled?: boolean;
 }
@@ -39,6 +46,7 @@ const emit = defineEmits<{
   edit: [];
   retry: [];
   feedback: [rating: NonNullable<AssistantFeedback>];
+  reportGap: [];
   preview: [artifact: ChatArtifact];
 }>();
 const { t } = useI18n();
@@ -74,12 +82,12 @@ const { t } = useI18n();
         <MessageResponse v-else-if="turn.reply" :content="turn.reply" />
       </MessageContent>
     </Message>
-    <p v-if="turn.status === 'FAILED' && showFailure" class="text-xs text-muted-foreground">
+    <p v-if="turn.status === 'FAILED' && showFailure" class="turn-failed-notice" role="status">
       {{ t("assistantChat.turnFailed") }}
     </p>
     <div
       v-if="turn.artifacts.sources.length"
-      class="flex flex-wrap gap-1"
+      class="flex flex-wrap gap-1.5"
       :aria-label="t('assistantChat.sources')"
     >
       <RouterLink
@@ -89,7 +97,7 @@ const { t } = useI18n();
         :title="source.label"
         class="source-chip"
       >
-        <Link :size="13" /><span>{{ source.label }}</span>
+        <Link :size="13" aria-hidden="true" /><span>{{ source.label }}</span>
       </RouterLink>
     </div>
     <template v-if="!fullPage || !turn.reply">
@@ -130,7 +138,7 @@ const { t } = useI18n();
     <slot name="proposals" :proposals="turn.proposals" />
     <MessageActions
       v-if="fullPage"
-      class="turn-actions -ms-1.5 w-fit gap-0.5 text-muted-foreground motion-safe:transition-opacity"
+      class="turn-actions mt-0.5 -ms-1.5 w-fit gap-1 text-muted-foreground motion-safe:transition-opacity"
       :class="{ 'turn-actions--latest': latest }"
     >
       <MessageAction
@@ -138,7 +146,7 @@ const { t } = useI18n();
         :tooltip="t('assistantChat.copyReply')"
         @click="emit('copy')"
       >
-        <Copy :size="15" />
+        <Copy :size="15" aria-hidden="true" />
       </MessageAction>
       <template v-if="turn.reply_id && turn.reply">
         <MessageAction
@@ -147,7 +155,7 @@ const { t } = useI18n();
           :disabled="feedbackPending || busy"
           class="rating"
           @click="emit('feedback', 'UP')"
-          ><ThumbsUp :size="15"
+          ><ThumbsUp :size="15" aria-hidden="true"
         /></MessageAction>
         <MessageAction
           :tooltip="t('assistantChat.dislike')"
@@ -155,42 +163,79 @@ const { t } = useI18n();
           :disabled="feedbackPending || busy"
           class="rating"
           @click="emit('feedback', 'DOWN')"
-          ><ThumbsDown :size="15"
+          ><ThumbsDown :size="15" aria-hidden="true"
         /></MessageAction>
+      </template>
+      <template v-if="canReportFailureGap(turn)">
+        <MessageAction
+          :tooltip="gapReported ? t('chatFeedback.reported') : t('chatFeedback.reportFailure')"
+          :disabled="busy || gapReportPending || gapReported"
+          @click="emit('reportGap')"
+        >
+          <Flag :size="15" aria-hidden="true" />
+        </MessageAction>
+        <span v-if="gapReported" class="px-1 text-xs text-muted-foreground" role="status">{{
+          t("chatFeedback.reported")
+        }}</span>
       </template>
       <MessageAction
         :tooltip="t('assistantChat.retryTurn')"
         :disabled="busy"
         @click="emit('retry')"
       >
-        <RotateCcw :size="15" />
+        <RotateCcw :size="15" aria-hidden="true" />
       </MessageAction>
       <MessageAction :tooltip="t('assistantChat.editTurn')" :disabled="busy" @click="emit('edit')">
-        <Pencil :size="15" />
+        <Pencil :size="15" aria-hidden="true" />
       </MessageAction>
     </MessageActions>
   </article>
 </template>
 
 <style scoped>
+.turn-failed-notice {
+  margin: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--radius-control);
+  background: var(--surface-subtle);
+  color: var(--ink-secondary);
+  font-size: var(--font-size-support);
+  line-height: 1.5;
+}
+
 .source-chip {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  border: 1px solid var(--border);
+  gap: 5px;
+  border: 1px solid var(--stroke-default);
   border-radius: var(--radius-pill);
-  padding: 4px 8px;
+  padding: 4px 10px;
+  background: var(--surface-default);
+  color: var(--ink-secondary);
   font-size: var(--font-size-support);
+  line-height: 1.4;
+  text-decoration: none;
+  transition:
+    background-color var(--xiaoai-motion),
+    border-color var(--xiaoai-motion),
+    color var(--xiaoai-motion);
 }
 
 .source-chip:hover {
-  color: var(--ep-color-primary);
-  border-color: var(--ep-color-primary);
+  background: var(--brand-soft);
+  border-color: var(--selection-border);
+  color: var(--brand-link);
+}
+
+.source-chip:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
 }
 
 .rating[aria-pressed="true"] {
-  color: var(--ep-color-primary);
-  background: var(--ep-color-primary-light-9);
+  background: var(--brand-soft);
+  color: var(--brand-link);
 }
 
 @media (hover: hover) {

@@ -159,7 +159,7 @@ useMutationObserver(body, readHeadings, { childList: true, subtree: true, charac
 .answer-outline a {
   display: inline-block;
   padding-block: 2px;
-  color: var(--ep-color-primary);
+  color: var(--brand-link);
   overflow-wrap: anywhere;
 }
 

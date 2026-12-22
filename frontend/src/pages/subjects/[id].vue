@@ -209,7 +209,11 @@ async function runValidations() {
         </template>
         <template v-if="subject && validationEditable" #actions>
           <el-button
-            :type="isMetrics ? 'default' : 'primary'"
+            :type="
+              isMetrics || segment === 'dictionary' || segment === 'validation'
+                ? 'default'
+                : 'primary'
+            "
             round
             :loading="running"
             :disabled="!validationSummary?.enabled"

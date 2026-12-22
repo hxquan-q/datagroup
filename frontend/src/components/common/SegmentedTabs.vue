@@ -138,7 +138,7 @@ useResizeObserver(tablist, revealActiveTab);
   min-width: 18px;
   padding: 1px 6px;
   border-radius: var(--radius-pill);
-  background: var(--surface-default);
+  background: var(--surface-subtle);
   color: var(--ink-secondary);
   font-family: var(--font-mono);
   font-size: var(--font-size-support);

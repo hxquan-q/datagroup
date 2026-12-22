@@ -2,6 +2,7 @@
 import { computed, nextTick, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useI18n } from "vue-i18n";
+import { toast } from "vue-sonner";
 import { useQuery, useQueryClient } from "@tanstack/vue-query";
 import { useElementSize, useEventBus } from "@vueuse/core";
 import { DialogContent, DialogDescription, DialogPortal, DialogRoot, DialogTitle } from "reka-ui";
@@ -31,6 +32,7 @@ import {
   assistantChatKeys,
   datasourceKeys,
   mcpDirectoryKeys,
+  mcpQaLogKeys,
   mcpReleaseKeys,
   ontologyKeys,
   relationColumnKeys,
@@ -48,11 +50,18 @@ import { useDictionaryImport } from "~/components/subject/useDictionaryImport";
 import ChatComposer from "~/components/chat/ChatComposer.vue";
 import ChatTranscript from "~/components/chat/ChatTranscript.vue";
 import { useAssistantChat } from "~/composables/useAssistantChat";
-import { assistantWorkspaceChange, minDockWidth } from "~/composables/useAssistantDock";
+import {
+  assistantDockLaunch,
+  assistantWorkspaceChange,
+  minDockWidth,
+  type AssistantDockLaunchPayload,
+} from "~/composables/useAssistantDock";
 import { useAuthStore } from "~/stores/auth";
 import { assistantPage } from "./assistantRoute";
 import AssistantProposalReview from "./AssistantProposalReview.vue";
 import { dictionaryAfter, type ReviewProposal } from "./assistantDiff";
+import { handleDockLaunch } from "./dockLaunch";
+import { executeProposalBatch } from "./proposalBatch";
 
 const { t } = useI18n();
 const route = useRoute();
@@ -125,6 +134,8 @@ const chips = computed(() => [
 ]);
 const queryClient = useQueryClient();
 const workspaceChanges = useEventBus(assistantWorkspaceChange);
+const dockLaunches = useEventBus<AssistantDockLaunchPayload>(assistantDockLaunch);
+const pendingLaunch = ref<AssistantDockLaunchPayload | null>(null);
 const batchBusy = ref(false);
 const prompts = computed(() =>
   page.value.kind === "general"
@@ -246,6 +257,44 @@ function handleSend(text: string) {
   void send(false, text);
 }
 
+async function runPendingLaunch(payload: AssistantDockLaunchPayload) {
+  const prompt = payload.prompt?.trim();
+  if (!prompt) return;
+  if (busy.value || loading.value) {
+    open.value = true;
+    void openReading();
+    toast.warning(t("assistantChat.busyCannotLaunch"));
+    return;
+  }
+  if (payload.startNew) {
+    newChat();
+    showHistory.value = false;
+  }
+  open.value = true;
+  await nextTick();
+  handleSend(prompt);
+}
+
+dockLaunches.on((payload) => {
+  handleDockLaunch(payload, {
+    isBusy: () => busy.value || loading.value,
+    isOpen: () => open.value,
+    setOpen: (next) => {
+      open.value = next;
+    },
+    openReading: () => {
+      void openReading();
+    },
+    setPending: (next) => {
+      pendingLaunch.value = next;
+    },
+    runLaunch: (next) => runPendingLaunch(next),
+    notifyBusy: () => {
+      toast.warning(t("assistantChat.busyCannotLaunch"));
+    },
+  });
+});
+
 /** An applied proposal can change any catalog the platform pages cache, so all of them reload. */
 function refreshWorkspace() {
   workspaceChanges.emit();
@@ -257,6 +306,7 @@ function refreshWorkspace() {
     relationColumnKeys.all,
     ontologyKeys.all,
     mcpDirectoryKeys.all,
+    mcpQaLogKeys.all,
     mcpReleaseKeys.all,
     ["assistant-diff-source"],
     ["assistant-context-metric"],
@@ -275,13 +325,14 @@ async function decideBatch(
   batchBusy.value = true;
   let changed = false;
   try {
-    for (const proposal of proposals) {
-      if (
-        ids.includes(proposal.id) &&
-        (await decide(proposal, action, secrets[proposal.id])) &&
-        action === "apply"
-      )
-        changed = true;
+    const outcome = await executeProposalBatch(proposals, ids, action, (proposal, stepAction) =>
+      decide(proposal, stepAction, secrets[proposal.id]),
+    );
+    changed = outcome.changed;
+    if (outcome.skippedIds.length > 0) {
+      toast.warning(
+        t("assistantChat.dependentProposalsSkipped", { count: outcome.skippedIds.length }),
+      );
     }
   } finally {
     if (changed) refreshWorkspace();
@@ -315,6 +366,12 @@ watch(open, async (value) => {
     return;
   }
   void loadHistory();
+  if (pendingLaunch.value) {
+    const payload = pendingLaunch.value;
+    pendingLaunch.value = null;
+    await runPendingLaunch(payload);
+    return;
+  }
   if (!props.mobile) {
     await nextTick();
     document.querySelector<HTMLElement>("#platform-assistant textarea")?.focus();
@@ -481,7 +538,7 @@ function openSettings() {
                 :aria-label="t('assistantChat.newChat')"
                 @click="startNewChat"
               >
-                <Plus :size="16" />
+                <Plus :size="16" aria-hidden="true" />
               </el-button>
               <el-button
                 link
@@ -493,7 +550,7 @@ function openSettings() {
                   loadHistory();
                 "
               >
-                <History :size="16" />
+                <History :size="16" aria-hidden="true" />
               </el-button>
               <el-button
                 v-if="isAdmin"
@@ -501,10 +558,10 @@ function openSettings() {
                 :aria-label="t('assistantChat.settings')"
                 @click="openSettings"
               >
-                <Settings :size="16" />
+                <Settings :size="16" aria-hidden="true" />
               </el-button>
               <el-button link :aria-label="t('assistantChat.close')" @click="closePanel">
-                <X :size="16" />
+                <X :size="16" aria-hidden="true" />
               </el-button>
             </div>
           </div>
@@ -563,7 +620,7 @@ function openSettings() {
                 :aria-label="t('assistantChat.rename')"
                 @click="editConversation(item, false)"
               >
-                <Pencil :size="14" />
+                <Pencil :size="14" aria-hidden="true" />
               </el-button>
               <el-button
                 link
@@ -572,7 +629,7 @@ function openSettings() {
                 :aria-label="t('assistantChat.delete')"
                 @click="editConversation(item, true)"
               >
-                <Trash2 :size="14" />
+                <Trash2 :size="14" aria-hidden="true" />
               </el-button>
             </div>
           </div>
@@ -621,10 +678,8 @@ function openSettings() {
               </template>
               <template #empty>
                 <div class="flex flex-col items-center gap-2 px-6 py-10 text-center">
-                  <div
-                    class="w-11 h-11 rounded-control bg-[var(--surface-subtle)] flex items-center justify-center"
-                  >
-                    <Sparkles :size="20" class="text-[var(--ep-color-primary)]" />
+                  <div class="assistant-idle-icon">
+                    <Sparkles :size="20" aria-hidden="true" />
                   </div>
                   <p class="text-sm font-semibold">{{ t("assistantChat.platformEmptyTitle") }}</p>
                   <p class="text-body text-muted-foreground leading-relaxed max-w-[300px]">
@@ -648,13 +703,17 @@ function openSettings() {
                   :disabled="loading || turns[turns.length - 1]?.status === 'RUNNING'"
                   @click="send(true)"
                 >
-                  <RotateCcw :size="14" class="mr-1" />{{ t("assistantChat.retry") }}
+                  <RotateCcw :size="14" class="mr-1" aria-hidden="true" />{{
+                    t("assistantChat.retry")
+                  }}
                 </el-button>
               </template>
             </ChatTranscript>
             <div v-else class="assistant-idle">
               <div class="assistant-idle-body">
-                <Sparkles :size="22" aria-hidden="true" />
+                <div class="assistant-idle-icon">
+                  <Sparkles :size="20" aria-hidden="true" />
+                </div>
                 <p class="font-semibold">
                   {{ t("assistantChat.platformEmptyTitle") }}
                 </p>
@@ -698,7 +757,7 @@ function openSettings() {
                   :aria-label="t('assistant.uploadDict')"
                   @click="pickDictFile"
                 >
-                  <Paperclip :size="15" />
+                  <Paperclip :size="15" aria-hidden="true" />
                 </el-button>
                 <input
                   ref="filePicker"
@@ -758,6 +817,7 @@ function openSettings() {
   overflow: clip;
   background: var(--surface-default);
   border-inline-start: 1px solid var(--stroke-default);
+  box-shadow: var(--shadow-card);
 }
 
 .assistant-sheet {
@@ -767,6 +827,7 @@ function openSettings() {
   width: 100%;
   height: 100dvh;
   border: 0;
+  box-shadow: none;
   padding-bottom: env(safe-area-inset-bottom);
 }
 
@@ -788,8 +849,9 @@ function openSettings() {
 .context-chips {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
-  padding: 8px 12px;
+  gap: 6px;
+  padding: 8px 14px;
+  background: var(--surface-subtle);
   border-block-end: 1px solid var(--stroke-default);
 }
 
@@ -798,9 +860,10 @@ function openSettings() {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  padding: 2px 6px;
-  border-radius: var(--radius-control);
-  background: var(--surface-subtle);
+  padding: 2px 9px;
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--radius-pill);
+  background: var(--surface-default);
   color: var(--ink-secondary);
   font-size: var(--font-size-support);
 }
@@ -810,8 +873,9 @@ function openSettings() {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 10px 14px;
-  border-bottom: 1px solid var(--border);
+  padding: 12px 16px;
+  background: var(--surface-default);
+  border-bottom: 1px solid var(--stroke-default);
 }
 
 .chat-header :deep(.ep-button + .ep-button) {
@@ -849,10 +913,21 @@ function openSettings() {
   padding: 4px 10px;
   border-radius: var(--radius-control);
   cursor: pointer;
+  transition: background-color var(--xiaoai-motion);
 }
 
 .history-row:hover {
-  background: var(--accent);
+  background: var(--surface-subtle);
+}
+
+.history-row:focus-visible,
+.history-row:has(:focus-visible) {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+
+.history-row > button:focus-visible {
+  outline: none;
 }
 
 .assistant-idle {
@@ -861,6 +936,7 @@ function openSettings() {
   flex: 1;
   place-items: center;
 }
+
 .assistant-idle-body {
   display: grid;
   max-inline-size: 21rem;
@@ -870,22 +946,37 @@ function openSettings() {
   text-align: center;
   font-size: var(--font-size-body);
 }
+
+.assistant-idle-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-pill);
+  background: var(--brand-soft);
+  color: var(--brand-link);
+}
+
 .assistant-idle-help {
   color: var(--ink-secondary);
 }
+
 @media (height < 33rem) {
   .assistant-idle-help {
     display: none;
   }
 }
+
 .context-chips,
 .chat-header,
 :deep(.chat-input) {
   flex-shrink: 0;
 }
+
 :deep(.chat-input) {
   border: none;
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--stroke-default);
   box-shadow: none;
 }
 

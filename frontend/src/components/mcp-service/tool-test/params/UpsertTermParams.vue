@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
-import { Plus, Trash2 as Delete } from "@lucide/vue";
+import { Plus, Trash2 } from "@lucide/vue";
 import { stripEmpty } from "~/utils/stripEmpty";
 import { allPages } from "~/api/http";
 import { getTermsBySubject } from "~/api/subject";
@@ -162,7 +162,7 @@ defineExpose({
           text
           type="danger"
           circle
-          :icon="Delete"
+          :icon="Trash2"
           :aria-label="t('common.delete')"
           @click="removeRow(i)"
           :disabled="form.terms.length <= 1"

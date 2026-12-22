@@ -18,6 +18,7 @@ import com.dati.semantic.repository.dao.SubjectDAO;
 import com.dati.semantic.repository.dao.MetricDAO;
 import com.dati.semantic.repository.dao.TermDAO;
 import com.dati.semantic.repository.mapper.SemanticDocumentMapper;
+import com.dati.semantic.repository.po.TermPO;
 import com.dati.semantic.search.SemanticSearchDocument;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.extern.slf4j.Slf4j;
@@ -29,9 +30,13 @@ import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -49,6 +54,12 @@ public class SemanticIndexRebuildService {
     private final ColumnValueDAO columnValueDAO;
     private final SemanticSearchEngine semanticIndexService;
     private final PermissionService permissionService;
+    private SemanticRevisionRegistry revisionRegistry;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setRevisionRegistry(SemanticRevisionRegistry revisionRegistry) {
+        this.revisionRegistry = revisionRegistry;
+    }
 
     public SemanticIndexRebuildService(SubjectDAO subjectDAO, TableInfoDAO tableInfoDAO, ColumnInfoDAO columnInfoDAO,
                                        TermDAO termDAO, MetricDAO metricDAO, ColumnValueDAO columnValueDAO,
@@ -89,13 +100,45 @@ public class SemanticIndexRebuildService {
             if (reset) {
                 semanticIndexService.reset();
             }
+            Set<String> indexedTables = new LinkedHashSet<>();
+            Set<String> indexedFields = new LinkedHashSet<>();
+            Set<String> indexedTerms = new LinkedHashSet<>();
+            Set<String> indexedValueColumns = new LinkedHashSet<>();
+            long subjects = writePages(subjectDAO::findAll,
+                    rows -> Projected.of(resourceDocuments(rows, SemanticDocumentMapper::fromSubject)));
+            long tables = writePages(tableInfoDAO::findAll, rows -> {
+                Projected projected = tableDocuments(rows);
+                indexedTables.addAll(projected.objectIds());
+                return projected;
+            });
+            long fields = writePages(columnInfoDAO::findAll, rows -> {
+                Projected projected = fieldDocuments(rows);
+                indexedFields.addAll(projected.objectIds());
+                return projected;
+            });
+            long terms = writePages(termDAO::findAll, rows -> {
+                Projected projected = termDocuments(rows);
+                indexedTerms.addAll(projected.objectIds());
+                return projected;
+            });
+            long fieldValues = writePages(columnValueDAO::findAll, rows -> {
+                Projected projected = fieldValueDocuments(rows);
+                indexedValueColumns.addAll(projected.objectIds());
+                return projected;
+            });
+            writePages(metricDAO::findAll,
+                    rows -> Projected.of(resourceDocuments(rows, SemanticDocumentMapper::fromMetric)));
             RebuildResult result = new RebuildResult(
-                    writePages(subjectDAO::findAll, rows -> resourceDocuments(rows, SemanticDocumentMapper::fromSubject)),
-                    writePages(tableInfoDAO::findAll, rows -> resourceDocuments(rows, SemanticDocumentMapper::fromTable)),
-                    writePages(columnInfoDAO::findAll, this::fieldDocuments),
-                    writePages(termDAO::findAll, rows -> resourceDocuments(rows, SemanticDocumentMapper::fromTerm)),
-                    writePages(columnValueDAO::findAll, this::fieldValueDocuments));
-            writePages(metricDAO::findAll, rows -> resourceDocuments(rows, SemanticDocumentMapper::fromMetric));
+                    subjects, tables, fields, terms, fieldValues);
+            if (revisionRegistry != null) {
+                Map<SemanticRevisionRegistry.ObjectType, Set<String>> indexed =
+                        new EnumMap<>(SemanticRevisionRegistry.ObjectType.class);
+                indexed.put(SemanticRevisionRegistry.ObjectType.TABLE, indexedTables);
+                indexed.put(SemanticRevisionRegistry.ObjectType.COLUMN, indexedFields);
+                indexed.put(SemanticRevisionRegistry.ObjectType.TERM, indexedTerms);
+                indexed.put(SemanticRevisionRegistry.ObjectType.COLUMN_VALUE, indexedValueColumns);
+                revisionRegistry.markIndexedRebuilt(indexed);
+            }
             log.info("Semantic index rebuild completed: {}", result);
             return result;
         } catch (RuntimeException e) {
@@ -105,13 +148,13 @@ public class SemanticIndexRebuildService {
     }
 
     private <T> long writePages(Function<Pageable, Page<T>> load,
-                                Function<List<T>, List<SemanticSearchDocument>> project) {
+                                Function<List<T>, Projected> project) {
         Pageable next = PageRequest.of(0, BATCH_SIZE, Sort.by(BasePO.Fields.id));
         long total = 0;
         while (next.isPaged()) {
             Page<T> page = load.apply(next);
             if (page.hasContent()) {
-                List<SemanticSearchDocument> docs = project.apply(page.getContent());
+                List<SemanticSearchDocument> docs = project.apply(page.getContent()).documents();
                 if (!docs.isEmpty()) {
                     semanticIndexService.rebuildBatch(docs);
                     total += docs.size();
@@ -122,31 +165,62 @@ public class SemanticIndexRebuildService {
         return total;
     }
 
-    private List<SemanticSearchDocument> fieldDocuments(List<ColumnInfoPO> fields) {
+    private record Projected(List<SemanticSearchDocument> documents, Set<String> objectIds) {
+        static Projected of(List<SemanticSearchDocument> documents) {
+            return new Projected(documents, Set.of());
+        }
+    }
+
+    private Projected tableDocuments(List<TableInfoPO> tables) {
+        List<SemanticSearchDocument> docs = resourceDocuments(tables, SemanticDocumentMapper::fromTable);
+        Set<String> ids = tables.stream().filter(SemanticIndexRebuildService::isActive)
+                .map(BasePO::getId)
+                .collect(Collectors.toCollection(LinkedHashSet::new));
+        return new Projected(docs, ids);
+    }
+
+    private Projected termDocuments(List<TermPO> terms) {
+        List<SemanticSearchDocument> docs = resourceDocuments(terms, SemanticDocumentMapper::fromTerm);
+        Set<String> ids = terms.stream().filter(SemanticIndexRebuildService::isActive)
+                .map(BasePO::getId)
+                .collect(Collectors.toCollection(LinkedHashSet::new));
+        return new Projected(docs, ids);
+    }
+
+    private Projected fieldDocuments(List<ColumnInfoPO> fields) {
         Map<String, TableInfoPO> tables = tablesById(fields.stream().map(ColumnInfoPO::getTableId).toList());
-        return fields.stream().filter(SemanticIndexRebuildService::isActive)
+        List<SemanticSearchDocument> docs = fields.stream().filter(SemanticIndexRebuildService::isActive)
                 .<SemanticSearchDocument>mapMulti((field, emit) -> {
                     TableInfoPO table = tables.get(field.getTableId());
                     if (table != null) {
                         emit.accept(withCreatedTime(SemanticDocumentMapper.fromField(table, field), field));
                     }
                 }).toList();
+        Set<String> ids = fields.stream().filter(SemanticIndexRebuildService::isActive)
+                .filter(field -> tables.containsKey(field.getTableId()))
+                .map(BasePO::getId)
+                .collect(Collectors.toCollection(LinkedHashSet::new));
+        return new Projected(docs, ids);
     }
 
-    private List<SemanticSearchDocument> fieldValueDocuments(List<ColumnValuePO> values) {
+    private Projected fieldValueDocuments(List<ColumnValuePO> values) {
         Map<String, ColumnInfoPO> fields = columnInfoDAO.findAllById(
                         values.stream().map(ColumnValuePO::getColumnId).distinct().toList()).stream()
                 .filter(field -> isActive(field) && field.isExtractValueEnabled())
                 .collect(Collectors.toMap(BasePO::getId, Function.identity()));
         Map<String, TableInfoPO> tables = tablesById(values.stream().map(ColumnValuePO::getTableId).toList());
-        return values.stream().<SemanticSearchDocument>mapMulti((value, emit) -> {
+        List<SemanticSearchDocument> docs = new ArrayList<>();
+        Set<String> columnIds = new LinkedHashSet<>();
+        for (ColumnValuePO value : values) {
             ColumnInfoPO field = fields.get(value.getColumnId());
             TableInfoPO table = tables.get(value.getTableId());
             if (field != null && table != null && table.getId().equals(field.getTableId())
                     && Objects.equals(table.getDataSourceId(), value.getDataSourceId())) {
-                emit.accept(withCreatedTime(SemanticDocumentMapper.fromFieldValue(field, value), value));
+                docs.add(withCreatedTime(SemanticDocumentMapper.fromFieldValue(field, value), value));
+                columnIds.add(field.getId());
             }
-        }).toList();
+        }
+        return new Projected(docs, columnIds);
     }
 
     private Map<String, TableInfoPO> tablesById(List<String> ids) {

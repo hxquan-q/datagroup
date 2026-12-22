@@ -217,8 +217,8 @@ defineExpose({ openCommands, insertPrompt });
       class="absolute bottom-full z-20 mb-2 w-[min(100%,24rem)] rounded-panel border border-border bg-popover p-1.5 text-popover-foreground shadow-md"
     >
       <p class="flex items-center gap-2 px-2 py-1.5 text-xs font-medium text-muted-foreground">
-        <Slash v-if="trigger.kind === '/'" :size="13" />
-        <AtSign v-else :size="13" />
+        <Slash v-if="trigger.kind === '/'" :size="13" aria-hidden="true" />
+        <AtSign v-else :size="13" aria-hidden="true" />
         {{ t(trigger.kind === "/" ? "assistantChat.commandMenu" : "assistantChat.service") }}
       </p>
       <ul

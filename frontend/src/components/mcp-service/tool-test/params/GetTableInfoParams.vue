@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, reactive, watch } from "vue";
 import { useI18n } from "vue-i18n";
-import { Plus, Trash2 as Delete } from "@lucide/vue";
+import { Plus, Trash2 } from "@lucide/vue";
 import { useTablePicker } from "~/composables/useTablePicker";
 
 defineProps<{ dataSources: { id: string; name: string }[] }>();
@@ -96,7 +96,7 @@ defineExpose({
           text
           type="danger"
           circle
-          :icon="Delete"
+          :icon="Trash2"
           :aria-label="t('common.delete')"
           @click="removeRow(i)"
           :disabled="form.tables.length <= 1"

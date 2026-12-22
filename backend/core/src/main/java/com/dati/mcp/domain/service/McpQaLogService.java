@@ -1,5 +1,7 @@
 package com.dati.mcp.domain.service;
 
+import com.dati.mcp.domain.model.McpQaSourceType;
+import com.dati.mcp.domain.model.McpQaTriageStatus;
 import com.dati.mcp.domain.model.param.ReportQuerySessionArgs;
 import com.dati.mcp.repository.dao.McpQaLogDAO;
 import com.dati.mcp.repository.po.McpQaLogPO;
@@ -12,17 +14,18 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
 
 /**
- * The question/answer log of a published MCP service, written by its report_query_session tool and read back by
- * admins: which clients ask what, how many turns reach an answer, and which business terms, enum codes, metrics, or
- * join paths the service's semantic base was missing.
+ * The question/answer log of a published MCP service, written by report_query_session or Experience Chat feedback
+ * and read back for governance triage.
  */
 @Slf4j
 @Service
@@ -30,6 +33,8 @@ public class McpQaLogService {
 
     /** Outcome recorded when the caller states none. */
     public static final String OUTCOME_ANSWERED = "answered";
+    /** Placeholder written to NOT NULL text fields when an expired OPEN row is redacted. */
+    public static final String REDACTED_PLACEHOLDER = "[REDACTED_AFTER_RETENTION]";
 
     private static final int QUESTION_LIMIT = 4000;
     private static final int ANSWER_LIMIT = 16000;
@@ -51,13 +56,14 @@ public class McpQaLogService {
     }
 
     /**
-     * Writes one turn to the service's log, truncating any text longer than the column holds so a long answer is
-     * recorded in part instead of failing the call. An {@code outcome} the caller leaves blank is recorded as
-     * {@value #OUTCOME_ANSWERED}.
+     * Writes one turn reported by report_query_session. Normal answered turns without semantic gaps start as
+     * {@link McpQaTriageStatus#NONE}; turns with non-blank gaps or non-answered outcomes enter {@link McpQaTriageStatus#OPEN}.
      */
     public McpQaLogPO record(String serviceId, Integer snapshotVersion, String clientIp, String clientApp,
                              String userAgent, ReportQuerySessionArgs args) {
         String outcome = blankToNull(args.outcome());
+        String resolvedOutcome = outcome == null ? OUTCOME_ANSWERED : outcome;
+        String gaps = blankToNull(truncate(args.knowledgeGaps(), GAPS_LIMIT));
         McpQaLogPO po = new McpQaLogPO();
         po.setServiceId(serviceId);
         po.setSnapshotVersion(snapshotVersion);
@@ -66,29 +72,90 @@ public class McpQaLogService {
         po.setUserAgent(truncate(userAgent, USER_AGENT_LIMIT));
         po.setQuestion(truncate(args.question(), QUESTION_LIMIT));
         po.setAnswerSummary(truncate(args.answerSummary(), ANSWER_LIMIT));
-        po.setOutcome(outcome == null ? OUTCOME_ANSWERED : outcome);
-        po.setKnowledgeGaps(blankToNull(truncate(args.knowledgeGaps(), GAPS_LIMIT)));
+        po.setOutcome(resolvedOutcome);
+        po.setKnowledgeGaps(gaps);
+        po.setSourceType(McpQaSourceType.MCP_CLIENT);
+        po.setTriageStatus(needsTriage(resolvedOutcome, gaps) ? McpQaTriageStatus.OPEN : McpQaTriageStatus.NONE);
         // saveAndFlush: the row's timestamps are database defaults, and the tool returns the stored row as its receipt.
         return qaLogDAO.saveAndFlush(po);
     }
 
-    /**
-     * One page of the service's log, newest first. {@code keyword} matches any part of a question, an answer
-     * summary, or the recorded gaps; {@code hasGaps} keeps only rows whose gaps are not blank.
-     */
-    public Page<McpQaLogPO> list(String serviceId, String keyword, String clientApp, String outcome,
-                                 Boolean hasGaps, Instant from, Instant to, Pageable pageable) {
-        permissionService.requireMcpService(serviceId, Permission.VIEW);
-        return qaLogDAO.findAll(where(serviceId, keyword, clientApp, outcome, hasGaps, from, to), pageable);
+    public static boolean needsTriage(String outcome, String knowledgeGaps) {
+        boolean hasGaps = knowledgeGaps != null && !knowledgeGaps.isBlank();
+        boolean nonAnswered = outcome != null && !OUTCOME_ANSWERED.equalsIgnoreCase(outcome);
+        return hasGaps || nonAnswered;
     }
 
-    /** Deletes turns older than the retention window (runs daily at 03:15). */
+    /**
+     * One page of the service's log, newest first. Users with VIEW-only access cannot see {@link McpQaSourceType#CHAT_FEEDBACK}
+     * rows; only service editors can read internal chat feedback.
+     */
+    public Page<McpQaLogPO> list(String serviceId, String keyword, String clientApp, String outcome,
+                                 Boolean hasGaps, McpQaTriageStatus triageStatus, Instant from, Instant to,
+                                 Pageable pageable) {
+        permissionService.requireMcpService(serviceId, Permission.VIEW);
+        boolean includeChatFeedback = permissionService.canMcpService(serviceId, Permission.EDIT);
+        return qaLogDAO.findAll(
+                where(serviceId, keyword, clientApp, outcome, hasGaps, triageStatus, from, to, includeChatFeedback),
+                pageable);
+    }
+
+    /** Reads specific logs belonging to one service, enforcing VIEW and hiding CHAT_FEEDBACK from non-editors. */
+    public List<McpQaLogPO> listByIds(String serviceId, Collection<String> ids) {
+        permissionService.requireMcpService(serviceId, Permission.VIEW);
+        if (ids == null || ids.isEmpty()) {
+            return List.of();
+        }
+        boolean includeChatFeedback = permissionService.canMcpService(serviceId, Permission.EDIT);
+        return qaLogDAO.findByServiceIdAndIdIn(serviceId, ids).stream()
+                .filter(row -> includeChatFeedback || row.getSourceType() != McpQaSourceType.CHAT_FEEDBACK)
+                .toList();
+    }
+
+    /**
+     * Deletes expired terminal logs (NONE/RESOLVED/IGNORED/WITHDRAWN) and redacts personal free text on expired
+     * OPEN logs without deleting the open backlog entry (runs daily at 03:15).
+     */
     @Scheduled(cron = "0 15 3 * * ?")
+    @Transactional
     public int cleanupExpiredData() {
         Instant cutoff = Instant.now().minus(retentionDays, ChronoUnit.DAYS);
         log.info("Cleaning up MCP QA logs older than {} (retention: {} days)", cutoff, retentionDays);
         try {
-            return qaLogDAO.deleteByCreatedAtBefore(cutoff);
+            int deleted = qaLogDAO.deleteExpiredExceptStatus(cutoff, McpQaTriageStatus.OPEN);
+            List<McpQaLogPO> expiredOpen = qaLogDAO.findExpiredByStatus(cutoff, McpQaTriageStatus.OPEN);
+            int redacted = 0;
+            for (McpQaLogPO row : expiredOpen) {
+                boolean changed = false;
+                if (!REDACTED_PLACEHOLDER.equals(row.getQuestion())) {
+                    row.setQuestion(REDACTED_PLACEHOLDER);
+                    changed = true;
+                }
+                if (!REDACTED_PLACEHOLDER.equals(row.getAnswerSummary())) {
+                    row.setAnswerSummary(REDACTED_PLACEHOLDER);
+                    changed = true;
+                }
+                if (row.getClientIp() != null) {
+                    row.setClientIp(null);
+                    changed = true;
+                }
+                if (row.getUserAgent() != null) {
+                    row.setUserAgent(null);
+                    changed = true;
+                }
+                if (row.getKnowledgeGaps() != null) {
+                    row.setKnowledgeGaps(null);
+                    changed = true;
+                }
+                if (changed) {
+                    qaLogDAO.save(row);
+                    redacted++;
+                }
+            }
+            if (redacted > 0) {
+                qaLogDAO.flush();
+            }
+            return deleted;
         } catch (Exception e) {
             log.error("Failed to clean up expired MCP QA logs: {}", e.getMessage(), e);
             return 0;
@@ -96,10 +163,14 @@ public class McpQaLogService {
     }
 
     private static Specification<McpQaLogPO> where(String serviceId, String keyword, String clientApp,
-                                                    String outcome, Boolean hasGaps, Instant from, Instant to) {
+                                                    String outcome, Boolean hasGaps, McpQaTriageStatus triageStatus,
+                                                    Instant from, Instant to, boolean includeChatFeedback) {
         String pattern = like(keyword);
         List<Specification<McpQaLogPO>> conditions = new ArrayList<>();
         conditions.add((root, query, cb) -> cb.equal(root.get(McpQaLogPO.Fields.serviceId), serviceId));
+        if (!includeChatFeedback) {
+            conditions.add((root, query, cb) -> cb.notEqual(root.get(McpQaLogPO.Fields.sourceType), McpQaSourceType.CHAT_FEEDBACK));
+        }
         if (pattern != null) {
             conditions.add((root, query, cb) -> cb.or(
                 cb.like(cb.lower(root.get(McpQaLogPO.Fields.question)), pattern, LIKE_ESCAPE),
@@ -113,6 +184,9 @@ public class McpQaLogService {
         String status = blankToNull(outcome);
         if (status != null) {
             conditions.add((root, query, cb) -> cb.equal(root.get(McpQaLogPO.Fields.outcome), status));
+        }
+        if (triageStatus != null) {
+            conditions.add((root, query, cb) -> cb.equal(root.get(McpQaLogPO.Fields.triageStatus), triageStatus));
         }
         if (Boolean.TRUE.equals(hasGaps)) {
             conditions.add((root, query, cb) -> cb.and(

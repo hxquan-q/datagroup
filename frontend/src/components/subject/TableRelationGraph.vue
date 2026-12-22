@@ -157,7 +157,7 @@ function confirmBatch() {
           </div>
           <button
             v-if="focusedTableId"
-            class="cursor-pointer rounded-full border border-[var(--ep-color-primary-light-5)] bg-[var(--ep-color-primary-light-9)] px-3 py-1 text-xs text-[var(--ep-color-primary)] shadow-sm"
+            class="cursor-pointer rounded-full border border-[var(--ep-color-primary-light-5)] bg-[var(--ep-color-primary-light-9)] px-3 py-1 text-xs text-[var(--brand-link)] shadow-sm"
             @click="clearFocus"
           >
             {{ tableName(focusedTableId)

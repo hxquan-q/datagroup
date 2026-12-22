@@ -62,8 +62,10 @@ public class ColumnController {
             @Valid @RequestBody UpdateColumnRequest request) {
         ColumnInfo columnInfo = columnAssembler.toColumnInfo(request);
         columnAssembler.fillUpdateUserFromRequest(columnInfo);
-        columnService.updateColumn(datasourceId, tableId, id, columnInfo);
-        return new IdResponse(id);
+        try (var warnings = com.dati.semantic.domain.service.IndexSyncWarningContext.begin()) {
+            columnService.updateColumn(datasourceId, tableId, id, columnInfo);
+            return new IdResponse(id, warnings.summary());
+        }
     }
 
     @PostMapping("/sync")
@@ -127,8 +129,10 @@ public class ColumnController {
             item.setSynonyms(vo.getSynonyms());
             return item;
         }).toList();
-        columnValueService.saveValues(datasourceId, tableId, columnId, items, request.getDeletedIds());
-        return new IdResponse(columnId);
+        try (var warnings = com.dati.semantic.domain.service.IndexSyncWarningContext.begin()) {
+            columnValueService.saveValues(datasourceId, tableId, columnId, items, request.getDeletedIds());
+            return new IdResponse(columnId, warnings.summary());
+        }
     }
 
 }

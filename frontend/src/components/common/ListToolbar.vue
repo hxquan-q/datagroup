@@ -56,7 +56,7 @@ const { t } = useI18n();
           class="toolbar-search"
           @clear="emit('clear')"
         >
-          <template #prefix><Search :size="16" /></template>
+          <template #prefix><Search :size="16" aria-hidden="true" /></template>
         </el-input>
         <slot />
       </div>

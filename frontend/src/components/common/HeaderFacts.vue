@@ -144,17 +144,21 @@ withDefaults(defineProps<{ items: HeaderFact[]; size?: "default" | "large" }>(),
   border: 1px solid var(--stroke-default);
   border-radius: var(--radius-panel);
   background: var(--surface-default);
+  box-shadow: var(--shadow-card);
   color: inherit;
   text-decoration: none;
-  transition: border-color var(--xiaoai-motion);
+  transition:
+    border-color var(--xiaoai-motion),
+    box-shadow var(--xiaoai-motion);
 }
 
 .header-fact-card:hover {
-  border-color: var(--stroke-strong);
+  border-color: var(--selection-border);
+  box-shadow: var(--shadow-card-hover);
 }
 
 .header-fact-card:focus-visible {
-  border-color: var(--stroke-strong);
+  border-color: var(--selection-border);
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
@@ -190,6 +194,7 @@ withDefaults(defineProps<{ items: HeaderFact[]; size?: "default" | "large" }>(),
   font-size: var(--font-size-page);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
   line-height: 1.25;
   text-overflow: ellipsis;
   white-space: nowrap;

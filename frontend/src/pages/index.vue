@@ -203,7 +203,12 @@ const formatCount = (value: number) => value.toLocaleString(locale.value);
                   <span class="attention-detail">{{ attentionText(item).detail }}</span>
                   <span class="attention-action">
                     {{ attentionText(item).action }}
-                    <ChevronRight :size="15" :stroke-width="1.75" aria-hidden="true" />
+                    <ChevronRight
+                      class="attention-chevron"
+                      :size="15"
+                      :stroke-width="1.75"
+                      aria-hidden="true"
+                    />
                   </span>
                 </RouterLink>
               </li>
@@ -412,9 +417,16 @@ const formatCount = (value: number) => value.toLocaleString(locale.value);
   min-height: 56px;
   align-items: center;
   gap: 12px;
-  padding: 8px 0;
+  margin-inline: -8px;
+  padding: 8px;
+  border-radius: var(--radius-control);
   color: inherit;
   text-decoration: none;
+  transition: background-color var(--xiaoai-motion);
+}
+
+.recent-item:hover {
+  background: var(--surface-subtle);
 }
 
 .recent-item:focus-visible {
@@ -464,11 +476,13 @@ const formatCount = (value: number) => value.toLocaleString(locale.value);
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .recent-chevron {
+  .recent-chevron,
+  .attention-chevron {
     transition: transform var(--xiaoai-motion);
   }
 
-  .recent-item:hover .recent-chevron {
+  .recent-item:hover .recent-chevron,
+  .attention-row:hover .attention-chevron {
     transform: translateX(2px);
   }
 }
@@ -494,14 +508,19 @@ const formatCount = (value: number) => value.toLocaleString(locale.value);
   align-items: center;
   gap: 8px;
   margin: 0;
-  color: var(--ink-heading);
-  font-size: var(--font-size-body);
+  padding: 10px 0 6px;
+  color: var(--ink-secondary);
+  font-size: var(--font-size-support);
   font-weight: 600;
-  line-height: 20px;
+  line-height: 18px;
+}
+
+.attention-group-header:first-child {
+  padding-top: 2px;
 }
 
 .attention-group-header:not(:first-child) {
-  margin-top: 8px;
+  margin-top: 6px;
 }
 
 .attention-row {
@@ -511,9 +530,16 @@ const formatCount = (value: number) => value.toLocaleString(locale.value);
   grid-template-areas: "dot name detail action";
   align-items: center;
   column-gap: 12px;
-  padding: 8px 0;
+  margin-inline: -8px;
+  padding: 8px;
+  border-radius: var(--radius-control);
   color: inherit;
   text-decoration: none;
+  transition: background-color var(--xiaoai-motion);
+}
+
+.attention-row:hover {
+  background: var(--surface-subtle);
 }
 
 .attention-row:focus-visible {

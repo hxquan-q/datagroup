@@ -153,15 +153,21 @@ const validationFacts = computed<InfoListItem[]>(() => [
   min-width: 0;
   flex-direction: column;
   gap: 4px;
-  padding: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--stroke-default);
   border-radius: var(--radius-control);
+  background: var(--surface-subtle);
   color: var(--ink-secondary);
   text-decoration: none;
-  transition: background-color var(--xiaoai-motion);
+  transition:
+    border-color var(--xiaoai-motion),
+    background-color var(--xiaoai-motion),
+    color var(--xiaoai-motion);
 }
 
 .asset-stat:hover,
 .asset-stat:focus-visible {
+  border-color: var(--selection-border);
   background: var(--brand-soft);
   color: var(--brand-link);
 }
@@ -172,11 +178,18 @@ const validationFacts = computed<InfoListItem[]>(() => [
 }
 
 .asset-stat-value {
-  color: var(--brand-link);
+  color: var(--ink-heading);
   font-size: var(--font-size-page);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
   line-height: 1.2;
+  transition: color var(--xiaoai-motion);
+}
+
+.asset-stat:hover .asset-stat-value,
+.asset-stat:focus-visible .asset-stat-value {
+  color: var(--brand-link);
 }
 
 .asset-stat-label {
@@ -197,6 +210,13 @@ const validationFacts = computed<InfoListItem[]>(() => [
   min-width: 0;
   min-height: var(--table-row-min);
   align-items: center;
+  padding-inline: 8px;
+  border-radius: var(--radius-control);
+  transition: background-color var(--xiaoai-motion);
+}
+
+.service-list li:hover {
+  background: var(--surface-subtle);
 }
 
 .service-list li + li {

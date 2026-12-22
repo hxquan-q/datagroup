@@ -121,8 +121,10 @@ const starters = computed(() => [
   align-items: center;
   padding: 24px 32% 24px 28px;
   overflow: clip;
+  border: 1px solid var(--selection-border);
   border-radius: var(--radius-panel);
   background: color-mix(in srgb, var(--brand-soft) 76%, var(--surface-default));
+  box-shadow: var(--shadow-card);
 }
 
 .data-orbit {
@@ -145,13 +147,20 @@ const starters = computed(() => [
   gap: 8px;
   padding: 16px;
   border-radius: var(--radius-panel);
+  background: var(--surface-default);
+  box-shadow: var(--shadow-card);
   text-align: start;
   white-space: normal;
+  transition:
+    border-color var(--xiaoai-motion),
+    background-color var(--xiaoai-motion),
+    box-shadow var(--xiaoai-motion);
 }
 
 .starter-question:is(:hover, :focus-visible) {
   border-color: var(--selection-border);
-  background: var(--brand-soft);
+  background: var(--surface-default);
+  box-shadow: var(--shadow-card-hover);
 }
 
 @container (width < 680px) {

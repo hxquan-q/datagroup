@@ -51,6 +51,8 @@ export type AssistantProposal = {
   secret: AssistantSecret | null;
   /** Why the last apply failed, as "ERROR_CODE: message"; cleared on success or rejection. */
   last_error: string | null;
+  /** Non-fatal warning when DB changes committed but post-commit semantic index sync failed. */
+  index_sync_warning?: string | null;
   change: {
     kind: string;
     target_id?: string;
@@ -76,6 +78,27 @@ export type AssistantCapabilities = {
 };
 
 export type AssistantFeedback = "UP" | "DOWN" | null;
+export type AssistantGapCategory = "WRONG_ANSWER" | "MISSING_KNOWLEDGE" | "QUERY_FAILED" | "OTHER";
+export const assistantGapCategories: readonly AssistantGapCategory[] = [
+  "WRONG_ANSWER",
+  "MISSING_KNOWLEDGE",
+  "QUERY_FAILED",
+  "OTHER",
+];
+export type AssistantGapReport = {
+  category: AssistantGapCategory;
+  description?: string;
+};
+export type AssistantFeedbackRequest = {
+  feedback: AssistantFeedback;
+  report_gap?: true;
+  category?: AssistantGapCategory;
+  description?: string;
+};
+export type AssistantGapReportRequest = {
+  category: AssistantGapCategory;
+  description?: string;
+};
 type AssistantToolStatus = "succeeded" | "failed";
 type AssistantTool = {
   id: string;
@@ -101,6 +124,7 @@ export type AssistantTurn = {
   reply: string | null;
   reply_id?: string | null;
   feedback?: AssistantFeedback;
+  gap_reportable?: boolean;
   trace?: AssistantTrace;
   status: "RUNNING" | "SUCCEEDED" | "FAILED";
   proposals: AssistantProposal[];
@@ -143,11 +167,63 @@ export const readAssistantConversation = (id: string, signal?: AbortSignal) =>
     undefined,
     signal,
   );
+function gapReportFields(report: AssistantGapReport): AssistantGapReportRequest {
+  const description = report.description?.trim();
+  return { category: report.category, ...(description ? { description } : {}) };
+}
+export function buildAssistantFeedbackRequest(
+  feedback: AssistantFeedback,
+  report?: AssistantGapReport,
+): AssistantFeedbackRequest {
+  if (feedback !== "DOWN" || !report) return { feedback };
+  return { feedback, report_gap: true, ...gapReportFields(report) };
+}
+export function buildAssistantGapReportRequest(
+  report: AssistantGapReport,
+): AssistantGapReportRequest {
+  return gapReportFields(report);
+}
+export function canReportFeedbackGap(turn: AssistantTurn) {
+  return (
+    turn.status === "SUCCEEDED" &&
+    Boolean(turn.reply_id) &&
+    Boolean(turn.reply) &&
+    turn.gap_reportable === true
+  );
+}
+export function canReportFailureGap(turn: AssistantTurn) {
+  return turn.status === "FAILED" && !turn.reply_id && turn.gap_reportable === true;
+}
+export function resolveFeedbackAction(
+  turn: AssistantTurn,
+  rating: NonNullable<AssistantFeedback>,
+): "submit" | "report-gap" {
+  const next = turn.feedback === rating ? null : rating;
+  return rating === "DOWN" && next === "DOWN" && canReportFeedbackGap(turn)
+    ? "report-gap"
+    : "submit";
+}
 export const setAssistantFeedback = (
   replyId: string,
   feedback: AssistantFeedback,
   signal?: AbortSignal,
-) => put<void>(`${root}/messages/${encodeURIComponent(replyId)}/feedback`, { feedback }, signal);
+  report?: AssistantGapReport,
+) =>
+  put<void>(
+    `${root}/messages/${encodeURIComponent(replyId)}/feedback`,
+    buildAssistantFeedbackRequest(feedback, report),
+    signal,
+  );
+export const reportAssistantGap = (
+  turnId: string,
+  report: AssistantGapReport,
+  signal?: AbortSignal,
+) =>
+  post<void>(
+    `${root}/turns/${encodeURIComponent(turnId)}/report-gap`,
+    buildAssistantGapReportRequest(report),
+    signal,
+  );
 export const renameAssistantConversation = (id: string, title: string) =>
   http.patch<unknown, AssistantConversation>(conversationUrl(id), { title });
 export const deleteAssistantConversation = (id: string) => del<void>(conversationUrl(id));

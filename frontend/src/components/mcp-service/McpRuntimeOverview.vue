@@ -127,7 +127,13 @@ const accessFacts = computed<InfoListItem[]>(() => {
         gap="16"
         :aria-busy="stats.isPending.value"
       >
-        <WorkSurface v-for="kpi in kpis" :key="kpi.key" density="compact" as="div">
+        <WorkSurface
+          v-for="kpi in kpis"
+          :key="kpi.key"
+          density="compact"
+          as="div"
+          class="runtime-kpi-card"
+        >
           <div class="runtime-kpi-label">{{ kpi.label }}</div>
           <Skeleton v-if="stats.isPending.value" class="mt-1 h-7 w-20" aria-hidden="true" />
           <div v-else class="runtime-kpi-value">{{ kpi.value }}</div>
@@ -222,16 +228,30 @@ const accessFacts = computed<InfoListItem[]>(() => {
   color: var(--brand-on-primary);
 }
 
+.runtime-kpi-card {
+  transition:
+    border-color var(--xiaoai-motion),
+    box-shadow var(--xiaoai-motion);
+}
+
+.runtime-kpi-card:hover {
+  border-color: var(--selection-border);
+  box-shadow: var(--shadow-card-hover);
+}
+
 .runtime-kpi-label {
   color: var(--ink-secondary);
   font-size: var(--font-size-support);
+  font-weight: 600;
 }
 
 .runtime-kpi-value {
+  margin-top: 6px;
   color: var(--ink-heading);
   font-size: var(--font-size-page);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
   line-height: 1.3;
 }
 

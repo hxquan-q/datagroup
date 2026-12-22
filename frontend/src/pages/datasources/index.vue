@@ -8,7 +8,7 @@ import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/vue-query"
 import type { DatasourceVO } from "~/api/datasource";
 import { deleteDataSource, listDataSources } from "~/api/datasource";
 import { datasourceKeys, workbenchKeys } from "~/api/query-keys";
-import { CircleAlert, FileUp, LoaderCircle, Plus, RefreshCw as Refresh } from "@lucide/vue";
+import { CircleAlert, FileUp, LoaderCircle, Plus, RefreshCw } from "@lucide/vue";
 import CollectionFeedback from "~/components/common/CollectionFeedback.vue";
 import { Button } from "~/components/ui/button";
 import { Skeleton } from "~/components/ui/skeleton";
@@ -216,7 +216,7 @@ const handleDelete = async (datasource: DatasourceVO) => {
               @click="refetch()"
             >
               <LoaderCircle v-if="isFetching" :size="16" class="animate-spin" aria-hidden="true" />
-              <Refresh v-else :size="16" :stroke-width="1.75" aria-hidden="true" />
+              <RefreshCw v-else :size="16" :stroke-width="1.75" aria-hidden="true" />
             </Button>
           </template>
         </ListToolbar>

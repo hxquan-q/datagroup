@@ -746,8 +746,11 @@ const detailFacts = computed<InfoListItem[]>(() => {
   display: flex;
   flex-wrap: wrap;
   gap: 8px 24px;
-  padding-block: 8px;
-  border-block: 1px solid var(--stroke-default);
+  padding: 10px 14px;
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--radius-control);
+  background: var(--surface-default);
+  box-shadow: var(--shadow-card);
 }
 .quality-summary div {
   display: flex;
@@ -759,6 +762,7 @@ const detailFacts = computed<InfoListItem[]>(() => {
   font-size: var(--font-size-support);
 }
 .quality-summary dd {
+  color: var(--ink-heading);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
@@ -771,6 +775,9 @@ const detailFacts = computed<InfoListItem[]>(() => {
   align-items: center;
   gap: 8px;
   padding: 8px 12px;
+  border: 1px solid var(--stroke-default);
+  border-inline-start: 3px solid var(--status-warning-dot);
+  border-radius: var(--radius-control);
   color: var(--ink-primary);
   background: var(--surface-subtle);
   font-size: var(--font-size-support);
@@ -808,8 +815,13 @@ const detailFacts = computed<InfoListItem[]>(() => {
 .quality-json {
   max-height: 320px;
   overflow: auto;
+  margin-block-start: 8px;
   padding: 12px;
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--radius-control);
   background: var(--surface-subtle);
+  color: var(--ink-primary);
+  font-family: var(--font-mono);
   font-size: var(--font-size-support);
 }
 @media (width<768px) {

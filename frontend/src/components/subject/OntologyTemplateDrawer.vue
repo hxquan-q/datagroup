@@ -12,6 +12,7 @@ import {
 } from "reka-ui";
 import { X } from "@lucide/vue";
 import { notifyError } from "~/api/http";
+import { useOverlayZIndex } from "~/lib/overlay";
 import {
   importOntologyTemplate,
   listOntologyTemplates,
@@ -32,6 +33,7 @@ const props = defineProps<{ subjectId: string; open: boolean }>();
 const emit = defineEmits<{ "update:open": [value: boolean]; imported: [] }>();
 const { t } = useI18n();
 const client = useQueryClient();
+const zIndex = useOverlayZIndex(computed(() => props.open));
 
 const templates = ref<OntologyTemplateInfo[]>([]);
 const loadingTemplates = ref(false);
@@ -149,8 +151,8 @@ function close() {
 <template>
   <DialogRoot :open="open" @update:open="(value) => !value && close()">
     <DialogPortal>
-      <DialogOverlay class="ontology-overlay" />
-      <DialogContent class="ontology-drawer">
+      <DialogOverlay class="ontology-overlay" :style="{ zIndex }" />
+      <DialogContent class="ontology-drawer" :style="{ zIndex }">
         <header class="border-b border-[var(--stroke-default)] px-4 py-4 sm:px-6 sm:py-5">
           <div class="flex items-center justify-between gap-3">
             <DialogTitle class="text-lg font-semibold">{{
@@ -368,13 +370,11 @@ function close() {
 .ontology-overlay {
   position: fixed;
   inset: 0;
-  z-index: 2100;
   background: var(--ep-overlay-color-lighter);
 }
 .ontology-drawer {
   position: fixed;
   inset: 0 0 0 auto;
-  z-index: 2101;
   display: flex;
   flex-direction: column;
   width: min(100%, 640px);

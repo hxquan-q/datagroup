@@ -31,12 +31,14 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.ResourceBundle;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CancellationException;
 import java.util.stream.Collectors;
@@ -60,7 +62,14 @@ public class AssistantConversationService {
     public record Turn(String id, String message, @Schema(nullable = true) String reply, Status status,
                        List<SavedProposal> proposals, AssistantArtifacts artifacts,
                        @Schema(nullable = true) String replyId, @Schema(nullable = true) Feedback feedback,
-                       AssistantTrace trace) {}
+                       AssistantTrace trace, @JsonProperty("gap_reportable") boolean gapReportable) {
+        public Turn(String id, String message, @Schema(nullable = true) String reply, Status status,
+                    List<SavedProposal> proposals, AssistantArtifacts artifacts,
+                    @Schema(nullable = true) String replyId, @Schema(nullable = true) Feedback feedback,
+                    AssistantTrace trace) {
+            this(id, message, reply, status, proposals, artifacts, replyId, feedback, trace, false);
+        }
+    }
     /**
      * A turn ready for the model. {@code history} starts with a system entry holding the conversation's
      * proposal outcomes as JSON when it has any, followed by user and assistant messages.
@@ -81,11 +90,21 @@ public class AssistantConversationService {
     public record SavedProposal(String id, AssistantProposalPO.Status status, Proposal change,
                                 @JsonProperty("result_id") @Schema(nullable = true) String resultId,
                                 @Schema(nullable = true) AssistantSecret secret,
-                                @JsonProperty("last_error") @Schema(nullable = true) String lastError) {
+                                @JsonProperty("last_error") @Schema(nullable = true) String lastError,
+                                @JsonProperty("index_sync_warning") @Schema(nullable = true) String indexSyncWarning) {
+        public SavedProposal(String id, AssistantProposalPO.Status status, Proposal change,
+                             String resultId, AssistantSecret secret, String lastError) {
+            this(id, status, change, resultId, secret, lastError, null);
+        }
+
+        public SavedProposal withIndexSyncWarning(String warning) {
+            return new SavedProposal(id, status, change, resultId, secret, lastError, warning);
+        }
+
         static SavedProposal of(AssistantProposalPO proposal, AssistantProposalRegistry registry) {
             var change = JsonUtils.fromJson(proposal.getDraft(), Proposal.class);
             return new SavedProposal(proposal.getId(), proposal.getStatus(), change, proposal.getResultId(),
-                registry.secret(change.kind()), proposal.getLastError());
+                registry.secret(change.kind()), proposal.getLastError(), null);
         }
     }
 
@@ -103,15 +122,17 @@ public class AssistantConversationService {
     private final AssistantProposalDAO proposals;
     private final PermissionService permissions;
     private final AssistantProposalRegistry registry;
+    private final AssistantGapLogService gaps;
 
     public AssistantConversationService(AssistantSessionDAO sessions, AssistantMessageDAO messages,
                                         AssistantProposalDAO proposals, PermissionService permissions,
-                                        AssistantProposalRegistry registry) {
+                                        AssistantProposalRegistry registry, AssistantGapLogService gaps) {
         this.sessions = sessions;
         this.messages = messages;
         this.proposals = proposals;
         this.permissions = permissions;
         this.registry = registry;
+        this.gaps = gaps;
     }
 
     @Transactional
@@ -182,9 +203,50 @@ public class AssistantConversationService {
 
     @Transactional
     public void setFeedback(String userId, String replyId, Feedback feedback) {
-        var id = messages.findOwnedReplySession(replyId, userId).orElseThrow(this::notFound);
-        lock(userId, id);
-        messages.lockReply(replyId, id).orElseThrow(this::notFound).setFeedback(feedback);
+        setFeedback(userId, replyId, feedback, false, null, null);
+    }
+
+    @Transactional
+    public void setFeedback(String userId, String replyId, Feedback feedback, boolean reportGap,
+                            String category, String description) {
+        var sessionId = messages.findOwnedReplySession(replyId, userId).orElseThrow(this::notFound);
+        lock(userId, sessionId);
+        var reply = messages.lockReply(replyId, sessionId).orElseThrow(this::notFound);
+        var turn = replyTurn(sessionId, replyId);
+        var prompt = turn == null ? null : turn.prompt();
+        String serviceId = feedback == Feedback.DOWN && reportGap && prompt != null
+            ? contextServiceId(prompt) : null;
+        if (serviceId != null && (!permissions.canMcpService(serviceId, Permission.VIEW)
+                || !answerAccessible(turn, readScope(turn)))) {
+            throw new DatiException(ErrorCode.PERMISSION_DENIED);
+        }
+        reply.setFeedback(feedback);
+        if (serviceId != null) {
+            gaps.report(prompt, reply, category, description);
+        } else if (feedback != Feedback.DOWN) {
+            gaps.withdraw(replyId);
+        }
+    }
+
+    @Transactional
+    public void reportFailedGap(String userId, String turnId, String category, String description) {
+        var sessionId = messages.findOwnedPromptSession(turnId, userId).orElseThrow(this::notFound);
+        lock(userId, sessionId);
+        var prompt = messages.lockPrompt(turnId, sessionId).orElseThrow(this::notFound);
+        var turn = turns(sessionId).stream()
+            .filter(item -> turnId.equals(item.prompt().getId()))
+            .findFirst().orElseThrow(this::notFound);
+        if (turn.answer() != null || turn.status() != FAILED) {
+            throw invalidDraft("only failed turns can report a gap");
+        }
+        String serviceId = contextServiceId(prompt);
+        if (serviceId == null) {
+            throw invalidDraft("only turns with a service context can report a gap");
+        }
+        if (!permissions.canMcpService(serviceId, Permission.VIEW)) {
+            throw new DatiException(ErrorCode.PERMISSION_DENIED);
+        }
+        gaps.report(prompt, null, category, description);
     }
 
     @Transactional
@@ -237,26 +299,44 @@ public class AssistantConversationService {
         messages.save(prompt);
         session.setUpdatedAt(now);
 
-        var outcomes = proposals.findByConversationIdAndStatusNotOrderByCreatedAtAsc(id, AssistantProposalPO.Status.SUPERSEDED)
-            .stream().map(AssistantConversationService::outcome).toList();
+        var historyServices = new HashSet<String>();
+        var historySubjects = new HashSet<String>();
+        var historyEditServices = new HashSet<String>();
+        var inaccessibleTurns = new HashSet<String>();
+        var accessibleEditByTurn = new HashMap<String, Set<String>>();
+        for (var turn : stored) {
+            if (turn.answer() == null) continue;
+            var scope = readScope(turn);
+            if (!answerAccessible(turn, scope)) {
+                inaccessibleTurns.add(turn.prompt().getId());
+                continue;
+            }
+            accessibleEditByTurn.put(turn.prompt().getId(), scope.editServiceIds());
+        }
+        var outcomes = new ArrayList<Map<String, String>>();
+        for (var proposal : proposals.findByConversationIdAndStatusNotOrderByCreatedAtAsc(
+                id, AssistantProposalPO.Status.SUPERSEDED)) {
+            if (inaccessibleTurns.contains(proposal.getTurnId())) continue;
+            outcomes.add(outcome(proposal));
+            historyEditServices.addAll(accessibleEditByTurn.getOrDefault(proposal.getTurnId(), Set.of()));
+        }
         List<Map<String, String>> history = new ArrayList<>();
         if (!outcomes.isEmpty()) {
             history.add(Map.of("role", "system", "content",
                 JsonUtils.toJson(outcomes.subList(Math.max(0, outcomes.size() - MAX_PROPOSAL_RECORDS), outcomes.size()))));
         }
-        var historyServices = new HashSet<String>();
-        var historySubjects = new HashSet<String>();
         for (var turn : stored.reversed().stream().filter(item -> item.answer() != null).limit(9).toList().reversed()) {
             var scope = readScope(turn);
             if (!answerAccessible(turn, scope)) continue;
             historyServices.addAll(scope.serviceIds());
             historySubjects.addAll(scope.subjectIds());
+            historyEditServices.addAll(scope.editServiceIds());
             history.add(Map.of("role", "user", "content", turn.prompt().getContent()));
             history.add(Map.of("role", "assistant", "content", turn.answer().getContent()));
         }
         history.add(Map.of("role", "user", "content", prompt.getContent()));
         return new StartedTurn(id, prompt.getId(), attemptId, session.getMode(), context, List.copyOf(history),
-            new ReadScope(historyServices, historySubjects));
+            new ReadScope(historyServices, historySubjects, historyEditServices));
     }
 
     /** What became of one proposal: the id of the object it created, or why its latest confirmation failed. */
@@ -323,8 +403,10 @@ public class AssistantConversationService {
         var answer = newMessage(session.getId(), "assistant", reply.reply());
         var subjects = new HashSet<>(started.historyScope().subjectIds());
         subjects.addAll(reply.referencedSubjects());
+        var editServices = new HashSet<>(started.historyScope().editServiceIds());
+        editServices.addAll(reply.editServiceIds());
         answer.setArtifacts(reply.artifacts().persisted(reply.trace(),
-            new ReadScope(started.historyScope().serviceIds(), subjects)));
+            new ReadScope(started.historyScope().serviceIds(), subjects, editServices)));
         messages.save(answer);
         for (Proposal draft : reply.proposals()) {
             var proposal = new AssistantProposalPO();
@@ -335,8 +417,12 @@ public class AssistantConversationService {
             proposal.setDraft(JsonUtils.toJson(draft));
             proposals.save(proposal);
         }
+        var finished = new Messages(turn.prompt(), answer);
+        boolean gapReportable = gapReportable(turn.prompt(), answer, SUCCEEDED,
+            answerAccessible(finished, readScope(finished)));
         return new TurnResult(new Turn(started.turnId(), turn.prompt().getContent(), answer.getContent(), SUCCEEDED,
-            currentProposals(started.turnId()), reply.artifacts().forClient(), answer.getId(), answer.getFeedback(), reply.trace()), true);
+            currentProposals(started.turnId()), reply.artifacts().forClient(), answer.getId(), answer.getFeedback(),
+            reply.trace(), gapReportable), true);
     }
 
     @Transactional
@@ -421,6 +507,10 @@ public class AssistantConversationService {
         return new DatiException(ErrorCode.SM_ASSISTANT_CONFLICT);
     }
 
+    private DatiException invalidDraft(String message) {
+        return new DatiException(ErrorCode.SM_ASSISTANT_INVALID_DRAFT, message);
+    }
+
     private Conversation view(AssistantSessionPO session) {
         var updated = session.getUpdatedAt();
         return new Conversation(session.getId(), session.getTitle(), updated == null ? null : updated.toString(),
@@ -431,17 +521,21 @@ public class AssistantConversationService {
         var answer = turn.answer();
         var persisted = answer == null ? null : answer.getArtifacts();
         var artifacts = persisted == null ? AssistantArtifacts.EMPTY : persisted.view();
-        if (answer != null && !answerAccessible(turn, readScope(turn))) {
+        var scope = answer == null ? ReadScope.EMPTY : readScope(turn);
+        boolean accessible = answer == null || answerAccessible(turn, scope);
+        if (answer != null && !accessible) {
             String denied = ResourceBundle.getBundle("ErrorCodeMessages", LocaleContextHolder.getLocale())
                 .getString("assistant.answerRestricted");
             return new Turn(turn.prompt().getId(), turn.prompt().getContent(), denied, turn.status(), List.of(),
                 new AssistantArtifacts(List.of(), List.of(), artifacts.queries()), answer.getId(),
-                answer.getFeedback(), AssistantTrace.EMPTY);
+                answer.getFeedback(), AssistantTrace.EMPTY, false);
         }
+        boolean gapReportable = gapReportable(turn.prompt(), answer, turn.status(), accessible);
         return new Turn(turn.prompt().getId(), turn.prompt().getContent(),
             answer == null ? null : answer.getContent(), turn.status(), saved, artifacts,
             answer == null ? null : answer.getId(), answer == null ? null : answer.getFeedback(),
-            persisted == null || persisted.trace() == null ? AssistantTrace.EMPTY : persisted.trace());
+            persisted == null || persisted.trace() == null ? AssistantTrace.EMPTY : persisted.trace(),
+            gapReportable);
     }
 
     private ReadScope readScope(Messages turn) {
@@ -449,8 +543,9 @@ public class AssistantConversationService {
         var persisted = artifacts == null ? ReadScope.EMPTY : artifacts.readScope();
         var services = new HashSet<>(persisted.serviceIds());
         var subjects = new HashSet<>(persisted.subjectIds());
-        if (turn.prompt().getContext() != null) {
-            var context = JsonUtils.fromJson(turn.prompt().getContext(), AssistantPageContext.class);
+        var edits = new HashSet<>(persisted.editServiceIds());
+        var context = contextOf(turn.prompt());
+        if (context != null) {
             if (context.mcpServiceId() != null) services.add(context.mcpServiceId());
             if (context.subjectId() != null) subjects.add(context.subjectId());
         }
@@ -463,7 +558,7 @@ public class AssistantConversationService {
                 if (query.subjectId() != null) subjects.add(query.subjectId());
             });
         }
-        return new ReadScope(services, subjects);
+        return new ReadScope(services, subjects, edits);
     }
 
     private boolean answerAccessible(Messages turn, ReadScope scope) {
@@ -474,7 +569,41 @@ public class AssistantConversationService {
             return false;
         }
         return scope.serviceIds().stream().allMatch(id -> permissions.canMcpService(id, Permission.VIEW))
-            && scope.subjectIds().stream().allMatch(id -> permissions.canSubject(id, Permission.VIEW));
+            && scope.subjectIds().stream().allMatch(id -> permissions.canSubject(id, Permission.VIEW))
+            && scope.editServiceIds().stream().allMatch(id -> permissions.canMcpService(id, Permission.EDIT));
+    }
+
+    private Messages replyTurn(String sessionId, String replyId) {
+        return turns(sessionId).stream()
+            .filter(item -> item.answer() != null && replyId.equals(item.answer().getId()))
+            .findFirst().orElse(null);
+    }
+
+    private boolean gapReportable(AssistantMessagePO prompt, AssistantMessagePO answer, Status status,
+                                  boolean accessible) {
+        String serviceId = contextServiceId(prompt);
+        if (serviceId == null || !permissions.canMcpService(serviceId, Permission.VIEW)) {
+            return false;
+        }
+        if (status == SUCCEEDED && answer != null) {
+            return accessible;
+        }
+        return status == FAILED && answer == null;
+    }
+
+    private static AssistantPageContext contextOf(AssistantMessagePO prompt) {
+        if (prompt == null || prompt.getContext() == null || prompt.getContext().isBlank()) {
+            return null;
+        }
+        return JsonUtils.fromJson(prompt.getContext(), AssistantPageContext.class);
+    }
+
+    private static String contextServiceId(AssistantMessagePO prompt) {
+        var context = contextOf(prompt);
+        if (context == null || context.mcpServiceId() == null || context.mcpServiceId().isBlank()) {
+            return null;
+        }
+        return context.mcpServiceId();
     }
 
     private SavedProposal view(AssistantProposalPO proposal) {

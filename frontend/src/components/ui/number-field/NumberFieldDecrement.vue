@@ -17,7 +17,7 @@ const forwarded = useForwardProps(delegatedProps)
   <NumberFieldDecrement
     data-slot="number-field-decrement"
     v-bind="forwarded"
-    :class="cn('absolute inset-y-0 left-0 flex w-8 items-center justify-center text-text-secondary transition-colors hover:text-primary disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:text-text-secondary', props.class)"
+    :class="cn('absolute inset-y-0 left-0 flex w-8 items-center justify-center text-text-secondary transition-colors hover:text-brand-link disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:text-text-secondary', props.class)"
   >
     <slot>
       <Minus class="size-3.5" />

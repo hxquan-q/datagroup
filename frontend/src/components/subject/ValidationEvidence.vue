@@ -278,6 +278,11 @@ const metricLink = computed(() =>
   border: 1px solid var(--stroke-default);
   border-radius: var(--radius-panel);
 }
+.quality-sample-scroll,
+.quality-source-list {
+  background: var(--surface-default);
+  box-shadow: var(--shadow-card);
+}
 .quality-sample-scroll {
   overflow: auto;
 }
@@ -298,6 +303,7 @@ const metricLink = computed(() =>
 .quality-sample th {
   background: var(--surface-subtle);
   color: var(--ink-secondary);
+  font-weight: 600;
 }
 .quality-sample tbody tr:last-child td {
   border-block-end: 0;
@@ -316,7 +322,9 @@ const metricLink = computed(() =>
 .quality-evidence-json {
   margin-block-start: 8px;
   padding: 10px 12px;
+  font-family: var(--font-mono);
   font-size: var(--font-size-support);
+  color: var(--ink-primary);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   background: var(--surface-subtle);
@@ -352,8 +360,13 @@ const metricLink = computed(() =>
   overflow-wrap: anywhere;
 }
 .quality-source-fact {
+  padding: 1px 8px;
+  border: 1px solid var(--selection-border);
+  border-radius: var(--radius-pill);
+  background: var(--brand-soft);
+  color: var(--brand-link);
   font-size: var(--font-size-support);
-  color: var(--ink-secondary);
+  font-weight: 600;
 }
 .quality-source-fields li {
   padding-block: 2px;

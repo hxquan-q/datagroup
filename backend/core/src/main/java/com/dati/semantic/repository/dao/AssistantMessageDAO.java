@@ -30,9 +30,19 @@ public interface AssistantMessageDAO extends JpaRepository<AssistantMessagePO, S
         """)
     Optional<String> findOwnedReplySession(String id, String userId);
 
+    @Query("""
+        select m.sessionId from AssistantMessagePO m, AssistantSessionPO s
+        where m.id = :id and m.role = 'user' and m.sessionId = s.id and s.createdBy = :userId
+        """)
+    Optional<String> findOwnedPromptSession(String id, String userId);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select m from AssistantMessagePO m where m.id = :id and m.sessionId = :sessionId and m.role = 'assistant'")
     Optional<AssistantMessagePO> lockReply(String id, String sessionId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select m from AssistantMessagePO m where m.id = :id and m.sessionId = :sessionId and m.role = 'user'")
+    Optional<AssistantMessagePO> lockPrompt(String id, String sessionId);
 
     void deleteBySessionId(String sessionId);
 }

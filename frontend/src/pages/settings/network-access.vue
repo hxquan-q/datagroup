@@ -289,7 +289,7 @@ async function check() {
           v-if="interfaceRows.length"
           :data="interfaceRows"
           :span-method="interfaceSpan"
-          class="console-list-table max-md:hidden"
+          class="console-list-table interfaces-table max-md:hidden"
           aria-labelledby="interfaces-title"
         >
           <el-table-column :label="t('networkAccess.interfaceName')" min-width="160">
@@ -308,11 +308,14 @@ async function check() {
         </el-table>
         <ul
           v-if="interfaces.length"
-          class="m-0 list-none divide-y divide-[var(--ep-border-color-lighter)] p-0 md:hidden"
+          class="m-0 list-none divide-y divide-[var(--stroke-default)] p-0 md:hidden"
           aria-labelledby="interfaces-title"
         >
           <li v-for="group in interfaces" :key="group.name" class="space-y-2 py-3">
-            <span class="block text-sm font-medium [overflow-wrap:anywhere]">{{ group.name }}</span>
+            <span
+              class="block text-sm font-semibold text-[var(--ink-heading)] [overflow-wrap:anywhere]"
+              >{{ group.name }}</span
+            >
             <ul class="m-0 list-none space-y-1.5 p-0">
               <li
                 v-for="entry in group.addresses"
@@ -355,15 +358,28 @@ async function check() {
   align-items: center;
   gap: 4px 12px;
   margin-top: 12px;
-  color: var(--ep-text-color-regular);
+  padding: 10px 12px;
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--radius-control);
+  background: var(--surface-subtle);
+  color: var(--ink-primary);
   font-size: var(--font-size-body);
+  font-variant-numeric: tabular-nums;
 }
 
 .interfaces-title {
   margin: 16px 0 8px;
-  color: var(--ep-text-color-secondary);
+  color: var(--ink-heading);
   font-size: var(--font-size-support);
   font-weight: 600;
+}
+
+.interfaces-table {
+  box-sizing: border-box;
+  max-width: 100%;
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--radius-control);
+  overflow: hidden;
 }
 
 .interfaces-note {

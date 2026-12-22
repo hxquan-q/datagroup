@@ -31,7 +31,7 @@ const { t } = useI18n();
 
 <style scoped>
 .masked-hint {
-  font-size: 12px;
+  font-size: var(--font-size-support);
   color: var(--ep-color-warning);
   margin-bottom: 8px;
 }

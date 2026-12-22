@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useI18n } from "vue-i18n";
-import { Coins as Coin, Network } from "@lucide/vue";
+import { Coins, Network } from "@lucide/vue";
 import type { SemanticCatalog } from "~/api/mcp-tool-test";
 
 defineProps<{ data: SemanticCatalog }>();
@@ -16,7 +16,7 @@ const cardinalityLabel = (value: string) => {
   <div class="flex flex-col gap-6">
     <section v-if="data.metrics.length">
       <div class="result-section-header">
-        <el-icon class="text-[var(--ep-color-primary)]"><Coin /></el-icon>
+        <el-icon class="text-[var(--brand-link)]"><Coins /></el-icon>
         <span>{{ t("mcpService.toolTest.matchMetrics") }} ({{ data.metrics.length }})</span>
       </div>
       <el-table
@@ -58,7 +58,7 @@ const cardinalityLabel = (value: string) => {
     </section>
     <section v-if="data.relations.length">
       <div class="result-section-header">
-        <el-icon class="text-[var(--ep-color-primary)]"><Network /></el-icon>
+        <el-icon class="text-[var(--brand-link)]"><Network /></el-icon>
         <span>{{ t("mcpService.toolTest.matchRelations") }} ({{ data.relations.length }})</span>
       </div>
       <el-table
@@ -95,7 +95,7 @@ const cardinalityLabel = (value: string) => {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 14px;
+  font-size: var(--font-size-body);
   font-weight: 600;
   color: var(--ep-text-color-primary);
   margin-bottom: 12px;

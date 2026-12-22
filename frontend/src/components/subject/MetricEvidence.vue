@@ -283,7 +283,8 @@ const releaseText = (entry: SubjectService) => {
 .case-name {
   min-width: 0;
   overflow: hidden;
-  color: var(--ink-primary);
+  color: var(--ink-heading);
+  font-weight: 600;
   text-decoration: none;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -323,7 +324,14 @@ const releaseText = (entry: SubjectService) => {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  padding-inline: 8px;
+  border-radius: var(--radius-control);
   font-size: var(--font-size-body);
+  transition: background-color var(--xiaoai-motion);
+}
+
+.service-list li:hover {
+  background: var(--surface-subtle);
 }
 
 .service-list li + li {

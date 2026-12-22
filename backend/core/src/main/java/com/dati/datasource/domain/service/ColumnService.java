@@ -19,7 +19,13 @@ import com.dati.db.Column;
 import com.dati.permission.domain.model.Permission;
 import com.dati.permission.domain.service.PermissionService;
 import com.dati.semantic.domain.SemanticEntityType;
+import com.dati.semantic.domain.model.MetadataIndexRefreshedEvent;
+import com.dati.semantic.domain.service.SemanticIndexUpdates;
+import com.dati.semantic.domain.service.SemanticRevisionRegistry;
 import com.dati.semantic.search.SemanticSearchEngine;
+import com.dati.common.HashUtils;
+import com.dati.common.JsonUtils;
+import org.springframework.beans.factory.annotation.Autowired;
 import com.dati.semantic.repository.dao.TermRelationDAO;
 import com.dati.semantic.repository.dao.TableRelationDAO;
 import com.dati.semantic.repository.mapper.SemanticDocumentMapper;
@@ -51,6 +57,12 @@ public class ColumnService {
     private final TableRelationDAO tableRelationDAO;
     private final TableStructureSyncService tableStructureSyncService;
     private final com.dati.datasource.repository.dao.ColumnValueDAO columnValueDAO;
+    private SemanticRevisionRegistry revisionRegistry;
+
+    @Autowired(required = false)
+    void setRevisionRegistry(SemanticRevisionRegistry revisionRegistry) {
+        this.revisionRegistry = revisionRegistry;
+    }
 
     public ColumnService(ColumnInfoDAO columnInfoDAO, TableInfoDAO tableInfoDAO,
                          JdbcMetaService jdbcMetaService, SemanticSearchEngine semanticIndexService,
@@ -90,6 +102,7 @@ public class ColumnService {
         permissionService.requireDataSource(tablePO.getDataSourceId(), Permission.EDIT);
 
         boolean wasEnabled = columnInfoPO.isExtractValueEnabled();
+        String beforeRef = columnFingerprint(columnInfoPO);
 
         if (columnInfo.getColumnType() != null) {
             columnInfoPO.setColumnType(columnInfo.getColumnType());
@@ -109,6 +122,12 @@ public class ColumnService {
         boolean nowEnabled = columnInfoPO.isExtractValueEnabled();
         // Flush before updating the derived field document.
         columnInfoDAO.saveAndFlush(columnInfoPO);
+        String afterRef = columnFingerprint(columnInfoPO);
+        if (revisionRegistry != null) {
+            revisionRegistry.record(SemanticRevisionRegistry.ObjectType.COLUMN, columnInfoPO.getId(),
+                    tablePO.getDataSourceId(), null, beforeRef, afterRef,
+                    SemanticRevisionRegistry.IndexSyncStatus.PENDING);
+        }
 
         // 从开启变为禁用，清理该列的值数据
         if (wasEnabled && !nowEnabled) {
@@ -120,7 +139,25 @@ public class ColumnService {
             );
         }
 
-        semanticIndexService.save(SemanticDocumentMapper.fromField(tablePO, columnInfoPO));
+        var doc = SemanticDocumentMapper.fromField(tablePO, columnInfoPO);
+        String dsId = tablePO.getDataSourceId();
+        String colId = columnInfoPO.getId();
+        Runnable indexAction = () -> semanticIndexService.save(doc);
+        if (revisionRegistry != null) {
+            SemanticIndexUpdates.afterCommit(() -> revisionRegistry.runIndexAndEvict(
+                    SemanticRevisionRegistry.ObjectType.COLUMN, colId, afterRef,
+                    MetadataIndexRefreshedEvent.forDatasource(dsId), indexAction));
+        } else {
+            indexAction.run();
+        }
+    }
+
+    public static String columnFingerprint(ColumnInfoPO po) {
+        java.util.Map<String, Object> payload = new java.util.LinkedHashMap<>();
+        payload.put("description", Objects.requireNonNullElse(po.getDescription(), ""));
+        payload.put("aliases", po.getAliases() == null ? List.of() : po.getAliases());
+        payload.put("extract", po.isExtractValueEnabled());
+        return HashUtils.sha256Hex(JsonUtils.toJson(payload));
     }
 
     @Transactional

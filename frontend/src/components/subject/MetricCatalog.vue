@@ -76,7 +76,8 @@ function selectItem(event: MouseEvent, id: string) {
 .catalog-items {
   display: grid;
   align-content: start;
-  padding-block: 4px;
+  gap: 2px;
+  padding: 6px;
 }
 
 .catalog-item {
@@ -84,18 +85,18 @@ function selectItem(event: MouseEvent, id: string) {
   min-width: 0;
   gap: 2px;
   padding: 8px 12px;
-  border-bottom: 1px solid var(--stroke-default);
+  border-bottom: 0;
+  border-radius: var(--radius-control);
   color: var(--ink-primary);
   text-align: start;
   cursor: pointer;
+  transition:
+    background-color var(--xiaoai-motion),
+    color var(--xiaoai-motion);
 }
 
-.catalog-item:last-child {
-  border-bottom: 0;
-}
-
-.catalog-item:hover {
-  background: var(--surface-subtle);
+.catalog-item:hover:not([aria-current="true"]) {
+  background: color-mix(in srgb, var(--surface-default) 72%, transparent);
 }
 
 .catalog-item[aria-current="true"] {
@@ -104,15 +105,14 @@ function selectItem(event: MouseEvent, id: string) {
   font-weight: 600;
 }
 
+.catalog-item[aria-current="true"] .catalog-code {
+  color: var(--brand-link);
+  opacity: 0.85;
+}
+
 .catalog-item:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: -2px;
-}
-
-.catalog-code {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .catalog-name {
@@ -121,9 +121,12 @@ function selectItem(event: MouseEvent, id: string) {
 }
 
 .catalog-code {
-  color: var(--ink-secondary);
+  overflow: hidden;
+  color: var(--ink-muted);
   font-family: var(--font-mono);
   font-size: var(--font-size-support);
   font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 </style>

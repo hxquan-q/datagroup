@@ -52,9 +52,13 @@ function column(schema: string | undefined, table: string, key: string) {
 <template>
   <div class="flex min-w-0 flex-col gap-3 wrap-anywhere">
     <p v-if="!groups.length" class="text-[var(--ink-secondary)]">{{ t("metric.joinNone") }}</p>
-    <div v-for="group in groups" :key="group.dimension" class="min-w-0">
+    <div
+      v-for="group in groups"
+      :key="group.dimension"
+      class="min-w-0 rounded-lg border border-[var(--stroke-default)] bg-[var(--surface-default)] p-3"
+    >
       <p class="font-semibold text-[var(--ink-heading)]">{{ group.dimension }}</p>
-      <p v-if="group.reason" class="text-[var(--ink-secondary)]" role="status">
+      <p v-if="group.reason" class="mt-1 text-[var(--ink-secondary)]" role="status">
         <strong v-if="group.failedStep" class="me-1 text-[var(--ink-heading)]">
           {{ t("metric.joinFailedStep", { index: group.failedStep }) }}
         </strong>
@@ -74,7 +78,7 @@ function column(schema: string | undefined, table: string, key: string) {
             <ChevronDown
               :stroke-width="1.75"
               aria-hidden="true"
-              class="group-data-[state=open]:rotate-180"
+              class="transition-transform group-data-[state=open]:rotate-180"
             />
             <span
               v-if="group.paths.length > 1"
@@ -98,7 +102,8 @@ function column(schema: string | undefined, table: string, key: string) {
                 }}</code>
                 <StatusBadge v-if="step.cardinality">{{ step.cardinality }}</StatusBadge>
               </div>
-              <code class="text-xs"
+              <code
+                class="rounded border border-[var(--stroke-default)] bg-[var(--surface-subtle)] px-2 py-1 font-mono text-xs text-[var(--ink-primary)]"
                 >{{ column(step.fact_schema, step.fact_table, step.fact_column) }} →
                 {{
                   column(step.dimension_schema, step.dimension_table, step.dimension_column)

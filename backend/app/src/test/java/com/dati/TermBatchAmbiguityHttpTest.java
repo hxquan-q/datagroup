@@ -6,6 +6,8 @@ import com.dati.auth.repository.dao.UserRepository;
 import com.dati.auth.repository.mapper.UserMapper;
 import com.dati.common.JsonUtils;
 import com.dati.semantic.domain.SemanticEntityType;
+import com.dati.semantic.repository.dao.TermDAO;
+import com.dati.semantic.repository.po.TermPO;
 import com.dati.semantic.search.SemanticSearchEngine;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -38,6 +40,7 @@ class TermBatchAmbiguityHttpTest {
     @Autowired private UserRepository users;
     @Autowired private ApiKeyService keys;
     @Autowired private SemanticSearchEngine search;
+    @Autowired private TermDAO termDAO;
 
     @Test
     void reportsAnAmbiguousItemAndCommitsTheUnambiguousTerm() throws Exception {
@@ -49,11 +52,25 @@ class TermBatchAmbiguityHttpTest {
         jdbc.update("insert into subject(id,datasource_id,name,created_by,created_at,updated_at) values('glossary','src','Glossary',?,current_timestamp,current_timestamp)", owner);
         jdbc.update("insert into mcp_service(id,code,name,status,created_by,created_at,updated_at) values('terms','terms','Terms','DRAFT',?,current_timestamp,current_timestamp)", owner);
         jdbc.update("insert into mcp_service_data_scope(id,service_id,scope_type,reference_id,created_at,updated_at) values('scope','terms','SUBJECT','glossary',current_timestamp,current_timestamp)");
-        for (String description : List.of("Sales definition", "Manufacturing definition")) {
-            http.perform(post("/v1/subjects/glossary/terms").header(HttpHeaders.AUTHORIZATION, auth)
-                    .contentType(MediaType.APPLICATION_JSON).content(JsonUtils.toJson(Map.of("name", "Order", "description", description))))
-                .andExpect(status().isOk());
-        }
+        http.perform(post("/v1/subjects/glossary/terms").header(HttpHeaders.AUTHORIZATION, auth)
+                .contentType(MediaType.APPLICATION_JSON).content(JsonUtils.toJson(Map.of("name", "Order", "description", "Sales definition"))))
+            .andExpect(status().isOk());
+        http.perform(post("/v1/subjects/glossary/terms").header(HttpHeaders.AUTHORIZATION, auth)
+                .contentType(MediaType.APPLICATION_JSON).content(JsonUtils.toJson(Map.of("name", "Order", "description", "Manufacturing definition"))))
+            .andExpect(status().isBadRequest());
+        assertThat(jdbc.queryForObject("select count(*) from term where subject_id='glossary' and name='Order'", Long.class))
+            .isEqualTo(1L);
+        TermPO historicalDuplicate = new TermPO();
+        historicalDuplicate.setSubjectId("glossary");
+        historicalDuplicate.setName("Order");
+        historicalDuplicate.setDescription("Manufacturing definition");
+        historicalDuplicate.setAliases(List.of());
+        historicalDuplicate.setDeleted(false);
+        historicalDuplicate.setCreatedBy(owner);
+        historicalDuplicate.setUpdatedBy(owner);
+        termDAO.saveAndFlush(historicalDuplicate);
+        assertThat(jdbc.queryForObject("select count(*) from term where subject_id='glossary' and name='Order'", Long.class))
+            .isEqualTo(2L);
         String path = "/v1/mcp-services/terms/tools/UPSERT_TERM";
         http.perform(put(path).header(HttpHeaders.AUTHORIZATION, auth).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"enabled\":true}")).andExpect(status().isOk());

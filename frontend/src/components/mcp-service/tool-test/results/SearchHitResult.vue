@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useI18n } from "vue-i18n";
-import { CircleCheck as CircleCheckFilled, Menu as IconMenu, Coins as Coin } from "@lucide/vue";
+import { CircleCheck, Menu, Coins } from "@lucide/vue";
 import type { SearchHit } from "~/api/mcp-tool-test";
 import { useSystemStore } from "~/stores/system";
 
@@ -18,7 +18,7 @@ const getDbTypeLabel = (type?: string) => {
 <template>
   <div v-if="data.metrics?.length" class="mb-6">
     <div class="result-section-header">
-      <el-icon class="text-[var(--ep-color-primary)]"><Coin /></el-icon>
+      <el-icon class="text-[var(--brand-link)]"><Coins /></el-icon>
       <span>{{ t("mcpService.toolTest.matchMetrics") }} ({{ data.metrics.length }})</span>
     </div>
     <div
@@ -43,7 +43,7 @@ const getDbTypeLabel = (type?: string) => {
   </div>
   <div v-if="data.terms?.length" class="mb-6">
     <div class="result-section-header">
-      <el-icon class="text-[var(--ep-color-primary)]"><IconMenu /></el-icon>
+      <el-icon class="text-[var(--brand-link)]"><Menu /></el-icon>
       <span>{{ t("mcpService.toolTest.matchTerms") }} ({{ data.terms.length }})</span>
     </div>
     <div
@@ -62,7 +62,7 @@ const getDbTypeLabel = (type?: string) => {
   </div>
   <div class="mb-1">
     <div class="result-section-header">
-      <el-icon class="text-[var(--ep-color-primary)]"><Coin /></el-icon>
+      <el-icon class="text-[var(--brand-link)]"><Coins /></el-icon>
       <span>{{ t("mcpService.toolTest.matchSources") }}</span>
     </div>
   </div>
@@ -94,7 +94,7 @@ const getDbTypeLabel = (type?: string) => {
               <div
                 class="flex items-center gap-1.5 text-xs font-semibold text-[var(--ep-text-color-secondary)] bg-[var(--ep-fill-color)] py-1.5 px-3"
               >
-                <el-icon class="text-[var(--ep-color-success)]"><CircleCheckFilled /></el-icon>
+                <el-icon class="text-[var(--ep-color-success)]"><CircleCheck /></el-icon>
                 <span
                   ><span class="text-[var(--ep-text-color-placeholder)] font-normal">{{
                     tbl.schema ? tbl.schema + "." : ""
@@ -179,7 +179,7 @@ const getDbTypeLabel = (type?: string) => {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 14px;
+  font-size: var(--font-size-body);
   font-weight: 600;
   color: var(--ep-text-color-primary);
   margin-bottom: 12px;

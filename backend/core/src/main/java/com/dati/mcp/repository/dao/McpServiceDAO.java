@@ -2,9 +2,11 @@ package com.dati.mcp.repository.dao;
 
 import com.dati.mcp.domain.model.McpServiceStatus;
 import com.dati.mcp.repository.po.McpServicePO;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -18,6 +20,10 @@ import java.util.Optional;
 public interface McpServiceDAO extends JpaRepository<McpServicePO, String> {
 
     Optional<McpServicePO> findByCode(String code);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT m FROM McpServicePO m WHERE m.id = :id")
+    Optional<McpServicePO> lockById(@Param("id") String id);
 
     @Query("""
             SELECT m FROM McpServicePO m

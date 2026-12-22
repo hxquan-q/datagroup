@@ -77,7 +77,7 @@ function details(object: DbObject): string[] {
   max-height: 320px;
   overflow: auto;
   font-family: monospace;
-  font-size: 12px;
+  font-size: var(--font-size-support);
   white-space: pre;
   background: var(--ep-fill-color-light);
   border-radius: var(--radius-control);

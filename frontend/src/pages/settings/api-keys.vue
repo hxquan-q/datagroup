@@ -2,7 +2,7 @@
 import { confirm } from "~/composables/confirm";
 import { computed, onMounted, ref, watch } from "vue";
 import { ElMessage, type FormInstance, type FormRules } from "element-plus";
-import { Plus, Copy as DocumentCopy } from "@lucide/vue";
+import { Plus, Copy } from "@lucide/vue";
 import { useI18n } from "vue-i18n";
 import { formatDateTime } from "~/composables/datetime";
 import { copyToClipboard } from "~/utils/clipboard";
@@ -202,7 +202,7 @@ onMounted(loadKeys);
     >
       <el-table-column prop="name" :label="t('apiKeys.name')" min-width="160">
         <template #default="{ row }">
-          <span class="font-medium text-[var(--ep-text-color-primary)]" :title="row.name">{{
+          <span class="font-semibold text-[var(--ink-heading)]" :title="row.name">{{
             row.name
           }}</span>
         </template>
@@ -216,13 +216,17 @@ onMounted(loadKeys);
 
       <el-table-column :label="t('apiKeys.createdAt')" min-width="160">
         <template #default="{ row }">
-          {{ formatDateTime(row.created_at) }}
+          <span class="font-mono text-xs tabular-nums text-[var(--ink-secondary)]">
+            {{ formatDateTime(row.created_at) }}
+          </span>
         </template>
       </el-table-column>
 
       <el-table-column :label="t('apiKeys.lastUsed')" min-width="160">
         <template #default="{ row }">
-          {{ row.last_used_at ? formatDateTime(row.last_used_at) : "-" }}
+          <span class="font-mono text-xs tabular-nums text-[var(--ink-secondary)]">
+            {{ row.last_used_at ? formatDateTime(row.last_used_at) : "-" }}
+          </span>
         </template>
       </el-table-column>
 
@@ -232,9 +236,9 @@ onMounted(loadKeys);
           <StatusBadge v-else-if="isExpired(row.expires_at)" tone="danger">
             {{ t("apiKeys.expired") }}
           </StatusBadge>
-          <template v-else>
+          <span v-else class="font-mono text-xs tabular-nums text-[var(--ink-secondary)]">
             {{ formatDateTime(row.expires_at) }}
-          </template>
+          </span>
         </template>
       </el-table-column>
 
@@ -322,13 +326,10 @@ onMounted(loadKeys);
     width="560px"
     :close-on-click-modal="false"
   >
-    <p class="mb-4 text-sm text-[var(--ep-color-warning)]">{{ t("apiKeys.showOnceWarning") }}</p>
+    <p class="mb-4 text-sm text-[var(--status-warning)]">{{ t("apiKeys.showOnceWarning") }}</p>
 
-    <div class="space-y-3">
-      <label
-        for="created-api-key"
-        class="block text-xs font-medium text-[var(--ep-text-color-secondary)]"
-      >
+    <div class="secret-callout space-y-2">
+      <label for="created-api-key" class="block text-xs font-semibold text-[var(--ink-secondary)]">
         {{ t("apiKeys.key") }}
       </label>
       <el-input
@@ -336,10 +337,10 @@ onMounted(loadKeys);
         :model-value="createdKey?.key"
         readonly
         size="large"
-        class="font-mono"
+        class="secret-callout-input font-mono"
       >
         <template #append>
-          <el-button type="primary" :icon="DocumentCopy" @click="copyText(createdKey?.key || '')">
+          <el-button type="primary" :icon="Copy" @click="copyText(createdKey?.key || '')">
             {{ t("common.copy") }}
           </el-button>
         </template>
@@ -353,3 +354,16 @@ onMounted(loadKeys);
     </template>
   </el-dialog>
 </template>
+
+<style scoped>
+.secret-callout {
+  padding: 12px;
+  border: 1px solid var(--selection-border);
+  border-radius: var(--radius-control);
+  background: var(--surface-subtle);
+}
+
+.secret-callout-input :deep(.ep-input__wrapper) {
+  background: var(--surface-default);
+}
+</style>

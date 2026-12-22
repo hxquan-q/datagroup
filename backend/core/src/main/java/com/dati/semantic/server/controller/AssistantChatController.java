@@ -1,7 +1,9 @@
 package com.dati.semantic.server.controller;
 
 import com.dati.base.RequestContext;
+import com.fasterxml.jackson.annotation.JsonAnySetter;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.fasterxml.jackson.annotation.JsonSetter;
 import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
 import com.dati.base.exception.ErrorResponse;
@@ -43,6 +45,8 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.util.List;
+import java.util.ArrayList;
+import java.util.Set;
 import java.util.concurrent.CancellationException;
 
 /**
@@ -64,8 +68,44 @@ public class AssistantChatController {
     public record CreateConversationRequest(@NotNull AssistantMode mode) {}
     public record RenameRequest(String title) {}
     public record ApplyProposalRequest(@Schema(nullable = true) String secret) {}
-    public record FeedbackRequest(@JsonProperty(value = "feedback", required = true)
-                                  @Schema(nullable = true) Feedback feedback) {}
+    public static final class FeedbackRequest {
+        @JsonProperty(value = "feedback", required = true)
+        @Schema(nullable = true)
+        private Feedback feedback;
+        @JsonProperty("report_gap")
+        private Boolean reportGap;
+        @JsonProperty
+        private String category;
+        @JsonProperty
+        private String description;
+        private boolean feedbackPresent;
+        private final List<String> unknownFields = new ArrayList<>();
+
+        @JsonSetter("feedback")
+        public void setFeedback(Feedback feedback) {
+            this.feedbackPresent = true;
+            this.feedback = feedback;
+        }
+
+        @JsonAnySetter
+        public void collectUnknown(String name, Object value) {
+            unknownFields.add(name);
+        }
+    }
+    public static final class ReportGapRequest {
+        @JsonProperty
+        private String category;
+        @JsonProperty
+        private String description;
+        private final List<String> unknownFields = new ArrayList<>();
+
+        @JsonAnySetter
+        public void collectUnknown(String name, Object value) {
+            unknownFields.add(name);
+        }
+    }
+    private static final Set<String> GAP_CATEGORIES =
+        Set.of("WRONG_ANSWER", "MISSING_KNOWLEDGE", "QUERY_FAILED", "OTHER");
 
     private final AssistantChatService chatService;
     private final AssistantConversationService conversations;
@@ -129,7 +169,30 @@ public class AssistantChatController {
     @PutMapping("/messages/{id}/feedback")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void setFeedback(@PathVariable String id, @RequestBody FeedbackRequest request) {
-        conversations.setFeedback(actor(), id, request.feedback());
+        String userId = actor();
+        rejectUnknownFields(request.unknownFields);
+        if (!request.feedbackPresent) {
+            throw new DatiException(ErrorCode.INVALID_PARAMETER, "feedback");
+        }
+        if (!Boolean.TRUE.equals(request.reportGap)) {
+            conversations.setFeedback(userId, id, request.feedback);
+            return;
+        }
+        if (request.feedback != Feedback.DOWN) {
+            throw new DatiException(ErrorCode.INVALID_PARAMETER, "report_gap requires feedback DOWN");
+        }
+        String category = requireGapCategory(request.category);
+        conversations.setFeedback(userId, id, Feedback.DOWN, true, category, request.description);
+    }
+
+    @Operation(operationId = "reportAssistantFailedGap")
+    @PostMapping("/turns/{turnId}/report-gap")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void reportFailedGap(@PathVariable String turnId, @RequestBody ReportGapRequest request) {
+        String userId = actor();
+        rejectUnknownFields(request.unknownFields);
+        String category = requireGapCategory(request.category);
+        conversations.reportFailedGap(userId, turnId, category, request.description);
     }
 
     @Operation(operationId = "streamAssistantChat", description = """
@@ -242,5 +305,19 @@ public class AssistantChatController {
         var user = RequestContext.getUser();
         if (user == null) throw new DatiException(ErrorCode.AUTH_TOKEN_REQUIRED);
         return user.getName();
+    }
+
+    private static void rejectUnknownFields(List<String> fields) {
+        if (!fields.isEmpty()) {
+            throw new DatiException(ErrorCode.INVALID_PARAMETER,
+                "unexpected field: " + String.join(", ", fields));
+        }
+    }
+
+    private static String requireGapCategory(String category) {
+        if (category == null || !GAP_CATEGORIES.contains(category)) {
+            throw new DatiException(ErrorCode.INVALID_PARAMETER, "category");
+        }
+        return category;
     }
 }

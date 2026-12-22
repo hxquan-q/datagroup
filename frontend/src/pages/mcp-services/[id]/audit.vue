@@ -433,7 +433,7 @@ function retry() {
 .audit-filter-label {
   color: var(--ink-secondary);
   font-size: var(--font-size-support);
-  font-weight: 500;
+  font-weight: 600;
 }
 
 .audit-date-filter :deep(.audit-date-editor) {
@@ -446,14 +446,18 @@ function retry() {
 }
 
 .audit-row-details {
-  padding: 8px 16px 12px 52px;
+  margin: 4px 12px 8px 44px;
+  padding: 12px 16px;
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--radius-control);
+  background: var(--surface-subtle);
 }
 
 .audit-mobile-row {
   display: grid;
   min-inline-size: 0;
-  gap: 4px;
-  padding: 10px 12px;
+  gap: 6px;
+  padding: 12px;
 }
 
 .audit-mobile-row + .audit-mobile-row {
@@ -471,8 +475,12 @@ function retry() {
 
 .audit-mobile-error {
   margin: 0;
+  padding: 6px 10px;
+  border: 1px solid var(--ep-color-danger-light-8);
+  border-radius: var(--radius-control);
+  background: var(--ep-color-danger-light-9);
   overflow-wrap: anywhere;
-  color: var(--ink-secondary);
+  color: var(--status-danger);
   font-size: var(--font-size-support);
 }
 

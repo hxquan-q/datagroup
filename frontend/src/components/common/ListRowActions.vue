@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { MoreHorizontal } from "@lucide/vue";
+import { Ellipsis } from "@lucide/vue";
 import { useI18n } from "vue-i18n";
 
 interface RowAction {
@@ -35,7 +35,7 @@ const { t } = useI18n();
     >
       <el-button
         link
-        :icon="MoreHorizontal"
+        :icon="Ellipsis"
         class="row-action-trigger"
         :aria-label="t('common.actions')"
       />

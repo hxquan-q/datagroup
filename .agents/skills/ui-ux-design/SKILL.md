@@ -26,11 +26,11 @@ description: Use when designing, building, auditing, or refining XIAOAI's produc
 - 每屏只有一个视觉主角:列表页是表格,详情页是当前 tab 内容,首页是 Hero。其他元素必须退后。
 - 标题层级只用字重/字号/颜色区分,不靠加边框、加底色卡片套卡片。
 - 对齐:同一列的控件左边缘对齐;工具栏控件同一基线;表格操作列右对齐。
-- 页面标题(16–18px 半粗) → 区块/卡片标题(14px 半粗) → 正文(13px) → 辅助文字(12px)。
+- 页面标题(24px 600) → 区块/卡片标题(17px 600) → 正文(14px 400) → 辅助文字(12px 400)，字号以 `tokens.css` 的 `--font-size-*` 为准。
 
 ### 第 2 轮:间距与密度(Spacing)
 
-- 4px 基准网格，控件圆角 4px、面板 6px；用 1px 分割线替代卡片套卡片和阴影。首页同样适用。
+- 4px 基准网格，控件圆角 8px、面板/表面 12px；用 1px 分割线替代卡片套卡片和阴影。首页同样适用。
 - 桌面表格行 36–40px、控件 30/26px、筛选栏能放下时保持 44px 单行。保留移动端触控尺寸和换行。
 - 检查"拥挤的工具栏"和"嵌套的框":表格外只许一层容器(DataTableShell),不允许页面再套卡片。
 
@@ -44,7 +44,7 @@ description: Use when designing, building, auditing, or refining XIAOAI's produc
 
 每个交互表面必须有全部状态,缺一即缺陷:
 
-- loading(v-loading/skeleton,不用全屏 spinner 挡局部)、empty(el-empty + 场景文案)、error(notifyError + 保留原数据)。
+- loading(v-loading/skeleton,不用全屏 spinner 挡局部)、empty(`components/ui/empty` 的 Empty + 场景文案)、error(notifyError + 保留原数据)。
 - dirty/unsaved:表单编辑后必须有"未保存"指示 + 保存按钮禁用态反转,全产品同一模式(图标 + warning 色文字,见 MCP 服务详情页)。
 - hover/focus/active:focus ring 两主题可见;可点击卡片必须有 cursor-pointer + hover 反馈 + 键盘可达。
 - 状态语义一致:同一实体状态在表格、详情、徽章中颜色语义必须相同(如 DISABLED 在详情页是 amber/warning,列表就不能是 red/danger)。色彩语义对照:PUBLISHED=success、DRAFT=neutral/info、DISABLED=warning、删除/错误=danger。
@@ -85,7 +85,7 @@ description: Use when designing, building, auditing, or refining XIAOAI's produc
 | 缺陷模式 | 正确做法 | 参考 |
 |---|---|---|
 | 页面标题用 Tailwind 类覆盖(如 `text-2xl font-semibold`) | 用 `.page-heading h1` 全局样式,不加类 | settings/api-keys 修复前 |
-| 表单页脚 unsaved 提示样式不一 | InfoFilled 图标 + `--ep-color-warning` 文字 | mcp-services/[id] |
+| 表单页脚 unsaved 提示样式不一 | Info 图标 + `--ep-color-warning` 文字 | mcp-services/[id] |
 | 只读元数据渲染不统一 | `font-mono text-xs secondary select-all` | mcp-services/[id] basic tab |
 | 死 CSS(旧 hero/tabs 样式残留) | 删掉,scoped style 不允许留无引用的类 | — |
 | 状态色跨页面不一致(Disabled 红/黄) | 统一语义对照表(见第 4 轮) | McpServiceTable |

@@ -16,7 +16,7 @@ const { t } = useI18n();
   <Empty class="py-6">
     <EmptyHeader>
       <EmptyMedia>
-        <SearchX :size="20" :stroke-width="1.5" aria-hidden="true" />
+        <SearchX :size="20" aria-hidden="true" />
       </EmptyMedia>
       <EmptyTitle>{{ t("mcpService.tool.emptySearch") }}</EmptyTitle>
       <EmptyDescription>{{ t("mcpService.tool.filters.emptyHint") }}</EmptyDescription>

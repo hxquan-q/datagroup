@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { CircleCheck as CircleCheckFilled } from "@lucide/vue";
+import { CircleCheck } from "@lucide/vue";
 import { useI18n } from "vue-i18n";
 import type { TableMetadata } from "~/api/mcp-tool-test";
 
@@ -15,7 +15,7 @@ const { t } = useI18n();
       <div
         class="result-card-header flex items-center gap-1.5 text-xs font-semibold text-[var(--ep-text-color-secondary)] bg-[var(--ep-fill-color)] py-2 px-3"
       >
-        <el-icon class="text-[var(--ep-color-success)]"><CircleCheckFilled /></el-icon>
+        <el-icon class="text-[var(--ep-color-success)]"><CircleCheck /></el-icon>
         <span>{{ entry.schema ? entry.schema + "." : "" }}{{ entry.table }}</span>
       </div>
       <div class="result-card-body p-0">

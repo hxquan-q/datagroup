@@ -98,9 +98,14 @@ function formatArguments(value: string) {
         class="motion-reduce:animate-none [&>div:last-child]:min-w-0"
       >
         <template #icon>
-          <LoaderCircle v-if="!tool.status" :size="16" class="motion-safe:animate-spin" />
-          <Check v-else-if="tool.status === 'succeeded'" :size="16" />
-          <X v-else :size="16" class="text-destructive" />
+          <LoaderCircle
+            v-if="!tool.status"
+            :size="16"
+            class="motion-safe:animate-spin"
+            aria-hidden="true"
+          />
+          <Check v-else-if="tool.status === 'succeeded'" :size="16" aria-hidden="true" />
+          <X v-else :size="16" class="text-destructive" aria-hidden="true" />
         </template>
         <details v-if="tool.arguments || tool.output" class="text-sm">
           <summary class="cursor-pointer">{{ t("assistantChat.toolDetails") }}</summary>

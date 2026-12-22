@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, watch, onUnmounted } from "vue";
 import { useI18n } from "vue-i18n";
-import { Menu as IconMenu, Search } from "@lucide/vue";
+import { Menu, Search, Database } from "@lucide/vue";
 import type { DataScopeItem } from "~/api/mcp-service";
 import { listDataSources } from "~/api/datasource";
 import { listSubjects } from "~/api/subject";
@@ -211,7 +211,7 @@ const handleConfirm = () => {
           :class="{ active: addType === 'DATA_SOURCE' }"
           @click="addType = 'DATA_SOURCE'"
         >
-          <el-icon><span class="icon-[codicon--database]"></span></el-icon>
+          <el-icon><Database aria-hidden="true" /></el-icon>
           {{ t("common.dataSource") }}
         </button>
         <button
@@ -219,7 +219,7 @@ const handleConfirm = () => {
           :class="{ active: addType === 'SUBJECT' }"
           @click="addType = 'SUBJECT'"
         >
-          <el-icon><IconMenu /></el-icon>
+          <el-icon><Menu /></el-icon>
           {{ t("common.subject") }}
         </button>
       </div>
@@ -343,8 +343,8 @@ const handleConfirm = () => {
 }
 .tab-btn.active {
   background: var(--ep-bg-color);
-  color: var(--ep-color-primary);
-  box-shadow: 0 1px 3px rgb(0 0 0 / 8%);
+  color: var(--brand-link);
+  box-shadow: var(--shadow-segment);
 }
 
 .table-header {
@@ -354,7 +354,7 @@ const handleConfirm = () => {
   padding: 8px 12px;
   border-bottom: 1px solid var(--ep-border-color-lighter);
   color: var(--ep-text-color-secondary);
-  font-size: 12px;
+  font-size: var(--font-size-support);
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.03em;

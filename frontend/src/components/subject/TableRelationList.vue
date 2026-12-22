@@ -534,8 +534,10 @@ async function remove(row: TableRelationVO) {
         width="min(1080px, calc(100vw - 32px))"
         destroy-on-close
       >
-        <div class="mb-3 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-          <div class="text-xs leading-5 text-[var(--ep-text-color-secondary)]">
+        <div
+          class="relation-recommend-header mb-3 flex flex-col gap-3 md:flex-row md:items-center md:justify-between"
+        >
+          <div class="text-xs leading-5 text-[var(--ink-secondary)]">
             {{ t("relation.recommendSubtitle") }}
           </div>
           <el-button
@@ -582,22 +584,18 @@ async function remove(row: TableRelationVO) {
           <el-table-column v-if="editable" type="selection" width="42" />
           <el-table-column :label="t('relation.factTable')" min-width="190">
             <template #default="{ row }">
-              <div class="font-medium">
+              <div class="font-semibold text-[var(--ink-heading)]">
                 {{ tableLabel(row.fact_table_id, row.fact_table_name) }}
               </div>
-              <div class="font-mono text-xs text-[var(--ep-text-color-secondary)]">
-                {{ row.fact_column }}
-              </div>
+              <code class="relation-column-code">{{ row.fact_column }}</code>
             </template>
           </el-table-column>
           <el-table-column :label="t('relation.dimensionTable')" min-width="170">
             <template #default="{ row }">
-              <div class="font-medium">
+              <div class="font-semibold text-[var(--ink-heading)]">
                 {{ tableLabel(row.dimension_table_id, row.dimension_table_name) }}
               </div>
-              <div class="font-mono text-xs text-[var(--ep-text-color-secondary)]">
-                {{ row.dimension_column }}
-              </div>
+              <code class="relation-column-code">{{ row.dimension_column }}</code>
             </template>
           </el-table-column>
           <el-table-column :label="t('relation.source')" width="95" align="center">
@@ -713,8 +711,31 @@ async function remove(row: TableRelationVO) {
   white-space: normal;
 }
 .relation-deep-link {
-  border-inline-start: 2px solid var(--brand-primary);
-  padding: 6px 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--stroke-default);
+  border-inline-start: 3px solid var(--brand-primary);
+  border-radius: var(--radius-control);
+  background: var(--surface-subtle);
+  color: var(--ink-heading);
+}
+.relation-recommend-header {
+  padding: 10px 12px;
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--radius-control);
+  background: var(--surface-subtle);
+}
+.relation-column-code {
+  display: inline-block;
+  max-width: 100%;
+  margin-block-start: 2px;
+  padding: 1px 6px;
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--radius-control);
+  background: var(--surface-subtle);
+  color: var(--ink-secondary);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-support);
+  overflow-wrap: anywhere;
 }
 .relation-row-actions {
   justify-content: flex-end;

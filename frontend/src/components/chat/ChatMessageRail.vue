@@ -270,7 +270,7 @@ onUnmounted(() => {
 .rail-tip-answer {
   margin: 0;
   overflow-wrap: anywhere;
-  font-size: 12px;
+  font-size: var(--font-size-support);
   line-height: 1.55;
 }
 
