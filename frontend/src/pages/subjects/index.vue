@@ -196,6 +196,7 @@ function saved() {
       :pagination-disabled="isFetching"
       :skeleton="isPending || (invalidPage && !isError)"
       :skeleton-label="t('subject.directory.loading')"
+      :skeleton-variant="viewMode === 'cards' ? 'cards' : 'table'"
       @page-change="changePage"
       @page-size-change="changeSize"
       @mouseover="prefetchSubjectFromLink"

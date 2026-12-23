@@ -209,6 +209,7 @@ function handleDialogSuccess(id: string) {
       :frameless="viewMode === 'cards'"
       :skeleton="isPending || (invalidPage && !isError)"
       :skeleton-label="t('mcpService.directory.loading')"
+      :skeleton-variant="viewMode === 'cards' ? 'cards' : 'table'"
       @page-change="changePage"
       @page-size-change="changeSize"
     >

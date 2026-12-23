@@ -44,7 +44,7 @@ import { getDataSource } from "~/api/datasource";
 import { getMcpService } from "~/api/mcp-service";
 import { getMetric } from "~/api/metric";
 import { getTableInfo } from "~/api/tableinfo";
-import { Suggestion, Suggestions } from "~/components/ai-elements/suggestion";
+import { Suggestion } from "~/components/ai-elements/suggestion";
 import { Button } from "~/components/ui/button";
 import { useDictionaryImport } from "~/components/subject/useDictionaryImport";
 import ChatComposer from "~/components/chat/ChatComposer.vue";
@@ -737,14 +737,15 @@ function openSettings() {
               </div>
             </div>
 
-            <Suggestions v-if="!busy && !loading" class="px-3 py-1">
+            <div v-if="!busy && !loading" class="dock-suggestions flex flex-wrap gap-2 px-3 py-1">
               <Suggestion
                 v-for="prompt in prompts"
                 :key="prompt"
+                class="h-auto whitespace-normal text-left"
                 :suggestion="t(`assistantChat.${prompt}`)"
                 @click="handleSend(t(`assistantChat.${prompt}`))"
               />
-            </Suggestions>
+            </div>
 
             <ChatComposer
               :key="composerRevision"

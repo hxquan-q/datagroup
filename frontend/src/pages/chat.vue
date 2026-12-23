@@ -3,7 +3,7 @@ import ConversationPane from "~/components/layouts/ConversationPane.vue";
 import { computed, defineAsyncComponent, nextTick, ref, shallowRef, watch } from "vue";
 import { useQuery, useQueryClient } from "@tanstack/vue-query";
 import { refDebounced, until, useLocalStorage, useMediaQuery } from "@vueuse/core";
-import { PanelLeftClose, PanelLeftOpen, Plus, Slash } from "@lucide/vue";
+import { PanelLeftClose, PanelLeftOpen, Plus } from "@lucide/vue";
 import { toast } from "vue-sonner";
 import { confirm } from "~/composables/confirm";
 import { useI18n } from "vue-i18n";
@@ -805,8 +805,13 @@ async function submitFeedbackDialog(submission: ChatFeedbackSubmission) {
                     :aria-label="t('assistantChat.commandMenu')"
                     :title="t('assistantChat.commandMenu')"
                     @click="commandInput?.openCommands()"
-                    ><Slash aria-hidden="true"
-                  /></Button>
+                  >
+                    <kbd
+                      class="inline-flex h-5 min-w-5 items-center justify-center rounded border border-[var(--stroke-default)] bg-[var(--surface-subtle)] px-1 font-mono text-xs leading-none text-muted-foreground"
+                      aria-hidden="true"
+                      >/</kbd
+                    >
+                  </Button>
                 </div>
               </template>
             </ChatComposer>

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Search, X } from "@lucide/vue";
+import { onScopeDispose } from "vue";
 import { useI18n } from "vue-i18n";
-import { Button } from "~/components/ui/button";
 import {
   InputGroup,
   InputGroupAddon,
@@ -13,10 +13,46 @@ const keyword = defineModel<string>({ required: true });
 withDefaults(defineProps<{ placeholder: string; catalog?: boolean }>(), { catalog: false });
 const emit = defineEmits<{ search: []; clear: [] }>();
 const { t } = useI18n();
+
+let debounceTimer: ReturnType<typeof setTimeout> | undefined;
+let clearTick = false;
+
+function clearDebounce() {
+  if (debounceTimer !== undefined) clearTimeout(debounceTimer);
+  debounceTimer = undefined;
+}
+
+function submitSearch() {
+  clearDebounce();
+  emit("search");
+}
+
+function clearSearch() {
+  clearDebounce();
+  clearTick = true;
+  queueMicrotask(() => {
+    clearTick = false;
+  });
+  keyword.value = "";
+  emit("clear");
+}
+
+function scheduleSearch() {
+  if (clearTick) return;
+  clearDebounce();
+  const scheduled = keyword.value.trim();
+  debounceTimer = setTimeout(() => {
+    debounceTimer = undefined;
+    // Skip stale timers superseded by an external route or filter change.
+    if (keyword.value.trim() === scheduled) submitSearch();
+  }, 350);
+}
+
+onScopeDispose(clearDebounce);
 </script>
 
 <template>
-  <form class="toolbar toolbar--compact" role="search" @submit.prevent="emit('search')">
+  <form class="toolbar toolbar--compact" role="search" @submit.prevent="submitSearch">
     <ConsoleToolbar>
       <div v-if="catalog" class="catalog-filter">
         <InputGroup class="catalog-input-frame">
@@ -30,21 +66,19 @@ const { t } = useI18n();
             :aria-label="placeholder"
             class="catalog-input"
             autocomplete="off"
+            @input="scheduleSearch"
           />
           <InputGroupAddon v-if="keyword" align="inline-end">
             <InputGroupButton
               type="button"
               size="icon-xs"
               :aria-label="t('common.clearSearch')"
-              @click="emit('clear')"
+              @click="clearSearch"
             >
               <X :size="15" :stroke-width="1.75" aria-hidden="true" />
             </InputGroupButton>
           </InputGroupAddon>
         </InputGroup>
-        <Button type="submit" variant="outline" class="catalog-submit">{{
-          t("common.search")
-        }}</Button>
         <slot />
       </div>
       <div v-else class="toolbar-fields">
@@ -54,16 +88,14 @@ const { t } = useI18n();
           :aria-label="placeholder"
           clearable
           class="toolbar-search"
-          @clear="emit('clear')"
+          @input="scheduleSearch"
+          @clear="clearSearch"
         >
           <template #prefix><Search :size="16" aria-hidden="true" /></template>
         </el-input>
         <slot />
       </div>
       <template #actions>
-        <el-button v-if="!catalog" native-type="submit" :icon="Search">{{
-          t("common.search")
-        }}</el-button>
         <slot name="actions" />
       </template>
     </ConsoleToolbar>
@@ -91,9 +123,6 @@ const { t } = useI18n();
 }
 .catalog-input::-webkit-search-cancel-button {
   appearance: none;
-}
-.catalog-submit {
-  flex: 0 0 auto;
 }
 @media (width < 768px) {
   .catalog-filter button,

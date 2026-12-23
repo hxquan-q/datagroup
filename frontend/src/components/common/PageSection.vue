@@ -7,13 +7,19 @@ defineProps<{
   level?: 2 | 3;
   /** The title can take programmatic focus, e.g. when a wizard step opens. */
   focusableTitle?: boolean;
+  /** Compact heading for sections whose surrounding tabs already carry the title. */
+  compactHeading?: boolean;
 }>();
 
 const headingId = useId();
 </script>
 
 <template>
-  <section class="page-section" :aria-labelledby="title ? headingId : undefined">
+  <section
+    class="page-section"
+    :class="{ 'page-section--compact-heading': compactHeading }"
+    :aria-labelledby="title ? headingId : undefined"
+  >
     <header v-if="title || description || $slots.actions" class="page-section-header">
       <div class="page-section-heading">
         <component
@@ -68,6 +74,20 @@ const headingId = useId();
   font-weight: 600;
   line-height: 1.35;
   text-wrap: balance;
+}
+
+.page-section--compact-heading .page-section-header {
+  margin-bottom: 10px;
+}
+
+.page-section--compact-heading .page-section-title {
+  font-size: var(--font-size-body);
+  font-weight: 500;
+  line-height: 20px;
+}
+
+.page-section--compact-heading .page-section-description {
+  margin-top: 2px;
 }
 
 .page-section-description {

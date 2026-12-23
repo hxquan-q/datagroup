@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
+import { RouterLink } from "vue-router";
 import { ChevronRight, Database, Layers, PlugZap, RotateCw } from "@lucide/vue";
 import type { HeaderFact } from "~/components/common/HeaderFacts.vue";
 import { useRelativeDay } from "~/composables/datetime";
@@ -49,6 +50,13 @@ const {
   refresh,
 } = useWorkbench();
 const recentVisits = useRecentVisits();
+
+/** The right panel switches between recent releases and recent visits locally. */
+const rightTab = ref("releases");
+const rightTabs = computed(() => [
+  { key: "releases", label: t("workbench.releases.title") },
+  { key: "recent", label: t("workbench.recent.title") },
+]);
 
 /** The published count opens the MCP directory filtered to published services. */
 const facts = computed<HeaderFact[]>(() => [
@@ -172,12 +180,37 @@ const formatCount = (value: number) => value.toLocaleString(locale.value);
 
     <p v-if="failed" class="workbench-alert" role="alert">{{ t("workbench.loadFailed") }}</p>
 
-    <HeaderFacts :items="facts" size="large" />
+    <nav class="workbench-facts" :aria-label="t('workbench.title')">
+      <component
+        :is="item.to ? RouterLink : 'div'"
+        v-for="item in facts"
+        :key="item.key"
+        v-bind="item.to ? { to: item.to } : {}"
+        class="workbench-fact"
+      >
+        <component
+          :is="item.icon"
+          v-if="item.icon"
+          class="workbench-fact-icon"
+          :size="16"
+          :stroke-width="1.75"
+          aria-hidden="true"
+        />
+        <span class="workbench-fact-label">{{ item.label }}</span>
+        <span class="workbench-fact-value">{{ item.value }}</span>
+        <ChevronRight
+          class="workbench-fact-chevron"
+          :size="16"
+          :stroke-width="1.75"
+          aria-hidden="true"
+        />
+      </component>
+    </nav>
 
     <!-- Columns stack their cards at natural height, so no card stretches to its neighbour. -->
-    <WorkspaceColumns :columns="['minmax(0, 2fr)', 'minmax(0, 1fr)']" :collapse="1024">
-      <div class="flex min-w-0 flex-col gap-6">
-        <WorkSurface variant="card" :title="t('workbench.attention.title')">
+    <WorkspaceColumns :columns="['minmax(0, 1.6fr)', 'minmax(0, 1fr)']" :collapse="1024">
+      <div class="flex min-w-0 flex-col gap-4">
+        <WorkSurface variant="card" class="attention-panel" :title="t('workbench.attention.title')">
           <template #actions>
             <SegmentedTabs
               v-model="scope"
@@ -204,10 +237,12 @@ const formatCount = (value: number) => value.toLocaleString(locale.value);
               <li v-for="item in group.items" :key="item.key">
                 <RouterLink :to="item.to" class="attention-row">
                   <span class="attention-dot" :data-tone="item.tone" aria-hidden="true" />
-                  <span class="attention-name" :title="attentionText(item).title">
-                    {{ attentionText(item).title }}
+                  <span class="attention-main">
+                    <span class="attention-name" :title="attentionText(item).title">
+                      {{ attentionText(item).title }}
+                    </span>
+                    <span class="attention-detail">{{ attentionText(item).detail }}</span>
                   </span>
-                  <span class="attention-detail">{{ attentionText(item).detail }}</span>
                   <span class="attention-action">
                     {{ attentionText(item).action }}
                     <ChevronRight
@@ -301,68 +336,72 @@ const formatCount = (value: number) => value.toLocaleString(locale.value);
         </WorkSurface>
       </div>
 
-      <div class="flex min-w-0 flex-col gap-6">
-        <WorkSurface variant="card" :title="t('workbench.releases.title')">
-          <div v-if="servicesLoading" v-loading="true" class="card-placeholder" />
-          <p v-else-if="servicesFailed || (!releases.length && releasesSkipped)" class="card-empty">
-            {{ t("workbench.cardFailed") }}
-          </p>
-          <p v-else-if="!releases.length" class="card-empty">{{ t("workbench.releases.empty") }}</p>
-          <table v-else class="summary-table">
-            <colgroup>
-              <col />
-              <col class="w-[22%]" />
-              <col class="w-[34%]" />
-            </colgroup>
-            <thead>
-              <tr>
-                <th scope="col">{{ t("workbench.releases.service") }}</th>
-                <th scope="col">{{ t("workbench.releases.version") }}</th>
-                <th scope="col" class="is-num">{{ t("workbench.releases.publishedAt") }}</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="row in releases" :key="row.service.id">
-                <td :title="row.service.name">
-                  <RouterLink :to="`/mcp-services/${encodeURIComponent(row.service.id)}/version`">
-                    {{ row.service.name }}
-                  </RouterLink>
-                </td>
-                <td>v{{ row.latest.version_number }}</td>
-                <td class="is-num">{{ relativeDay(row.latest.created_at) }}</td>
-              </tr>
-            </tbody>
-          </table>
-        </WorkSurface>
-
-        <WorkSurface variant="card" :title="t('workbench.recent.title')">
-          <p v-if="!recentVisits.length" class="card-empty">{{ t("workbench.recent.empty") }}</p>
-          <!-- Narrow column: two-line rows keep the name and its type and visit time readable. -->
-          <ul v-else class="recent-list">
-            <li v-for="visit in recentVisits.slice(0, 5)" :key="`${visit.type}-${visit.id}`">
-              <RouterLink :to="recentVisitPath(visit)" class="recent-item">
-                <component
-                  :is="VISIT_ICONS[visit.type]"
-                  class="recent-icon"
-                  :size="16"
-                  :stroke-width="1.75"
-                  aria-hidden="true"
-                />
-                <span class="recent-copy">
-                  <span class="recent-name" :title="visit.name">{{ visit.name }}</span>
-                  <span class="recent-meta">
-                    {{ visitTypeLabel(visit.type) }} · {{ relativeDay(visit.visitedAt) }}
-                  </span>
+      <div class="flex min-w-0 flex-col gap-4">
+        <WorkSurface variant="card" class="right-panel">
+          <SegmentedTabs
+            v-model="rightTab"
+            :tabs="rightTabs"
+            class="right-panel-tabs"
+            :aria-label="`${t('workbench.releases.title')} / ${t('workbench.recent.title')}`"
+          />
+          <template v-if="rightTab === 'releases'">
+            <div v-if="servicesLoading" v-loading="true" class="card-placeholder" />
+            <p
+              v-else-if="servicesFailed || (!releases.length && releasesSkipped)"
+              class="card-empty"
+            >
+              {{ t("workbench.cardFailed") }}
+            </p>
+            <p v-else-if="!releases.length" class="card-empty">
+              {{ t("workbench.releases.empty") }}
+            </p>
+            <!-- Two-line rows give the service name the panel width and keep version and date together. -->
+            <ul v-else class="release-list">
+              <li v-for="row in releases" :key="row.service.id" class="release-item">
+                <RouterLink
+                  :to="`/mcp-services/${encodeURIComponent(row.service.id)}/version`"
+                  class="release-name"
+                  :title="row.service.name"
+                >
+                  {{ row.service.name }}
+                </RouterLink>
+                <span class="release-meta">
+                  v{{ row.latest.version_number }} · {{ relativeDay(row.latest.created_at) }}
                 </span>
-                <ChevronRight
-                  class="recent-chevron"
-                  :size="16"
-                  :stroke-width="1.75"
-                  aria-hidden="true"
-                />
-              </RouterLink>
-            </li>
-          </ul>
+              </li>
+            </ul>
+          </template>
+          <template v-else>
+            <p v-if="!recentVisits.length" class="card-empty">
+              {{ t("workbench.recent.empty") }}
+            </p>
+            <!-- Narrow column: two-line rows keep the name and its type and visit time readable. -->
+            <ul v-else class="recent-list">
+              <li v-for="visit in recentVisits.slice(0, 5)" :key="`${visit.type}-${visit.id}`">
+                <RouterLink :to="recentVisitPath(visit)" class="recent-item">
+                  <component
+                    :is="VISIT_ICONS[visit.type]"
+                    class="recent-icon"
+                    :size="16"
+                    :stroke-width="1.75"
+                    aria-hidden="true"
+                  />
+                  <span class="recent-copy">
+                    <span class="recent-name" :title="visit.name">{{ visit.name }}</span>
+                    <span class="recent-meta">
+                      {{ visitTypeLabel(visit.type) }} · {{ relativeDay(visit.visitedAt) }}
+                    </span>
+                  </span>
+                  <ChevronRight
+                    class="recent-chevron"
+                    :size="16"
+                    :stroke-width="1.75"
+                    aria-hidden="true"
+                  />
+                </RouterLink>
+              </li>
+            </ul>
+          </template>
         </WorkSurface>
       </div>
     </WorkspaceColumns>
@@ -371,7 +410,8 @@ const formatCount = (value: number) => value.toLocaleString(locale.value);
 
 <style scoped>
 .workbench-page {
-  gap: var(--workspace-block-space);
+  gap: 16px;
+  padding-block-end: 24px;
 }
 
 .workbench-updated {
@@ -384,6 +424,88 @@ const formatCount = (value: number) => value.toLocaleString(locale.value);
   margin: 0;
   color: var(--status-danger);
   font-size: var(--font-size-support);
+}
+
+.workbench-facts {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  overflow: hidden;
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--radius-panel);
+  background: var(--surface-default);
+}
+
+.workbench-fact {
+  display: flex;
+  min-width: 0;
+  min-height: 68px;
+  align-items: center;
+  gap: 10px;
+  padding: 0 20px;
+  color: inherit;
+  text-decoration: none;
+  transition: background-color var(--xiaoai-motion);
+}
+
+.workbench-fact + .workbench-fact {
+  border-inline-start: 1px solid var(--stroke-default);
+}
+
+.workbench-fact:hover {
+  background: var(--surface-subtle);
+}
+
+.workbench-fact:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+
+.workbench-fact-icon {
+  flex: none;
+  color: var(--ink-muted);
+}
+
+.workbench-fact-label {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink-secondary);
+  font-size: var(--font-size-support);
+  line-height: 18px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workbench-fact-value {
+  flex: none;
+  color: var(--ink-heading);
+  font-size: 20px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  line-height: 1;
+}
+
+.workbench-fact-chevron {
+  flex: none;
+  margin-inline-start: auto;
+  color: var(--ink-muted);
+}
+
+@media (width < 640px) {
+  .workbench-facts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .workbench-fact {
+    min-height: 56px;
+    padding-inline: 16px;
+  }
+
+  .workbench-fact + .workbench-fact {
+    border-block-start: 1px solid var(--stroke-default);
+    border-inline-start: 0;
+  }
 }
 
 /* The switch fills its own header slot instead of stretching to the card width. */
@@ -402,6 +524,67 @@ const formatCount = (value: number) => value.toLocaleString(locale.value);
   margin: 0;
   color: var(--ink-secondary);
   font-size: var(--font-size-body);
+}
+
+.workbench-page .attention-panel :deep(.work-surface-body) {
+  gap: 12px;
+}
+
+.right-panel {
+  gap: 12px;
+}
+
+.release-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.release-item {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--stroke-default);
+}
+
+.release-item:first-child {
+  padding-top: 0;
+}
+
+.release-item:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.release-name {
+  overflow: hidden;
+  color: var(--brand-link);
+  font-size: var(--font-size-body);
+  line-height: 20px;
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.release-name:hover {
+  text-decoration: underline;
+}
+
+.release-name:focus-visible {
+  border-radius: var(--radius-control);
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.release-meta {
+  color: var(--ink-muted);
+  font-size: var(--font-size-support);
+  font-variant-numeric: tabular-nums;
+  line-height: 18px;
 }
 
 .recent-list {
@@ -481,12 +664,16 @@ const formatCount = (value: number) => value.toLocaleString(locale.value);
 
 @media (prefers-reduced-motion: no-preference) {
   .recent-chevron,
-  .attention-chevron {
-    transition: transform var(--xiaoai-motion);
+  .attention-chevron,
+  .workbench-fact-chevron {
+    transition:
+      transform var(--xiaoai-motion),
+      color var(--xiaoai-motion);
   }
 
   .recent-item:hover .recent-chevron,
-  .attention-row:hover .attention-chevron {
+  .attention-row:hover .attention-chevron,
+  .workbench-fact:hover .workbench-fact-chevron {
     transform: translateX(2px);
   }
 }
@@ -504,7 +691,7 @@ const formatCount = (value: number) => value.toLocaleString(locale.value);
   align-items: center;
   gap: 8px;
   margin: 0;
-  padding: 10px 0 6px;
+  padding: 8px 0 4px;
   color: var(--ink-secondary);
   font-size: var(--font-size-support);
   font-weight: 600;
@@ -516,18 +703,18 @@ const formatCount = (value: number) => value.toLocaleString(locale.value);
 }
 
 .attention-group-header:not(:first-child) {
-  margin-top: 6px;
+  margin-top: 4px;
 }
 
 .attention-row {
   display: grid;
-  min-height: var(--list-row-height);
-  grid-template-columns: 8px minmax(0, 156px) minmax(0, 1fr) auto;
-  grid-template-areas: "dot name detail action";
+  min-height: 36px;
+  grid-template-columns: 8px minmax(0, 1fr) 96px;
+  grid-template-areas: "dot main action";
   align-items: center;
-  column-gap: 12px;
+  column-gap: 10px;
   margin-inline: -8px;
-  padding: 8px;
+  padding: 6px 8px;
   border-radius: var(--radius-control);
   color: inherit;
   text-decoration: none;
@@ -569,21 +756,30 @@ const formatCount = (value: number) => value.toLocaleString(locale.value);
   background: var(--status-warning-dot);
 }
 
-.attention-name {
-  grid-area: name;
+.attention-main {
+  display: flex;
   min-width: 0;
-  max-width: 156px;
+  grid-area: main;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.attention-name {
+  min-width: 0;
+  max-width: min(220px, 45%);
+  flex: 0 1 auto;
   overflow: hidden;
   color: var(--ink-primary);
   font-size: var(--font-size-body);
+  font-weight: 500;
   line-height: 20px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .attention-detail {
-  grid-area: detail;
   min-width: 0;
+  flex: 1 1 0;
   overflow: hidden;
   color: var(--ink-secondary);
   font-size: var(--font-size-support);
@@ -593,9 +789,10 @@ const formatCount = (value: number) => value.toLocaleString(locale.value);
 }
 
 .attention-action {
-  grid-area: action;
   display: inline-flex;
+  grid-area: action;
   align-items: center;
+  justify-self: end;
   gap: 2px;
   color: var(--brand-link);
   font-size: var(--font-size-body);
@@ -609,11 +806,19 @@ const formatCount = (value: number) => value.toLocaleString(locale.value);
 
 @media (width < 768px) {
   .attention-row {
+    min-height: 44px;
     grid-template-columns: 8px minmax(0, 1fr) auto;
-    grid-template-areas:
-      "dot name action"
-      ". detail detail";
-    row-gap: 12px;
+    padding-block: 8px;
+  }
+
+  .attention-main {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+  }
+
+  .attention-name {
+    max-width: 100%;
   }
 }
 

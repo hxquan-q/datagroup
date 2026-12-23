@@ -2068,6 +2068,7 @@ export default {
       manageOnly: "Can manage",
       manageHint: "Show services you can edit, grant access to or delete.",
       rowActions: "Actions for {name}",
+      quickNav: "Open a page of {name}",
       loading: "Loading MCP services",
       loadFailed: "Couldn't load MCP services",
       loadFailedHint: "The directory request failed. Retry to load the list.",
@@ -3048,6 +3049,6 @@ export default {
     createdTitle: "API Key Created",
     showOnceWarning:
       "Please copy and save this API key securely now. You will not be able to see it again.",
-    emptyList: "No API keys yet. Create one from the top right.",
+    emptyList: "No API keys yet. Create one to authenticate API calls.",
   },
 };

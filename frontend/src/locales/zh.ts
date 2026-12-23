@@ -1973,6 +1973,7 @@ export default {
       statusFilter: "状态：{status}",
       manageOnly: "可管理",
       manageHint: "仅显示你可以编辑、授权和删除的服务。",
+      quickNav: "{name} 的页面入口",
       rowActions: "{name} 的操作",
       loading: "正在加载 MCP 服务",
       loadFailed: "无法加载 MCP 服务",
@@ -2908,6 +2909,6 @@ export default {
     days365: "365 天",
     createdTitle: "API Key 已创建",
     showOnceWarning: "此 API Key 仅在创建时显示一次，请妥善保存。",
-    emptyList: "暂无 API Key，点击右上角创建",
+    emptyList: "暂无 API Key，创建后即可用于服务调用鉴权",
   },
 };

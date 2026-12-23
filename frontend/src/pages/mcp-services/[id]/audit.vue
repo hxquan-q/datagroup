@@ -205,6 +205,7 @@ function retry() {
       <PageSection
         :title="t('mcpService.tab.audit')"
         :description="t('mcpService.audit.scopeNote')"
+        compact-heading
       />
     </template>
     <DataTableShell

@@ -149,7 +149,11 @@ watch(
       <ArrowLeft :size="15" :stroke-width="1.75" aria-hidden="true" />
       {{ t("mcpService.accessConfig.backToToolGuide") }}
     </RouterLink>
-    <PageSection :id="MCP_OVERVIEW_ANCHORS.connection" :title="t('mcpService.tab.connect')">
+    <PageSection
+      :id="MCP_OVERVIEW_ANCHORS.connection"
+      :title="t('mcpService.tab.connect')"
+      compact-heading
+    >
       <div ref="panel" tabindex="-1" class="connect-panel">
         <div v-if="serviceRead === 'loading'" class="grid gap-2" role="status">
           <p class="connect-hint">{{ t("mcpService.accessConfig.loadingDetails") }}</p>

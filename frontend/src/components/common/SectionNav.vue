@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { ChevronRight } from "@lucide/vue";
 import { useMediaQuery } from "@vueuse/core";
-import { computed, nextTick, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import type { RouteLocationRaw } from "vue-router";
 import { useRoute } from "vue-router";
 import { useI18n } from "vue-i18n";
 import { Button } from "~/components/ui/button";
+import { useOverlayZIndex } from "~/lib/overlay";
 import {
   Sheet,
   SheetContent,
@@ -74,7 +75,10 @@ const groupTabs = computed(() =>
   }),
 );
 const tabs = ref<HTMLElement>();
-watch([phone, () => route.path], () => (open.value = false));
+watch([phone, () => route.path], () => {
+  open.value = false;
+  closeFlyout();
+});
 
 /** Scroll a link into view inside its sub-tab list and the nav strip itself. */
 function revealLink(link: HTMLElement) {
@@ -108,6 +112,118 @@ function onTabsFocusIn(event: FocusEvent) {
   const link = target?.closest?.("a");
   if (link) revealLink(link);
 }
+
+/** Hover/focus preview of a group's pages; the group link itself still navigates on click or Enter. */
+const flyoutKey = ref<string | null>(null);
+const flyoutZIndex = useOverlayZIndex(computed(() => flyoutKey.value !== null));
+const flyoutStyle = ref<Record<string, string>>({});
+const flyoutEl = ref<HTMLElement>();
+let flyoutAnchor: HTMLElement | null = null;
+let restoringFocus = false;
+let closeTimer: ReturnType<typeof setTimeout> | undefined;
+
+const flyoutGroup = computed(() =>
+  props.groups.find((group) => group.key === flyoutKey.value && group.items.length > 1),
+);
+
+function clearFlyoutTimer() {
+  if (closeTimer !== undefined) clearTimeout(closeTimer);
+  closeTimer = undefined;
+}
+
+function closeFlyout() {
+  clearFlyoutTimer();
+  flyoutKey.value = null;
+  flyoutAnchor = null;
+}
+
+function scheduleFlyoutClose() {
+  clearFlyoutTimer();
+  closeTimer = setTimeout(() => {
+    closeTimer = undefined;
+    flyoutKey.value = null;
+    flyoutAnchor = null;
+  }, 140);
+}
+
+function openFlyout(key: string, anchor: HTMLElement) {
+  const group = props.groups.find((item) => item.key === key);
+  if (phone.value || !group || group.items.length <= 1) return;
+  clearFlyoutTimer();
+  const rect = anchor.getBoundingClientRect();
+  flyoutStyle.value = {
+    top: `${Math.round(rect.bottom + 4)}px`,
+    left: `${Math.round(rect.left)}px`,
+  };
+  flyoutAnchor = anchor;
+  flyoutKey.value = key;
+}
+
+function onGroupMouseEnter(key: string, event: MouseEvent) {
+  const anchor = (event.currentTarget as HTMLElement | null)?.querySelector("a");
+  if (anchor) openFlyout(key, anchor);
+}
+
+function onGroupFocusIn(key: string, event: FocusEvent) {
+  if (restoringFocus) return;
+  openFlyout(key, event.currentTarget as HTMLElement);
+}
+
+function onGroupFocusOut(event: FocusEvent) {
+  const next = event.relatedTarget as Node | null;
+  const current = event.currentTarget as HTMLElement | null;
+  if (next && (flyoutEl.value?.contains(next) || current?.contains(next))) return;
+  scheduleFlyoutClose();
+}
+
+async function onGroupKeydown(key: string, event: KeyboardEvent) {
+  if (event.key !== "ArrowDown") return;
+  const group = props.groups.find((item) => item.key === key);
+  const anchor = event.currentTarget as HTMLElement | null;
+  if (!group || group.items.length <= 1 || !anchor) return;
+  event.preventDefault();
+  openFlyout(key, anchor);
+  await nextTick();
+  flyoutEl.value?.querySelector<HTMLElement>("a")?.focus();
+}
+
+function onFlyoutFocusOut(event: FocusEvent) {
+  const next = event.relatedTarget as Node | null;
+  if (next && flyoutEl.value?.contains(next)) return;
+  scheduleFlyoutClose();
+}
+
+function onFlyoutKeydown(event: KeyboardEvent) {
+  if (event.key === "Escape") {
+    event.preventDefault();
+    event.stopPropagation();
+    const anchor = flyoutAnchor;
+    closeFlyout();
+    restoringFocus = true;
+    anchor?.focus();
+    restoringFocus = false;
+    return;
+  }
+  if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+  const links = Array.from(flyoutEl.value?.querySelectorAll<HTMLElement>("a") ?? []);
+  const index = links.indexOf(document.activeElement as HTMLElement);
+  if (!links.length || index < 0) return;
+  event.preventDefault();
+  const next =
+    event.key === "ArrowDown"
+      ? (index + 1) % links.length
+      : (index - 1 + links.length) % links.length;
+  links[next].focus();
+}
+
+watch(flyoutKey, (key) => {
+  if (key) window.addEventListener("scroll", closeFlyout, true);
+  else window.removeEventListener("scroll", closeFlyout, true);
+});
+onBeforeUnmount(() => {
+  clearFlyoutTimer();
+  window.removeEventListener("scroll", closeFlyout, true);
+});
 </script>
 
 <template>
@@ -122,8 +238,20 @@ function onTabsFocusIn(event: FocusEvent) {
   >
     <template v-if="grouped">
       <ul class="section-tabs-list">
-        <li v-for="tab in groupTabs" :key="tab.key">
-          <RouterLink :to="tab.to" class="section-tab" :aria-current="tab.ariaCurrent">
+        <li
+          v-for="tab in groupTabs"
+          :key="tab.key"
+          @mouseenter="onGroupMouseEnter(tab.key, $event)"
+          @mouseleave="scheduleFlyoutClose"
+        >
+          <RouterLink
+            :to="tab.to"
+            class="section-tab"
+            :aria-current="tab.ariaCurrent"
+            @focusin="onGroupFocusIn(tab.key, $event)"
+            @focusout="onGroupFocusOut"
+            @keydown="onGroupKeydown(tab.key, $event)"
+          >
             <span class="section-tab-label">{{ tab.label }}</span>
             <span v-if="tab.badge !== undefined" class="section-tab-badge">{{ tab.badge }}</span>
           </RouterLink>
@@ -183,6 +311,33 @@ function onTabsFocusIn(event: FocusEvent) {
       </SheetContent>
     </Sheet>
   </nav>
+  <Teleport to="body">
+    <div
+      v-if="flyoutGroup"
+      ref="flyoutEl"
+      class="section-group-flyout"
+      :style="[flyoutStyle, flyoutZIndex ? { zIndex: flyoutZIndex } : {}]"
+      role="group"
+      :aria-label="flyoutGroup.label"
+      @mouseenter="clearFlyoutTimer"
+      @mouseleave="scheduleFlyoutClose"
+      @focusin="clearFlyoutTimer"
+      @focusout="onFlyoutFocusOut"
+      @keydown="onFlyoutKeydown"
+    >
+      <RouterLink
+        v-for="item in flyoutGroup.items"
+        :key="item.key"
+        :to="item.to"
+        class="section-flyout-link"
+        :data-active="item.key === active ? 'true' : undefined"
+        @click="closeFlyout"
+      >
+        <span class="truncate">{{ item.label }}</span>
+        <span v-if="item.badge !== undefined" class="section-tab-badge">{{ item.badge }}</span>
+      </RouterLink>
+    </div>
+  </Teleport>
 </template>
 
 <style scoped>
@@ -303,9 +458,9 @@ function onTabsFocusIn(event: FocusEvent) {
 
 .section-tabs-grouped > .section-tabs-list .section-tab[aria-current="page"],
 .section-tabs-grouped > .section-tabs-list .section-tab[aria-current="true"] {
-  border-block-end-color: transparent;
+  border-block-end-color: var(--brand-link);
   background: transparent;
-  color: var(--ink-heading);
+  color: var(--brand-link);
   font-weight: 600;
 }
 
@@ -429,5 +584,48 @@ function onTabsFocusIn(event: FocusEvent) {
   flex-shrink: 0;
   padding: 20px 56px 16px 16px;
   border-block-end: 1px solid var(--stroke-default);
+}
+.section-group-flyout {
+  position: fixed;
+  display: flex;
+  min-width: 176px;
+  max-width: 280px;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px;
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--radius-control);
+  background: var(--surface-default);
+  box-shadow: var(--shadow-overlay);
+}
+
+.section-flyout-link {
+  display: flex;
+  min-height: 32px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 10px;
+  border-radius: calc(var(--radius-control) - 2px);
+  color: var(--ink-primary);
+  font-size: var(--font-size-body);
+  font-weight: 400;
+  line-height: 20px;
+  text-decoration: none;
+}
+
+.section-flyout-link:hover {
+  background: var(--surface-subtle);
+  text-decoration: none;
+}
+
+.section-flyout-link:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+
+.section-flyout-link[data-active="true"] {
+  color: var(--brand-link);
+  font-weight: 600;
 }
 </style>

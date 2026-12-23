@@ -13,8 +13,10 @@ import DataTableShell from "~/components/common/DataTableShell.vue";
 import ListToolbar from "~/components/common/ListToolbar.vue";
 import ListRowActions from "~/components/common/ListRowActions.vue";
 import Empty from "~/components/ui/empty/Empty.vue";
+import EmptyContent from "~/components/ui/empty/EmptyContent.vue";
 import EmptyDescription from "~/components/ui/empty/EmptyDescription.vue";
 import EmptyHeader from "~/components/ui/empty/EmptyHeader.vue";
+import { Button } from "~/components/ui/button";
 import { useAuthStore } from "~/stores/auth";
 import { useSectionCatalog } from "~/composables/useSectionCatalog";
 import { maxCatalogPage } from "~/utils/catalog-query";
@@ -271,6 +273,16 @@ onMounted(loadKeys);
               {{ t(filters.q ? "common.noSearchResults" : "apiKeys.emptyList") }}
             </EmptyDescription>
           </EmptyHeader>
+          <EmptyContent v-if="!filters.q">
+            <Button
+              type="button"
+              variant="outline"
+              :disabled="!canCreateApiKey"
+              @click="openCreate"
+            >
+              {{ t("apiKeys.create") }}
+            </Button>
+          </EmptyContent>
         </Empty>
       </template>
     </el-table>

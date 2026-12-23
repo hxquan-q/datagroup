@@ -9,6 +9,7 @@ import CopyButton from "~/components/common/CopyButton.vue";
 import ListIdentityCell from "~/components/common/ListIdentityCell.vue";
 import McpDirectoryActions from "./McpDirectoryActions.vue";
 import McpDirectoryStatus from "./McpDirectoryStatus.vue";
+import McpTableRowActions from "./McpTableRowActions.vue";
 import { getMcpListColumns } from "~/utils/mcp-list-columns";
 
 defineProps<{
@@ -66,7 +67,7 @@ const columns = computed(() => getMcpListColumns(width.value));
       </li>
     </ul>
     <el-table v-else :data="data" row-key="id" class="console-list-table w-full">
-      <el-table-column :label="t('mcpService.serviceName')" min-width="210">
+      <el-table-column :label="t('mcpService.serviceName')" min-width="200">
         <template #default="{ row }">
           <ListIdentityCell
             class="mcp-directory-identity"
@@ -76,12 +77,12 @@ const columns = computed(() => getMcpListColumns(width.value));
           />
         </template>
       </el-table-column>
-      <el-table-column :label="t('mcpService.status.label')" min-width="130">
+      <el-table-column :label="t('mcpService.status.label')" min-width="112">
         <template #default="{ row }">
           <McpDirectoryStatus :status="row.status" :version="row.active_version_number" />
         </template>
       </el-table-column>
-      <el-table-column :label="t('mcpService.directory.endpoint')" min-width="205">
+      <el-table-column :label="t('mcpService.directory.endpoint')" min-width="220">
         <template #default="{ row }">
           <div
             v-if="row.status === 'PUBLISHED' && row.endpoint_path"
@@ -99,34 +100,35 @@ const columns = computed(() => getMcpListColumns(width.value));
       <el-table-column
         v-if="columns.showToolCount"
         :label="t('mcpService.directory.configuredTools')"
-        min-width="118"
+        min-width="100"
         align="right"
       >
         <template #default="{ row }">
           <span class="tabular-nums">{{ row.tool_count ?? "—" }}</span>
         </template>
       </el-table-column>
-      <el-table-column v-if="columns.showMetadata" :label="t('common.createdBy')" min-width="122">
+      <el-table-column v-if="columns.showMetadata" :label="t('common.createdBy')" min-width="104">
         <template #default="{ row }"><ListCellText :value="row.created_user_name" /></template>
       </el-table-column>
-      <el-table-column v-if="columns.showMetadata" :label="t('common.updatedAt')" min-width="155">
+      <el-table-column v-if="columns.showMetadata" :label="t('common.updatedAt')" min-width="150">
         <template #default="{ row }">{{ formatDateTime(row.updated_at) }}</template>
       </el-table-column>
       <!-- @vue-generic {McpServiceVO} -->
       <el-table-column
-        v-if="manageable"
         class-name="console-action-column"
         :label="t('common.actions')"
-        :width="72"
+        :width="64"
         fixed="right"
         align="right"
       >
         <template #default="{ row }">
           <McpDirectoryActions
+            v-if="manageable"
             :name="row.name"
             @authorize="emit('authorize', row)"
             @delete="emit('delete', row)"
           />
+          <McpTableRowActions v-else :id="row.id" :name="row.name" />
         </template>
       </el-table-column>
     </el-table>

@@ -23,22 +23,48 @@ const emit = defineEmits<{
   reload: [event: MouseEvent];
   close: [];
 }>();
-const { t, locale } = useI18n();
+const { t } = useI18n();
 const searchInput = useTemplateRef<InstanceType<typeof Input>>("searchInput");
 
 defineExpose({ focusSearch: () => searchInput.value?.$el.focus() });
 
-const shortDateTime = computed(
-  () =>
-    new Intl.DateTimeFormat(locale.value, {
-      month: "2-digit",
-      day: "2-digit",
-      hour: "2-digit",
-      minute: "2-digit",
-      second: "2-digit",
-      hourCycle: "h23",
-    }),
-);
+const pad = (value: number) => String(value).padStart(2, "0");
+
+function isToday(date: Date) {
+  const now = new Date();
+  return (
+    date.getFullYear() === now.getFullYear() &&
+    date.getMonth() === now.getMonth() &&
+    date.getDate() === now.getDate()
+  );
+}
+
+function formatShortTime(value: string) {
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return "";
+  if (isToday(date)) return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  return `${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+function formatMinuteTime(value: string) {
+  const date = new Date(value);
+  const clock = `${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  return isToday(date) ? clock : `${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${clock}`;
+}
+
+function formatPreciseTime(value: string) {
+  const date = new Date(value);
+  const clock = `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
+  return isToday(date) ? clock : `${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${clock}`;
+}
+
+function formatFullTime(value: string) {
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return "";
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(
+    date.getHours(),
+  )}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
+}
 
 const groups = computed(() => {
   const today = new Date();
@@ -58,8 +84,9 @@ const groups = computed(() => {
       if (width >= 24) break;
     }
     counts.set(prefix, (counts.get(prefix) ?? 0) + 1);
-    return { item, title, prefix, updated: "", suffix: "" };
+    return { item, title, prefix, updated: "", timestamp: "", suffix: "" };
   });
+  const shortCounts = new Map<string, number>();
   const buckets = [
     { key: "today", items: [] as typeof rows },
     { key: "yesterday", items: [] as typeof rows },
@@ -69,13 +96,45 @@ const groups = computed(() => {
   for (const row of rows) {
     const time = Date.parse(row.item.updated_at);
     if ((counts.get(row.prefix) ?? 0) > 1) {
-      if (Number.isFinite(time)) row.updated = shortDateTime.value.format(time);
+      if (Number.isFinite(time)) {
+        row.updated = formatShortTime(row.item.updated_at);
+        row.timestamp = formatFullTime(row.item.updated_at);
+        const labelKey = `${row.prefix}\u0000${row.updated}`;
+        shortCounts.set(labelKey, (shortCounts.get(labelKey) ?? 0) + 1);
+      }
       if (row.title.length > row.prefix.length) {
         row.suffix = Array.from(row.title).slice(-6).join("");
       }
     }
     const index = time >= today.getTime() ? 0 : time >= yesterday ? 1 : time >= week ? 2 : 3;
     buckets[index].items.push(row);
+  }
+  const labelKey = (row: (typeof rows)[number]) => `${row.prefix}\u0000${row.updated}`;
+  const countLabels = () => {
+    const countsByLabel = new Map<string, number>();
+    for (const row of rows) {
+      if (row.updated)
+        countsByLabel.set(labelKey(row), (countsByLabel.get(labelKey(row)) ?? 0) + 1);
+    }
+    return countsByLabel;
+  };
+  // Widen only colliding labels from minute to hour-minute, then to seconds for same-minute ties.
+  for (const { items } of buckets) {
+    for (const row of items) {
+      if (row.updated && (shortCounts.get(labelKey(row)) ?? 0) > 1) {
+        row.updated = isToday(new Date(row.item.updated_at))
+          ? formatPreciseTime(row.item.updated_at)
+          : formatMinuteTime(row.item.updated_at);
+      }
+    }
+  }
+  const minuteCounts = countLabels();
+  for (const { items } of buckets) {
+    for (const row of items) {
+      if (row.updated && (minuteCounts.get(labelKey(row)) ?? 0) > 1) {
+        row.updated = formatPreciseTime(row.item.updated_at);
+      }
+    }
   }
   return buckets.filter(({ items }) => items.length);
 });
@@ -150,31 +209,33 @@ const groups = computed(() => {
         </h3>
         <ul class="space-y-0.5">
           <li
-            v-for="{ item, title, updated, suffix } in group.items"
+            v-for="{ item, title, updated, timestamp, suffix } in group.items"
             :key="item.id"
             class="history-item relative flex min-w-0 items-center rounded-[var(--radius-control)]"
             :class="{ 'is-current': activeId === item.id }"
           >
             <button
               type="button"
-              class="history-title min-h-11 min-w-0 flex-1 truncate rounded-control px-2 py-1.5 text-left text-body md:min-h-9"
+              class="history-title min-h-11 min-w-0 flex-1 rounded-control px-2 py-1.5 text-left text-body md:min-h-10"
+              :class="updated ? 'flex items-center gap-2 overflow-hidden' : 'truncate'"
               :disabled="busy"
-              :title="title"
+              :title="timestamp ? `${title} · ${timestamp}` : title"
               :aria-current="activeId === item.id ? 'true' : undefined"
               @click="emit('select', item.id)"
             >
-              <span v-if="suffix" class="flex min-w-0">
-                <span class="truncate">{{ title.slice(0, -suffix.length) }}</span>
-                <span class="shrink-0">{{ suffix }}</span>
-              </span>
+              <template v-if="updated">
+                <span v-if="suffix" class="flex min-w-0 flex-1 items-center">
+                  <span class="min-w-0 truncate">{{ title.slice(0, -suffix.length) }}</span>
+                  <span class="shrink-0">{{ suffix }}</span>
+                </span>
+                <span v-else class="min-w-0 flex-1 truncate">{{ title }}</span>
+                <time
+                  :datetime="item.updated_at"
+                  class="shrink-0 text-right text-xs font-normal text-muted-foreground tabular-nums"
+                  >{{ updated }}</time
+                >
+              </template>
               <template v-else>{{ title }}</template>
-              <time
-                v-if="updated"
-                :datetime="item.updated_at"
-                class="block text-xs font-normal text-[var(--ink-secondary)] tabular-nums"
-              >
-                <span class="sr-only">{{ t("common.updatedAt") }} </span>{{ updated }}
-              </time>
             </button>
             <div class="history-actions flex shrink-0 pr-1">
               <button

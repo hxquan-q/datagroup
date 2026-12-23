@@ -204,6 +204,7 @@ const handleDelete = async (datasource: DatasourceVO) => {
       :frameless="viewMode === 'cards'"
       :skeleton="isPending || invalidPage"
       :skeleton-label="t('datasource.catalog.loading')"
+      :skeleton-variant="viewMode === 'cards' ? 'cards' : 'table'"
       @page-change="handlePageChange"
       @page-size-change="handlePageSizeChange"
       @mouseover="prefetchFromLink"

@@ -414,7 +414,10 @@ for (const mobile of [false, true]) {
       return route.fulfill({ json: { id: "demo", key: "fixture-display-only" } });
     });
     await go("/settings/api-keys");
-    await page.getByRole("button", { name: i18n.apiKeys.create }).click();
+    await page
+      .locator(".data-table-toolbar")
+      .getByRole("button", { name: i18n.apiKeys.create })
+      .click();
     const dialog = page.getByRole("dialog", { name: i18n.apiKeys.create });
     const name = dialog.getByRole("textbox", { name: i18n.apiKeys.name });
     const submit = dialog.getByRole("button", { name: i18n.common.confirm });

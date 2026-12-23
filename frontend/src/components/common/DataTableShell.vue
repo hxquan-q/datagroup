@@ -3,6 +3,7 @@ import { useMediaQuery, useWindowSize } from "@vueuse/core";
 import { computed, inject, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 
+import DataCardsSkeleton from "./DataCardsSkeleton.vue";
 import DataTableSkeleton from "./DataTableSkeleton.vue";
 import { claimSectionWorkspaceBodies } from "./sectionWorkspaceBodies";
 
@@ -30,6 +31,8 @@ interface Props {
   skeleton?: boolean;
   /** Accessible name for the skeleton status region. */
   skeletonLabel?: string;
+  /** Skeleton body shape matching the active collection view. */
+  skeletonVariant?: "table" | "cards";
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -46,6 +49,7 @@ const props = withDefaults(defineProps<Props>(), {
   showRange: true,
   skeleton: false,
   skeletonLabel: "",
+  skeletonVariant: "table",
 });
 
 const viewport = ref<HTMLElement>();
@@ -112,10 +116,13 @@ const emit = defineEmits<{
       :aria-label="scrollsInPlace ? props.viewportLabel : undefined"
       :tabindex="scrollsInPlace ? 0 : undefined"
     >
-      <DataTableSkeleton
-        v-if="props.skeleton"
-        :label="props.skeletonLabel || t('common.loading')"
-      />
+      <template v-if="props.skeleton">
+        <DataCardsSkeleton
+          v-if="props.skeletonVariant === 'cards'"
+          :label="props.skeletonLabel || t('common.loading')"
+        />
+        <DataTableSkeleton v-else :label="props.skeletonLabel || t('common.loading')" />
+      </template>
       <slot v-else />
     </div>
 
