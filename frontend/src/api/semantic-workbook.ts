@@ -1,5 +1,5 @@
-import { ApiError, normalizeError } from "./error";
-import { http, post } from "./http";
+import { normalizeError } from "./error";
+import { getBlob, http, post } from "./http";
 
 /** Workbook parsing and applying may scan a large subject, so both use a long timeout. */
 const TRANSFER_TIMEOUT = 120_000;
@@ -118,43 +118,9 @@ function workbookUrl(subjectId: string, action = "") {
   return `/v1/subjects/${encodeURIComponent(subjectId)}/semantic-workbook${action}`;
 }
 
-async function readableBlobFailure(error: unknown): Promise<unknown> {
-  const failure = normalizeError(error);
-  const raw = failure.raw as { response?: { data?: unknown } } | undefined;
-  const data = raw?.response?.data;
-  if (failure.kind !== "http" || typeof Blob === "undefined" || !(data instanceof Blob)) {
-    return failure;
-  }
-  try {
-    const parsed = JSON.parse(await data.text()) as { code?: unknown; message?: unknown } | null;
-    if (!parsed || typeof parsed !== "object") return failure;
-    const message = typeof parsed.message === "string" ? parsed.message.trim() : "";
-    if (!message) return failure;
-    return new ApiError("http", failure.status, message, {
-      code: typeof parsed.code === "string" ? parsed.code : failure.code,
-      serverMessage: message,
-      raw: failure.raw,
-    });
-  } catch {
-    // A non-JSON error body keeps the normalized status message.
-    return failure;
-  }
-}
-
 /** Downloads the subject workbook as an xlsx blob. */
-export async function exportSemanticWorkbook(
-  subjectId: string,
-  signal?: AbortSignal,
-): Promise<Blob> {
-  try {
-    return await http.get<unknown, Blob>(workbookUrl(subjectId), {
-      signal,
-      responseType: "blob",
-      timeout: TRANSFER_TIMEOUT,
-    });
-  } catch (error) {
-    throw await readableBlobFailure(error);
-  }
+export function exportSemanticWorkbook(subjectId: string, signal?: AbortSignal): Promise<Blob> {
+  return getBlob(workbookUrl(subjectId), signal, TRANSFER_TIMEOUT);
 }
 
 export function previewSemanticWorkbook(

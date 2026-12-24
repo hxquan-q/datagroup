@@ -645,7 +645,8 @@ public final class SemanticWorkbookPlanner {
         return canonicalValue(field, trimmed);
     }
 
-    private static List<String> splitList(String raw) {
+    /** Trimmed, distinct entries of a list cell separated by commas (either width) or enumeration commas. */
+    static List<String> splitList(String raw) {
         if (raw == null || raw.isEmpty()) {
             return List.of();
         }

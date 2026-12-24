@@ -18,7 +18,8 @@ import java.util.Locale;
 
 /**
  * Parses xlsx field dictionaries into rows. Expected header columns (order-insensitive,
- * Chinese or English): table name, column name, business name, description, aliases.
+ * Chinese or English): table name, column name, business name, description, aliases. A header
+ * may end with a "（必填）" or "（选填）" marker, as {@link AssistantDictionaryTemplate} writes them.
  * Every row keeps its sheet name and row number for traceability.
  */
 @Component
@@ -68,7 +69,8 @@ public class AssistantDictionaryParser {
         int[] idx = new int[]{-1, -1, -1, -1, -1};
         for (Cell cell : header) {
             if (cell.getCellType() != CellType.STRING) continue;
-            String name = cell.getStringCellValue().trim().toLowerCase(Locale.ROOT);
+            String name = cell.getStringCellValue().trim().replaceFirst("\\s*[（(](必填|选填)[）)]$", "")
+                .toLowerCase(Locale.ROOT);
             if (name.matches("table(_name)?|表名|table name")) idx[0] = cell.getColumnIndex();
             else if (name.matches("column(_name)?|字段名|列名|column name|field(_name)?")) idx[1] = cell.getColumnIndex();
             else if (name.matches("business(_name)?|业务名称|中文名|business name")) idx[2] = cell.getColumnIndex();

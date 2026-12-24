@@ -38,8 +38,8 @@ import { useMediaQuery } from "@vueuse/core";
 import { useQueryClient } from "@tanstack/vue-query";
 import { useI18n } from "vue-i18n";
 import type { UploadFile } from "element-plus";
-import { Upload } from "@lucide/vue";
-import type { AssistantDraftItem } from "~/api/assistant";
+import { Download, Upload } from "@lucide/vue";
+import { downloadDictionaryTemplate, type AssistantDraftItem } from "~/api/assistant";
 import { notifyError } from "~/api/http";
 import DataTableShell from "~/components/common/DataTableShell.vue";
 import ListCellText from "~/components/common/ListCellText.vue";
@@ -51,6 +51,7 @@ import { useDictionaryImport } from "~/components/subject/useDictionaryImport";
 import Empty from "~/components/ui/empty/Empty.vue";
 import EmptyDescription from "~/components/ui/empty/EmptyDescription.vue";
 import EmptyHeader from "~/components/ui/empty/EmptyHeader.vue";
+import { downloadBlob } from "~/utils/download";
 
 defineOptions({ inheritAttrs: false });
 const props = defineProps<{ subjectId: string; datasourceId?: string }>();
@@ -71,6 +72,7 @@ const loading = ref(false);
 const applying = ref<AssistantDraftItem>();
 const modelMissing = ref(false);
 const invalidFile = ref(false);
+const downloadingTemplate = ref(false);
 
 function clearFile() {
   file.value = undefined;
@@ -98,6 +100,20 @@ watch(
     invalidFile.value = false;
   },
 );
+
+async function downloadTemplate() {
+  downloadingTemplate.value = true;
+  try {
+    downloadBlob(
+      await downloadDictionaryTemplate(props.subjectId),
+      t("assistant.dictionaryTemplateFile"),
+    );
+  } catch (error) {
+    notifyError(error, t("assistant.dictionaryTemplateFailed"));
+  } finally {
+    downloadingTemplate.value = false;
+  }
+}
 
 function onWorkbookApplied() {
   void invalidateWorkbookQueries(queryClient, props.subjectId, props.datasourceId);
@@ -148,6 +164,9 @@ async function apply(item: AssistantDraftItem) {
     <div class="flex flex-col gap-4">
       <form class="dictionary-form flex flex-col gap-4" @submit.prevent="preview">
         <div class="flex flex-wrap items-center gap-3">
+          <el-button :icon="Download" :loading="downloadingTemplate" @click="downloadTemplate">
+            {{ t("assistant.dictionaryTemplate") }}
+          </el-button>
           <el-upload
             :auto-upload="false"
             :show-file-list="false"
@@ -171,6 +190,9 @@ async function apply(item: AssistantDraftItem) {
         </div>
         <p v-if="invalidFile" role="alert" class="text-[var(--ep-color-danger)]">
           {{ t("assistant.invalidDictionary") }}
+        </p>
+        <p v-else-if="!file" class="dictionary-hint">
+          {{ t("assistant.dictionaryHint") }}
         </p>
         <label class="flex flex-col gap-2">
           {{ t("assistant.instructions") }}
@@ -238,6 +260,13 @@ async function apply(item: AssistantDraftItem) {
 <style scoped>
 .dictionary-tabs {
   margin-bottom: 12px;
+}
+
+.dictionary-hint {
+  margin: 0;
+  color: var(--ink-secondary);
+  font-size: var(--font-size-support);
+  line-height: 1.5;
 }
 
 .dictionary-file {

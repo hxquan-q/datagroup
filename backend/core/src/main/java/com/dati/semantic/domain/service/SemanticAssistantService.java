@@ -20,7 +20,9 @@ import org.springframework.stereotype.Service;
 import tools.jackson.databind.JsonNode;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -95,10 +97,18 @@ public class SemanticAssistantService {
         return scope;
     }
 
+    /** Blank xlsx field dictionary to fill in and upload to {@link #preview}. */
+    public byte[] dictionaryTemplate(String subjectId) {
+        permissionService.requireSubject(subjectId, Permission.VIEW);
+        return AssistantDictionaryTemplate.write();
+    }
+
     /**
      * Builds draft items for the selected scope. Dictionary rows that match a column exactly
      * become deterministic suggestions; the LLM handles whatever remains unmatched plus
-     * inference from schema context. Every item carries its evidence and open question.
+     * inference from schema context. A dictionary that matches completely and comes without
+     * instructions leaves the LLM nothing to do and is previewed without it. Every item carries
+     * its evidence and open question.
      */
     public List<DraftItem> preview(String subjectId, byte[] dictionaryXlsx, String instructions) {
         permissionService.requireSubject(subjectId, Permission.VIEW);
@@ -121,11 +131,17 @@ public class SemanticAssistantService {
             if (!row.description().isBlank()) {
                 items.add(columnItem(ref, "description", row.description(), evidence));
             }
-            if (!row.aliases().isBlank()) {
-                items.add(columnItem(ref, "aliases", row.aliases(), evidence));
+            String aliases = aliasesOf(row);
+            if (!aliases.isEmpty()) {
+                items.add(columnItem(ref, "aliases", aliases, evidence));
             }
         }
 
+        boolean fullyMatched = !rows.isEmpty() && unmatched.isEmpty()
+            && (instructions == null || instructions.isBlank());
+        if (fullyMatched) {
+            return items;
+        }
         if (llmClient.configured()) {
             items.addAll(llmSuggestions(scope, rows, unmatched, instructions));
         } else if (!unmatched.isEmpty()) {
@@ -134,15 +150,32 @@ public class SemanticAssistantService {
         return items;
     }
 
+    /**
+     * The business name followed by the listed aliases, as the comma-separated value {@link #applyItem} merges.
+     * A comma inside the business name becomes full-width, so the name stays one alias.
+     */
+    private static String aliasesOf(DictionaryRow row) {
+        LinkedHashSet<String> aliases = new LinkedHashSet<>();
+        if (!row.businessName().isBlank()) {
+            aliases.add(row.businessName().replace(',', '，'));
+        }
+        aliases.addAll(SemanticWorkbookPlanner.splitList(row.aliases()));
+        return String.join(",", aliases);
+    }
+
     private DraftItem columnItem(ColumnRef ref, String field, String suggested, String evidence) {
+        List<String> aliases = ref.po().getAliases() == null ? List.of() : ref.po().getAliases();
         String current = switch (field) {
             case "description" -> ref.po().getDescription() == null ? "" : ref.po().getDescription();
-            case "aliases" -> ref.po().getAliases() == null ? "" : String.join(",", ref.po().getAliases());
+            case "aliases" -> String.join(",", aliases);
             default -> "";
         };
-        String status = Objects.equals(current, suggested) ? "already_applied" : "ready";
+        boolean applied = field.equals("aliases")
+            ? Arrays.stream(suggested.split(",")).map(String::trim).allMatch(aliases::contains)
+            : Objects.equals(current, suggested);
+        String status = applied ? "already_applied" : "ready";
         List<String> issues = new ArrayList<>();
-        if (!current.isBlank() && !Objects.equals(current, suggested)) {
+        if (field.equals("description") && !current.isBlank() && !applied) {
             issues.add("overwrites existing value");
             status = "needs_confirmation";
         }

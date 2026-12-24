@@ -877,6 +877,11 @@ export default {
     title: "AI 辅助配置",
     instructions: "业务口径（可选）",
     uploadDict: "上传字段字典 (.xlsx)",
+    dictionaryTemplate: "下载空白模板",
+    dictionaryTemplateFile: "字段字典模板.xlsx",
+    dictionaryTemplateFailed: "下载模板失败，请重试。",
+    dictionaryHint:
+      "可以下载空白模板填写，也可以上传已有字典：首行须为表头，包含“表名”“字段名”，以及“业务名称”“描述”“别名”中的至少一列。",
     subjectSelect: "选择要配置的主题",
     generate: "生成配置草稿",
     empty: "没有生成建议，请检查字典或补充说明",

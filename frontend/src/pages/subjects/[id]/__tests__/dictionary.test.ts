@@ -162,6 +162,8 @@ describe("dictionary page tabs", () => {
     expect(html).toMatch(/aria-selected="false"[^>]*>[\s\S]*?业务工作簿/);
     expect(html).toContain("导入字段字典");
     expect(html).toContain("上传字段字典 (.xlsx)");
+    expect(html).toContain("下载空白模板");
+    expect(html).toContain("首行须为表头");
     expect(html).toContain("业务口径（可选）");
     expect(html).toContain("生成配置草稿");
     expect(html).toContain('class="dictionary-form');

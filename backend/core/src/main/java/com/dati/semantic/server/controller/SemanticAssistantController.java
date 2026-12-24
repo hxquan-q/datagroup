@@ -4,6 +4,12 @@ import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
 import com.dati.semantic.domain.service.SemanticAssistantService;
 import com.dati.semantic.domain.service.SemanticAssistantService.DraftItem;
+import io.swagger.v3.oas.annotations.Operation;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -36,10 +42,25 @@ public class SemanticAssistantController {
     public record ApplyResponse(String result) {
     }
 
+    private static final MediaType XLSX_MEDIA_TYPE =
+        MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+
     private final SemanticAssistantService assistantService;
 
     public SemanticAssistantController(SemanticAssistantService assistantService) {
         this.assistantService = assistantService;
+    }
+
+    @Operation(summary = "Download the blank xlsx field dictionary template")
+    @GetMapping("/dictionary-template")
+    public ResponseEntity<byte[]> dictionaryTemplate(@PathVariable String subjectId) {
+        byte[] template = assistantService.dictionaryTemplate(subjectId);
+        return ResponseEntity.ok()
+            .contentType(XLSX_MEDIA_TYPE)
+            .header(HttpHeaders.CONTENT_DISPOSITION,
+                ContentDisposition.attachment().filename("field-dictionary-template.xlsx").build().toString())
+            .contentLength(template.length)
+            .body(template);
     }
 
     @PostMapping("/preview")

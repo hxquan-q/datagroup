@@ -122,6 +122,48 @@ export async function get<T>(
   return http.get<unknown, T>(url, { params, signal }) as Promise<T>;
 }
 
+/** Reads the JSON error body that a blob request receives as a Blob; already reported failures pass through. */
+async function readableBlobFailure(error: unknown): Promise<unknown> {
+  const failure = normalizeError(error);
+  if (failure.handled) return failure;
+  const raw = failure.raw as { response?: { data?: unknown } } | undefined;
+  const data = raw?.response?.data;
+  if (failure.kind !== "http" || typeof Blob === "undefined" || !(data instanceof Blob)) {
+    return failure;
+  }
+  try {
+    const parsed = JSON.parse(await data.text()) as { code?: unknown; message?: unknown } | null;
+    if (!parsed || typeof parsed !== "object") return failure;
+    const message = typeof parsed.message === "string" ? parsed.message.trim() : "";
+    if (!message) return failure;
+    return new ApiError("http", failure.status, message, {
+      code: typeof parsed.code === "string" ? parsed.code : failure.code,
+      serverMessage: message,
+      raw: failure.raw,
+    });
+  } catch {
+    // A non-JSON error body keeps the normalized status message.
+    return failure;
+  }
+}
+
+/** Downloads a file; a failure carries the backend message like any other request. */
+export async function getBlob(
+  url: string,
+  signal?: AbortSignal,
+  timeoutMs?: number,
+): Promise<Blob> {
+  try {
+    return await http.get<unknown, Blob>(url, {
+      signal,
+      responseType: "blob",
+      timeout: timeoutMs,
+    });
+  } catch (error) {
+    throw await readableBlobFailure(error);
+  }
+}
+
 export async function post<T, B = any>(
   url: string,
   body?: B,

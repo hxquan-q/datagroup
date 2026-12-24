@@ -897,6 +897,11 @@ export default {
     title: "AI-assisted configuration",
     instructions: "Business context (optional)",
     uploadDict: "Upload field dictionary (.xlsx)",
+    dictionaryTemplate: "Download blank template",
+    dictionaryTemplateFile: "field-dictionary-template.xlsx",
+    dictionaryTemplateFailed: "Failed to download the template. Please try again.",
+    dictionaryHint:
+      "Fill in the blank template, or upload an existing dictionary whose first row is a header with table_name, column_name and at least one of business_name, description or aliases.",
     subjectSelect: "Select the subject to configure",
     generate: "Generate draft",
     empty: "No suggestions generated; check the dictionary or add instructions",

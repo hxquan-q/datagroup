@@ -1,5 +1,7 @@
 package com.dati.semantic.domain.service;
 
+import com.dati.base.exception.DatiException;
+import com.dati.base.exception.ErrorCode;
 import com.dati.datasource.domain.model.ColumnInfo;
 import com.dati.datasource.domain.service.ColumnService;
 import com.dati.datasource.repository.dao.ColumnInfoDAO;
@@ -7,6 +9,7 @@ import com.dati.datasource.repository.dao.TableInfoDAO;
 import com.dati.datasource.repository.po.ColumnInfoPO;
 import com.dati.datasource.repository.po.TableInfoPO;
 import com.dati.semantic.domain.service.SemanticAssistantService.DraftItem;
+import com.dati.permission.domain.model.Permission;
 import com.dati.permission.domain.service.PermissionService;
 import com.dati.semantic.repository.dao.SubjectTableDAO;
 import com.dati.semantic.repository.po.SubjectTablePO;
@@ -24,6 +27,8 @@ import java.util.Map;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -39,6 +44,7 @@ class SemanticAssistantServiceTest {
     private ColumnInfoDAO columnInfoDAO;
     private ColumnService columnService;
     private AssistantLlmClient llmClient;
+    private PermissionService permissionService;
     private SemanticAssistantService service;
 
     @BeforeEach
@@ -48,8 +54,9 @@ class SemanticAssistantServiceTest {
         columnInfoDAO = mock(ColumnInfoDAO.class);
         columnService = mock(ColumnService.class);
         llmClient = mock(AssistantLlmClient.class);
+        permissionService = mock(PermissionService.class);
         service = new SemanticAssistantService(subjectTableDAO, tableInfoDAO, columnInfoDAO,
-            columnService, new AssistantDictionaryParser(), llmClient, mock(PermissionService.class));
+            columnService, new AssistantDictionaryParser(), llmClient, permissionService);
     }
 
     private void seedScope() {
@@ -120,6 +127,13 @@ class SemanticAssistantServiceTest {
     }
 
     @Test
+    @DisplayName("template download requires view permission on the subject")
+    void templateRequiresSubjectView() {
+        assertThat(service.dictionaryTemplate("s1")).isNotEmpty();
+        verify(permissionService).requireSubject("s1", Permission.VIEW);
+    }
+
+    @Test
     @DisplayName("preview maps exact dictionary rows to deterministic column items with evidence")
     void previewDirectMatch() throws Exception {
         seedScope();
@@ -136,6 +150,50 @@ class SemanticAssistantServiceTest {
         assertThat(desc.status()).isEqualTo("ready");
         assertThat(desc.target().get("column_id")).isEqualTo("c1");
         assertThat(items.get(1).type()).isEqualTo("column_aliases");
+        assertThat(items.get(1).suggestedValue()).isEqualTo("检验结果,结果,检验结论");
+    }
+
+    @Test
+    @DisplayName("preview turns the business name into the first alias and splits Chinese separators")
+    void previewCombinesBusinessNameAndAliases() throws Exception {
+        seedScope();
+        byte[] xlsx = xlsx(new String[][]{
+            {"mes_inspection", "result", "数量(件,箱)、标志", "", "结果、检验结论，判定, 结果"}});
+
+        List<DraftItem> items = service.preview("s1", xlsx, null);
+
+        assertThat(items).extracting(DraftItem::field, DraftItem::suggestedValue, DraftItem::status)
+            .containsExactly(tuple("aliases", "数量(件，箱)、标志,结果,检验结论,判定", "ready"));
+    }
+
+    @Test
+    @DisplayName("preview treats aliases as additions: known ones are already applied, new ones overwrite nothing")
+    void previewAliasesAreAdditions() throws Exception {
+        seedScope();
+        columnInfoDAO.findByTableId("t1").get(0).setAliases(List.of("旧别名", "检验结果", "结果"));
+        byte[] xlsx = xlsx(new String[][]{
+            {"mes_inspection", "result", "检验结果", "", "结果"},
+            {"mes_inspection", "result", "检验结果", "", "判定"}});
+
+        List<DraftItem> items = service.preview("s1", xlsx, null);
+
+        assertThat(items).extracting(DraftItem::status, DraftItem::issues)
+            .containsExactly(tuple("already_applied", List.of()), tuple("ready", List.of()));
+    }
+
+    @Test
+    @DisplayName("a dictionary that matches completely does not depend on the model")
+    void previewMatchedDictionarySkipsLlm() throws Exception {
+        seedScope();
+        when(llmClient.configured()).thenReturn(true);
+        when(llmClient.complete(any(), any())).thenThrow(new DatiException(ErrorCode.SM_ASSISTANT_LLM_FAILED));
+        byte[] matched = xlsx(new String[][]{{"mes_inspection", "result", "检验结果", "", ""}});
+
+        assertThat(service.preview("s1", matched, " ")).hasSize(1);
+
+        byte[] unmatched = xlsx(new String[][]{{"mes_inspection", "ghost", "检验结果", "", ""}});
+        assertThatThrownBy(() -> service.preview("s1", unmatched, null)).isInstanceOf(DatiException.class);
+        assertThatThrownBy(() -> service.preview("s1", matched, "describe columns")).isInstanceOf(DatiException.class);
     }
 
     @Test
