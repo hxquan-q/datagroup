@@ -756,6 +756,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/subjects/{id}/semantic-workbook/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preview an uploaded semantic workbook without writing */
+        post: operations["preview_3"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/subjects/{id}/semantic-workbook/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Apply an uploaded semantic workbook using its preview token */
+        post: operations["apply_1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/semantic-packages/preview": {
         parameters: {
             query?: never;
@@ -1136,7 +1170,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["preview_3"];
+        post: operations["preview_4"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1201,6 +1235,22 @@ export interface paths {
         get: operations["list_5"];
         put?: never;
         post: operations["create_3"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/assistant/turns/{turnId}/report-gap": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["reportAssistantFailedGap"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1383,6 +1433,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/mcp-services/{id}/qa-logs/triage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["triageQaLogs"];
+        trace?: never;
+    };
     "/v1/data-sources/{dataSourceId}/row-policies/{policyId}": {
         parameters: {
             query?: never;
@@ -1496,6 +1562,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/subjects/{subjectId}/semantic-assistant/dictionary-template": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download the blank xlsx field dictionary template */
+        get: operations["dictionaryTemplate"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/subjects/{subjectId}/relations/recommendations": {
         parameters: {
             query?: never;
@@ -1552,6 +1635,23 @@ export interface paths {
             cookie?: never;
         };
         get: operations["exportMetricsYaml"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/subjects/{id}/semantic-workbook": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download the subject's semantic workbook as xlsx */
+        get: operations["download"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1632,6 +1732,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["getSnapshots"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/mcp-services/{id}/qa-logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listQaLogs"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2000,6 +2116,7 @@ export interface components {
         };
         IdResponse: {
             id?: string;
+            index_sync_warning?: string;
         };
         SetUserAttributesRequest: {
             values: {
@@ -2119,7 +2236,7 @@ export interface components {
         };
         UpdateToolRequest: {
             /** @enum {string} */
-            tool_type?: "SEARCH_METADATA" | "GET_TABLE_INFO" | "LIST_TABLES" | "SEARCH_SEMANTICS" | "QUERY_METRIC" | "EXECUTE_QUERY_BATCH" | "GET_SAMPLE_DATA" | "SEARCH_OBJECTS" | "INSPECT_METRIC" | "EXECUTE_SQL" | "UPDATE_TABLE_INFO" | "UPDATE_COLUMN_INFO" | "UPSERT_TERM" | "PARAMETERIZED_SQL";
+            tool_type?: "SEARCH_METADATA" | "GET_TABLE_INFO" | "LIST_TABLES" | "SEARCH_SEMANTICS" | "QUERY_METRIC" | "EXECUTE_QUERY_BATCH" | "GET_SAMPLE_DATA" | "SEARCH_OBJECTS" | "INSPECT_METRIC" | "EXECUTE_SQL" | "REPORT_QUERY_SESSION" | "UPDATE_TABLE_INFO" | "UPDATE_COLUMN_INFO" | "UPSERT_TERM" | "PARAMETERIZED_SQL";
             name?: string;
             title?: string;
             description?: string;
@@ -2222,8 +2339,11 @@ export interface components {
             warnings?: string[];
         };
         FeedbackRequest: {
+            category?: string;
+            description?: string;
             /** @enum {string|null} */
             feedback: "UP" | "DOWN" | null;
+            report_gap?: boolean;
         };
         AssistantSettingsRequest: {
             system_prompt?: string;
@@ -2562,6 +2682,28 @@ export interface components {
         AddTableToSubjectRequest: {
             table_id: string;
         };
+        SemanticWorkbookNewMetricRequest: {
+            code?: string;
+            name?: string;
+            description?: string | null;
+        };
+        SemanticWorkbookPreview: {
+            preview_token?: string;
+            rows?: components["schemas"]["SemanticWorkbookPreviewRow"][];
+            warnings?: string[];
+            new_metric_requests?: components["schemas"]["SemanticWorkbookNewMetricRequest"][];
+        };
+        SemanticWorkbookPreviewRow: {
+            sheet?: string;
+            /** Format: int32 */
+            row_number?: number;
+            object_name?: string;
+            action?: string;
+            field?: string | null;
+            old_value?: string | null;
+            new_value?: string | null;
+            reason?: string | null;
+        };
         JsonNode: {
             /** @enum {string} */
             node_type?: "ARRAY" | "BINARY" | "BOOLEAN" | "MISSING" | "NULL" | "NUMBER" | "OBJECT" | "POJO" | "STRING";
@@ -2648,7 +2790,7 @@ export interface components {
             title?: string | null;
             description?: string;
             /** @enum {string} */
-            tool_type?: "SEARCH_METADATA" | "GET_TABLE_INFO" | "LIST_TABLES" | "SEARCH_SEMANTICS" | "QUERY_METRIC" | "EXECUTE_QUERY_BATCH" | "GET_SAMPLE_DATA" | "SEARCH_OBJECTS" | "INSPECT_METRIC" | "EXECUTE_SQL" | "UPDATE_TABLE_INFO" | "UPDATE_COLUMN_INFO" | "UPSERT_TERM" | "PARAMETERIZED_SQL";
+            tool_type?: "SEARCH_METADATA" | "GET_TABLE_INFO" | "LIST_TABLES" | "SEARCH_SEMANTICS" | "QUERY_METRIC" | "EXECUTE_QUERY_BATCH" | "GET_SAMPLE_DATA" | "SEARCH_OBJECTS" | "INSPECT_METRIC" | "EXECUTE_SQL" | "REPORT_QUERY_SESSION" | "UPDATE_TABLE_INFO" | "UPDATE_COLUMN_INFO" | "UPSERT_TERM" | "PARAMETERIZED_SQL";
             enabled?: boolean;
             config?: components["schemas"]["SemanticPackageCustomToolConfig"];
         };
@@ -2722,7 +2864,7 @@ export interface components {
         };
         SemanticPackagePrebuiltTool: {
             /** @enum {string} */
-            tool_type?: "SEARCH_METADATA" | "GET_TABLE_INFO" | "LIST_TABLES" | "SEARCH_SEMANTICS" | "QUERY_METRIC" | "EXECUTE_QUERY_BATCH" | "GET_SAMPLE_DATA" | "SEARCH_OBJECTS" | "INSPECT_METRIC" | "EXECUTE_SQL" | "UPDATE_TABLE_INFO" | "UPDATE_COLUMN_INFO" | "UPSERT_TERM" | "PARAMETERIZED_SQL";
+            tool_type?: "SEARCH_METADATA" | "GET_TABLE_INFO" | "LIST_TABLES" | "SEARCH_SEMANTICS" | "QUERY_METRIC" | "EXECUTE_QUERY_BATCH" | "GET_SAMPLE_DATA" | "SEARCH_OBJECTS" | "INSPECT_METRIC" | "EXECUTE_SQL" | "REPORT_QUERY_SESSION" | "UPDATE_TABLE_INFO" | "UPDATE_COLUMN_INFO" | "UPSERT_TERM" | "PARAMETERIZED_SQL";
             enabled?: boolean;
             config?: components["schemas"]["JsonNode"];
         };
@@ -2887,7 +3029,7 @@ export interface components {
         };
         CreateCustomToolRequest: {
             /** @enum {string} */
-            tool_type: "SEARCH_METADATA" | "GET_TABLE_INFO" | "LIST_TABLES" | "SEARCH_SEMANTICS" | "QUERY_METRIC" | "EXECUTE_QUERY_BATCH" | "GET_SAMPLE_DATA" | "SEARCH_OBJECTS" | "INSPECT_METRIC" | "EXECUTE_SQL" | "UPDATE_TABLE_INFO" | "UPDATE_COLUMN_INFO" | "UPSERT_TERM" | "PARAMETERIZED_SQL";
+            tool_type: "SEARCH_METADATA" | "GET_TABLE_INFO" | "LIST_TABLES" | "SEARCH_SEMANTICS" | "QUERY_METRIC" | "EXECUTE_QUERY_BATCH" | "GET_SAMPLE_DATA" | "SEARCH_OBJECTS" | "INSPECT_METRIC" | "EXECUTE_SQL" | "REPORT_QUERY_SESSION" | "UPDATE_TABLE_INFO" | "UPDATE_COLUMN_INFO" | "UPSERT_TERM" | "PARAMETERIZED_SQL";
             name?: string;
             title?: string;
             description: string;
@@ -3140,6 +3282,13 @@ export interface components {
             metrics?: components["schemas"]["SemanticMetric"][];
             relations?: components["schemas"]["TableRelationDraft"][];
             ontology?: components["schemas"]["OntologyGraph"];
+            /** Format: int32 */
+            totalMetrics?: number;
+            /** Format: int32 */
+            offset?: number;
+            hasMore?: boolean;
+            /** Format: int32 */
+            totalRelations?: number;
         });
         SemanticMetric: {
             metric_id?: string;
@@ -3159,6 +3308,14 @@ export interface components {
             call_example?: components["schemas"]["MetricCallExample"];
             match_reasons?: string[];
         };
+        SessionReportData: {
+            type: "SessionReportData";
+        } & (Omit<components["schemas"]["ToolTestData"], "type"> & {
+            id?: string;
+            recorded?: boolean;
+            /** Format: date-time */
+            recordedAt?: string;
+        });
         SqlExecution: {
             executed_sql?: string;
             results?: components["schemas"]["StatementResult"][];
@@ -3229,7 +3386,7 @@ export interface components {
             success?: boolean;
             /** Format: int64 */
             execution_time_ms?: number;
-            data?: components["schemas"]["BatchExecution"] | components["schemas"]["DbObjectSearch"] | components["schemas"]["MetadataUpdateData"] | components["schemas"]["MetricExecution"] | components["schemas"]["MetricInspection"] | components["schemas"]["SampleData"] | components["schemas"]["SearchHit"] | components["schemas"]["SemanticCatalog"] | components["schemas"]["TableListData"] | components["schemas"]["TableMetadata"];
+            data?: components["schemas"]["BatchExecution"] | components["schemas"]["DbObjectSearch"] | components["schemas"]["MetadataUpdateData"] | components["schemas"]["MetricExecution"] | components["schemas"]["MetricInspection"] | components["schemas"]["SampleData"] | components["schemas"]["SearchHit"] | components["schemas"]["SemanticCatalog"] | components["schemas"]["SessionReportData"] | components["schemas"]["TableListData"] | components["schemas"]["TableMetadata"];
             error?: components["schemas"]["ToolTestError"];
         };
         DetectAnnotationsRequest: {
@@ -3388,6 +3545,10 @@ export interface components {
             /** Format: date-time */
             expires_at?: string;
         };
+        ReportGapRequest: {
+            category?: string;
+            description?: string;
+        };
         CreateConversationRequest: {
             /** @enum {string} */
             mode: "chat" | "platform";
@@ -3444,6 +3605,7 @@ export interface components {
             /** @enum {string|null} */
             secret?: "api_key" | "database_password" | null;
             last_error?: string | null;
+            index_sync_warning?: string | null;
         };
         ApplyProposalRequest: {
             secret?: string | null;
@@ -3480,6 +3642,70 @@ export interface components {
             principal_id: string;
             /** @enum {string} */
             permission: "VIEW" | "EDIT";
+        };
+        ChangeRef: {
+            /** @enum {string} */
+            object_type?: "TABLE" | "COLUMN" | "COLUMN_VALUE" | "TERM" | "METRIC" | "TABLE_RELATION" | "CONCEPT" | "CONCEPT_RELATION";
+            object_id?: string;
+            after_ref?: string;
+        };
+        Request: {
+            items: components["schemas"]["TriageItem"][];
+        };
+        TriageItem: {
+            log_id?: string;
+            /** @enum {string} */
+            expected_status?: "NONE" | "OPEN" | "RESOLVED" | "IGNORED" | "WITHDRAWN";
+            /** Format: date-time */
+            expected_updated_at?: string;
+            /** @enum {string} */
+            target_status?: "NONE" | "OPEN" | "RESOLVED" | "IGNORED" | "WITHDRAWN";
+            reason?: string;
+            changes?: components["schemas"]["ChangeRef"][];
+            verified_snapshot_id?: string;
+            check_entry?: string;
+        };
+        FailedItem: {
+            log_id?: string;
+            code?: string;
+            message?: string;
+        };
+        McpQaLogVO: {
+            id?: string;
+            service_id?: string;
+            /** Format: int32 */
+            snapshot_version?: number;
+            client_ip?: string;
+            client_app?: string;
+            user_agent?: string;
+            question?: string;
+            answer_summary?: string;
+            outcome?: string;
+            knowledge_gaps?: string;
+            /** @enum {string} */
+            triage_status?: "NONE" | "OPEN" | "RESOLVED" | "IGNORED" | "WITHDRAWN";
+            /** @enum {string} */
+            resolution_mode?: "LIVE_METADATA" | "PUBLISHED_SNAPSHOT";
+            /** Format: int32 */
+            resolved_in_version?: number;
+            /** Format: int32 */
+            verified_in_version?: number;
+            triage_reason?: string;
+            triaged_by?: string;
+            /** Format: date-time */
+            triaged_at?: string;
+            /** @enum {string} */
+            source_type?: "MCP_CLIENT" | "CHAT_FEEDBACK";
+            source_category?: string;
+            resolution_evidence?: string;
+            /** Format: date-time */
+            created_at?: string;
+            /** Format: date-time */
+            updated_at?: string;
+        };
+        Response: {
+            updated?: components["schemas"]["McpQaLogVO"][];
+            failed?: components["schemas"]["FailedItem"][];
         };
         SetRowPolicyEnabledRequest: {
             enabled: boolean;
@@ -3905,7 +4131,7 @@ export interface components {
         McpToolVO: {
             id?: string;
             /** @enum {string} */
-            tool_type?: "SEARCH_METADATA" | "GET_TABLE_INFO" | "LIST_TABLES" | "SEARCH_SEMANTICS" | "QUERY_METRIC" | "EXECUTE_QUERY_BATCH" | "GET_SAMPLE_DATA" | "SEARCH_OBJECTS" | "INSPECT_METRIC" | "EXECUTE_SQL" | "UPDATE_TABLE_INFO" | "UPDATE_COLUMN_INFO" | "UPSERT_TERM" | "PARAMETERIZED_SQL";
+            tool_type?: "SEARCH_METADATA" | "GET_TABLE_INFO" | "LIST_TABLES" | "SEARCH_SEMANTICS" | "QUERY_METRIC" | "EXECUTE_QUERY_BATCH" | "GET_SAMPLE_DATA" | "SEARCH_OBJECTS" | "INSPECT_METRIC" | "EXECUTE_SQL" | "REPORT_QUERY_SESSION" | "UPDATE_TABLE_INFO" | "UPDATE_COLUMN_INFO" | "UPSERT_TERM" | "PARAMETERIZED_SQL";
             name?: string;
             title?: string;
             description?: string;
@@ -3984,6 +4210,17 @@ export interface components {
             version_number?: number;
             release_note?: string;
         };
+        PageResponseMcpQaLogVO: {
+            data?: components["schemas"]["McpQaLogVO"][];
+            /** Format: int64 */
+            total?: number;
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+            /** Format: int32 */
+            total_pages?: number;
+        };
         McpInvocationLogVO: {
             id?: string;
             service_id?: string;
@@ -3992,6 +4229,7 @@ export interface components {
             caller_id?: string;
             caller_name?: string;
             client_ip?: string;
+            client_app?: string;
             success?: boolean;
             /** Format: int64 */
             duration_ms?: number;
@@ -4266,6 +4504,7 @@ export interface components {
             /** @enum {string|null} */
             feedback?: "UP" | "DOWN" | null;
             trace?: components["schemas"]["AssistantTrace"];
+            gap_reportable?: boolean;
         };
         AvailableModel: {
             id?: string;
@@ -6402,6 +6641,66 @@ export interface operations {
             };
         };
     };
+    preview_3: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SemanticWorkbookPreview"];
+                };
+            };
+        };
+    };
+    apply_1: {
+        parameters: {
+            query: {
+                preview_token: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["Applied"];
+                };
+            };
+        };
+    };
     previewSemanticPackage: {
         parameters: {
             query?: never;
@@ -7079,7 +7378,7 @@ export interface operations {
             };
         };
     };
-    preview_3: {
+    preview_4: {
         parameters: {
             query?: never;
             header?: never;
@@ -7241,6 +7540,30 @@ export interface operations {
                 content: {
                     "*/*": components["schemas"]["ApiKeyCreatedResponse"];
                 };
+            };
+        };
+    };
+    reportAssistantFailedGap: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                turnId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReportGapRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -7605,6 +7928,32 @@ export interface operations {
             };
         };
     };
+    triageQaLogs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Request"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["Response"];
+                };
+            };
+        };
+    };
     delete_2: {
         parameters: {
             query?: never;
@@ -7854,6 +8203,28 @@ export interface operations {
             };
         };
     };
+    dictionaryTemplate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                subjectId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": string;
+                };
+            };
+        };
+    };
     recommendations: {
         parameters: {
             query?: {
@@ -7940,6 +8311,28 @@ export interface operations {
                 };
                 content: {
                     "application/x-yaml": string;
+                };
+            };
+        };
+    };
+    download: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": string;
                 };
             };
         };
@@ -8076,6 +8469,37 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["McpServiceSnapshotVO"][];
+                };
+            };
+        };
+    };
+    listQaLogs: {
+        parameters: {
+            query: {
+                keyword?: string;
+                client_app?: string;
+                outcome?: string;
+                has_gaps?: boolean;
+                triage_status?: "NONE" | "OPEN" | "RESOLVED" | "IGNORED" | "WITHDRAWN";
+                from?: string;
+                to?: string;
+                page: components["schemas"]["PageReq"];
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PageResponseMcpQaLogVO"];
                 };
             };
         };
