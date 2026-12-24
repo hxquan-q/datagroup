@@ -897,6 +897,19 @@ export default {
     title: "AI-assisted configuration",
     instructions: "Business context (optional)",
     uploadDict: "Upload field dictionary (.xlsx)",
+    unmatched: {
+      title: "Rows that match no column: {count}. Correct them and upload again",
+      list: "Rows that match no column",
+      position: "{sheet} row {row}",
+      reasons: {
+        NAME_MISSING:
+          "No table or column name could be read; check for blanks, merged cells or formulas",
+        TABLE_NOT_FOUND: "The selected subject has no such table",
+        COLUMN_NOT_FOUND: "The table has no such column",
+        COLUMN_AMBIGUOUS:
+          "Several tables or columns share this name; use the business workbook instead",
+      },
+    },
     dictionaryTemplate: "Download blank template",
     dictionaryTemplateFile: "field-dictionary-template.xlsx",
     dictionaryTemplateFailed: "Failed to download the template. Please try again.",

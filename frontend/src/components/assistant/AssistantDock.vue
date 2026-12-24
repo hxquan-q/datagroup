@@ -27,7 +27,7 @@ import {
   type AssistantProposal,
 } from "~/api/assistantChat";
 import { allPages, notifyError } from "~/api/http";
-import type { AssistantDraftItem } from "~/api/assistant";
+import type { AssistantDraftItem, UnmatchedDictionaryRow } from "~/api/assistant";
 import {
   assistantChatKeys,
   datasourceKeys,
@@ -46,6 +46,7 @@ import { getMetric } from "~/api/metric";
 import { getTableInfo } from "~/api/tableinfo";
 import { Suggestion } from "~/components/ai-elements/suggestion";
 import { Button } from "~/components/ui/button";
+import DictionaryUnmatchedRows from "~/components/subject/DictionaryUnmatchedRows.vue";
 import { useDictionaryImport } from "~/components/subject/useDictionaryImport";
 import ChatComposer from "~/components/chat/ChatComposer.vue";
 import ChatTranscript from "~/components/chat/ChatTranscript.vue";
@@ -389,6 +390,7 @@ const dictFile = ref<File>();
 const dictSubject = ref("");
 const dictInstructions = ref("");
 const dictItems = ref<(AssistantDraftItem & { ignored?: boolean })[]>([]);
+const dictUnmatched = ref<UnmatchedDictionaryRow[]>([]);
 const dictRevision = ref(0);
 const dictItemsSubject = ref("");
 // The dialog picks the subject of the next draft; the open draft stays bound to its own subject.
@@ -444,9 +446,10 @@ async function generateDictDraft() {
     const resp = await dictDraft.preview(dictFile.value, dictInstructions.value);
     dictItemsSubject.value = dictSubject.value;
     dictItems.value = resp.items.map((item) => ({ ...item }));
+    dictUnmatched.value = resp.unmatched_rows;
     dictRevision.value++;
     dictDialog.value = false;
-    if (resp.items.length) void openReading();
+    if (resp.items.length || resp.unmatched_rows.length) void openReading();
     else notifyError(new Error("empty"), t("assistant.empty"));
   } catch (error) {
     notifyError(error, t("common.operationFailed"));
@@ -699,6 +702,8 @@ function openSettings() {
                 :batch-busy="batchBusy"
                 @decide="decideDictionary"
               />
+              <!-- The transcript opens scrolled to its end, so the notice follows the draft. -->
+              <DictionaryUnmatchedRows :rows="dictUnmatched" />
               <template #after>
                 <el-button
                   v-if="turns.length && !busy"

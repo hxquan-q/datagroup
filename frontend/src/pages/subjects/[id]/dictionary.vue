@@ -39,13 +39,18 @@ import { useQueryClient } from "@tanstack/vue-query";
 import { useI18n } from "vue-i18n";
 import type { UploadFile } from "element-plus";
 import { Download, Upload } from "@lucide/vue";
-import { downloadDictionaryTemplate, type AssistantDraftItem } from "~/api/assistant";
+import {
+  downloadDictionaryTemplate,
+  type AssistantDraftItem,
+  type UnmatchedDictionaryRow,
+} from "~/api/assistant";
 import { notifyError } from "~/api/http";
 import DataTableShell from "~/components/common/DataTableShell.vue";
 import ListCellText from "~/components/common/ListCellText.vue";
 import SegmentedTabs, { type SegmentedTabItem } from "~/components/common/SegmentedTabs.vue";
 import StatusBadge from "~/components/common/StatusBadge.vue";
 import WorkSurface from "~/components/common/WorkSurface.vue";
+import DictionaryUnmatchedRows from "~/components/subject/DictionaryUnmatchedRows.vue";
 import SemanticWorkbookPanel from "~/components/subject/SemanticWorkbookPanel.vue";
 import { useDictionaryImport } from "~/components/subject/useDictionaryImport";
 import Empty from "~/components/ui/empty/Empty.vue";
@@ -67,6 +72,7 @@ const dictionary = useDictionaryImport(() => props.subjectId);
 const file = ref<File>();
 const instructions = ref("");
 const items = ref<AssistantDraftItem[]>([]);
+const unmatchedRows = ref<UnmatchedDictionaryRow[]>([]);
 const previewed = ref(false);
 const loading = ref(false);
 const applying = ref<AssistantDraftItem>();
@@ -86,6 +92,7 @@ function selectFile(upload: UploadFile) {
 }
 watch([file, instructions, invalidFile], () => {
   items.value = [];
+  unmatchedRows.value = [];
   previewed.value = false;
   modelMissing.value = false;
 });
@@ -95,6 +102,7 @@ watch(
     file.value = undefined;
     instructions.value = "";
     items.value = [];
+    unmatchedRows.value = [];
     previewed.value = false;
     modelMissing.value = false;
     invalidFile.value = false;
@@ -128,6 +136,7 @@ async function preview() {
     const result = await dictionary.preview(source, context);
     if (file.value !== source || instructions.value !== context) return;
     items.value = result.items;
+    unmatchedRows.value = result.unmatched_rows;
     modelMissing.value = !result.llm_configured;
     previewed.value = true;
   } catch (error) {
@@ -209,6 +218,7 @@ async function apply(item: AssistantDraftItem) {
       <p v-if="modelMissing" class="text-[var(--ep-text-color-secondary)]">
         {{ t("assistant.llmMissing") }}
       </p>
+      <DictionaryUnmatchedRows :rows="unmatchedRows" />
       <Empty v-if="previewed && !items.length" class="p-6">
         <EmptyHeader>
           <EmptyDescription>{{ t("assistant.empty") }}</EmptyDescription>

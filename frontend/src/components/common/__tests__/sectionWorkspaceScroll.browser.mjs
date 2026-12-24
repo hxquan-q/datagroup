@@ -921,6 +921,15 @@ test("dictionary suggestions belong to the selected file and current instruction
     await route.fulfill({
       json: {
         llm_configured: true,
+        unmatched_rows: [
+          {
+            sheet: "Dictionary",
+            row_number: 7,
+            table_name: "orders",
+            column_name: "amuont",
+            reason: "COLUMN_NOT_FOUND",
+          },
+        ],
         items: [
           {
             type: "column_description",
@@ -955,8 +964,13 @@ test("dictionary suggestions belong to the selected file and current instruction
   );
   await generate.click();
   await page.getByText("Updated wording", { exact: true }).last().waitFor();
+  const unmatched = page.getByText(en.assistant.unmatched.reasons.COLUMN_NOT_FOUND, {
+    exact: true,
+  });
+  assert.ok(await unmatched.isVisible());
   assert.equal(await page.getByText("Original wording", { exact: true }).count(), 0);
   await input.fill("Third wording");
+  assert.equal(await unmatched.count(), 0);
   assert.equal(
     await page.getByRole("button", { name: en.assistant.apply, exact: true }).count(),
     0,

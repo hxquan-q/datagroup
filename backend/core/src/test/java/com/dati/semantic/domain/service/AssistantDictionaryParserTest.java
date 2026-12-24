@@ -25,6 +25,17 @@ class AssistantDictionaryParserTest {
             new DictionaryRow("dict", 2, "t_order", "FStatus", "订单状态", "当前状态", "状态"));
     }
 
+    @Test
+    @DisplayName("a row with content but no readable names is kept, an entirely empty row is not")
+    void keepsRowsWithoutNames() throws Exception {
+        byte[] xlsx = xlsx("dict",
+            new String[]{"表名", "字段名", "业务名称", "描述", "别名"},
+            new String[]{"", "", "", "", ""},
+            new String[]{"", "", "", "当前状态", ""});
+
+        assertThat(parser.parse(xlsx)).containsExactly(new DictionaryRow("dict", 3, "", "", "", "当前状态", ""));
+    }
+
     private static byte[] xlsx(String sheetName, String[]... rows) throws Exception {
         try (XSSFWorkbook workbook = new XSSFWorkbook(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
             var sheet = workbook.createSheet(sheetName);

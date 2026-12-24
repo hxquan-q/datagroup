@@ -877,6 +877,17 @@ export default {
     title: "AI 辅助配置",
     instructions: "业务口径（可选）",
     uploadDict: "上传字段字典 (.xlsx)",
+    unmatched: {
+      title: "有 {count} 行没有匹配到字段，请修改后重新上传",
+      list: "没有匹配到字段的行",
+      position: "{sheet} 第 {row} 行",
+      reasons: {
+        NAME_MISSING: "没有读到表名或字段名，请检查是否留空、合并了单元格或使用了公式",
+        TABLE_NOT_FOUND: "所选主题中没有这张表",
+        COLUMN_NOT_FOUND: "表中没有这个字段",
+        COLUMN_AMBIGUOUS: "主题中有同名的表或字段，无法确定是哪一个，请改用业务工作簿",
+      },
+    },
     dictionaryTemplate: "下载空白模板",
     dictionaryTemplateFile: "字段字典模板.xlsx",
     dictionaryTemplateFailed: "下载模板失败，请重试。",

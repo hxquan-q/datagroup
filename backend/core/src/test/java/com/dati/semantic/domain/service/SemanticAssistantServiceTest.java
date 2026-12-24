@@ -8,7 +8,9 @@ import com.dati.datasource.repository.dao.ColumnInfoDAO;
 import com.dati.datasource.repository.dao.TableInfoDAO;
 import com.dati.datasource.repository.po.ColumnInfoPO;
 import com.dati.datasource.repository.po.TableInfoPO;
+import com.dati.semantic.domain.service.SemanticAssistantService.DictionaryPreview;
 import com.dati.semantic.domain.service.SemanticAssistantService.DraftItem;
+import com.dati.semantic.domain.service.SemanticAssistantService.UnmatchedRow;
 import com.dati.permission.domain.model.Permission;
 import com.dati.permission.domain.service.PermissionService;
 import com.dati.semantic.repository.dao.SubjectTableDAO;
@@ -121,7 +123,7 @@ class SemanticAssistantServiceTest {
             dictionary = out.toByteArray();
         }
 
-        var items = service.preview("s1", dictionary, null);
+        var items = service.preview("s1", dictionary, null).items();
         assertThat(items).extracting(DraftItem::suggestedValue).containsExactly("2.75", "0007");
         verify(columnService, never()).updateColumn(any(), any(), any(), any());
     }
@@ -140,7 +142,7 @@ class SemanticAssistantServiceTest {
         when(llmClient.configured()).thenReturn(false);
         byte[] xlsx = xlsx(new String[][]{{"mes_inspection", "result", "检验结果", " Inspection outcome ", "结果,检验结论"}});
 
-        List<DraftItem> items = service.preview("s1", xlsx, null);
+        List<DraftItem> items = service.preview("s1", xlsx, null).items();
 
         assertThat(items).hasSize(2);
         DraftItem desc = items.get(0);
@@ -160,7 +162,7 @@ class SemanticAssistantServiceTest {
         byte[] xlsx = xlsx(new String[][]{
             {"mes_inspection", "result", "数量(件,箱)、标志", "", "结果、检验结论，判定, 结果"}});
 
-        List<DraftItem> items = service.preview("s1", xlsx, null);
+        List<DraftItem> items = service.preview("s1", xlsx, null).items();
 
         assertThat(items).extracting(DraftItem::field, DraftItem::suggestedValue, DraftItem::status)
             .containsExactly(tuple("aliases", "数量(件，箱)、标志,结果,检验结论,判定", "ready"));
@@ -175,10 +177,71 @@ class SemanticAssistantServiceTest {
             {"mes_inspection", "result", "检验结果", "", "结果"},
             {"mes_inspection", "result", "检验结果", "", "判定"}});
 
-        List<DraftItem> items = service.preview("s1", xlsx, null);
+        List<DraftItem> items = service.preview("s1", xlsx, null).items();
 
         assertThat(items).extracting(DraftItem::status, DraftItem::issues)
             .containsExactly(tuple("already_applied", List.of()), tuple("ready", List.of()));
+    }
+
+    @Test
+    @DisplayName("preview lists every row without a certain column, with its position and reason")
+    void previewReportsUnmatchedRows() throws Exception {
+        seedScope();
+        ColumnInfoPO result = columnInfoDAO.findByTableId("t1").get(0);
+        when(tableInfoDAO.findById("t2")).thenReturn(Optional.of(sameNameTable()));
+        when(columnInfoDAO.findByTableId("t1")).thenReturn(List.of(result, column("c2", "code")));
+        when(columnInfoDAO.findByTableId("t2")).thenReturn(List.of(column("c3", "code")));
+        SubjectTablePO first = new SubjectTablePO();
+        first.setTableId("t1");
+        SubjectTablePO second = new SubjectTablePO();
+        second.setTableId("t2");
+        when(subjectTableDAO.findBySubjectId("s1")).thenReturn(List.of(first, second));
+        byte[] xlsx = xlsx(new String[][]{
+            {"MES_INSPECTION", "Result", "检验结果", "", ""},
+            {"mes_inspect", "result", "", "a", ""},
+            {"mes_inspection", "reslt", "", "b", ""},
+            {"", "result", "", "c", ""},
+            {"mes_inspection", "code", "", "d", ""}});
+
+        DictionaryPreview preview = service.preview("s1", xlsx, null);
+
+        assertThat(preview.items()).hasSize(1);
+        assertThat(preview.unmatchedRows()).containsExactly(
+            new UnmatchedRow("dict", 3, "mes_inspect", "result", UnmatchedRow.Reason.TABLE_NOT_FOUND),
+            new UnmatchedRow("dict", 4, "mes_inspection", "reslt", UnmatchedRow.Reason.COLUMN_NOT_FOUND),
+            new UnmatchedRow("dict", 5, "", "result", UnmatchedRow.Reason.NAME_MISSING),
+            new UnmatchedRow("dict", 6, "mes_inspection", "code", UnmatchedRow.Reason.COLUMN_AMBIGUOUS));
+    }
+
+    @Test
+    @DisplayName("a row stays reported when the model proposes a column for it")
+    void previewReportsRowsTheModelResolves() throws Exception {
+        seedScope();
+        when(llmClient.configured()).thenReturn(true);
+        when(llmClient.complete(any(), any())).thenReturn("{\"suggestions\": [{\"table\": \"mes_inspection\","
+            + " \"column\": \"result\", \"field\": \"description\", \"suggested_value\": \"outcome\"}]}");
+        byte[] xlsx = xlsx(new String[][]{{"mes_inspection", "reslt", "", "outcome", ""}});
+
+        DictionaryPreview preview = service.preview("s1", xlsx, null);
+
+        assertThat(preview.items()).extracting(DraftItem::targetKey).containsExactly("mes_inspection.result");
+        assertThat(preview.unmatchedRows()).containsExactly(
+            new UnmatchedRow("dict", 2, "mes_inspection", "reslt", UnmatchedRow.Reason.COLUMN_NOT_FOUND));
+    }
+
+    private static TableInfoPO sameNameTable() {
+        TableInfoPO table = new TableInfoPO();
+        table.setId("t2");
+        table.setSchema("ods");
+        table.setName("mes_inspection");
+        return table;
+    }
+
+    private static ColumnInfoPO column(String id, String name) {
+        ColumnInfoPO column = new ColumnInfoPO();
+        column.setId(id);
+        column.setName(name);
+        return column;
     }
 
     @Test
@@ -189,7 +252,7 @@ class SemanticAssistantServiceTest {
         when(llmClient.complete(any(), any())).thenThrow(new DatiException(ErrorCode.SM_ASSISTANT_LLM_FAILED));
         byte[] matched = xlsx(new String[][]{{"mes_inspection", "result", "检验结果", "", ""}});
 
-        assertThat(service.preview("s1", matched, " ")).hasSize(1);
+        assertThat(service.preview("s1", matched, " ").items()).hasSize(1);
 
         byte[] unmatched = xlsx(new String[][]{{"mes_inspection", "ghost", "检验结果", "", ""}});
         assertThatThrownBy(() -> service.preview("s1", unmatched, null)).isInstanceOf(DatiException.class);
@@ -205,7 +268,7 @@ class SemanticAssistantServiceTest {
         column.setDescription("existing text");
         byte[] xlsx = xlsx(new String[][]{{"mes_inspection", "result", "", "new text", ""}});
 
-        List<DraftItem> items = service.preview("s1", xlsx, null);
+        List<DraftItem> items = service.preview("s1", xlsx, null).items();
 
         assertThat(items.get(0).status()).isEqualTo("needs_confirmation");
         assertThat(items.get(0).issues()).contains("overwrites existing value");
@@ -221,7 +284,7 @@ class SemanticAssistantServiceTest {
                 + " \"suggested_value\": \"outcome\", \"evidence\": \"schema\", \"question\": null},"
                 + " {\"table\": \"ghost\", \"column\": \"x\", \"field\": \"description\", \"suggested_value\": \"bad\"}]}");
 
-        List<DraftItem> items = service.preview("s1", null, "describe columns");
+        List<DraftItem> items = service.preview("s1", null, "describe columns").items();
 
         assertThat(items).hasSize(1);
         assertThat(items.get(0).suggestedValue()).isEqualTo("outcome");

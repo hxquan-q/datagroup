@@ -21,11 +21,13 @@ import tools.jackson.databind.JsonNode;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 
 /**
  * Semantic configuration assistant: turns table schemas plus an optional field
@@ -41,6 +43,15 @@ public class SemanticAssistantService {
     public record DraftItem(String type, String targetKey, Map<String, Object> target,
                             String field, String currentValue, String suggestedValue,
                             String evidence, String question, String status, List<String> issues) {
+    }
+
+    /** A dictionary row that has no certain target column, with the reason to show the user. */
+    public record UnmatchedRow(String sheet, int rowNumber, String tableName, String columnName, Reason reason) {
+        public enum Reason { NAME_MISSING, TABLE_NOT_FOUND, COLUMN_NOT_FOUND, COLUMN_AMBIGUOUS }
+    }
+
+    /** Draft items plus the dictionary rows that match no column by name. */
+    public record DictionaryPreview(List<DraftItem> items, List<UnmatchedRow> unmatchedRows) {
     }
 
     private final SubjectTableDAO subjectTableDAO;
@@ -71,30 +82,55 @@ public class SemanticAssistantService {
     }
 
     /**
-     * Loads subject columns keyed by "table.column" (lowercased). Keys shared by more
-     * than one physical column are dropped as ambiguous: a deterministic match must
-     * never write to a column the dictionary row did not certainly mean.
+     * Subject columns keyed by "table.column", with the names of the subject's tables, all lowercased.
+     * Keys shared by more than one physical column are ambiguous and left out of the columns: a
+     * deterministic match must never write to a column the dictionary row did not certainly mean.
      */
-    private Map<String, ColumnRef> loadScope(String subjectId) {
+    private record Scope(Map<String, ColumnRef> columns, Set<String> tables, Set<String> ambiguous) {
+
+        ColumnRef match(DictionaryRow row) {
+            return columns.get(key(row));
+        }
+
+        /** Why a row that {@link #match} cannot place has no column. */
+        UnmatchedRow.Reason reason(DictionaryRow row) {
+            if (row.tableName().isBlank() || row.columnName().isBlank()) {
+                return UnmatchedRow.Reason.NAME_MISSING;
+            }
+            if (ambiguous.contains(key(row))) {
+                return UnmatchedRow.Reason.COLUMN_AMBIGUOUS;
+            }
+            return tables.contains(row.tableName().toLowerCase())
+                ? UnmatchedRow.Reason.COLUMN_NOT_FOUND : UnmatchedRow.Reason.TABLE_NOT_FOUND;
+        }
+
+        private static String key(DictionaryRow row) {
+            return (row.tableName() + "." + row.columnName()).toLowerCase();
+        }
+    }
+
+    private Scope loadScope(String subjectId) {
         List<SubjectTablePO> links = subjectTableDAO.findBySubjectId(subjectId);
-        Map<String, ColumnRef> scope = new LinkedHashMap<>();
-        java.util.Set<String> ambiguous = new java.util.HashSet<>();
+        Map<String, ColumnRef> columns = new LinkedHashMap<>();
+        Set<String> tables = new HashSet<>();
+        Set<String> ambiguous = new HashSet<>();
         for (SubjectTablePO link : links) {
             TableInfoPO table = tableInfoDAO.findById(link.getTableId()).orElse(null);
             if (table == null) {
                 continue;
             }
+            tables.add(table.getName().toLowerCase());
             for (ColumnInfoPO column : columnInfoDAO.findByTableId(table.getId())) {
                 String key = (table.getName() + "." + column.getName()).toLowerCase();
-                if (scope.containsKey(key)) {
+                if (columns.containsKey(key)) {
                     ambiguous.add(key);
-                    scope.remove(key);
+                    columns.remove(key);
                 } else if (!ambiguous.contains(key)) {
-                    scope.put(key, new ColumnRef(column, table));
+                    columns.put(key, new ColumnRef(column, table));
                 }
             }
         }
-        return scope;
+        return new Scope(columns, tables, ambiguous);
     }
 
     /** Blank xlsx field dictionary to fill in and upload to {@link #preview}. */
@@ -108,12 +144,13 @@ public class SemanticAssistantService {
      * become deterministic suggestions; the LLM handles whatever remains unmatched plus
      * inference from schema context. A dictionary that matches completely and comes without
      * instructions leaves the LLM nothing to do and is previewed without it. Every item carries
-     * its evidence and open question.
+     * its evidence and open question; every row without a certain column is reported, whether or
+     * not the LLM proposes one.
      */
-    public List<DraftItem> preview(String subjectId, byte[] dictionaryXlsx, String instructions) {
+    public DictionaryPreview preview(String subjectId, byte[] dictionaryXlsx, String instructions) {
         permissionService.requireSubject(subjectId, Permission.VIEW);
-        Map<String, ColumnRef> scope = loadScope(subjectId);
-        if (scope.isEmpty()) {
+        Scope scope = loadScope(subjectId);
+        if (scope.columns().isEmpty()) {
             throw new DatiException(ErrorCode.SM_ASSISTANT_INVALID_DRAFT, "subject has no tables");
         }
 
@@ -122,7 +159,7 @@ public class SemanticAssistantService {
         List<DictionaryRow> unmatched = new ArrayList<>();
 
         for (DictionaryRow row : rows) {
-            ColumnRef ref = scope.get((row.tableName() + "." + row.columnName()).toLowerCase());
+            ColumnRef ref = scope.match(row);
             if (ref == null) {
                 unmatched.add(row);
                 continue;
@@ -140,14 +177,17 @@ public class SemanticAssistantService {
         boolean fullyMatched = !rows.isEmpty() && unmatched.isEmpty()
             && (instructions == null || instructions.isBlank());
         if (fullyMatched) {
-            return items;
+            return new DictionaryPreview(items, List.of());
         }
         if (llmClient.configured()) {
-            items.addAll(llmSuggestions(scope, rows, unmatched, instructions));
+            items.addAll(llmSuggestions(scope.columns(), rows, unmatched, instructions));
         } else if (!unmatched.isEmpty()) {
             log.info("Assistant LLM not configured; {} unmatched dictionary rows skipped", unmatched.size());
         }
-        return items;
+        return new DictionaryPreview(items, unmatched.stream()
+            .map(row -> new UnmatchedRow(row.sheet(), row.rowNumber(), row.tableName(), row.columnName(),
+                scope.reason(row)))
+            .toList());
     }
 
     /**

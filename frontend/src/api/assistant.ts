@@ -13,8 +13,21 @@ export interface AssistantDraftItem {
   issues: string[];
 }
 
+export type UnmatchedRowReason =
+  "NAME_MISSING" | "TABLE_NOT_FOUND" | "COLUMN_NOT_FOUND" | "COLUMN_AMBIGUOUS";
+
+/** A dictionary row that matches no column by name; `row_number` is the row shown in Excel. */
+export interface UnmatchedDictionaryRow {
+  sheet: string;
+  row_number: number;
+  table_name: string;
+  column_name: string;
+  reason: UnmatchedRowReason;
+}
+
 export interface PreviewResponse {
   items: AssistantDraftItem[];
+  unmatched_rows: UnmatchedDictionaryRow[];
   llm_configured: boolean;
 }
 

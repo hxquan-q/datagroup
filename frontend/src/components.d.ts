@@ -61,6 +61,7 @@ declare module 'vue' {
     DataTableSkeleton: typeof import('./components/common/DataTableSkeleton.vue')['default']
     DbtImportDialog: typeof import('./components/subject/DbtImportDialog.vue')['default']
     DetailPageShell: typeof import('./components/common/DetailPageShell.vue')['default']
+    DictionaryUnmatchedRows: typeof import('./components/subject/DictionaryUnmatchedRows.vue')['default']
     EditableRowsTable: typeof import('./components/common/EditableRowsTable.vue')['default']
     EditorPageShell: typeof import('./components/common/EditorPageShell.vue')['default']
     ElAlert: typeof import('element-plus/es')['ElAlert']

@@ -3,7 +3,9 @@ package com.dati.semantic.server.controller;
 import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
 import com.dati.semantic.domain.service.SemanticAssistantService;
+import com.dati.semantic.domain.service.SemanticAssistantService.DictionaryPreview;
 import com.dati.semantic.domain.service.SemanticAssistantService.DraftItem;
+import com.dati.semantic.domain.service.SemanticAssistantService.UnmatchedRow;
 import io.swagger.v3.oas.annotations.Operation;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
@@ -32,7 +34,7 @@ public class SemanticAssistantController {
     public record PreviewRequest(String dictionary_base64, String instructions) {
     }
 
-    public record PreviewResponse(List<DraftItem> items, boolean llm_configured) {
+    public record PreviewResponse(List<DraftItem> items, List<UnmatchedRow> unmatched_rows, boolean llm_configured) {
     }
 
     public record ApplyRequest(String type, Map<String, Object> target, String field,
@@ -73,8 +75,8 @@ public class SemanticAssistantController {
                 throw new DatiException(ErrorCode.SM_ASSISTANT_INVALID_DRAFT, "dictionary is not valid base64");
             }
         }
-        List<DraftItem> items = assistantService.preview(subjectId, xlsx, request.instructions());
-        return new PreviewResponse(items, true);
+        DictionaryPreview preview = assistantService.preview(subjectId, xlsx, request.instructions());
+        return new PreviewResponse(preview.items(), preview.unmatchedRows(), true);
     }
 
     @PostMapping("/apply-item")

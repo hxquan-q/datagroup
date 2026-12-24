@@ -13,6 +13,7 @@ import org.springframework.stereotype.Component;
 
 import java.io.ByteArrayInputStream;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 
@@ -48,14 +49,13 @@ public class AssistantDictionaryParser {
                     if (row == null) {
                         continue;
                     }
-                    String tableName = cell(row, columns[0], formatter);
-                    String columnName = cell(row, columns[1], formatter);
-                    if (tableName.isBlank() && columnName.isBlank()) {
+                    String[] values = Arrays.stream(columns).mapToObj(index -> cell(row, index, formatter))
+                        .toArray(String[]::new);
+                    if (Arrays.stream(values).allMatch(String::isBlank)) {
                         continue;
                     }
-                    rows.add(new DictionaryRow(sheet.getSheetName(), r + 1, tableName, columnName,
-                        cell(row, columns[2], formatter), cell(row, columns[3], formatter),
-                        cell(row, columns[4], formatter)));
+                    rows.add(new DictionaryRow(sheet.getSheetName(), r + 1, values[0], values[1], values[2],
+                        values[3], values[4]));
                 }
             }
         } catch (java.io.IOException e) {

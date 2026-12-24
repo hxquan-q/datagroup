@@ -2510,7 +2510,17 @@ export interface components {
         };
         PreviewResponse: {
             items?: components["schemas"]["DraftItem"][];
+            unmatched_rows?: components["schemas"]["UnmatchedRow"][];
             llm_configured?: boolean;
+        };
+        UnmatchedRow: {
+            sheet?: string;
+            /** Format: int32 */
+            row_number?: number;
+            table_name?: string;
+            column_name?: string;
+            /** @enum {string} */
+            reason?: "NAME_MISSING" | "TABLE_NOT_FOUND" | "COLUMN_NOT_FOUND" | "COLUMN_AMBIGUOUS";
         };
         ApplyRequest: {
             type?: string;
