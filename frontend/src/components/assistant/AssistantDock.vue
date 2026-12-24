@@ -57,6 +57,7 @@ import {
   minDockWidth,
   type AssistantDockLaunchPayload,
 } from "~/composables/useAssistantDock";
+import { useTabWork } from "~/plugins/lazy-load";
 import { useAuthStore } from "~/stores/auth";
 import { assistantPage } from "./assistantRoute";
 import AssistantProposalReview from "./AssistantProposalReview.vue";
@@ -412,6 +413,15 @@ const dictProposals = computed<ReviewProposal[]>(() =>
       reason: item.evidence || "",
     },
   })),
+);
+// An open panel can hold typed text. A running answer, a question that failed to send and
+// undecided drafts outlive closing it.
+useTabWork(
+  () =>
+    open.value ||
+    busy.value ||
+    Boolean(input.value.trim()) ||
+    dictProposals.value.some((item) => item.status === "PENDING"),
 );
 const dictSubjects = ref<SubjectVO[]>([]);
 const filePicker = ref<HTMLInputElement | null>(null);

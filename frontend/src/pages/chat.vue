@@ -48,6 +48,7 @@ import ConversationWorkspaceShell from "~/components/layouts/ConversationWorkspa
 import type { ChatArtifact } from "~/components/chat/rich/chatArtifact";
 import { useRunningConversation } from "~/composables/useRunningConversation";
 import { useAssistantChat } from "~/composables/useAssistantChat";
+import { useTabWork } from "~/plugins/lazy-load";
 import { useAuthStore } from "~/stores/auth";
 import { useChatDrafts } from "~/stores/chatDrafts";
 import { assistantReportPlainText } from "~/components/assistant/assistantReport";
@@ -225,6 +226,7 @@ const {
   },
   conversationCreated: (id) => {
     if (router.currentRoute.value.path === "/chat" && !requestedId.value) {
+      drafts.delete(draftKey.value);
       editingKey = id;
       serviceId.value = activeServiceId.value;
       restoredService.value = undefined;
@@ -239,6 +241,7 @@ const {
   },
   discardDraft: (id) => drafts.delete(id),
 });
+useTabWork(() => Boolean(input.value.trim()));
 const switching = computed(() => requestedId.value !== current.value && !busy.value);
 const runningConversation = computed(() =>
   !busy.value && !loading.value && !switching.value && turns.value.at(-1)?.status === "RUNNING"

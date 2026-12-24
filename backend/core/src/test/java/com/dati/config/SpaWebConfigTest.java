@@ -3,9 +3,12 @@ package com.dati.config;
 import com.dati.semantic.search.SemanticSearchEngine;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.HttpHeaders;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -17,6 +20,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.forwardedUrl;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -73,6 +77,33 @@ class SpaWebConfigTest {
         mockMvc.perform(get("/assets/app.js"))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("XIAOAI Static App JS")));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/index.html", "/data-sources"})
+    @DisplayName("Send the running version's SPA entry page even to a browser that cached a newer one")
+    void shouldAlwaysSendCurrentSpaEntryPage(String path) throws Exception {
+        mockMvc.perform(get(path).header(HttpHeaders.IF_MODIFIED_SINCE, "Thu, 31 Dec 2099 00:00:00 GMT"))
+                .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-cache"))
+                .andExpect(content().string(containsString("XIAOAI SPA Root")));
+    }
+
+    @Test
+    @DisplayName("Cache hashed assets permanently")
+    void shouldCacheHashedAssetsPermanently() throws Exception {
+        mockMvc.perform(get("/assets/app.js"))
+                .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "max-age=31536000, public, immutable"));
+    }
+
+    @Test
+    @DisplayName("Return an uncacheable 404 for an asset of another version")
+    void shouldReturn404ForMissingAsset() throws Exception {
+        mockMvc.perform(get("/assets/app-previous.js"))
+                .andExpect(status().isNotFound())
+                .andExpect(header().doesNotExist(HttpHeaders.CACHE_CONTROL))
+                .andExpect(content().string(not(containsString("XIAOAI SPA Root"))));
     }
 
     // --- Docs ---

@@ -46,7 +46,7 @@ async function signOut() {
   if (await confirmLeavingWorkspace()) auth.logout();
 }
 function setLanguage(value: AppLang) {
-  void setI18nLanguage(value);
+  return setI18nLanguage(value);
 }
 </script>
 

@@ -1,5 +1,6 @@
 import { defineStore } from "pinia";
 import { shallowReactive, watch } from "vue";
+import { useTabWork } from "~/plugins/lazy-load";
 import { useAuthStore } from "./auth";
 
 interface ChatDraft {
@@ -16,5 +17,6 @@ export const useChatDrafts = defineStore("chatDrafts", () => {
     () => drafts.clear(),
     { flush: "sync" },
   );
+  useTabWork(() => drafts.size > 0);
   return { drafts };
 });

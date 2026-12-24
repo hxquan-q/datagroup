@@ -377,6 +377,9 @@ export default {
     http409: "数据冲突，请刷新后重试",
     http429: "操作过于频繁，请稍后重试",
     http5xx: "服务暂时不可用，请稍后重试",
+    pageLoadFailed: "页面内容没有加载出来，可能是平台刚更新过，请刷新页面后继续",
+    refreshPage: "刷新页面",
+    refreshClearsInput: "刷新会清空平台助手和问数中尚未发送或采纳的内容，请先处理",
     systemConfigLoadFailed: "系统配置加载失败，数据库类型等选项可能缺失，请刷新重试",
   },
 

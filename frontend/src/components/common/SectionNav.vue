@@ -110,7 +110,8 @@ watch(
 function onTabsFocusIn(event: FocusEvent) {
   const target = event.target as HTMLElement | null;
   const link = target?.closest?.("a");
-  if (link) revealLink(link);
+  // Moving a link under a pressed pointer would make the release miss it.
+  if (link?.matches(":focus-visible")) revealLink(link);
 }
 
 /** Hover/focus preview of a group's pages; the group link itself still navigates on click or Enter. */

@@ -382,6 +382,11 @@ export default {
     http409: "The data has changed. Refresh and try again.",
     http429: "Too many requests. Please try again later.",
     http5xx: "The service is temporarily unavailable. Please try again later.",
+    pageLoadFailed:
+      "This content could not be loaded. The platform may have just been updated. Refresh the page to continue.",
+    refreshPage: "Refresh page",
+    refreshClearsInput:
+      "Refreshing clears anything not yet sent or applied in the platform assistant and Ask Data. Finish it first.",
     systemConfigLoadFailed:
       "Could not load system settings. Some options, such as database types, may be missing. Refresh to try again.",
   },

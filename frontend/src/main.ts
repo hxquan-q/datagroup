@@ -18,6 +18,7 @@ import { createApp } from "vue";
 import { ElMessage, ElMessageBox, provideGlobalConfig } from "element-plus";
 import { createRouter, createWebHistory } from "vue-router";
 import { pinia } from "./stores";
+import { setupLazyLoadRecovery } from "~/plugins/lazy-load";
 import { setupVueQuery } from "~/plugins/query";
 import { useAuthStore } from "~/stores/auth";
 
@@ -49,6 +50,9 @@ router.beforeEach((to) => {
 
   return true;
 });
+
+// Lazy scripts are only replaced in deployed builds; development keeps Vue's component traces.
+if (import.meta.env.PROD) setupLazyLoadRecovery(app, router);
 
 app.use(pinia);
 setupVueQuery(app);

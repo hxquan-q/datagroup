@@ -1,6 +1,7 @@
 package com.dati.config;
 
 import java.io.IOException;
+import java.time.Duration;
 import java.util.List;
 import java.util.Set;
 
@@ -9,6 +10,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import org.jspecify.annotations.NonNull;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.io.Resource;
+import org.springframework.http.CacheControl;
 import org.springframework.web.servlet.config.annotation.ResourceHandlerRegistry;
 import org.springframework.web.servlet.config.annotation.ViewControllerRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
@@ -33,9 +35,18 @@ public class SpaWebConfig implements WebMvcConfigurer {
                 .resourceChain(true)
                 .addResolver(new DocsHtmlResolver());
 
+        // Build output named by content hash: a file never changes under the same name.
+        registry.addResourceHandler("/assets/**")
+                .addResourceLocations("classpath:/static/assets/")
+                .setCacheControl(CacheControl.maxAge(Duration.ofDays(365)).cachePublic().immutable());
+
         // SPA: history-mode fallback to index.html for unknown non-API, non-file paths.
+        // index.html names the current assets, so browsers fetch it on every load. Inside the jar its
+        // timestamp is that of the whole jar and says nothing about its content.
         registry.addResourceHandler("/**")
                 .addResourceLocations("classpath:/static/")
+                .setCacheControl(CacheControl.noCache())
+                .setUseLastModified(false)
                 .resourceChain(true)
                 .addResolver(new SpaFallbackResolver());
     }
