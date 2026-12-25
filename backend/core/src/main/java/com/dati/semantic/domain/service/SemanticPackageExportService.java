@@ -69,7 +69,8 @@ import com.dati.semantic.repository.po.TermRelationPO;
 import com.dati.semantic.repository.po.ValidationCasePO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Instant;
 import java.util.Arrays;
@@ -114,13 +115,27 @@ public class SemanticPackageExportService {
     private final PermissionService permissions;
     private final RowPolicyService rowPolicies;
     private final AdminAuditService adminAuditService;
+    private final PlatformTransactionManager transactionManager;
 
     /**
      * Requires EDIT on the data source. Subjects and MCP services the caller cannot view are left out, and so is
-     * any service with a scope outside the exported data source and subjects.
+     * any service with a scope outside the exported data source and subjects. The package is read inside a
+     * read-only transaction that ends before the audit entry opens its own transaction.
      */
-    @Transactional(readOnly = true)
     public SemanticPackage export(String dataSourceId) {
+        var readOnly = new TransactionTemplate(transactionManager);
+        readOnly.setReadOnly(true);
+        Exported exported = readOnly.execute(status -> exportInTransaction(dataSourceId));
+        adminAuditService.recordInNewTransaction(AuditTargetType.DATA_SOURCE, exported.dataSourceId(),
+            exported.dataSourceName(), AuditAction.EXPORT, null,
+            Map.of("format", exported.semanticPackage().format()));
+        return exported.semanticPackage();
+    }
+
+    private record Exported(SemanticPackage semanticPackage, String dataSourceId, String dataSourceName) {
+    }
+
+    private Exported exportInTransaction(String dataSourceId) {
         DataSourcePO source = dataSources.findById(dataSourceId)
             .orElseThrow(() -> new DatiException(ErrorCode.DS_NOT_FOUND, dataSourceId));
         permissions.requireDataSource(source, Permission.EDIT);
@@ -141,9 +156,7 @@ public class SemanticPackageExportService {
             exportTables(dataSourceId, tableList),
             subjectList.stream().map(subject -> exportSubject(subject, tablesById)).toList(),
             exportServices(dataSourceId, subjectNames));
-        adminAuditService.recordInNewTransaction(AuditTargetType.DATA_SOURCE, source.getId(), source.getName(),
-            AuditAction.EXPORT, null, Map.of("format", semanticPackage.format()));
-        return semanticPackage;
+        return new Exported(semanticPackage, source.getId(), source.getName());
     }
 
     private List<TableEntry> exportTables(String dataSourceId, List<TableInfoPO> tableList) {

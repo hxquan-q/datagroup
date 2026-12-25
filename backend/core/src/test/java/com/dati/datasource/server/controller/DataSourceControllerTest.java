@@ -35,6 +35,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -164,6 +165,23 @@ class DataSourceControllerTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"type\":\"CLICKHOUSE\",\"jdbc_url\":\"jdbc:clickhouse://localhost:8123/default\",\"username\":\"default\",\"password\":\"\"}"))
             .andExpect(status().isOk());
+    }
+
+    @Test
+    @DisplayName("Test connection - id longer than 64 characters returns 400 with the field name")
+    void testConnection_overlongId_shouldReturnBadRequest() throws Exception {
+        String overlongId = "x".repeat(65);
+
+        mockMvc.perform(post("/v1/data-sources/test-connection")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"id\":\"" + overlongId + "\",\"type\":\"MYSQL\","
+                        + "\"jdbc_url\":\"jdbc:mysql://localhost:3306/db\",\"username\":\"root\","
+                        + "\"password\":\"secret\"}"))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.code").value("CM001"))
+            .andExpect(jsonPath("$.message", containsString("id")));
+
+        verifyNoInteractions(dataSourceService);
     }
 
     @Test

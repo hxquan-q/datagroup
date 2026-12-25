@@ -36,7 +36,9 @@ import com.dati.semantic.repository.po.TermPO;
 import com.dati.semantic.repository.po.TermRelationPO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import javax.crypto.SecretKey;
 import java.util.ArrayList;
@@ -88,6 +90,7 @@ public class SemanticWorkbookExportService {
     private final RowPolicyService rowPolicies;
     private final SemanticWorkbookCodec codec;
     private final AdminAuditService adminAuditService;
+    private final PlatformTransactionManager transactionManager;
 
     public record Projection(String datasourceId, List<Row> rows, boolean canEditDatasource) {
         public Projection {
@@ -95,8 +98,20 @@ public class SemanticWorkbookExportService {
         }
     }
 
-    @Transactional(readOnly = true)
+    private record Exported(byte[] workbook, String subjectId, String subjectName) {
+    }
+
+    /** Builds the workbook inside a read-only transaction that ends before the audit entry opens its own. */
     public byte[] export(String subjectId, SecretKey key) {
+        var readOnly = new TransactionTemplate(transactionManager);
+        readOnly.setReadOnly(true);
+        Exported exported = readOnly.execute(status -> exportInTransaction(subjectId, key));
+        adminAuditService.recordInNewTransaction(AuditTargetType.SUBJECT, exported.subjectId(),
+            exported.subjectName(), AuditAction.EXPORT, null, Map.of("format", "semantic-workbook"));
+        return exported.workbook();
+    }
+
+    private Exported exportInTransaction(String subjectId, SecretKey key) {
         SubjectPO subject = requireSubject(subjectId);
         permissions.requireSubject(subject, Permission.VIEW);
         DataSourcePO dataSource = requireDataSource(subject);
@@ -107,9 +122,7 @@ public class SemanticWorkbookExportService {
         String metadata = SemanticWorkbookBaseline.issue(
             subject.getId(), dataSource.getId(), projection.rows(), key);
         byte[] workbook = codec.write(new SemanticWorkbook(projection.rows(), metadata));
-        adminAuditService.recordInNewTransaction(AuditTargetType.SUBJECT, subject.getId(), subject.getName(),
-            AuditAction.EXPORT, null, Map.of("format", "semantic-workbook"));
-        return workbook;
+        return new Exported(workbook, subject.getId(), subject.getName());
     }
 
     @Transactional(readOnly = true)

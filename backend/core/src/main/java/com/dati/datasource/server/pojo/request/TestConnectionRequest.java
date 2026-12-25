@@ -16,6 +16,7 @@ import lombok.Data;
 @Data
 public class TestConnectionRequest {
 
+    @Size(max = 64)
     private String id;
 
     @NotNull

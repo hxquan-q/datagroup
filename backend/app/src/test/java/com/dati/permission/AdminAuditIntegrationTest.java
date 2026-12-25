@@ -8,6 +8,7 @@ import com.dati.auth.repository.mapper.UserMapper;
 import com.dati.auth.repository.po.UserPO;
 import com.dati.base.RequestContext;
 import com.dati.base.exception.DatiException;
+import com.dati.base.exception.ErrorCode;
 import com.dati.common.JsonUtils;
 import com.dati.datasource.domain.model.DataSource;
 import com.dati.datasource.domain.service.DataSourceService;
@@ -36,6 +37,7 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.context.event.ApplicationEvents;
 import org.springframework.test.context.event.RecordApplicationEvents;
 import org.springframework.test.web.servlet.MockMvc;
@@ -47,6 +49,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -56,6 +59,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -95,7 +100,7 @@ class AdminAuditIntegrationTest {
     @Autowired
     private DataSourceService dataSources;
 
-    @Autowired
+    @MockitoSpyBean
     private AdminAuditLogDAO auditLogDAO;
 
     @Autowired
@@ -125,6 +130,7 @@ class AdminAuditIntegrationTest {
     @AfterEach
     void clearRequestContext() {
         RequestContext.clear();
+        reset(auditLogDAO);
     }
 
     @Test
@@ -213,25 +219,40 @@ class AdminAuditIntegrationTest {
     }
 
     @Test
-    @DisplayName("Export audit entries commit independently of a rolled-back caller transaction")
-    void exportAuditSurvivesCallerRollback() {
-        String sourceId = id("rb-export-ds");
-        String subjectId = id("rb-export-sub");
-        insertDataSource(sourceId, "Rollback Export Source", "description");
-        insertSubject(subjectId, sourceId, "Rollback Export Subject");
+    @DisplayName("Exports inside an active transaction are rejected by the audit guard without an audit row")
+    void exportsInsideActiveTransactionAreRejectedByAuditGuard() {
+        String sourceId = id("tx-export-ds");
+        String subjectId = id("tx-export-sub");
+        insertDataSource(sourceId, "Transaction Export Source", "description");
+        insertSubject(subjectId, sourceId, "Transaction Export Subject");
+        RequestContext.setUser(operator());
+
+        assertThatThrownBy(() -> new TransactionTemplate(transactionManager).executeWithoutResult(status ->
+            semanticPackageExports.export(sourceId)))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessageContaining("recordInNewTransaction cannot run inside an active transaction")
+            .hasMessageContaining("record()");
+        assertThatThrownBy(() -> new TransactionTemplate(transactionManager).executeWithoutResult(status ->
+            semanticWorkbookExports.export(subjectId, workbookSigningKey.get())))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessageContaining("recordInNewTransaction cannot run inside an active transaction")
+            .hasMessageContaining("record()");
+
+        assertThat(auditRows()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("Semantic and workbook exports outside a transaction commit one audit row each")
+    void exportsOutsideTransactionWriteAuditRows() {
+        String sourceId = id("plain-export-ds");
+        String subjectId = id("plain-export-sub");
+        insertDataSource(sourceId, "Plain Export Source", "description");
+        insertSubject(subjectId, sourceId, "Plain Export Subject");
         User operator = operator();
         RequestContext.setUser(operator);
-        RequestContext.setClientCall(new RequestContext.ClientCall(
-            "203.0.113.24", "JUnit", null, null, PROXY_PEER));
 
-        assertThatThrownBy(() -> new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
-            semanticPackageExports.export(sourceId);
-            throw new IllegalStateException("rollback");
-        })).isInstanceOf(IllegalStateException.class);
-        assertThatThrownBy(() -> new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
-            semanticWorkbookExports.export(subjectId, workbookSigningKey.get());
-            throw new IllegalStateException("rollback");
-        })).isInstanceOf(IllegalStateException.class);
+        assertThat(semanticPackageExports.export(sourceId)).isNotNull();
+        assertThat(semanticWorkbookExports.export(subjectId, workbookSigningKey.get())).isNotEmpty();
 
         List<AdminAuditLogPO> rows = auditRows();
         assertThat(rows).hasSize(2);
@@ -242,8 +263,6 @@ class AdminAuditIntegrationTest {
         assertThat(rows).allSatisfy(row -> {
             assertThat(row.getAction()).isEqualTo(AuditAction.EXPORT);
             assertThat(row.getOperatorId()).isEqualTo(operator.getId());
-            assertThat(row.getClientIp()).isEqualTo("203.0.113.24");
-            assertThat(row.getPeerIp()).isEqualTo(PROXY_PEER);
         });
     }
 
@@ -381,10 +400,27 @@ class AdminAuditIntegrationTest {
     }
 
     @Test
-    @DisplayName("Test connection failure keeps its audit entry after the caller's transaction rolls back")
-    void testConnectionFailureAuditSurvivesCallerRollback() throws Exception {
+    @DisplayName("Test connection inside an active transaction is rejected by the audit guard without an audit row")
+    void testConnectionInsideActiveTransactionIsRejectedByAuditGuard() throws Exception {
+        when(jdbcMetaService.resolveCurrentSchema(any(), any())).thenReturn("public");
+        RequestContext.setUser(operator());
+        DataSource request = probeRequest("jdbc:mysql://guarded.example:3306/app",
+            "probe-reader-7", "probe-secret-7");
+
+        assertThatThrownBy(() -> new TransactionTemplate(transactionManager).executeWithoutResult(status ->
+            dataSources.testConnection(request, null)))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessageContaining("recordInNewTransaction cannot run inside an active transaction")
+            .hasMessageContaining("record()");
+
+        assertThat(auditRows()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("Test connection failure outside a transaction records an audit row and throws the probe failure")
+    void testConnectionFailureOutsideTransactionWritesAuditRowAndKeepsProbeFailure() throws Exception {
         when(jdbcMetaService.resolveCurrentSchema(any(), any()))
-            .thenAnswer(invocation -> { throw new SQLException("Connection refused", "08001"); });
+            .thenThrow(new SQLException("Connection refused", "08001"));
         User operator = operator();
         RequestContext.setUser(operator);
         RequestContext.setClientCall(new RequestContext.ClientCall(
@@ -392,9 +428,10 @@ class AdminAuditIntegrationTest {
         DataSource request = probeRequest("jdbc:mysql://unreachable.example:3306/app",
             "probe-reader-9", "probe-secret-9");
 
-        assertThatThrownBy(() -> new TransactionTemplate(transactionManager).executeWithoutResult(status ->
-            dataSources.testConnection(request, null)))
-            .isInstanceOf(DatiException.class);
+        assertThatThrownBy(() -> dataSources.testConnection(request, null))
+            .isInstanceOf(DatiException.class)
+            .satisfies(error -> assertThat(((DatiException) error).getCode())
+                .isEqualTo(ErrorCode.DS_CONNECT_REFUSED));
 
         List<AdminAuditLogPO> rows = auditRows();
         assertThat(rows).hasSize(1);
@@ -539,6 +576,130 @@ class AdminAuditIntegrationTest {
         assertThat(rows).extracting(AdminAuditLogPO::getClientIp)
             .containsExactlyInAnyOrder("203.0.113.51", "203.0.113.52");
         assertNoSecrets(rows, firstKey, secondKey);
+    }
+
+    @Test
+    @DisplayName("Oversized audit target names are truncated to the column width")
+    void oversizedTargetNameIsTruncatedInAuditRow() throws Exception {
+        when(jdbcMetaService.resolveCurrentSchema(any(), any())).thenReturn("public");
+        RequestContext.setUser(operator());
+        DataSource request = probeRequest("jdbc:mysql://long-name.example:3306/app", "reader", "secret");
+        request.setName("n".repeat(255) + "😀tail");
+
+        assertThat(dataSources.testConnection(request, null)).isTrue();
+
+        List<AdminAuditLogPO> rows = auditRows();
+        assertThat(rows).hasSize(1);
+        AdminAuditLogPO row = rows.getFirst();
+        assertThat(row.getTargetKey()).isEqualTo("n".repeat(255));
+        assertThat(row.getAction()).isEqualTo(AuditAction.TEST_CONNECTION);
+        assertThat(JsonUtils.toMap(row.getNewValue())).containsEntry("success", true);
+    }
+
+    @Test
+    @DisplayName("Audit query treats %, _ and ! in the keyword as literal characters")
+    void auditLogKeywordEscapesLikeWildcards() throws Exception {
+        Session admin = account(UserRole.ADMIN);
+        Instant at = Instant.parse("2026-12-05T10:00:00Z");
+        insertAuditRow("esc-a", at, "DATA_SOURCE", "esc-1", "100% done", "CREATE", "u-1", "alice",
+            "203.0.113.9", PROXY_PEER, null, null);
+        insertAuditRow("esc-b", at, "DATA_SOURCE", "esc-2", "100X done", "CREATE", "u-1", "alice",
+            "203.0.113.9", PROXY_PEER, null, null);
+        insertAuditRow("esc-c", at, "DATA_SOURCE", "esc-3", "a_b", "CREATE", "u-1", "alice",
+            "203.0.113.9", PROXY_PEER, null, null);
+        insertAuditRow("esc-d", at, "DATA_SOURCE", "esc-4", "axb", "CREATE", "u-1", "alice",
+            "203.0.113.9", PROXY_PEER, null, null);
+        insertAuditRow("esc-e", at, "DATA_SOURCE", "esc-5", "bang!", "CREATE", "u-1", "alice",
+            "203.0.113.9", PROXY_PEER, null, null);
+        insertAuditRow("esc-f", at, "DATA_SOURCE", "esc-6", "bangX", "CREATE", "u-1", "alice",
+            "203.0.113.9", PROXY_PEER, null, null);
+
+        for (String keyword : List.of("%", "_", "!")) {
+            String expectedId = switch (keyword) {
+                case "%" -> "esc-a";
+                case "_" -> "esc-c";
+                default -> "esc-e";
+            };
+            http.perform(get("/v1/admin-audit-logs").param("keyword", keyword)
+                    .header(HttpHeaders.AUTHORIZATION, admin.authorization()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(1))
+                .andExpect(jsonPath("$.data[0].id").value(expectedId));
+        }
+    }
+
+    @Test
+    @DisplayName("Pagination over rows with the same timestamp returns every row once in stable order")
+    void paginationOrdersRowsWithEqualTimestampsStably() throws Exception {
+        Session admin = account(UserRole.ADMIN);
+        Instant same = Instant.parse("2026-12-06T12:00:00Z");
+        for (int i = 1; i <= 5; i++) {
+            insertAuditRow("same-" + i, same, "DATA_SOURCE", "same-ds-" + i, "Same " + i, "CREATE",
+                "u-1", "alice", "203.0.113.9", PROXY_PEER, null, null);
+        }
+
+        List<String> seen = new ArrayList<>();
+        for (int page = 1; page <= 3; page++) {
+            MvcResult result = http.perform(get("/v1/admin-audit-logs")
+                    .param("page", String.valueOf(page)).param("size", "2")
+                    .header(HttpHeaders.AUTHORIZATION, admin.authorization()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(5))
+                .andReturn();
+            List<String> pageIds = JsonPath.read(result.getResponse().getContentAsString(), "$.data[*].id");
+            seen.addAll(pageIds);
+        }
+
+        assertThat(seen).containsExactly("same-5", "same-4", "same-3", "same-2", "same-1");
+    }
+
+    @Test
+    @DisplayName("Audit query time range includes both equal endpoints and rejects an inverted range")
+    void auditLogQueryTimeRangeIncludesEqualEndpoints() throws Exception {
+        Session admin = account(UserRole.ADMIN);
+        insertAuditRow("range-a", Instant.parse("2026-12-07T08:00:00Z"), "DATA_SOURCE", "range-ds-1",
+            "Range One", "CREATE", "u-1", "alice", "203.0.113.9", PROXY_PEER, null, null);
+        insertAuditRow("range-b", Instant.parse("2026-12-07T08:00:01Z"), "DATA_SOURCE", "range-ds-2",
+            "Range Two", "CREATE", "u-1", "alice", "203.0.113.9", PROXY_PEER, null, null);
+
+        http.perform(get("/v1/admin-audit-logs")
+                .param("from", "2026-12-07T08:00:00Z")
+                .param("to", "2026-12-07T08:00:00Z")
+                .header(HttpHeaders.AUTHORIZATION, admin.authorization()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.total").value(1))
+            .andExpect(jsonPath("$.data[0].id").value("range-a"));
+
+        http.perform(get("/v1/admin-audit-logs")
+                .param("from", "2026-12-07T08:00:01Z")
+                .param("to", "2026-12-07T08:00:00Z")
+                .header(HttpHeaders.AUTHORIZATION, admin.authorization()))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.code").value("CM001"));
+    }
+
+    @Test
+    @DisplayName("Creating a data source rolls back when its audit row cannot be written")
+    void createDataSourceRollsBackWhenAuditWriteFails() throws Exception {
+        when(jdbcMetaService.resolveCurrentSchema(any(), any())).thenReturn("public");
+        RequestContext.setUser(operator());
+        doThrow(new IllegalStateException("audit storage unavailable"))
+            .when(auditLogDAO).save(any(AdminAuditLogPO.class));
+        DataSource request = new DataSource();
+        request.setName("Rollback Create Source");
+        request.setDescription("description");
+        request.setType(DbType.MYSQL);
+        request.setJdbcUrl("jdbc:mysql://rollback-create.example:3306/app");
+        request.setUsername("rollback-reader");
+        request.setPassword("rollback-secret");
+
+        assertThatThrownBy(() -> dataSources.addDataSource(request))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessageContaining("audit storage unavailable");
+
+        assertThat(jdbc.queryForObject("select count(*) from data_source where name = ?", Long.class,
+            "Rollback Create Source")).isZero();
+        assertThat(auditRows()).isEmpty();
     }
 
     @Test

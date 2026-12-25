@@ -14,6 +14,8 @@ import com.dati.datasource.repository.po.TableInfoPO;
 import com.dati.db.DbType;
 import com.dati.db.HikariPoolManager;
 import com.dati.db.JdbcConnector;
+import com.dati.permission.domain.model.AuditAction;
+import com.dati.permission.domain.model.AuditTargetType;
 import com.dati.permission.domain.model.Permission;
 import com.dati.permission.domain.model.PrincipalType;
 import com.dati.permission.domain.model.ResourceType;
@@ -537,11 +539,45 @@ class DataSourceServiceTest {
 
         dataSourceService.testConnection(testDataSource, TestFixtures.TEST_DATASOURCE_ID);
 
-        verify(dataSourceDAO, never()).findById(anyString());
+        verify(permissionService, never()).requireDataSource(any(DataSourcePO.class), any(Permission.class));
         verify(jdbcMetaService).resolveCurrentSchema(
             argThat(connector -> "typed-password".equals(connector.password())
                 && "jdbc:mysql://new-host:3306/new_db".equals(connector.jdbcUrl())),
             eq(DbType.MYSQL));
+    }
+
+    @Test
+    @DisplayName("Test connection - saved data source name fills the audit target key when a password is supplied")
+    void testConnection_shouldAuditSavedName_whenPasswordProvided() throws SQLException {
+        testDataSource.setName(null);
+        testDataSource.setJdbcUrl("jdbc:mysql://new-host:3306/new_db");
+        testDataSource.setPassword("typed-password");
+        when(dataSourceDAO.findById(TestFixtures.TEST_DATASOURCE_ID)).thenReturn(Optional.of(testDataSourcePO));
+        when(jdbcMetaService.resolveCurrentSchema(any(JdbcConnector.class), eq(DbType.MYSQL)))
+            .thenReturn("new_db");
+
+        dataSourceService.testConnection(testDataSource, TestFixtures.TEST_DATASOURCE_ID);
+
+        verify(adminAuditService).recordInNewTransaction(AuditTargetType.DATA_SOURCE,
+            TestFixtures.TEST_DATASOURCE_ID, testDataSourcePO.getName(), AuditAction.TEST_CONNECTION, null,
+            Map.of("success", true));
+    }
+
+    @Test
+    @DisplayName("Test connection - audit failure is suppressed behind the original probe failure")
+    void testConnection_keepsProbeFailure_whenAuditWriteFails() throws SQLException {
+        when(jdbcMetaService.resolveCurrentSchema(any(JdbcConnector.class), eq(DbType.MYSQL)))
+            .thenThrow(new SQLException("Connection refused", "08001"));
+        IllegalStateException auditFailure = new IllegalStateException("audit storage unavailable");
+        doThrow(auditFailure).when(adminAuditService).recordInNewTransaction(
+            any(), any(), any(), any(), any(), any());
+
+        assertThatThrownBy(() -> dataSourceService.testConnection(testDataSource, null))
+            .isInstanceOf(DatiException.class)
+            .satisfies(error -> {
+                assertThat(((DatiException) error).getCode()).isEqualTo(ErrorCode.DS_CONNECT_REFUSED);
+                assertThat(error.getSuppressed()).containsExactly(auditFailure);
+            });
     }
 
     @Test

@@ -45,6 +45,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.transaction.PlatformTransactionManager;
 
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
@@ -104,6 +105,8 @@ class SemanticWorkbookExportServiceTest {
     private RowPolicyService rowPolicyService;
     @Mock
     private AdminAuditService adminAuditService;
+    @Mock
+    private PlatformTransactionManager transactionManager;
     @Spy
     private SemanticWorkbookCodec codec = new SemanticWorkbookCodec();
 

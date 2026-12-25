@@ -82,22 +82,39 @@ public class DataSourceService {
      * When {@code existingId} refers to a saved data source and the request carries no password,
      * the stored connection is probed instead. The request's type/URL/username must then match the
      * saved values: a stored password is never used against an endpoint chosen by the request.
+     * A saved data source's name fills the audit target key when the request does not carry one.
      */
     public boolean testConnection(DataSource dataSource, String existingId) {
         permissionService.requireAdmin();
         String targetKey = null;
         try {
             DataSource target = resolveProbeTarget(dataSource, existingId);
-            targetKey = target.getName();
+            targetKey = auditTargetKey(target, existingId);
             detectDefaultSchema(target);
         } catch (RuntimeException failure) {
-            adminAuditService.recordInNewTransaction(AuditTargetType.DATA_SOURCE, existingId, targetKey,
-                AuditAction.TEST_CONNECTION, null, Map.of("success", false));
+            try {
+                adminAuditService.recordInNewTransaction(AuditTargetType.DATA_SOURCE, existingId, targetKey,
+                    AuditAction.TEST_CONNECTION, null, Map.of("success", false));
+            } catch (RuntimeException auditFailure) {
+                failure.addSuppressed(auditFailure);
+                log.error("Failed to record TEST_CONNECTION audit for data source {}", existingId, auditFailure);
+            }
             throw failure;
         }
         adminAuditService.recordInNewTransaction(AuditTargetType.DATA_SOURCE, existingId, targetKey,
             AuditAction.TEST_CONNECTION, null, Map.of("success", true));
         return true;
+    }
+
+    private String auditTargetKey(DataSource target, String existingId) {
+        String name = target.getName();
+        if (name != null && !name.isBlank()) {
+            return name;
+        }
+        if (existingId == null || existingId.isBlank()) {
+            return null;
+        }
+        return dataSourceDAO.findById(existingId).map(DataSourcePO::getName).orElse(null);
     }
 
     private DataSource resolveProbeTarget(DataSource request, String existingId) {

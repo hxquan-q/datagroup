@@ -2,6 +2,7 @@ package com.dati.permission.server.controller;
 
 import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
+import com.dati.base.pojo.BasePO;
 import com.dati.base.pojo.PageReq;
 import com.dati.base.pojo.PageResponse;
 import com.dati.permission.domain.model.AdminAuditLog;
@@ -45,11 +46,12 @@ public class AdminAuditController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to,
             @Valid PageReq page) {
         permissionService.requireAdmin();
-        if (from != null && to != null && !from.isBefore(to)) {
-            throw new DatiException(ErrorCode.INVALID_PARAMETER, "from must be earlier than to");
+        if (from != null && to != null && from.isAfter(to)) {
+            throw new DatiException(ErrorCode.INVALID_PARAMETER, "from must not be later than to");
         }
         Pageable pageable = page.toPageRequest()
-            .withSort(Sort.by(Sort.Direction.DESC, "createdAt").and(Sort.by(Sort.Direction.DESC, "id")));
+            .withSort(Sort.by(Sort.Direction.DESC, BasePO.Fields.createdAt)
+                .and(Sort.by(Sort.Direction.DESC, BasePO.Fields.id)));
         Page<AdminAuditLog> logs = queryService.search(action, targetType, targetId, operator, keyword, from, to,
             pageable);
         return PageResponse.of(logs.map(AdminAuditController::toVO));
