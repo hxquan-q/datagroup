@@ -933,7 +933,7 @@ class SemanticPackagePlanner {
         }
 
         private boolean can(ResourceType type, String id, String ownerId, Permission permission) {
-            return permissions.can(user.getId(), user.getName(), type, id, permission, ownerId);
+            return permissions.can(user, type, id, permission, ownerId);
         }
 
         private String joinKey(JoinRef join) {

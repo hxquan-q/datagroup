@@ -1,6 +1,7 @@
 package com.dati.permission.domain.service;
 
 import com.dati.auth.authentication.User;
+import com.dati.auth.domain.model.UserRole;
 import com.dati.base.RequestContext;
 import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
@@ -13,12 +14,7 @@ import com.dati.permission.domain.model.ResourceType;
 import com.dati.permission.repository.dao.ResourceAclDAO;
 import com.dati.semantic.repository.dao.SubjectDAO;
 import com.dati.semantic.repository.po.SubjectPO;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
-
-import java.util.Arrays;
-import java.util.HashSet;
-import java.util.Set;
 
 @Service
 public class PermissionService {
@@ -28,24 +24,17 @@ public class PermissionService {
     private final SubjectDAO subjectDAO;
     private final McpServiceDAO mcpServiceDAO;
     private final ResourceAclDAO aclDAO;
-    private final Set<String> adminUsers;
 
     public PermissionService(PermissionChecker checker,
                              DataSourceDAO dataSourceDAO,
                              SubjectDAO subjectDAO,
                              McpServiceDAO mcpServiceDAO,
-                             ResourceAclDAO aclDAO,
-                             @Value("${auth.admin-users:}") String adminUsers) {
+                             ResourceAclDAO aclDAO) {
         this.checker = checker;
         this.dataSourceDAO = dataSourceDAO;
         this.subjectDAO = subjectDAO;
         this.mcpServiceDAO = mcpServiceDAO;
         this.aclDAO = aclDAO;
-        this.adminUsers = Arrays.stream(adminUsers.split(","))
-                .map(String::trim)
-                .map(com.dati.auth.domain.model.LoginName::normalize)
-                .filter(name -> !name.isEmpty())
-                .collect(java.util.stream.Collectors.toCollection(HashSet::new));
     }
 
     /** Remove all ACL grants after a resource has been deleted. */
@@ -53,46 +42,47 @@ public class PermissionService {
         aclDAO.deleteByResourceTypeAndResourceId(type, resourceId);
     }
 
-    /** 全局管理员按用户名（登录名）配置，如 auth.admin-users: admin。 */
-    public boolean isAdmin(String userName) {
-        return adminUsers.contains(userName);
+    /** Whether the user holds the global administrator role. */
+    public boolean isAdmin(User user) {
+        return user != null && user.getRole() == UserRole.ADMIN;
     }
 
     /** Requires the current user to be a global administrator. */
     public void requireAdmin() {
         User user = RequestContext.getUser();
-        if (user == null || !isAdmin(user.getName())) {
+        if (!isAdmin(user)) {
             throw new DatiException(ErrorCode.PERMISSION_DENIED);
         }
     }
 
     /**
-     * 判定顺序：全局管理员（用户名）→ 资源创建者 owner（用户 UUID，与 createdBy 对齐）→ PermissionChecker（ACL 主体为用户 UUID）。
-     * ownerId 为 null 时跳过 owner 判定（调用方未加载资源）。
+     * Evaluation order: global administrator role, then resource creator owner (user UUID matching createdBy),
+     * then PermissionChecker (ACL principal is the user UUID). A null ownerId skips the owner check when the
+     * caller has not loaded the resource.
      */
-    public boolean can(String userId, String principalName, ResourceType type, String resourceId,
+    public boolean can(User principal, ResourceType type, String resourceId,
                        Permission permission, String ownerId) {
-        if (isAdmin(principalName)) {
+        if (isAdmin(principal)) {
             return true;
         }
-        if (ownerId != null && ownerId.equals(userId)) {
+        if (ownerId != null && ownerId.equals(principal.getId())) {
             return true;
         }
-        return checker.can(userId, type, resourceId, permission);
+        return checker.can(principal.getId(), type, resourceId, permission);
     }
 
-    public void require(String userId, String principalName, ResourceType type, String resourceId,
+    public void require(User principal, ResourceType type, String resourceId,
                         Permission permission, String ownerId) {
-        if (!can(userId, principalName, type, resourceId, permission, ownerId)) {
+        if (!can(principal, type, resourceId, permission, ownerId)) {
             throw new DatiException(ErrorCode.PERMISSION_DENIED);
         }
     }
 
-    /** Evaluate permission with current user context: userId for owner/ACL, userName for admin. */
+    /** Evaluate permission with current user context: userId for owner/ACL, role for admin. */
     public void requireCurrentUser(ResourceType type, String resourceId,
                                    Permission permission, String ownerId) {
         User user = RequestContext.getUser();
-        require(user.getId(), user.getName(), type, resourceId, permission, ownerId);
+        require(user, type, resourceId, permission, ownerId);
     }
 
     /** Require current user to have permission on a data source PO. */
@@ -123,7 +113,7 @@ public class PermissionService {
         return subjectDAO.findById(subjectId)
             .map(po -> {
                 User user = RequestContext.getUser();
-                return can(user.getId(), user.getName(), ResourceType.SUBJECT, po.getId(), permission, po.getCreatedBy());
+                return can(user, ResourceType.SUBJECT, po.getId(), permission, po.getCreatedBy());
             })
             .orElse(false);
     }
@@ -153,7 +143,7 @@ public class PermissionService {
     public boolean canMcpService(String serviceId, Permission permission) {
         User user = RequestContext.getUser();
         return user != null && mcpServiceDAO.findById(serviceId)
-            .map(po -> can(user.getId(), user.getName(), ResourceType.MCP_SERVICE, serviceId, permission, po.getCreatedBy()))
+            .map(po -> can(user, ResourceType.MCP_SERVICE, serviceId, permission, po.getCreatedBy()))
             .orElse(false);
     }
 }

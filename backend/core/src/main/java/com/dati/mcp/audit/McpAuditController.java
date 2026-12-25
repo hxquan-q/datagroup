@@ -39,7 +39,7 @@ public class McpAuditController {
             @Valid PageReq page) {
         var service = services.findById(id).orElseThrow(() -> new DatiException(ErrorCode.MS_SERVICE_NOT_FOUND, id));
         var user = RequestContext.getUser();
-        if (user == null || (!permissions.isAdmin(user.getName()) && !user.getId().equals(service.getCreatedBy()))) {
+        if (user == null || (!permissions.isAdmin(user) && !user.getId().equals(service.getCreatedBy()))) {
             throw new DatiException(ErrorCode.PERMISSION_DENIED);
         }
         if (from != null && to != null && !from.isBefore(to)) {

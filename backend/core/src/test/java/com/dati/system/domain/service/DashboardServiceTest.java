@@ -61,7 +61,7 @@ class DashboardServiceTest {
         user.setId(TestFixtures.TEST_USER_ID);
         user.setName("test-user");
         RequestContext.setUser(user);
-        lenient().when(permissionService.isAdmin(anyString())).thenReturn(false);
+        lenient().when(permissionService.isAdmin(any(User.class))).thenReturn(false);
         lenient().when(userGroupService.groupIdsOf(TestFixtures.TEST_USER_ID)).thenReturn(Set.of("ALL_USERS"));
     }
 
@@ -101,7 +101,7 @@ class DashboardServiceTest {
     @Test
     @DisplayName("Overview uses unrestricted queries for admins")
     void getOverview_shouldUseUnrestrictedQueriesForAdmin() {
-        when(permissionService.isAdmin("test-user")).thenReturn(true);
+        when(permissionService.isAdmin(any(User.class))).thenReturn(true);
         when(dataSourceDAO.findAllCreatedAt()).thenReturn(List.of());
         when(subjectDAO.findAllCreatedAt()).thenReturn(List.of());
         when(mcpServiceDAO.findAllCreatedAt()).thenReturn(List.of());

@@ -91,7 +91,7 @@ public class DataGrantController {
 
     private void requireAdmin() {
         User current = RequestContext.getUser();
-        if (current == null || !permissionService.isAdmin(current.getName())) {
+        if (!permissionService.isAdmin(current)) {
             throw new DatiException(ErrorCode.PERMISSION_DENIED);
         }
     }

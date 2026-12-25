@@ -1,6 +1,7 @@
 package com.dati.auth.authentication;
 
 import com.dati.auth.domain.model.LoginName;
+import com.dati.auth.domain.model.UserStatus;
 import com.dati.auth.domain.service.JwtTokenHelper;
 import com.dati.auth.repository.dao.UserRepository;
 import com.dati.auth.repository.mapper.UserMapper;
@@ -44,12 +45,13 @@ public class LocalAuthenticationProvider implements AuthenticationProvider {
     @Override
     public Optional<User> authenticate(HttpServletRequest request) {
         String token = request.getHeader(AUTH_HEADER).substring(BEARER_PREFIX.length());
-        User user = jwtTokenHelper.validateToken(token);
-        // Authenticated subjects are persisted user accounts; the guest- namespace is never authenticated.
-        if (user != null && user.getId() != null && user.getId().startsWith("guest-")) {
+        User claimed = jwtTokenHelper.validateToken(token);
+        if (claimed == null || claimed.getId() == null) {
             return Optional.empty();
         }
-        return Optional.ofNullable(user);
+        return userRepository.findById(claimed.getId())
+                .filter(userPO -> userPO.getStatus() == UserStatus.ACTIVE)
+                .map(UserMapper::toUser);
     }
 
     @Override

@@ -400,7 +400,7 @@ public class ValidationCaseService {
 
     private boolean canViewDataSource(DataSourcePO dataSource) {
         User user = RequestContext.getUser();
-        return permissionService.can(user.getId(), user.getName(), ResourceType.DATA_SOURCE,
+        return permissionService.can(user, ResourceType.DATA_SOURCE,
             dataSource.getId(), Permission.VIEW, dataSource.getCreatedBy());
     }
 

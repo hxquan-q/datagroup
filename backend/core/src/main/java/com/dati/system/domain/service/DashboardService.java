@@ -47,7 +47,7 @@ public class DashboardService {
     public DashboardOverviewVO getOverview(int days) {
         int queryDays = normalizeDays(days);
         User user = RequestContext.getUser();
-        boolean admin = permissionService.isAdmin(user.getName());
+        boolean admin = permissionService.isAdmin(user);
         Collection<String> groupIds = userGroupService.groupIdsOf(user.getId());
 
         List<Instant> dataSources = admin

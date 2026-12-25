@@ -60,6 +60,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -454,17 +455,17 @@ class SemanticWorkbookExportServiceTest {
     }
 
     private void stubDatasourcePermissions(boolean canView, boolean canEdit) {
-        when(permissionService.can(USER_ID, USER_NAME, ResourceType.DATA_SOURCE, DATASOURCE_ID,
-            Permission.VIEW, OWNER_ID)).thenReturn(canView);
+        when(permissionService.can(any(User.class), eq(ResourceType.DATA_SOURCE), eq(DATASOURCE_ID),
+            eq(Permission.VIEW), eq(OWNER_ID))).thenReturn(canView);
         if (canView) {
-            when(permissionService.can(USER_ID, USER_NAME, ResourceType.DATA_SOURCE, DATASOURCE_ID,
-                Permission.EDIT, OWNER_ID)).thenReturn(canEdit);
+            when(permissionService.can(any(User.class), eq(ResourceType.DATA_SOURCE), eq(DATASOURCE_ID),
+                eq(Permission.EDIT), eq(OWNER_ID))).thenReturn(canEdit);
         }
     }
 
     private void stubDatasourceEdit(boolean canEdit) {
-        when(permissionService.can(USER_ID, USER_NAME, ResourceType.DATA_SOURCE, DATASOURCE_ID,
-            Permission.EDIT, OWNER_ID)).thenReturn(canEdit);
+        when(permissionService.can(any(User.class), eq(ResourceType.DATA_SOURCE), eq(DATASOURCE_ID),
+            eq(Permission.EDIT), eq(OWNER_ID))).thenReturn(canEdit);
     }
 
     private static void assertPermissionDenied(org.assertj.core.api.ThrowableAssert.ThrowingCallable call) {

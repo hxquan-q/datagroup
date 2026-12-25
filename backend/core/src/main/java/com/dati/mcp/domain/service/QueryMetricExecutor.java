@@ -252,7 +252,7 @@ public class QueryMetricExecutor implements ToolExecutor {
                 "Metric " + metric.code() + " (permission dimension " + dimension + ")");
         }
         User user = RequestContext.getUser();
-        if (user == null || permissionService.isAdmin(user.getName())) {
+        if (user == null || permissionService.isAdmin(user)) {
             return false;
         }
         List<String> granted = userDataGrantDAO.findByUserIdAndGrantKeyAndDataSourceId(user.getId(), dimension, metric.dataSourceId()).stream()

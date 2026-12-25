@@ -60,7 +60,7 @@ class DataGrantControllerTest {
 
     @Test
     void adminCanCreateGrant() throws Exception {
-        when(permissionService.isAdmin("admin")).thenReturn(true);
+        when(permissionService.isAdmin(any(User.class))).thenReturn(true);
         when(userDataGrantDAO.findByUserIdAndGrantKeyAndDataSourceId("u1", "line", "ds-1")).thenReturn(List.of());
         UserDataGrantPO saved = new UserDataGrantPO();
         saved.setId("g1");
@@ -81,7 +81,7 @@ class DataGrantControllerTest {
 
     @Test
     void duplicateGrantReturnsExistingId() throws Exception {
-        when(permissionService.isAdmin("admin")).thenReturn(true);
+        when(permissionService.isAdmin(any(User.class))).thenReturn(true);
         UserDataGrantPO existing = new UserDataGrantPO();
         existing.setId("g1");
         existing.setUserId("u1");
@@ -101,7 +101,7 @@ class DataGrantControllerTest {
 
     @Test
     void nonAdminIsDenied() throws Exception {
-        when(permissionService.isAdmin("admin")).thenReturn(false);
+        when(permissionService.isAdmin(any(User.class))).thenReturn(false);
 
         mockMvc.perform(get("/v1/data-grants"))
                 .andExpect(status().isForbidden());

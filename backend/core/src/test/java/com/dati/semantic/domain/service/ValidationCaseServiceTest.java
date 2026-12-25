@@ -632,7 +632,7 @@ class ValidationCaseServiceTest {
         var item = passingMetricValueCase();
         when(validationCaseDAO.findById("case-1")).thenReturn(Optional.of(item));
         when(dataSourceDAO.findById("ds-1")).thenReturn(Optional.of(metricDataSource()));
-        when(permissionService.can(anyString(), anyString(), eq(ResourceType.DATA_SOURCE),
+        when(permissionService.can(any(User.class), eq(ResourceType.DATA_SOURCE),
             eq("ds-1"), eq(Permission.VIEW), anyString())).thenReturn(true);
 
         var result = service.getCase("case-1");

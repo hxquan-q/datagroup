@@ -28,6 +28,7 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -116,7 +117,7 @@ class RowPolicyEnforcerTest {
                 .thenReturn(List.of(policy("public", "orders", "tenant_id = _attr.org")));
         when(userAttributeService.resolveUserAttributes("u-1"))
                 .thenReturn(List.of(attribute("org", "acme")));
-        when(permissionService.isAdmin("alice")).thenReturn(true);
+        when(permissionService.isAdmin(any(User.class))).thenReturn(true);
 
         assertThat(enforce("SELECT id FROM orders", "public", 0))
                 .isEqualTo("SELECT id FROM orders");

@@ -1,6 +1,7 @@
 package com.dati;
 
 import com.dati.auth.authentication.User;
+import com.dati.auth.domain.model.UserRole;
 import com.dati.base.RequestContext;
 import com.dati.common.JsonUtils;
 import com.dati.datasource.repository.dao.DataSourceDAO;
@@ -53,8 +54,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 
 @SpringBootTest(properties = {
-        "spring.datasource.url=jdbc:h2:mem:chat-feedback-scope;MODE=MySQL;DB_CLOSE_DELAY=-1;LOCK_TIMEOUT=10000",
-        "auth.admin-users=admin"
+        "spring.datasource.url=jdbc:h2:mem:chat-feedback-scope;MODE=MySQL;DB_CLOSE_DELAY=-1;LOCK_TIMEOUT=10000"
 })
 @ActiveProfiles("test")
 @DisplayName("Chat feedback read scope persistence and revocation workflow integration tests")
@@ -303,6 +303,9 @@ class ChatFeedbackScopeWorkflowIntegrationTest {
         var user = new User();
         user.setId(id);
         user.setName(name);
+        if ("admin".equals(name)) {
+            user.setRole(UserRole.ADMIN);
+        }
         return user;
     }
 }

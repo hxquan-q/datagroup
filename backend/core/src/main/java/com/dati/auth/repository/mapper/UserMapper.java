@@ -14,6 +14,7 @@ public class UserMapper {
         po.setName(user.getName());
         po.setPassword(passwordHash);
         po.setDisplayName(user.getDisplayName());
+        po.setRole(user.getRole());
         return po;
     }
 
@@ -25,6 +26,7 @@ public class UserMapper {
         user.setId(po.getId());
         user.setName(po.getName());
         user.setDisplayName(po.getDisplayName());
+        user.setRole(po.getRole());
         return user;
     }
 

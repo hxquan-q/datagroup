@@ -1,6 +1,7 @@
 package com.dati.auth.authentication;
 
 import com.dati.auth.domain.model.ApiKey;
+import com.dati.auth.domain.model.UserStatus;
 import com.dati.auth.domain.service.ApiKeyService;
 import com.dati.auth.repository.dao.UserRepository;
 import com.dati.auth.repository.mapper.UserMapper;
@@ -57,7 +58,7 @@ public class ApiKeyAuthenticationProvider implements AuthenticationProvider {
             return Optional.empty();
         }
         Optional<UserPO> userPO = userRepository.findById(key.get().userId());
-        if (userPO.isEmpty()) {
+        if (userPO.isEmpty() || userPO.get().getStatus() != UserStatus.ACTIVE) {
             return Optional.empty();
         }
         apiKeyService.markUsed(key.get().id());

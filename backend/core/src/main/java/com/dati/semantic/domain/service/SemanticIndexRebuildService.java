@@ -81,7 +81,7 @@ public class SemanticIndexRebuildService {
         if (user == null) {
             throw new DatiException(ErrorCode.AUTH_TOKEN_REQUIRED);
         }
-        if (!permissionService.isAdmin(user.getName())) {
+        if (!permissionService.isAdmin(user)) {
             throw new DatiException(ErrorCode.PERMISSION_DENIED);
         }
         return rebuildIndex();

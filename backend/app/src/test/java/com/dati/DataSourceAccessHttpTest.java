@@ -1,6 +1,7 @@
 package com.dati;
 
 import com.dati.auth.authentication.User;
+import com.dati.auth.domain.model.UserRole;
 import com.dati.auth.domain.service.ApiKeyService;
 import com.dati.auth.repository.dao.UserRepository;
 import com.dati.auth.repository.mapper.UserMapper;
@@ -23,8 +24,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest(properties = {
-    "spring.datasource.url=jdbc:h2:mem:data-source-access;MODE=MySQL;DB_CLOSE_DELAY=-1",
-    "auth.admin-users=admin,data-source-admin"
+    "spring.datasource.url=jdbc:h2:mem:data-source-access;MODE=MySQL;DB_CLOSE_DELAY=-1"
 })
 @AutoConfigureMockMvc(print = MockMvcPrint.NONE)
 @ActiveProfiles("test")
@@ -40,15 +40,16 @@ class DataSourceAccessHttpTest {
     @BeforeEach
     void setUp() {
         if (userKey == null) {
-            userKey = key("data-source-user");
-            adminKey = key("data-source-admin");
+            userKey = key("data-source-user", UserRole.USER);
+            adminKey = key("data-source-admin", UserRole.ADMIN);
         }
     }
 
-    private String key(String login) {
+    private String key(String login, UserRole role) {
         var user = new User();
         user.setName(login);
         user.setDisplayName(login);
+        user.setRole(role);
         var saved = users.save(UserMapper.toUserPO(user, "unused"));
         return "Bearer " + keys.create(saved.getId(), "data source access test", null).plaintext();
     }

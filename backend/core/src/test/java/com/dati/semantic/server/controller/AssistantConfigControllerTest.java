@@ -52,7 +52,7 @@ class AssistantConfigControllerTest {
         providers = mock(AssistantProviderDAO.class);
         var settingsDAO = mock(AssistantSettingsDAO.class);
         permission = mock(PermissionService.class);
-        when(permission.isAdmin("operator")).thenReturn(true);
+        when(permission.isAdmin(any(User.class))).thenReturn(true);
         var user = mock(User.class);
         when(user.getName()).thenReturn("operator");
         RequestContext.setUser(user);
@@ -197,7 +197,7 @@ class AssistantConfigControllerTest {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.commands_enabled").value(false)).andExpect(jsonPath("$.mcp_enabled").value(false))
             .andExpect(jsonPath("$.system_prompt").value("prompt"));
-        when(permission.isAdmin("operator")).thenReturn(false);
+        when(permission.isAdmin(any(User.class))).thenReturn(false);
         mvc.perform(patch("/v1/assistant/admin/models/m1").contentType("application/json").content("{}"))
             .andExpect(status().isForbidden());
         mvc.perform(put("/v1/assistant/admin/settings").contentType("application/json").content("{}"))

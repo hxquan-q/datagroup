@@ -195,7 +195,7 @@ public class McpProtocolHandler {
             source = requestedSource;
         }
         ZoneId metricZone = ZoneOffset.UTC;
-        boolean unrestricted = user == null || permissions.isAdmin(user.getName());
+        boolean unrestricted = user == null || permissions.isAdmin(user);
         List<String> rowGrants = List.of();
         if (tool.config() instanceof ParamSqlConfig config) {
             SystemVariableResolver.requireIdentity("Tool " + name, config.getSqlTemplate());

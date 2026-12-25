@@ -120,7 +120,7 @@ class McpServiceServiceTest {
         user.setId(TestFixtures.TEST_USER_ID);
         user.setName(TestFixtures.TEST_USER_ID);
         RequestContext.setUser(user);
-        lenient().when(permissionService.isAdmin(anyString())).thenReturn(false);
+        lenient().when(permissionService.isAdmin(any(User.class))).thenReturn(false);
         lenient().when(userGroupService.groupIdsOf(TestFixtures.TEST_USER_ID))
                 .thenReturn(Set.of(PrincipalType.ALL_USERS));
         lenient().doAnswer(inv -> {

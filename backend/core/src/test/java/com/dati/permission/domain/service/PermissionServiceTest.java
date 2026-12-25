@@ -1,6 +1,7 @@
 package com.dati.permission.domain.service;
 
 import com.dati.auth.authentication.User;
+import com.dati.auth.domain.model.UserRole;
 import com.dati.base.RequestContext;
 import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
@@ -49,11 +50,12 @@ class PermissionServiceTest {
     private ResourceAclDAO aclDAO;
 
     private PermissionService service;
+    private User user;
 
     @BeforeEach
     void setUp() {
-        service = new PermissionService(checker, dataSourceDAO, subjectDAO, mcpServiceDAO, aclDAO, "admin");
-        User user = new User();
+        service = new PermissionService(checker, dataSourceDAO, subjectDAO, mcpServiceDAO, aclDAO);
+        user = new User();
         user.setId("u-1");
         user.setName("u1");
         user.setDisplayName("User 1");
@@ -74,24 +76,38 @@ class PermissionServiceTest {
     }
 
     @Test
-    @DisplayName("Admin config entries are normalized: uppercase and whitespace still grant admin")
-    void adminConfig_caseInsensitive() {
-        PermissionService svc = new PermissionService(checker, dataSourceDAO, subjectDAO, mcpServiceDAO, aclDAO, "  Admin ,OPS");
-        assertThat(svc.isAdmin("admin")).isTrue();
-        assertThat(svc.isAdmin("ops")).isTrue();
-        assertThat(svc.isAdmin("other")).isFalse();
+    @DisplayName("isAdmin - grants admin only to the ADMIN role")
+    void isAdmin_usesUserRole() {
+        assertThat(service.isAdmin(user)).isFalse();
+        user.setRole(UserRole.ADMIN);
+        assertThat(service.isAdmin(user)).isTrue();
+        assertThat(service.isAdmin(null)).isFalse();
+    }
+
+    @Test
+    @DisplayName("requireAdmin - rejects regular users and admits administrators")
+    void requireAdmin_usesCurrentUserRole() {
+        DatiException ex = assertThrows(DatiException.class, () -> service.requireAdmin());
+        assertThat(ex.getCode()).isEqualTo(ErrorCode.PERMISSION_DENIED);
+
+        user.setRole(UserRole.ADMIN);
+        assertDoesNotThrow(() -> service.requireAdmin());
     }
 
     @Test
     void adminCanDoAnything() {
-        assertThat(service.can("u-1", "admin", ResourceType.DATA_SOURCE, "ds-1",
+        User admin = new User();
+        admin.setId("u-admin");
+        admin.setName("admin");
+        admin.setRole(UserRole.ADMIN);
+        assertThat(service.can(admin, ResourceType.DATA_SOURCE, "ds-1",
                 Permission.EDIT, "someone-else")).isTrue();
         verify(checker, never()).can(anyString(), any(), anyString(), any());
     }
 
     @Test
     void ownerHasFullAccess() {
-        assertThat(service.can("u-1", "u1", ResourceType.DATA_SOURCE, "ds-1",
+        assertThat(service.can(user, ResourceType.DATA_SOURCE, "ds-1",
                 Permission.EDIT, "u-1")).isTrue();
         verify(checker, never()).can(anyString(), any(), anyString(), any());
     }
@@ -100,7 +116,7 @@ class PermissionServiceTest {
     void ownerNullSkipsOwnerCheck() {
         when(checker.can(eq("u-1"), eq(ResourceType.DATA_SOURCE),
                 eq("ds-1"), eq(Permission.VIEW))).thenReturn(true);
-        assertThat(service.can("u-1", "u1", ResourceType.DATA_SOURCE, "ds-1",
+        assertThat(service.can(user, ResourceType.DATA_SOURCE, "ds-1",
                 Permission.VIEW, null)).isTrue();
     }
 
@@ -108,7 +124,7 @@ class PermissionServiceTest {
     void delegatesToCheckerWhenNotAdminNorOwner() {
         when(checker.can(eq("u-1"), eq(ResourceType.DATA_SOURCE),
                 eq("ds-1"), eq(Permission.VIEW))).thenReturn(true);
-        assertThat(service.can("u-1", "u1", ResourceType.DATA_SOURCE, "ds-1",
+        assertThat(service.can(user, ResourceType.DATA_SOURCE, "ds-1",
                 Permission.VIEW, "u-2")).isTrue();
     }
 
@@ -116,7 +132,7 @@ class PermissionServiceTest {
     void requireThrowsForbiddenWhenDenied() {
         when(checker.can(anyString(), any(), anyString(), any())).thenReturn(false);
         DatiException ex = assertThrows(DatiException.class, () ->
-                service.require("u-1", "u1", ResourceType.DATA_SOURCE, "ds-1", Permission.EDIT, "u-2"));
+                service.require(user, ResourceType.DATA_SOURCE, "ds-1", Permission.EDIT, "u-2"));
         assertThat(ex.getCode()).isEqualTo(ErrorCode.PERMISSION_DENIED);
     }
 

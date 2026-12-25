@@ -1,6 +1,7 @@
 package com.dati;
 
 import com.dati.auth.authentication.User;
+import com.dati.auth.domain.model.UserRole;
 import com.dati.auth.domain.service.ApiKeyService;
 import com.dati.auth.repository.dao.UserRepository;
 import com.dati.auth.repository.mapper.UserMapper;
@@ -105,8 +106,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /** Exporting a data source as a semantic package and importing it back, against the real metadata database. */
 @SpringBootTest(properties = {
-    "spring.datasource.url=jdbc:h2:mem:semantic-package;MODE=MySQL;DB_CLOSE_DELAY=-1",
-    "auth.admin-users=admin,package-owner"
+    "spring.datasource.url=jdbc:h2:mem:semantic-package;MODE=MySQL;DB_CLOSE_DELAY=-1"
 })
 @AutoConfigureMockMvc(print = MockMvcPrint.NONE)
 @ActiveProfiles("test")
@@ -170,7 +170,7 @@ class SemanticPackageHttpTest {
             return described;
         });
         if (owner == null) {
-            owner = user("package-owner");
+            owner = user("package-owner", UserRole.ADMIN);
             ownerKey = key(owner.getId());
         }
     }
@@ -787,9 +787,14 @@ class SemanticPackageHttpTest {
     }
 
     private User user(String login) {
+        return user(login, UserRole.USER);
+    }
+
+    private User user(String login, UserRole role) {
         var user = new User();
         user.setName(login);
         user.setDisplayName(login);
+        user.setRole(role);
         var saved = users.save(UserMapper.toUserPO(user, "unused"));
         user.setId(saved.getId());
         return user;

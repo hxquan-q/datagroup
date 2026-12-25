@@ -2715,11 +2715,11 @@ export interface components {
             reason?: string | null;
         };
         JsonNode: {
+            missing_node?: boolean;
             /** @enum {string} */
             node_type?: "ARRAY" | "BINARY" | "BOOLEAN" | "MISSING" | "NULL" | "NUMBER" | "OBJECT" | "POJO" | "STRING";
             string?: boolean;
             integral_number?: boolean;
-            missing_node?: boolean;
             value_node?: boolean;
             container?: boolean;
             object?: boolean;
@@ -4453,6 +4453,8 @@ export interface components {
             id?: string;
             name?: string;
             display_name?: string;
+            /** @enum {string} */
+            role?: "ADMIN" | "USER";
         };
         ApiKeyVO: {
             id?: string;

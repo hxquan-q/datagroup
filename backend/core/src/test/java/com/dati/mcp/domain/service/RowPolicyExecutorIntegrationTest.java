@@ -55,6 +55,8 @@ import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
@@ -122,8 +124,8 @@ class RowPolicyExecutorIntegrationTest {
         lenient().when(userAttributeService.resolveUserAttributes("u-beta"))
                 .thenReturn(List.of(attribute("org", "beta")));
         lenient().when(userAttributeService.resolveUserAttributes("u-none")).thenReturn(List.of());
-        lenient().when(permissionService.isAdmin(anyString())).thenReturn(false);
-        lenient().when(permissionService.isAdmin("root")).thenReturn(true);
+        lenient().when(permissionService.isAdmin(any(User.class))).thenReturn(false);
+        lenient().when(permissionService.isAdmin(argThat(u -> u != null && "root".equals(u.getName())))).thenReturn(true);
     }
 
     @AfterEach

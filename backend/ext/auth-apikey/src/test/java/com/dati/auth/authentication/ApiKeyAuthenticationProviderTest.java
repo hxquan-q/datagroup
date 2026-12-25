@@ -1,6 +1,8 @@
 package com.dati.auth.authentication;
 
 import com.dati.auth.domain.model.ApiKey;
+import com.dati.auth.domain.model.UserRole;
+import com.dati.auth.domain.model.UserStatus;
 import com.dati.auth.domain.service.ApiKeyService;
 import com.dati.auth.repository.dao.UserRepository;
 import com.dati.auth.repository.po.UserPO;
@@ -67,6 +69,7 @@ class ApiKeyAuthenticationProviderTest {
         userPO.setId("user-1");
         userPO.setName("alice");
         userPO.setDisplayName("Alice");
+        userPO.setRole(UserRole.ADMIN);
         when(userRepository.findById("user-1")).thenReturn(Optional.of(userPO));
 
         Optional<User> user = provider.authenticate(request);
@@ -74,7 +77,27 @@ class ApiKeyAuthenticationProviderTest {
         assertThat(user).isPresent();
         assertThat(user.get().getId()).isEqualTo("user-1");
         assertThat(user.get().getName()).isEqualTo("alice");
+        assertThat(user.get().getRole()).isEqualTo(UserRole.ADMIN);
         verify(apiKeyService).markUsed("k-1");
+    }
+
+    @Test
+    void authenticateDisabledUserRejectsWithoutMarkingUsed() {
+        String plaintext = "sk_" + "a".repeat(40);
+        when(request.getHeader("Authorization")).thenReturn("Bearer " + plaintext);
+        ApiKey key = new ApiKey("k-1", "user-1", "Claude Desktop",
+                "h".repeat(64), "sk_aaaa***aaaa", null, null, Instant.now());
+        when(apiKeyService.findByKeyHash(eq(HashUtils.sha256Hex(plaintext)))).thenReturn(Optional.of(key));
+        UserPO userPO = new UserPO();
+        userPO.setId("user-1");
+        userPO.setName("alice");
+        userPO.setStatus(UserStatus.DISABLED);
+        when(userRepository.findById("user-1")).thenReturn(Optional.of(userPO));
+
+        Optional<User> user = provider.authenticate(request);
+
+        assertThat(user).isEmpty();
+        verify(apiKeyService, never()).markUsed(anyString());
     }
 
     @Test

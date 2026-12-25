@@ -259,7 +259,7 @@ public class SubjectService {
     public Page<Subject> getSubjects(@Nullable String keyword, Pageable pageable) {
         User user = RequestContext.getUser();
         Page<SubjectPO> pos;
-        if (permissionService.isAdmin(user.getName())) {
+        if (permissionService.isAdmin(user)) {
             pos = StringUtils.isEmpty(keyword)
                     ? subjectDAO.findAll(pageable)
                     : subjectDAO.findByKeyword(keyword, pageable);

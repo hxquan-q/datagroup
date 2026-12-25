@@ -56,7 +56,7 @@ class McpAuditControllerTest {
         verify(store).list("service", "query_metric", "ERROR", from, to, page.toPageRequest());
 
         user.setId("not-owner");
-        when(permissions.isAdmin("principal")).thenReturn(true);
+        when(permissions.isAdmin(user)).thenReturn(true);
         controller.listMcpAuditLogs("service", "query_metric", McpAuditController.Status.ERROR, from, to, page);
     }
 }

@@ -1,6 +1,7 @@
 package com.dati;
 
 import com.dati.auth.authentication.User;
+import com.dati.auth.domain.model.UserRole;
 import com.dati.base.RequestContext;
 import com.dati.base.exception.DatiException;
 import com.dati.common.JsonUtils;
@@ -94,6 +95,7 @@ class QaTriageWorkflowIntegrationTest {
         User user = new User();
         user.setId(OWNER);
         user.setName("admin");
+        user.setRole(UserRole.ADMIN);
         RequestContext.setUser(user);
 
         DataSourcePO ds = new DataSourcePO();

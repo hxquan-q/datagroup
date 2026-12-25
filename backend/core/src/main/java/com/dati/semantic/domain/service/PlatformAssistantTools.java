@@ -112,7 +112,7 @@ public class PlatformAssistantTools {
         List<Map<String, Object>> rows = new ArrayList<>();
         for (DataSourcePO po : dataSourceDAO.findAll()) {
             if (user != null && permissionService.can(
-                    user.getId(), user.getName(), ResourceType.DATA_SOURCE, po.getId(), Permission.VIEW, po.getCreatedBy())) {
+                    user, ResourceType.DATA_SOURCE, po.getId(), Permission.VIEW, po.getCreatedBy())) {
                 Map<String, Object> row = new LinkedHashMap<>();
                 row.put("id", po.getId());
                 row.put("name", nullSafe(po.getName()));
@@ -492,7 +492,7 @@ public class PlatformAssistantTools {
 
     private void requireAdmin() {
         var user = RequestContext.getUser();
-        if (user == null || !permissionService.isAdmin(user.getName())) {
+        if (user == null || !permissionService.isAdmin(user)) {
             throw new DatiException(ErrorCode.PERMISSION_DENIED);
         }
     }

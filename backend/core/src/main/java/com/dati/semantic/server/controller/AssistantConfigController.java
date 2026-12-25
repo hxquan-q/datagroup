@@ -117,7 +117,7 @@ public class AssistantConfigController {
     }
 
     private void requireAdmin() {
-        if (!permissionService.isAdmin(RequestContext.getUser().getName())) {
+        if (!permissionService.isAdmin(RequestContext.getUser())) {
             throw new DatiException(ErrorCode.PERMISSION_DENIED);
         }
     }
@@ -131,7 +131,7 @@ public class AssistantConfigController {
     /** Whether the current user may manage the assistant. Open to any authenticated user. */
     @GetMapping("/access")
     public Map<String, Boolean> access() {
-        return Map.of("admin", permissionService.isAdmin(RequestContext.getUser().getName()));
+        return Map.of("admin", permissionService.isAdmin(RequestContext.getUser()));
     }
 
     @GetMapping("/providers")

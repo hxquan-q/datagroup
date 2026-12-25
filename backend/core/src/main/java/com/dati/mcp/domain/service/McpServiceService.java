@@ -149,7 +149,7 @@ public class McpServiceService {
 
     public Page<McpService> listMcpServices(String keyword, McpServiceStatus status, Pageable pageable) {
         User user = RequestContext.getUser();
-        if (permissionService.isAdmin(user.getName())) {
+        if (permissionService.isAdmin(user)) {
             return listMcpServicesUnfiltered(keyword, status, pageable);
         }
         var groupIds = userGroupService.groupIdsOf(user.getId());
@@ -170,7 +170,7 @@ public class McpServiceService {
 
     public Page<McpService> listEditableMcpServices(String keyword, McpServiceStatus status, Pageable pageable) {
         User user = RequestContext.getUser();
-        if (permissionService.isAdmin(user.getName())) {
+        if (permissionService.isAdmin(user)) {
             return listMcpServicesUnfiltered(keyword, status, pageable);
         }
         return mcpServiceDAO.findEditable(StringUtils.isEmpty(keyword) ? null : keyword, status, user.getId(),

@@ -229,7 +229,7 @@ public class SemanticWorkbookExportService {
 
     private boolean canDataSource(DataSourcePO dataSource, Permission permission) {
         User user = RequestContext.getUser();
-        return user != null && permissions.can(user.getId(), user.getName(), ResourceType.DATA_SOURCE,
+        return user != null && permissions.can(user, ResourceType.DATA_SOURCE,
             dataSource.getId(), permission, dataSource.getCreatedBy());
     }
 

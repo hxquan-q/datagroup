@@ -44,7 +44,7 @@ public class UserAdminController {
     @PostMapping
     public IdResponse createUser(@Valid @RequestBody CreateUserRequest request) {
         User current = RequestContext.getUser();
-        if (current == null || !permissionService.isAdmin(current.getName())) {
+        if (!permissionService.isAdmin(current)) {
             throw new DatiException(ErrorCode.PERMISSION_DENIED);
         }
         String name = LoginName.normalize(request.name());

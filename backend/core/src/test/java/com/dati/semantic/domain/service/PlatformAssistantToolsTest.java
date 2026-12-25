@@ -160,9 +160,9 @@ class PlatformAssistantToolsTest {
         ds2.setCreatedBy("u2");
 
         when(dataSourceDAO.findAll()).thenReturn(List.of(ds1, ds2));
-        when(permissionService.can("u1", "admin", ResourceType.DATA_SOURCE, "ds-1", Permission.VIEW, "u1"))
+        when(permissionService.can(user, ResourceType.DATA_SOURCE, "ds-1", Permission.VIEW, "u1"))
             .thenReturn(true);
-        when(permissionService.can("u1", "admin", ResourceType.DATA_SOURCE, "ds-2", Permission.VIEW, "u2"))
+        when(permissionService.can(user, ResourceType.DATA_SOURCE, "ds-2", Permission.VIEW, "u2"))
             .thenReturn(false);
 
         var result = JsonUtils.parseJson(tools.listDatasources());
@@ -241,10 +241,10 @@ class PlatformAssistantToolsTest {
     @Test
     @DisplayName("listModelProviders requires admin and omits API key values")
     void listModelProvidersRequiresAdmin() {
-        when(permissionService.isAdmin("admin")).thenReturn(false);
+        when(permissionService.isAdmin(any(User.class))).thenReturn(false);
         assertThatThrownBy(() -> tools.listModelProviders()).isInstanceOf(DatiException.class);
 
-        when(permissionService.isAdmin("admin")).thenReturn(true);
+        when(permissionService.isAdmin(any(User.class))).thenReturn(true);
         var provider = new AssistantProviderPO();
         provider.setId("p-1");
         provider.setName("CPA DeepSeek");

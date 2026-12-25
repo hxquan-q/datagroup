@@ -201,7 +201,7 @@ class SemanticIndexRebuildServiceTest {
         user.setId("editor-id");
         user.setName("editor");
         RequestContext.setUser(user);
-        when(permissionService.isAdmin("editor")).thenReturn(false);
+        when(permissionService.isAdmin(any(User.class))).thenReturn(false);
 
         mvc().perform(post("/v1/semantic-index/rebuild")).andExpect(status().isForbidden());
         verifyNoInteractions(subjectDAO, tableInfoDAO, columnInfoDAO, termDAO, columnValueDAO,
@@ -350,7 +350,7 @@ class SemanticIndexRebuildServiceTest {
         user.setId("admin-id");
         user.setName("admin");
         RequestContext.setUser(user);
-        when(permissionService.isAdmin("admin")).thenReturn(true);
+        when(permissionService.isAdmin(any(User.class))).thenReturn(true);
     }
 
     private MockMvc mvc() {

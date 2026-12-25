@@ -57,7 +57,7 @@ class UserAdminControllerTest {
 
     @Test
     void adminCreatesUser() throws Exception {
-        when(permissionService.isAdmin("admin")).thenReturn(true);
+        when(permissionService.isAdmin(any(User.class))).thenReturn(true);
         when(userRepository.findByName("operator")).thenReturn(Optional.empty());
         when(passwordEncoder.encode("secret123")).thenReturn("hash");
         UserPO saved = new UserPO();
@@ -75,7 +75,7 @@ class UserAdminControllerTest {
 
     @Test
     void nonAdminIsDenied() throws Exception {
-        when(permissionService.isAdmin("admin")).thenReturn(false);
+        when(permissionService.isAdmin(any(User.class))).thenReturn(false);
 
         mockMvc.perform(post("/v1/users")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -87,7 +87,7 @@ class UserAdminControllerTest {
 
     @Test
     void duplicateNameRejected() throws Exception {
-        when(permissionService.isAdmin("admin")).thenReturn(true);
+        when(permissionService.isAdmin(any(User.class))).thenReturn(true);
         when(userRepository.findByName("operator")).thenReturn(Optional.of(new UserPO()));
 
         mockMvc.perform(post("/v1/users")

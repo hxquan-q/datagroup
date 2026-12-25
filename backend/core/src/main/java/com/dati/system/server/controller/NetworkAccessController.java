@@ -36,7 +36,7 @@ public class NetworkAccessController {
     @GetMapping("/access")
     public AdminAccess access() {
         var user = RequestContext.getUser();
-        return new AdminAccess(user != null && permissionService.isAdmin(user.getName()));
+        return new AdminAccess(permissionService.isAdmin(user));
     }
 
     @GetMapping

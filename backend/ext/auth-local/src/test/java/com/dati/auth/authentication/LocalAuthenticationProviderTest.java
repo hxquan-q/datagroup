@@ -1,5 +1,7 @@
 package com.dati.auth.authentication;
 
+import com.dati.auth.domain.model.UserRole;
+import com.dati.auth.domain.model.UserStatus;
 import com.dati.auth.domain.service.JwtTokenHelper;
 import com.dati.auth.repository.dao.UserRepository;
 import com.dati.auth.repository.po.UserPO;
@@ -53,29 +55,49 @@ class LocalAuthenticationProviderTest {
     }
 
     @Test
-    @DisplayName("authenticate: should return user when token is valid")
-    void authenticate_validToken_shouldReturnUser() {
+    @DisplayName("authenticate: should load the current user and role from the database")
+    void authenticate_validToken_shouldReturnStoredUser() {
         HttpServletRequest request = mock(HttpServletRequest.class);
         when(request.getHeader("Authorization")).thenReturn("Bearer valid-token");
+        User claimed = new User();
+        claimed.setId("1");
+        claimed.setName("stale-name");
+        when(jwtTokenHelper.validateToken("valid-token")).thenReturn(claimed);
+        UserPO stored = user("1", "alice", UserRole.ADMIN, UserStatus.ACTIVE);
+        when(userRepository.findById("1")).thenReturn(Optional.of(stored));
 
-        User expected = new User();
-        expected.setId("1");
-        expected.setName("alice");
-        when(jwtTokenHelper.validateToken("valid-token")).thenReturn(expected);
+        User result = provider.authenticate(request).orElseThrow();
 
-        assertThat(provider.authenticate(request)).hasValue(expected);
+        assertThat(result.getId()).isEqualTo("1");
+        assertThat(result.getName()).isEqualTo("alice");
+        assertThat(result.getDisplayName()).isEqualTo("Alice");
+        assertThat(result.getRole()).isEqualTo(UserRole.ADMIN);
     }
 
     @Test
-    @DisplayName("authenticate: should reject tokens in the guest subject namespace")
-    void authenticate_guestToken_shouldReturnEmpty() {
+    @DisplayName("authenticate: should reject disabled users")
+    void authenticate_disabledUser_shouldReturnEmpty() {
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        when(request.getHeader("Authorization")).thenReturn("Bearer valid-token");
+        User claimed = new User();
+        claimed.setId("1");
+        claimed.setName("alice");
+        when(jwtTokenHelper.validateToken("valid-token")).thenReturn(claimed);
+        when(userRepository.findById("1")).thenReturn(Optional.of(user("1", "alice", UserRole.USER, UserStatus.DISABLED)));
+
+        assertThat(provider.authenticate(request)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("authenticate: should reject tokens whose user no longer exists")
+    void authenticate_deletedUser_shouldReturnEmpty() {
         HttpServletRequest request = mock(HttpServletRequest.class);
         when(request.getHeader("Authorization")).thenReturn("Bearer guest-token");
-
         User guest = new User();
         guest.setId("guest-abcdef123456");
         guest.setName("guest-abcdef123456");
         when(jwtTokenHelper.validateToken("guest-token")).thenReturn(guest);
+        when(userRepository.findById("guest-abcdef123456")).thenReturn(Optional.empty());
 
         assertThat(provider.authenticate(request)).isEmpty();
     }
@@ -88,6 +110,7 @@ class LocalAuthenticationProviderTest {
         when(jwtTokenHelper.validateToken("invalid-token")).thenReturn(null);
 
         assertThat(provider.authenticate(request)).isEmpty();
+        verify(userRepository, never()).findById(anyString());
     }
 
     @Test
@@ -99,9 +122,6 @@ class LocalAuthenticationProviderTest {
         po.setPassword(new BCryptPasswordEncoder().encode("Password123!"));
         when(userRepository.findByName("qa-user")).thenReturn(Optional.of(po));
 
-        User user = new User();
-        user.setId("u-1");
-        user.setName("qa-user");
         when(jwtTokenHelper.generateToken(any(User.class))).thenReturn("signed-token");
 
         String token = provider.login(new LoginRequest("local", "  QA-User ", "Password123!"));
@@ -118,6 +138,17 @@ class LocalAuthenticationProviderTest {
         assertThatThrownBy(() -> provider.login(new LoginRequest("local", "GHOST", "Password123!")))
                 .isInstanceOf(DatiException.class)
                 .hasFieldOrPropertyWithValue("errorCode", ErrorCode.AUTH_LOGIN_FAILED);
+    }
+
+    private static UserPO user(String id, String name, UserRole role, UserStatus status) {
+        UserPO po = new UserPO();
+        po.setId(id);
+        po.setName(name);
+        po.setDisplayName("Alice");
+        po.setPassword("hash");
+        po.setRole(role);
+        po.setStatus(status);
+        return po;
     }
 
 }

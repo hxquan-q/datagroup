@@ -1,6 +1,7 @@
 package com.dati.mcp;
 
 import com.dati.auth.authentication.User;
+import com.dati.auth.domain.model.UserRole;
 import com.dati.auth.repository.dao.UserRepository;
 import com.dati.auth.repository.mapper.UserMapper;
 import com.dati.base.RequestContext;
@@ -24,7 +25,6 @@ import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.TestPropertySource;
 import tools.jackson.databind.JsonNode;
 
 import java.nio.charset.StandardCharsets;
@@ -35,7 +35,6 @@ import java.util.*;
 import static org.assertj.core.api.Assertions.assertThat;
 
 @ActiveProfiles("test")
-@TestPropertySource(properties = "auth.admin-users=admin")
 public abstract class QaFixture {
     @Value("${local.server.port}") private int port;
     @Autowired protected JdbcTemplate jdbc;
@@ -141,6 +140,7 @@ public abstract class QaFixture {
             User user = new User();
             user.setName(name.equals("quality_admin") ? "admin" : name);
             user.setDisplayName(name);
+            user.setRole(name.equals("quality_admin") ? UserRole.ADMIN : UserRole.USER);
             credentials.put(name, UUID.randomUUID().toString());
             user.setId(users.save(UserMapper.toUserPO(user, encoder.encode(credentials.get(name)))).getId());
             actors.put(name, user);

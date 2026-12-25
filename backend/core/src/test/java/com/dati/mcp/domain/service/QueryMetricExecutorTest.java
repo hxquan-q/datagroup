@@ -652,7 +652,7 @@ class QueryMetricExecutorTest {
         user.setId("user-1");
         user.setName("operator");
         RequestContext.setUser(user);
-        when(permissionService.isAdmin("operator")).thenReturn(false);
+        when(permissionService.isAdmin(any(User.class))).thenReturn(false);
         when(userDataGrantDAO.findByUserIdAndGrantKeyAndDataSourceId("user-1", "line", "ds-1")).thenReturn(List.of());
 
         assertThatThrownBy(() -> executor.execute(fpyCtx(metric, Map.of(), List.of())))
@@ -694,7 +694,7 @@ class QueryMetricExecutorTest {
         user.setId("user-1");
         user.setName("operator");
         RequestContext.setUser(user);
-        when(permissionService.isAdmin("operator")).thenReturn(false);
+        when(permissionService.isAdmin(any(User.class))).thenReturn(false);
         UserDataGrantPO grant = new UserDataGrantPO();
         grant.setGrantValue("L1");
         when(userDataGrantDAO.findByUserIdAndGrantKeyAndDataSourceId("user-1", "line", "ds-1")).thenReturn(List.of(grant));
@@ -734,7 +734,7 @@ class QueryMetricExecutorTest {
         user.setId("user-1");
         user.setName("operator");
         RequestContext.setUser(user);
-        when(permissionService.isAdmin("operator")).thenReturn(false);
+        when(permissionService.isAdmin(any(User.class))).thenReturn(false);
         UserDataGrantPO grant = new UserDataGrantPO();
         grant.setGrantValue("L1");
         when(userDataGrantDAO.findByUserIdAndGrantKeyAndDataSourceId("user-1", "line", "ds-1")).thenReturn(List.of(grant));
@@ -775,7 +775,7 @@ class QueryMetricExecutorTest {
         user.setId("user-1");
         user.setName("operator");
         RequestContext.setUser(user);
-        when(permissionService.isAdmin("operator")).thenReturn(false);
+        when(permissionService.isAdmin(any(User.class))).thenReturn(false);
         UserDataGrantPO grant = new UserDataGrantPO();
         grant.setGrantValue("L1");
         when(userDataGrantDAO.findByUserIdAndGrantKeyAndDataSourceId("user-1", "line", "ds-1")).thenReturn(List.of(grant));
@@ -807,7 +807,7 @@ class QueryMetricExecutorTest {
         user.setId("user-1");
         user.setName("operator");
         RequestContext.setUser(user);
-        when(permissionService.isAdmin("operator")).thenReturn(false);
+        when(permissionService.isAdmin(any(User.class))).thenReturn(false);
         UserDataGrantPO grant = new UserDataGrantPO();
         grant.setGrantValue("L1");
         when(userDataGrantDAO.findByUserIdAndGrantKeyAndDataSourceId("user-1", "line", "ds-1")).thenReturn(List.of(grant));
@@ -851,7 +851,7 @@ class QueryMetricExecutorTest {
         user.setId("admin-1");
         user.setName("admin");
         RequestContext.setUser(user);
-        when(permissionService.isAdmin("admin")).thenReturn(true);
+        when(permissionService.isAdmin(any(User.class))).thenReturn(true);
         SqlExecution sqlExecution = new SqlExecution("SELECT", List.of(), List.of());
         when(parameterizedSqlExecutor.execute(any())).thenReturn(sqlExecution);
 
@@ -933,7 +933,7 @@ class QueryMetricExecutorTest {
         user.setId("user-1");
         user.setName("operator");
         RequestContext.setUser(user);
-        when(permissionService.isAdmin("operator")).thenReturn(false);
+        when(permissionService.isAdmin(any(User.class))).thenReturn(false);
         // the caller's line=L1 grant exists only on a different data source
         when(userDataGrantDAO.findByUserIdAndGrantKeyAndDataSourceId("user-1", "line", "ds-1"))
             .thenReturn(List.of());

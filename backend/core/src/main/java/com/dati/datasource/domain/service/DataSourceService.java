@@ -237,7 +237,7 @@ public class DataSourceService {
 
     public Page<DataSource> listDataSources(String keyword, Pageable pageable) {
         User user = RequestContext.getUser();
-        if (permissionService.isAdmin(user.getName())) {
+        if (permissionService.isAdmin(user)) {
             if (StringUtils.isEmpty(keyword)) {
                 return dataSourceDAO.findAll(pageable).map(DSMapper::toDataSource);
             }

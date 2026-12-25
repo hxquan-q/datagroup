@@ -1,6 +1,7 @@
 package com.dati;
 
 import com.dati.auth.authentication.User;
+import com.dati.auth.domain.model.UserRole;
 import com.dati.base.RequestContext;
 import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
@@ -834,6 +835,9 @@ class SemanticWorkbookWorkflowIntegrationTest {
         User user = new User();
         user.setId(id);
         user.setName(name);
+        if ("admin".equals(name)) {
+            user.setRole(UserRole.ADMIN);
+        }
         return user;
     }
 

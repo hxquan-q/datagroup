@@ -207,7 +207,7 @@ public class RowPolicyEnforcer {
                                 Function.identity(),
                                 (first, ignored) -> first));
         return new PrincipalContext(user.getId(), user.getName(), user.getDisplayName(),
-                attributes, permissionService.isAdmin(user.getName()));
+                attributes, permissionService.isAdmin(user));
     }
 
     private static boolean isWrite(SqlOperationType type) {

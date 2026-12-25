@@ -91,12 +91,12 @@ class McpServiceDataScopeServiceTest {
             return null;
         }).when(permissionService).requireCurrentUser(any(), anyString(), any(), anyString());
         lenient().doAnswer(inv -> {
-            String ownerId = inv.getArgument(5);
+            String ownerId = inv.getArgument(4);
             if (!TestFixtures.TEST_USER_ID.equals(ownerId)) {
                 throw new DatiException(ErrorCode.PERMISSION_DENIED);
             }
             return null;
-        }).when(permissionService).require(anyString(), anyString(), any(), anyString(), any(), anyString());
+        }).when(permissionService).require(any(User.class), any(), anyString(), any(), anyString());
         McpServicePO sampleService = TestFixtures.createTestMcpServicePO();
         sampleService.setId(TestFixtures.TEST_MCP_SERVICE_ID);
         sampleService.setCreatedBy(TestFixtures.TEST_USER_ID);

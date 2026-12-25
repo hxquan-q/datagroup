@@ -92,13 +92,13 @@ public class McpServiceDataScopeService {
                 String ownerId = dataSourceDAO.findById(scope.getReferenceId())
                         .orElseThrow(() -> new DatiException(ErrorCode.DS_NOT_FOUND, scope.getReferenceId()))
                         .getCreatedBy();
-                permissionService.require(user.getId(), user.getName(), ResourceType.DATA_SOURCE,
+                permissionService.require(user, ResourceType.DATA_SOURCE,
                         scope.getReferenceId(), Permission.VIEW, ownerId);
             } else if (scope.getScopeType() == McpDataScopeType.SUBJECT) {
                 String ownerId = subjectDAO.findById(scope.getReferenceId())
                         .orElseThrow(() -> new DatiException(ErrorCode.SM_SUBJECT_NOT_FOUND, scope.getReferenceId()))
                         .getCreatedBy();
-                permissionService.require(user.getId(), user.getName(), ResourceType.SUBJECT,
+                permissionService.require(user, ResourceType.SUBJECT,
                         scope.getReferenceId(), Permission.VIEW, ownerId);
             }
         }

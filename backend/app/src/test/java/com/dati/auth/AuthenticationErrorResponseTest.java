@@ -2,8 +2,12 @@ package com.dati.auth;
 
 import com.dati.auth.authentication.User;
 import com.dati.auth.domain.model.LoginName;
+import com.dati.auth.domain.model.UserRole;
+import com.dati.auth.domain.model.UserStatus;
+import com.dati.auth.domain.service.ApiKeyService;
 import com.dati.auth.repository.dao.UserRepository;
 import com.dati.auth.repository.mapper.UserMapper;
+import com.dati.auth.repository.po.UserPO;
 import com.dati.semantic.search.SemanticSearchEngine;
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.DisplayName;
@@ -32,7 +36,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * the interceptor must produce the unified {@code ErrorResponse} body, and usernames
  * must be loginable regardless of casing.
  */
-@SpringBootTest
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:authentication-error-response;MODE=MySQL;DB_CLOSE_DELAY=-1;LOCK_TIMEOUT=10000")
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 @DisplayName("Authentication error response tests")
@@ -46,6 +50,9 @@ class AuthenticationErrorResponseTest {
 
     @Autowired
     private UserRepository userRepository;
+
+    @Autowired
+    private ApiKeyService apiKeyService;
 
     @Autowired
     private org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder passwordEncoder;
@@ -94,7 +101,65 @@ class AuthenticationErrorResponseTest {
 
         mockMvc.perform(get("/v1/auth/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.name").value(name));
+                .andExpect(jsonPath("$.name").value(name))
+                .andExpect(jsonPath("$.role").value("USER"))
+                .andExpect(jsonPath("$.admin").doesNotExist());
+    }
+
+    @Test
+    @DisplayName("Me returns the current display name and role stored in the database")
+    void me_shouldReturnCurrentStoredNameAndRole() throws Exception {
+        String name = "qa-me-" + UUID.randomUUID().toString().substring(0, 8);
+        String password = "QaTest123456";
+        User user = new User();
+        user.setName(LoginName.normalize(name));
+        user.setDisplayName("Old Name");
+        userRepository.save(UserMapper.toUserPO(user, passwordEncoder.encode(password)));
+        String token = login(name, password);
+
+        mockMvc.perform(get("/v1/auth/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.display_name").value("Old Name"))
+                .andExpect(jsonPath("$.role").value("USER"));
+
+        UserPO stored = userRepository.findByName(name).orElseThrow();
+        stored.setDisplayName("New Name");
+        stored.setRole(UserRole.ADMIN);
+        userRepository.saveAndFlush(stored);
+
+        mockMvc.perform(get("/v1/auth/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value(name))
+                .andExpect(jsonPath("$.display_name").value("New Name"))
+                .andExpect(jsonPath("$.role").value("ADMIN"));
+    }
+
+    @Test
+    @DisplayName("Disabling an account rejects the next web-token and API-key request")
+    void disabledAccount_shouldRejectNextRequests() throws Exception {
+        String name = "qa-disabled-" + UUID.randomUUID().toString().substring(0, 8);
+        String password = "QaTest123456";
+        User user = new User();
+        user.setName(LoginName.normalize(name));
+        user.setDisplayName("Disabled Later");
+        UserPO saved = userRepository.save(UserMapper.toUserPO(user, passwordEncoder.encode(password)));
+        String token = login(name, password);
+        String apiKey = "Bearer " + apiKeyService.create(saved.getId(), "disable test", null).plaintext();
+
+        mockMvc.perform(get("/v1/auth/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/v1/auth/me").header(HttpHeaders.AUTHORIZATION, apiKey))
+                .andExpect(status().isOk());
+
+        saved.setStatus(UserStatus.DISABLED);
+        userRepository.saveAndFlush(saved);
+
+        mockMvc.perform(get("/v1/auth/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("AUTH002"));
+        mockMvc.perform(get("/v1/auth/me").header(HttpHeaders.AUTHORIZATION, apiKey))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("AUTH002"));
     }
 
     @Test
@@ -109,6 +174,17 @@ class AuthenticationErrorResponseTest {
                 .andExpect(content().contentType(MediaType.APPLICATION_JSON))
                 .andExpect(jsonPath("$.id").value(1))
                 .andExpect(jsonPath("$.error.message").value("Missing or invalid service access key"));
+    }
+
+    private String login(String name, String password) throws Exception {
+        MvcResult login = mockMvc.perform(post("/v1/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"type": "local", "name": "%s", "password": "%s"}
+                                """.formatted(name, password)))
+                .andExpect(status().isOk())
+                .andReturn();
+        return JsonPath.read(login.getResponse().getContentAsString(), "$.token");
     }
 
 }
