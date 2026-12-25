@@ -1,0 +1,69 @@
+import { describe, expect, it } from "vitest";
+import { RELEASE_CARD_ORDER, chooseReleaseLayout, type ReleaseCardHeights } from "../releaseLayout";
+
+const heights = (preflight: number, changes: number, history: number, access: number) =>
+  ({ preflight, changes, history, access }) as ReleaseCardHeights;
+
+describe("release card column layout", () => {
+  it("keeps the fixed card order without stretching in a single column", () => {
+    const layout = chooseReleaseLayout(heights(460.81, 588.44, 307.94, 185.94), true);
+    expect(layout).toEqual({
+      order: RELEASE_CARD_ORDER,
+      stretchKey: null,
+      stretchPx: 0,
+    });
+  });
+
+  it("puts preflight and history left, changes and access right for the current data", () => {
+    const layout = chooseReleaseLayout(heights(460.81, 588.44, 307.94, 185.94), false);
+    expect(layout.order).toEqual(["preflight", "history", "changes", "access"]);
+    expect(layout.stretchKey).toBe("history");
+    expect(layout.stretchPx).toBeCloseTo(5.63, 2);
+  });
+
+  it("puts the long history column on the right when there are many versions", () => {
+    const layout = chooseReleaseLayout(heights(460.81, 280.44, 951.94, 185.94), false);
+    expect(layout.order).toEqual(["preflight", "changes", "access", "history"]);
+    expect(layout.stretchKey).toBe("history");
+    expect(layout.stretchPx).toBeCloseTo(7.25, 2);
+  });
+
+  it("stretches access below the short history card when there are many changes", () => {
+    const layout = chooseReleaseLayout(heights(460.81, 852.44, 153.94, 185.94), false);
+    expect(layout.order).toEqual(["preflight", "history", "access", "changes"]);
+    expect(layout.stretchKey).toBe("access");
+    expect(layout.stretchPx).toBeCloseTo(19.75, 2);
+  });
+
+  it("leaves the columns at natural height when the best split differs by more than 128px", () => {
+    const layout = chooseReleaseLayout(heights(460.81, 280.44, 2376.94, 185.94), false);
+    expect(layout.order).toEqual(["preflight", "changes", "access", "history"]);
+    expect(layout.stretchKey).toBeNull();
+    expect(layout.stretchPx).toBe(0);
+  });
+
+  it("allows exactly 128px of stretch and rejects anything larger", () => {
+    const atLimit = chooseReleaseLayout(heights(560, 200, 100, 100), false);
+    expect(atLimit.stretchPx).toBeCloseTo(128, 2);
+    expect(atLimit.stretchKey).toBe("access");
+
+    const pastLimit = chooseReleaseLayout(heights(560.01, 200, 100, 100), false);
+    expect(pastLimit.stretchPx).toBe(0);
+    expect(pastLimit.stretchKey).toBeNull();
+  });
+
+  it("breaks ties by keeping preflight and changes left, then history and access right", () => {
+    expect(chooseReleaseLayout(heights(100, 100, 100, 100), false)).toEqual({
+      order: ["preflight", "changes", "history", "access"],
+      stretchKey: null,
+      stretchPx: 0,
+    });
+    // Preflight+history and preflight+access tie on height; access stays left over history.
+    expect(chooseReleaseLayout(heights(400, 300, 100, 100), false).order).toEqual([
+      "preflight",
+      "access",
+      "changes",
+      "history",
+    ]);
+  });
+});

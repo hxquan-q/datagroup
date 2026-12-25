@@ -207,7 +207,7 @@ const formatCount = (value: number) => value.toLocaleString(locale.value);
       </component>
     </nav>
 
-    <!-- Columns stack their cards at natural height, so no card stretches to its neighbour. -->
+    <!-- Both column wrappers share one stretched row height; cards inside keep their natural height. -->
     <WorkspaceColumns :columns="['minmax(0, 1.6fr)', 'minmax(0, 1fr)']" :collapse="1024">
       <div class="flex min-w-0 flex-col gap-4">
         <WorkSurface variant="card" class="attention-panel" :title="t('workbench.attention.title')">

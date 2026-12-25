@@ -964,7 +964,7 @@ test("never-run checks count as needing work and a disabled service keeps its ve
   assert.deepEqual(f.errors, []);
 });
 
-test("subject work surfaces fill a large desktop lane with a short data set", async (t) => {
+test("subject work surfaces fill a large desktop lane and impact panels share a content-height edge", async (t) => {
   const { page, open, openImpact, row } = await fixture(t);
   await page.setViewportSize({ width: 1864, height: 983 });
   const lane = page.locator(".section-workspace-content");
@@ -980,8 +980,17 @@ test("subject work surfaces fill a large desktop lane with a short data set", as
   await openImpact();
   const panels = page.locator(".impact-workspace .workspace-columns-grid > *");
   await panels.nth(1).waitFor();
-  await expectAtBottom(".impact-workspace .workspace-columns-grid > :first-child");
-  await expectAtBottom(".impact-workspace .workspace-columns-grid > :last-child");
+  await page.locator(".impact-check-content").waitFor();
+  await page.waitForFunction(
+    () => !document.querySelector(".impact-workspace .surface-placeholder"),
+  );
+  const first = await panels.nth(0).boundingBox();
+  const second = await panels.nth(1).boundingBox();
+  assert.ok(first && second);
+  assert.ok(Math.abs(first.y - second.y) <= 1);
+  assert.ok(Math.abs(first.y + first.height - (second.y + second.height)) <= 1);
+  const bounds = await lane.boundingBox();
+  assert.ok(bounds && first.y + first.height < bounds.y + bounds.height - 40);
   await page.goto(new URL("/subjects/quality/settings", origin).href);
   await page.locator(".settings-column input").first().waitFor();
   const form = await expectAtBottom(".settings-column");
