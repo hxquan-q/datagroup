@@ -42,8 +42,10 @@ class EncryptionKeyCheckTest {
     private static final String LEGACY_KEY = "legacy-root-secret-for-encryption-check";
     private static final String WRONG_KEY = "wrong-root-secret-for-encryption-check";
     private static final String SOURCE_ID = "legacy-source-1";
+    private static final String SERVICE_ID = "legacy-service-1";
     private static final String PROVIDER_ID = "legacy-provider-1";
     private static final String PASSWORD = "legacy-password";
+    private static final String SERVICE_KEY = "mcp_legacy_service_key";
     private static final String PROVIDER_KEY = "sk-legacy-provider-key";
     private static final Pattern STARTED_PORT = Pattern.compile("Tomcat started on port (\\d+)");
 
@@ -56,21 +58,36 @@ class EncryptionKeyCheckTest {
         String url = createDatabaseBeforeV11();
         Path log = tempDir.resolve("wrong-key.log");
 
-        Process process = startApplication(url, WRONG_KEY, log);
-        try {
-            assertThat(process.waitFor(90, TimeUnit.SECONDS))
-                .as("startup with a mismatched key exits:\n%s", readLog(log))
-                .isTrue();
-            assertThat(process.exitValue()).isNotZero();
-        } finally {
-            stop(process);
-        }
+        assertStartupRejected(url, WRONG_KEY, log,
+            "data_source.encrypted_password", SOURCE_ID, "configured encryption key", "DATI_ENCRYPTION_KEY_FILE");
 
-        assertThat(readLog(log))
-            .contains("data_source.encrypted_password")
-            .contains(SOURCE_ID)
-            .contains("DATI_ENCRYPTION_KEY");
         assertThat(versions(url)).containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9");
+    }
+
+    @Test
+    @DisplayName("rejects startup when only the MCP service access key cannot be decrypted")
+    void mcpServiceAccessKeyMismatchRejectsStartup() throws Exception {
+        String url = createDatabaseWithMismatchedColumn("mcp_service");
+        Path log = tempDir.resolve("access-key-mismatch.log");
+
+        assertStartupRejected(url, LEGACY_KEY, log,
+            "mcp_service.access_key", SERVICE_ID, "configured encryption key", "DATI_ENCRYPTION_KEY_FILE");
+
+        assertThat(versions(url))
+            .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "11", "12", "13", "14");
+    }
+
+    @Test
+    @DisplayName("rejects startup when only the assistant provider API key cannot be decrypted")
+    void assistantProviderApiKeyMismatchRejectsStartup() throws Exception {
+        String url = createDatabaseWithMismatchedColumn("assistant_provider");
+        Path log = tempDir.resolve("provider-key-mismatch.log");
+
+        assertStartupRejected(url, LEGACY_KEY, log,
+            "assistant_provider.api_key", PROVIDER_ID, "configured encryption key", "DATI_ENCRYPTION_KEY_FILE");
+
+        assertThat(versions(url))
+            .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "11", "12", "13", "14");
     }
 
     @Test
@@ -158,6 +175,62 @@ class EncryptionKeyCheckTest {
             }
         }
         return url;
+    }
+
+    private String createDatabaseWithMismatchedColumn(String mismatchedTable) throws Exception {
+        String url = databaseUrl("metadata-" + mismatchedTable);
+        Flyway.configure()
+            .dataSource(url, "sa", "")
+            .locations("classpath:db/migration/h2", "classpath:db/migration/common")
+            .target("14")
+            .load()
+            .migrate();
+        String serviceRootSecret = "mcp_service".equals(mismatchedTable) ? WRONG_KEY : LEGACY_KEY;
+        String providerRootSecret = "assistant_provider".equals(mismatchedTable) ? WRONG_KEY : LEGACY_KEY;
+        try (Connection connection = DriverManager.getConnection(url, "sa", "")) {
+            try (PreparedStatement insert = connection.prepareStatement(
+                "insert into data_source (id, name, encrypted_password, created_at, updated_at)"
+                    + " values (?, ?, ?, current_timestamp, current_timestamp)")) {
+                insert.setString(1, SOURCE_ID);
+                insert.setString(2, "Legacy source");
+                insert.setString(3, encryptWithRootSecret(LEGACY_KEY, PASSWORD));
+                insert.executeUpdate();
+            }
+            try (PreparedStatement insert = connection.prepareStatement(
+                "insert into mcp_service (id, code, name, status, access_key, created_at, updated_at)"
+                    + " values (?, ?, ?, ?, ?, current_timestamp, current_timestamp)")) {
+                insert.setString(1, SERVICE_ID);
+                insert.setString(2, "legacy-service");
+                insert.setString(3, "Legacy service");
+                insert.setString(4, "PUBLISHED");
+                insert.setString(5, encryptWithRootSecret(serviceRootSecret, SERVICE_KEY));
+                insert.executeUpdate();
+            }
+            try (PreparedStatement insert = connection.prepareStatement(
+                "insert into assistant_provider (id, name, base_url, api_key, created_at, updated_at)"
+                    + " values (?, ?, ?, ?, current_timestamp, current_timestamp)")) {
+                insert.setString(1, PROVIDER_ID);
+                insert.setString(2, "Legacy provider");
+                insert.setString(3, "https://llm.example.test/v1");
+                insert.setString(4, encryptWithRootSecret(providerRootSecret, PROVIDER_KEY));
+                insert.executeUpdate();
+            }
+        }
+        return url;
+    }
+
+    private void assertStartupRejected(String databaseUrl, String encryptionKey, Path log,
+                                       String... expectedLogContents) throws Exception {
+        Process process = startApplication(databaseUrl, encryptionKey, log);
+        try {
+            assertThat(process.waitFor(90, TimeUnit.SECONDS))
+                .as("startup should fail:\n%s", readLog(log))
+                .isTrue();
+            assertThat(process.exitValue()).isNotZero();
+        } finally {
+            stop(process);
+        }
+        assertThat(readLog(log)).contains(expectedLogContents);
     }
 
     private String databaseUrl(String name) {

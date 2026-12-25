@@ -79,7 +79,7 @@ Before starting the backend, verify `backend/app/src/main/resources/application-
      ```
 
 ### Starting the Backend
-From the repository root, set `POSTGRES_PASSWORD` in `.env` and run `docker compose up -d --wait postgres`. Set the same password as `SPRING_DATASOURCE_PASSWORD` in the Maven or IDE process environment; Maven does not read the Compose `.env` file. Set `ADMIN_PASSWORD` in the backend process environment if you need to bootstrap an administrator for API or UI access.
+From the repository root, set `POSTGRES_PASSWORD` in `.env` and run `docker compose up -d --wait postgres`. Compose validates every required variable in `.env` even when only starting `postgres`, so fill in `JWT_SECRET`, `DATI_ENCRYPTION_KEY`, `ADMIN_PASSWORD`, and `SPRING_ELASTICSEARCH_PASSWORD` first, or follow the README step for preparing `.env`. Set the same password as `SPRING_DATASOURCE_PASSWORD` in the Maven or IDE process environment; Maven does not read the Compose `.env` file. Set `ADMIN_PASSWORD` in the backend process environment if you need to bootstrap an administrator for API or UI access.
 
 - **Via IDE (Recommended)**: Run the `com.dati.DatIApplication` main class with `SPRING_PROFILES_ACTIVE=dev` and `DATI_ENCRYPTION_KEY_FILE` pointing at `backend/app/db/.encryption-key`, or set `DATI_ENCRYPTION_KEY` instead.
 - **Via CLI**:

@@ -57,9 +57,10 @@ public class EncryptionKeyCheck implements FlywayMigrationStrategy {
                     EncryptionUtils.decrypt(value);
                 } catch (IllegalStateException e) {
                     throw new IllegalStateException("Cannot decrypt " + column.table() + "." + column.column()
-                        + " for row id '" + rows.getString(1) + "': DATI_ENCRYPTION_KEY does not match the stored"
-                        + " credentials. For an existing deployment, set DATI_ENCRYPTION_KEY to the current"
-                        + " JWT_SECRET value.", e);
+                        + " for row id '" + rows.getString(1) + "': the configured encryption key"
+                        + " (DATI_ENCRYPTION_KEY or the value in DATI_ENCRYPTION_KEY_FILE) does not match the"
+                        + " stored credentials. For an existing deployment, set it to the current JWT_SECRET"
+                        + " value.", e);
                 }
             }
         }

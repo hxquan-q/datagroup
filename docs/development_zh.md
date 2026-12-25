@@ -79,7 +79,7 @@
      ```
 
 ### 启动后端服务
-在仓库根目录的 `.env` 中设置 `POSTGRES_PASSWORD`，然后运行 `docker compose up -d --wait postgres`。在 Maven 或 IDE 进程环境中将 `SPRING_DATASOURCE_PASSWORD` 设置为相同的密码；Maven 不会自动读取 Compose 的 `.env`。如需通过界面或 API 登录，在后端进程环境中设置 `ADMIN_PASSWORD`，以便首次启动时初始化管理员。
+在仓库根目录的 `.env` 中设置 `POSTGRES_PASSWORD`，然后运行 `docker compose up -d --wait postgres`。Compose 会校验整份 `.env` 里的必填变量，即使只启动 `postgres`，也要先填好 `JWT_SECRET`、`DATI_ENCRYPTION_KEY`、`ADMIN_PASSWORD` 与 `SPRING_ELASTICSEARCH_PASSWORD`，或按 README 的准备 `.env` 步骤执行。在 Maven 或 IDE 进程环境中将 `SPRING_DATASOURCE_PASSWORD` 设置为相同的密码；Maven 不会自动读取 Compose 的 `.env`。如需通过界面或 API 登录，在后端进程环境中设置 `ADMIN_PASSWORD`，以便首次启动时初始化管理员。
 
 - **IDE 启动**：运行 `com.dati.DatIApplication` 主类，并设置 `SPRING_PROFILES_ACTIVE=dev` 和 `DATI_ENCRYPTION_KEY_FILE`（指向 `backend/app/db/.encryption-key`），或改设 `DATI_ENCRYPTION_KEY`。
 - **命令行启动**：
