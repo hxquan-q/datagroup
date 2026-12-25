@@ -1,7 +1,9 @@
 package com.dati.auth.domain.service;
 
+import com.dati.auth.authentication.LoginContext;
 import com.dati.auth.authentication.User;
 import com.dati.auth.domain.model.LoginName;
+import com.dati.auth.domain.model.LoginResult;
 import com.dati.auth.domain.model.UserCredentialsRevokedEvent;
 import com.dati.auth.domain.model.UserRole;
 import com.dati.auth.domain.model.UserStatus;
@@ -82,6 +84,7 @@ public class UserAccountService {
     private final UserGroupMemberDAO memberDAO;
     private final ApplicationEventPublisher eventPublisher;
     private final JwtTokenHelper jwtTokenHelper;
+    private final LoginAttemptService loginAttempts;
 
     public UserAccountService(UserRepository userRepository,
                               BCryptPasswordEncoder passwordEncoder,
@@ -92,7 +95,8 @@ public class UserAccountService {
                               UserGroupDAO userGroupDAO,
                               UserGroupMemberDAO memberDAO,
                               ApplicationEventPublisher eventPublisher,
-                              JwtTokenHelper jwtTokenHelper) {
+                              JwtTokenHelper jwtTokenHelper,
+                              LoginAttemptService loginAttempts) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.permissionService = permissionService;
@@ -103,6 +107,7 @@ public class UserAccountService {
         this.memberDAO = memberDAO;
         this.eventPublisher = eventPublisher;
         this.jwtTokenHelper = jwtTokenHelper;
+        this.loginAttempts = loginAttempts;
     }
 
     /** Paged account list with optional keyword, role, status, group, organization and department filters. */
@@ -112,7 +117,7 @@ public class UserAccountService {
         permissionService.requireAdmin();
         String normalizedKeyword = keyword == null ? "" : keyword.trim();
         String normalizedGroupId = groupId == null || groupId.isBlank() ? null : groupId.trim();
-        boolean allUsersGroup = UserGroupService.ALL_USERS.equals(normalizedGroupId);
+        boolean allUsersGroup = UserGroupService.ALL_USERS.equalsIgnoreCase(normalizedGroupId);
         String normalizedOrg = org == null ? "" : org.trim();
         String normalizedDept = dept == null ? "" : dept.trim();
         String orgDefId = null;
@@ -295,7 +300,9 @@ public class UserAccountService {
 
     /**
      * Changes the authenticated user's own password and returns a new bearer token for the bumped
-     * credential version. API keys are not revoked by a self-service change.
+     * credential version. A wrong current password counts toward the login lock and is logged;
+     * a locked account is rejected before the current password is checked. API keys are not
+     * revoked by a self-service change.
      */
     @Transactional
     public String changeOwnPassword(String currentPassword, String newPassword) {
@@ -305,9 +312,14 @@ public class UserAccountService {
         }
         UserPO po = userRepository.findById(current.getId())
                 .orElseThrow(() -> new DatiException(ErrorCode.AUTH_TOKEN_INVALID));
+        if (loginAttempts.isLocked(po)) {
+            loginAttempts.record(LoginResult.LOCKED, po.getName(), po.getId(), currentLoginContext());
+            throw new DatiException(ErrorCode.AUTH_CURRENT_PASSWORD_INCORRECT);
+        }
         if (currentPassword == null
                 || currentPassword.getBytes(StandardCharsets.UTF_8).length > PasswordPolicy.MAX_UTF8_BYTES
                 || !passwordEncoder.matches(currentPassword, po.getPassword())) {
+            loginAttempts.record(LoginResult.BAD_PASSWORD, po.getName(), po.getId(), currentLoginContext());
             throw new DatiException(ErrorCode.AUTH_CURRENT_PASSWORD_INCORRECT);
         }
         PasswordPolicy.requireValid(newPassword);
@@ -356,7 +368,8 @@ public class UserAccountService {
         Set<String> distinct = new LinkedHashSet<>();
         for (String value : rawIds) {
             if (value == null || value.isBlank()) {
-                continue;
+                throw new DatiException(ErrorCode.INVALID_PARAMETER,
+                        "group_ids must not contain blank values");
             }
             distinct.add(value.trim());
         }
@@ -503,6 +516,14 @@ public class UserAccountService {
                     "display_name exceeds " + DISPLAY_NAME_MAX_LENGTH + " characters");
         }
         return trimmed;
+    }
+
+    private static LoginContext currentLoginContext() {
+        RequestContext.ClientCall call = RequestContext.clientCall();
+        if (call == null) {
+            return new LoginContext(null, null, null);
+        }
+        return new LoginContext(call.clientIp(), call.peerIp(), call.userAgent());
     }
 
     private static Predicate groupExists(CriteriaQuery<?> query, CriteriaBuilder cb, Root<UserPO> root,

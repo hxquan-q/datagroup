@@ -1,6 +1,8 @@
 package com.dati.auth.domain.service;
 
+import com.dati.auth.authentication.LoginContext;
 import com.dati.auth.authentication.User;
+import com.dati.auth.domain.model.LoginResult;
 import com.dati.auth.domain.model.UserCredentialsRevokedEvent;
 import com.dati.auth.domain.model.UserRole;
 import com.dati.auth.domain.model.UserStatus;
@@ -62,13 +64,15 @@ class UserAccountServiceTest {
     @Mock private UserGroupMemberDAO memberDAO;
     @Mock private ApplicationEventPublisher eventPublisher;
     @Mock private JwtTokenHelper jwtTokenHelper;
+    @Mock private LoginAttemptService loginAttempts;
 
     private UserAccountService service;
 
     @BeforeEach
     void setUp() {
         service = new UserAccountService(userRepository, passwordEncoder, permissionService, adminAuditService,
-                userAttributeService, attributeDefDAO, userGroupDAO, memberDAO, eventPublisher, jwtTokenHelper);
+                userAttributeService, attributeDefDAO, userGroupDAO, memberDAO, eventPublisher, jwtTokenHelper,
+                loginAttempts);
         User admin = new User();
         admin.setId("admin-2");
         admin.setName("admin2");
@@ -236,7 +240,28 @@ class UserAccountServiceTest {
                 () -> service.changeOwnPassword("wrong", "NewPass123"));
 
         assertThat(ex.getCode()).isEqualTo(ErrorCode.AUTH_CURRENT_PASSWORD_INCORRECT);
+        verify(loginAttempts).record(eq(LoginResult.BAD_PASSWORD), eq("alice"), eq("u-1"),
+                any(LoginContext.class));
         verify(userRepository, never()).save(any());
+        verify(userRepository, never()).changePassword(any(), any(), anyInt(), any());
+        verifyNoInteractions(adminAuditService);
+    }
+
+    @Test
+    @DisplayName("A locked account is rejected before the current password is compared")
+    void changeOwnPasswordRejectsLockedAccountEvenWithCorrectPassword() {
+        RequestContext.setUser(userModel("u-1", "alice", UserRole.USER));
+        UserPO stored = user("u-1", "alice", UserRole.USER, UserStatus.ACTIVE);
+        stored.setPassword("old-hash");
+        when(userRepository.findById("u-1")).thenReturn(Optional.of(stored));
+        when(loginAttempts.isLocked(stored)).thenReturn(true);
+
+        DatiException ex = assertThrows(DatiException.class,
+                () -> service.changeOwnPassword("OldPass123", "NewPass123"));
+
+        assertThat(ex.getCode()).isEqualTo(ErrorCode.AUTH_CURRENT_PASSWORD_INCORRECT);
+        verify(loginAttempts).record(eq(LoginResult.LOCKED), eq("alice"), eq("u-1"), any(LoginContext.class));
+        verify(passwordEncoder, never()).matches(any(), any());
         verify(userRepository, never()).changePassword(any(), any(), anyInt(), any());
         verifyNoInteractions(adminAuditService);
     }
@@ -260,6 +285,7 @@ class UserAccountServiceTest {
         assertThat(token).isEqualTo("new-token");
         verify(userRepository).changePassword(eq("u-1"), eq("new-hash"), eq(2), any(Instant.class));
         verify(userRepository, never()).save(any());
+        verify(loginAttempts, never()).record(any(), any(), any(), any());
         verifyNoInteractions(eventPublisher);
 
         ArgumentCaptor<Object> newValue = ArgumentCaptor.forClass(Object.class);
@@ -286,6 +312,7 @@ class UserAccountServiceTest {
                 () -> service.changeOwnPassword("OldPass123", "NewPass123"));
 
         assertThat(ex.getCode()).isEqualTo(ErrorCode.AUTH_TOKEN_INVALID);
+        verify(loginAttempts, never()).record(any(), any(), any(), any());
         verifyNoInteractions(jwtTokenHelper, adminAuditService);
     }
 
@@ -303,6 +330,7 @@ class UserAccountServiceTest {
                 .extracting(e -> ((DatiException) e).getCode())
                 .isEqualTo(ErrorCode.INVALID_PARAMETER);
 
+        verify(loginAttempts, never()).record(any(), any(), any(), any());
         verify(userRepository, never()).changePassword(any(), any(), anyInt(), any());
         verify(userRepository, never()).save(any());
         assertThat(stored.getCredentialVersion()).isZero();

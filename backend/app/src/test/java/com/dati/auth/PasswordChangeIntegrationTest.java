@@ -16,6 +16,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.MockMvcPrint;
@@ -29,6 +30,8 @@ import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -69,6 +72,12 @@ class PasswordChangeIntegrationTest {
     @Autowired
     private AdminAuditLogDAO auditLogs;
 
+    @Value("${dati.auth.login-lock.max-failed-attempts:5}")
+    private int maxFailedAttempts;
+
+    @Value("${dati.auth.login-lock.duration-minutes:15}")
+    private long lockDurationMinutes;
+
     @AfterEach
     void clearRequestContext() {
         com.dati.base.RequestContext.clear();
@@ -87,6 +96,8 @@ class PasswordChangeIntegrationTest {
         changePassword(oldWeb, "WrongPass1", "NewPass123")
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("AUTH011"));
+        assertThat(jdbc.queryForObject("select failed_login_count from users where id = ?", Integer.class,
+                target.userId())).isEqualTo(1);
         http.perform(get("/v1/auth/me").header(AUTH, oldWeb)).andExpect(status().isOk());
 
         changePassword(oldWeb, "OldPass123", "Short1")
@@ -95,6 +106,8 @@ class PasswordChangeIntegrationTest {
         changePassword(oldWeb, "OldPass123", "a".repeat(73))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("CM001"));
+        assertThat(jdbc.queryForObject("select failed_login_count from users where id = ?", Integer.class,
+                target.userId())).isEqualTo(1);
         http.perform(get("/v1/auth/me").header(AUTH, oldWeb)).andExpect(status().isOk());
 
         MvcResult changed = changePassword(oldWeb, "OldPass123", "NewPass123")
@@ -105,9 +118,11 @@ class PasswordChangeIntegrationTest {
         assertThat(newToken).isNotEqualTo(target.web().substring("Bearer ".length()));
 
         Map<String, Object> row = jdbc.queryForMap(
-                "select credential_version, must_change_password from users where id = ?", target.userId());
+                "select credential_version, must_change_password, failed_login_count from users where id = ?",
+                target.userId());
         assertThat(row.get("CREDENTIAL_VERSION")).isEqualTo(1);
         assertThat(row.get("MUST_CHANGE_PASSWORD")).isEqualTo(false);
+        assertThat(row.get("FAILED_LOGIN_COUNT")).isEqualTo(0);
 
         http.perform(get("/v1/auth/me").header(AUTH, oldWeb))
                 .andExpect(status().isUnauthorized())
@@ -194,13 +209,105 @@ class PasswordChangeIntegrationTest {
                 target.userId())).isZero();
     }
 
+    @Test
+    @DisplayName("Repeated wrong current passwords from a web session count toward the lock and are logged")
+    void webPasswordChangeFailuresAreCountedLockedAndLogged() throws Exception {
+        Session target = account("OldPass123", false);
+
+        assertPasswordChangeFailuresLockAccount(target.web(), target);
+        assertThat(jdbc.queryForObject("select count(*) from api_key where user_id = ?", Long.class,
+                target.userId())).isOne();
+    }
+
+    @Test
+    @DisplayName("Repeated wrong current passwords from an API key count toward the same lock and are logged")
+    void apiKeyPasswordChangeFailuresAreCountedLockedAndLogged() throws Exception {
+        Session target = account("OldPass123", false);
+
+        assertPasswordChangeFailuresLockAccount(target.api(), target);
+        assertThat(jdbc.queryForObject("select count(*) from api_key where user_id = ?", Long.class,
+                target.userId())).isOne();
+    }
+
+    @Test
+    @DisplayName("An administrator marked for a required password change can change their own password")
+    void administratorWithRequiredPasswordChangeCanChangeOwnPassword() throws Exception {
+        Session admin = account("OldPass123", true, UserRole.ADMIN);
+        http.perform(get("/v1/auth/me").header(AUTH, admin.web()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.role").value("ADMIN"))
+                .andExpect(jsonPath("$.password_change_required").value(true));
+
+        MvcResult changed = changePassword(admin.web(), "OldPass123", "NewPass123")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.token").isNotEmpty())
+                .andReturn();
+        String newToken = JsonPath.read(changed.getResponse().getContentAsString(), "$.token");
+
+        http.perform(get("/v1/auth/me").header(AUTH, "Bearer " + newToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.role").value("ADMIN"))
+                .andExpect(jsonPath("$.password_change_required").value(false));
+        http.perform(get("/v1/auth/me").header(AUTH, admin.web()))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("AUTH002"));
+    }
+
+    private void assertPasswordChangeFailuresLockAccount(String authorization, Session target) throws Exception {
+        Instant before = Instant.now();
+        for (int attempt = 1; attempt <= maxFailedAttempts; attempt++) {
+            changePassword(authorization, "WrongPass" + attempt, "NewPass123")
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("AUTH011"));
+            Map<String, Object> row = jdbc.queryForMap(
+                    "select failed_login_count, locked_until, credential_version from users where id = ?",
+                    target.userId());
+            if (attempt < maxFailedAttempts) {
+                assertThat(((Number) row.get("FAILED_LOGIN_COUNT")).intValue()).isEqualTo(attempt);
+                assertThat(row.get("LOCKED_UNTIL")).isNull();
+            } else {
+                assertThat(((Number) row.get("FAILED_LOGIN_COUNT")).intValue()).isZero();
+                assertThat(row.get("LOCKED_UNTIL")).isNotNull();
+            }
+            assertThat(((Number) row.get("CREDENTIAL_VERSION")).intValue()).isZero();
+            assertThat(loginLogCount(target.userId(), "BAD_PASSWORD")).isEqualTo(attempt);
+        }
+        Instant after = Instant.now();
+        UserPO locked = users.findById(target.userId()).orElseThrow();
+        assertThat(locked.getLockedUntil()).isBetween(
+                before.plus(lockDurationMinutes, ChronoUnit.MINUTES),
+                after.plus(lockDurationMinutes, ChronoUnit.MINUTES));
+
+        changePassword(authorization, "OldPass123", "NewPass123")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("AUTH011"));
+
+        UserPO stillLocked = users.findById(target.userId()).orElseThrow();
+        assertThat(stillLocked.getFailedLoginCount()).isZero();
+        assertThat(stillLocked.getLockedUntil()).isEqualTo(locked.getLockedUntil());
+        assertThat(stillLocked.getCredentialVersion()).isZero();
+        assertThat(loginLogCount(target.userId(), "LOCKED")).isOne();
+        assertThat(auditLogs.findByTargetTypeAndTargetIdOrderByCreatedAtAsc(AuditTargetType.USER, target.userId()))
+                .extracting(AdminAuditLogPO::getAction)
+                .doesNotContain(AuditAction.CHANGE_PASSWORD);
+    }
+
+    private long loginLogCount(String userId, String result) {
+        return jdbc.queryForObject("select count(*) from login_log where user_id = ? and result = ?",
+                Long.class, userId, result);
+    }
+
     private Session account(String password, boolean mustChangePassword) throws Exception {
+        return account(password, mustChangePassword, UserRole.USER);
+    }
+
+    private Session account(String password, boolean mustChangePassword, UserRole role) throws Exception {
         String login = "pw-" + UUID.randomUUID().toString().substring(0, 8);
         String displayName = "Password User " + login.substring(3);
         User user = new User();
         user.setName(login);
         user.setDisplayName(displayName);
-        user.setRole(UserRole.USER);
+        user.setRole(role);
         UserPO saved = users.save(UserMapper.toUserPO(user, passwordEncoder.encode(password)));
         saved.setMustChangePassword(mustChangePassword);
         users.saveAndFlush(saved);

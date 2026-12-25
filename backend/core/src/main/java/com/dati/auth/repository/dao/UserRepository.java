@@ -25,12 +25,15 @@ public interface UserRepository extends JpaRepository<UserPO, String>, JpaSpecif
 
     boolean existsByRole(UserRole role);
 
-    /** Active accounts whose login name or display name contains the keyword, case-insensitively. */
+    /**
+     * Active accounts whose login name or display name contains the keyword, case-insensitively.
+     * The caller escapes LIKE wildcards with {@code !} so the keyword matches literally.
+     */
     @Query("""
         SELECT u FROM UserPO u
         WHERE u.status = :status
-          AND (lower(u.name) LIKE lower(concat('%', :keyword, '%'))
-               OR lower(u.displayName) LIKE lower(concat('%', :keyword, '%')))
+          AND (lower(u.name) LIKE lower(concat('%', :keyword, '%')) ESCAPE '!'
+               OR lower(u.displayName) LIKE lower(concat('%', :keyword, '%')) ESCAPE '!')
         ORDER BY u.name
         """)
     List<UserPO> searchByStatusAndKeyword(@Param("status") UserStatus status,
@@ -69,12 +72,15 @@ public interface UserRepository extends JpaRepository<UserPO, String>, JpaSpecif
     /**
      * Changes the password and bumps the credential version only when the stored version still matches
      * the version the caller verified, so concurrent credential changes do not reuse a version number.
+     * A successful change clears the failed-login count and any lock, matching a successful login.
      */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("""
         UPDATE UserPO u
         SET u.password = :passwordHash,
             u.credentialVersion = u.credentialVersion + 1,
+            u.failedLoginCount = 0,
+            u.lockedUntil = NULL,
             u.mustChangePassword = false,
             u.updatedBy = :userId,
             u.updatedAt = :now

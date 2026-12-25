@@ -223,7 +223,7 @@ class AclServiceTest {
         assertThat(existing.getCreatedBy()).isEqualTo("admin-1");
         assertThat(existing.getUpdatedBy()).isEqualTo("admin-1");
         assertThat(existing.getUpdatedAt()).isAfter(GRANTED_AT);
-        verify(aclDAO).refreshCreatedAt("acl-1");
+        verify(aclDAO).refreshCreatedAt(eq("acl-1"), any(Instant.class));
         ArgumentCaptor<Object> oldValue = ArgumentCaptor.forClass(Object.class);
         ArgumentCaptor<Object> newValue = ArgumentCaptor.forClass(Object.class);
         verify(adminAuditService).record(eq(AuditTargetType.SUBJECT_GRANT), eq("sub-1"), eq("质量管理"),

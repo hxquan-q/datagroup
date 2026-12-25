@@ -560,6 +560,81 @@ class UserAccountIntegrationTest {
                 .isEqualTo(2);
     }
 
+    @Test
+    @DisplayName("Creating an account with an existing login name in another case or with spaces is rejected")
+    void duplicateLoginNameIsRejectedRegardlessOfCaseOrWhitespace() throws Exception {
+        Session admin = account(UserRole.ADMIN);
+        String login = "dup-" + shortId();
+        String userId = createViaApi(admin, login, "Original Person", "USER", null, null, null);
+        long usersBefore = jdbc.queryForObject("select count(*) from users", Long.class);
+        List<AdminAuditLogPO> auditsBefore = auditLogs.findByTargetTypeAndTargetIdOrderByCreatedAtAsc(
+                AuditTargetType.USER, userId);
+        assertThat(auditsBefore).filteredOn(row -> row.getAction() == AuditAction.CREATE).hasSize(1);
+
+        for (String duplicate : List.of(login.toUpperCase(Locale.ROOT), "  " + login + "  ")) {
+            Map<String, Object> request = new LinkedHashMap<>();
+            request.put("name", duplicate);
+            request.put("password", "InitPass123");
+            http.perform(json(post("/v1/users"), request).header(AUTH, admin.web()))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("CM001"));
+        }
+
+        assertThat(jdbc.queryForObject("select count(*) from users", Long.class)).isEqualTo(usersBefore);
+        assertThat(auditLogs.findByTargetTypeAndTargetIdOrderByCreatedAtAsc(AuditTargetType.USER, userId))
+                .filteredOn(row -> row.getAction() == AuditAction.CREATE)
+                .hasSize(1);
+    }
+
+    @Test
+    @DisplayName("The account list treats the built-in all-users group id case-insensitively")
+    void listTreatsBuiltInAllUsersGroupCaseInsensitively() throws Exception {
+        Session admin = account(UserRole.ADMIN);
+        String prefix = "allusers-" + shortId();
+        createViaApi(admin, prefix + "-a", "User A", "USER", null, null, null);
+        createViaApi(admin, prefix + "-b", "User B", "USER", null, null, null);
+
+        http.perform(get("/v1/users").header(AUTH, admin.web())
+                        .param("keyword", prefix).param("group_id", "all_users"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(2));
+    }
+
+    @Test
+    @DisplayName("A blank user group id is rejected and leaves memberships unchanged")
+    void blankGroupIdElementIsRejectedWithoutClearingMemberships() throws Exception {
+        Session admin = account(UserRole.ADMIN);
+        String groupId = createGroup(admin, "空白校验组-" + shortId());
+        String userId = createViaApi(admin, "grp-" + shortId(), "Grouped Person", "USER", null, null,
+                List.of(groupId));
+
+        http.perform(json(put("/v1/users/" + userId), Map.of("group_ids", List.of("")))
+                        .header(AUTH, admin.web()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("CM001"));
+
+        assertThat(jdbc.queryForObject(
+                "select count(*) from user_group_member where user_id = ? and group_id = ?",
+                Long.class, userId, groupId)).isOne();
+    }
+
+    @Test
+    @DisplayName("Account search treats percent and underscore as literal characters")
+    void searchTreatsLikeWildcardsLiterally() throws Exception {
+        Session admin = account(UserRole.ADMIN);
+        String prefix = "esc-" + shortId();
+        accountWithLogin(prefix + "-a", "Escape Person", UserRole.USER, UserStatus.ACTIVE);
+
+        http.perform(get("/v1/users/search").header(AUTH, admin.web())
+                        .param("keyword", prefix + "%"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(0));
+        http.perform(get("/v1/users/search").header(AUTH, admin.web())
+                        .param("keyword", prefix + "_a"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(0));
+    }
+
     private Session account(UserRole role) throws Exception {
         String login = "acc-" + role.name().toLowerCase(Locale.ROOT) + "-" + shortId();
         return accountWithLogin(login, login, role, UserStatus.ACTIVE);

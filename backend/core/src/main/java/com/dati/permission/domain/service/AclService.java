@@ -99,7 +99,7 @@ public class AclService {
         po.setUpdatedAt(now);
         ResourceAclPO saved = aclDAO.save(po);
         if (!isNew) {
-            aclDAO.refreshCreatedAt(saved.getId());
+            aclDAO.refreshCreatedAt(saved.getId(), now);
         }
         adminAuditService.record(AuditTargetType.SUBJECT_GRANT, resourceId, subject.getName(),
                 AuditAction.CREATE, oldValue, grantSnapshot(saved));

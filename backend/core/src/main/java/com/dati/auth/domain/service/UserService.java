@@ -42,7 +42,7 @@ public class UserService {
         if (keyword == null || keyword.isBlank()) {
             return List.of();
         }
-        return userRepository.searchByStatusAndKeyword(UserStatus.ACTIVE, keyword)
+        return userRepository.searchByStatusAndKeyword(UserStatus.ACTIVE, escapeLike(keyword))
                 .stream()
                 .map(po -> {
                     UserBriefVO vo = new UserBriefVO();
@@ -52,6 +52,12 @@ public class UserService {
                     return vo;
                 })
                 .toList();
+    }
+
+    private static String escapeLike(String value) {
+        return value.replace("!", "!!")
+                .replace("%", "!%")
+                .replace("_", "!_");
     }
 
 }
