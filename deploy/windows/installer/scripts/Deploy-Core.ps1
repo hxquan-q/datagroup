@@ -157,10 +157,134 @@ function Stop-DeployService {
     }
 }
 
+function Get-EncryptionKeyFilePath {
+    param([Parameter(Mandatory = $true)][string]$InstallDir)
+    return (Join-Path (Join-Path $InstallDir 'config') '.encryption-key')
+}
+
+function Get-LegacyEncryptionKeyFilePath {
+    param([Parameter(Mandatory = $true)][string]$InstallDir)
+    return (Join-Path (Join-Path (Join-Path (Join-Path $InstallDir 'backend') 'app') 'db') '.encryption-key')
+}
+
+function Resolve-EncryptionKeyFile {
+    param(
+        [Parameter(Mandatory = $true)][string]$InstallDir,
+        [scriptblock]$OnLog = $null
+    )
+    $target = Get-EncryptionKeyFilePath -InstallDir $InstallDir
+    if (Test-Path -LiteralPath $target) {
+        Write-DeployLog -Message "保留现有加密密钥文件：$target" -OnLog $OnLog
+        return $target
+    }
+    $legacy = Get-LegacyEncryptionKeyFilePath -InstallDir $InstallDir
+    if (Test-Path -LiteralPath $legacy) {
+        $configDir = Split-Path -Parent $target
+        if (-not (Test-Path -LiteralPath $configDir)) {
+            New-Item -ItemType Directory -Path $configDir -Force | Out-Null
+        }
+        Copy-Item -LiteralPath $legacy -Destination $target -Force
+        Write-DeployLog -Message "已从旧位置复制加密密钥文件：$target" -OnLog $OnLog
+        return $target
+    }
+    $bytes = New-Object byte[] 32
+    $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+    try {
+        $rng.GetBytes($bytes)
+    } finally {
+        $rng.Dispose()
+    }
+    Write-TextFile -Path $target -Content ([Convert]::ToBase64String($bytes))
+    Write-DeployLog -Message "已生成新的加密密钥文件：$target" -OnLog $OnLog
+    return $target
+}
+
+function Test-PreUpgradeBackupRequired {
+    param(
+        $ExistingState,
+        [Parameter(Mandatory = $true)][string]$DataDir
+    )
+    if ($null -eq $ExistingState) { return $false }
+    if (-not [bool](Get-PropertyValue $ExistingState 'completed' $true)) { return $false }
+    return (Test-Path -LiteralPath (Join-Path (Join-Path $DataDir 'postgres') 'PG_VERSION'))
+}
+
+function Move-PreviousApplication {
+    param(
+        [Parameter(Mandatory = $true)][string]$InstallDir,
+        $ExistingState,
+        [scriptblock]$OnLog = $null
+    )
+    if ($null -eq $ExistingState) { return $null }
+    if (-not [bool](Get-PropertyValue $ExistingState 'completed' $true)) { return $null }
+    $version = [string](Get-PropertyValue $ExistingState 'version' '')
+    $jarName = [string](Get-PropertyValue $ExistingState 'jarName' '')
+    if (-not $jarName -and $version) {
+        $jarName = "dati-app-$version.jar"
+    }
+    if (-not $version -or -not $jarName) { return $null }
+    $appDir = Join-Path $InstallDir 'app'
+    $source = Join-Path $appDir $jarName
+    if (-not (Test-Path -LiteralPath $source)) { return $null }
+    $previousRoot = Join-Path $appDir 'previous'
+    $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
+    $name = "{0}-{1}" -f $version, $stamp
+    $targetDir = Join-Path $previousRoot $name
+    $suffix = 2
+    while (Test-Path -LiteralPath $targetDir) {
+        $targetDir = Join-Path $previousRoot ("{0}-{1}" -f $name, $suffix)
+        $suffix++
+    }
+    New-Item -ItemType Directory -Path $targetDir -Force | Out-Null
+    Move-Item -LiteralPath $source -Destination (Join-Path $targetDir $jarName)
+    Write-DeployLog -Message "旧程序已移到：$targetDir" -OnLog $OnLog
+    return $targetDir
+}
+
+function Backup-DatabaseBeforeUpgrade {
+    param(
+        [Parameter(Mandatory = $true)]$State,
+        [Parameter(Mandatory = $true)][string]$DataDir,
+        [scriptblock]$OnLog = $null
+    )
+    $pgBin = Join-Path ([string]$State.installDir) 'runtime\postgresql\bin'
+    $pgDump = Join-Path $pgBin 'pg_dump.exe'
+    if (-not (Test-Path -LiteralPath $pgDump)) {
+        throw "升级前备份数据库失败：缺少 $pgDump"
+    }
+    $backupsDir = Join-Path $DataDir 'backups'
+    if (-not (Test-Path -LiteralPath $backupsDir)) {
+        New-Item -ItemType Directory -Path $backupsDir -Force | Out-Null
+    }
+    $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
+    $baseName = "dati-pre-{0}-{1}" -f ([string]$State.version), $stamp
+    $target = Join-Path $backupsDir ($baseName + '.dump')
+    $suffix = 2
+    while (Test-Path -LiteralPath $target) {
+        $target = Join-Path $backupsDir ("{0}-{1}.dump" -f $baseName, $suffix)
+        $suffix++
+    }
+    $oldPwd = $env:PGPASSWORD
+    $env:PGPASSWORD = [string]$State.dbPassword
+    try {
+        Write-DeployLog -Message "升级前正在备份数据库到 $target ..." -OnLog $OnLog
+        Invoke-NativeCommand -FilePath $pgDump -Arguments @('-h', '127.0.0.1', '-p', ([string]$State.dbPort), '-U', $script:DbUser, '-Fc', '-f', $target, $script:DbName) -Description '升级前备份数据库' -OnLog $OnLog | Out-Null
+    } finally {
+        if ($null -eq $oldPwd) {
+            Remove-Item Env:\PGPASSWORD -ErrorAction SilentlyContinue
+        } else {
+            $env:PGPASSWORD = $oldPwd
+        }
+    }
+    Write-DeployLog -Message "数据库备份完成：$target" -OnLog $OnLog
+    return $target
+}
+
 function Write-AppConfig {
     param([Parameter(Mandatory = $true)]$State)
     $origin = Get-PublicOrigin -PublicHost ([string]$State.publicHost) -Port ([int]$State.httpPort)
     $dbUrl = "jdbc:postgresql://127.0.0.1:$($State.dbPort)/$($script:DbName)"
+    $spoolDir = Join-Path (Join-Path ([string]$State.installDir) 'data') 'spool'
     $yaml = @"
 # Generated by the XIAOAI Windows deployment package. Re-run the installer to update these values.
 server:
@@ -190,6 +314,7 @@ xiaoai:
 
 dati:
   mcp:
+    log-spool-dir: $(ConvertTo-YamlQuoted $spoolDir)
     endpoint-base-url: $(ConvertTo-YamlQuoted $origin)
     allowed-origins: $(ConvertTo-YamlQuoted $origin)
 "@
@@ -323,6 +448,7 @@ function Initialize-Database {
 function Install-AppService {
     param(
         [Parameter(Mandatory = $true)]$State,
+        [Parameter(Mandatory = $true)][string]$EncryptionKeyFile,
         [scriptblock]$OnLog = $null
     )
     $root = [string]$State.installDir
@@ -348,6 +474,7 @@ function Install-AppService {
         @('Description', 'XIAOAI Data Q&A Platform'),
         @('Start', 'SERVICE_AUTO_START'),
         @('ObjectName', 'NetworkService'),
+        @('AppEnvironmentExtra', "DATI_ENCRYPTION_KEY_FILE=$EncryptionKeyFile"),
         @('DependOnService', $script:PgServiceName),
         @('AppStdout', (Join-Path $root 'logs\app.log')),
         @('AppStderr', (Join-Path $root 'logs\app-error.log')),
@@ -468,11 +595,12 @@ function Invoke-XiaoaiDeploy {
     $logsDir = Join-Path $installDir 'logs'
     $dataDir = Join-Path $installDir 'data'
     $tmpDir = Join-Path $dataDir 'tmp'
+    $spoolDir = Join-Path $dataDir 'spool'
     $scriptsDir = Join-Path $installDir 'scripts'
     $appDir = Join-Path $installDir 'app'
     $runtimeDir = Join-Path $installDir 'runtime'
     $toolsDir = Join-Path $installDir 'tools'
-    foreach ($dir in @($installDir, $configDir, $logsDir, $dataDir, $tmpDir, $scriptsDir, $appDir, $runtimeDir, $toolsDir)) {
+    foreach ($dir in @($installDir, $configDir, $logsDir, $dataDir, $tmpDir, $spoolDir, $scriptsDir, $appDir, $runtimeDir, $toolsDir)) {
         if (-not (Test-Path -LiteralPath $dir)) {
             New-Item -ItemType Directory -Path $dir -Force | Out-Null
         }
@@ -483,9 +611,11 @@ function Invoke-XiaoaiDeploy {
     Set-RestrictedConfigAcl -Path $configDir
     Grant-ServiceModify -Path $dataDir
     Grant-ServiceModify -Path $tmpDir
+    Grant-ServiceModify -Path $spoolDir
     Grant-ServiceModify -Path $logsDir
     Grant-CurrentUserFullControl -Path $dataDir
     Grant-CurrentUserFullControl -Path $tmpDir
+    Grant-CurrentUserFullControl -Path $spoolDir
     Grant-CurrentUserFullControl -Path $logsDir
 
     $existingState = $null
@@ -520,7 +650,7 @@ function Invoke-XiaoaiDeploy {
         }
         $adminPassword = [string]$Options.AdminPassword
         if (-not (Test-ValidAdminPassword $adminPassword)) {
-            throw '管理员密码需要是 8-128 位不含空格的英文、数字和常见符号'
+            throw '管理员密码需要是 8-72 位不含空格的英文、数字和常见符号'
         }
         $dbPort = [int]$Options.DbPort
         if (-not (Test-ValidPort $dbPort)) {
@@ -564,6 +694,10 @@ function Invoke-XiaoaiDeploy {
 
     Send-Progress $OnProgress 8 '停止已有服务'
     Stop-DeployService -Name $script:AppServiceName -Description 'XIAOAI 应用' -OnLog $OnLog -OnPulse $OnPulse
+    if (Test-PreUpgradeBackupRequired -ExistingState $existingState -DataDir $dataDir) {
+        Start-PostgresService -State $state -OnLog $OnLog -OnPulse $OnPulse
+        Backup-DatabaseBeforeUpgrade -State $state -DataDir $dataDir -OnLog $OnLog | Out-Null
+    }
     $needJre = -not (Test-RuntimeMarker -Path (Join-Path $runtimeDir 'jre') -Version ([string]$manifest.jre.version))
     $needPg = -not (Test-RuntimeMarker -Path (Join-Path $runtimeDir 'postgresql') -Version ([string]$manifest.postgresql.version))
     if ($needPg) {
@@ -579,6 +713,8 @@ function Invoke-XiaoaiDeploy {
     }
 
     Send-Progress $OnProgress 18 '复制程序与脚本'
+    $encryptionKeyFile = Resolve-EncryptionKeyFile -InstallDir $installDir -OnLog $OnLog
+    Move-PreviousApplication -InstallDir $installDir -ExistingState $existingState -OnLog $OnLog | Out-Null
     Copy-Item -LiteralPath (Join-Path $packageRoot 'tools\nssm.exe') -Destination (Join-Path $toolsDir 'nssm.exe') -Force
     foreach ($file in @('Common.ps1', 'Manage-Core.ps1', 'Manage-GUI.ps1', 'Start-Silent.ps1')) {
         Copy-Item -LiteralPath (Join-Path (Join-Path $packageRoot 'scripts') $file) -Destination (Join-Path $scriptsDir $file) -Force
@@ -615,7 +751,7 @@ function Invoke-XiaoaiDeploy {
     Initialize-Database -State $state -OnLog $OnLog
 
     Send-Progress $OnProgress 76 '安装应用服务'
-    Install-AppService -State $state -OnLog $OnLog
+    Install-AppService -State $state -EncryptionKeyFile $encryptionKeyFile -OnLog $OnLog
 
     Send-Progress $OnProgress 82 '配置 Windows 防火墙'
     $ruleName = Set-HttpFirewallRule -Port $httpPort -OldRuleName $oldFirewallRule -OnLog $OnLog

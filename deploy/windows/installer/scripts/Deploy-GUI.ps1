@@ -146,7 +146,7 @@ $RegenerateButton.Cursor = [System.Windows.Forms.Cursors]::Hand
 $form.Controls.Add($RegenerateButton)
 
 $UpdateNote = New-Object System.Windows.Forms.Label
-$UpdateNote.Text = '检测到已有部署：保留数据库与登录凭据，仅更新程序和配置。'
+$UpdateNote.Text = '检测到已有部署：保留数据库与登录凭据；更新前自动备份数据库并保留旧程序。'
 $UpdateNote.ForeColor = $colorWarn
 $UpdateNote.Font = New-Object System.Drawing.Font('Microsoft YaHei UI', 9)
 $UpdateNote.AutoSize = $false
@@ -300,7 +300,7 @@ function Update-FormMode {
     if ($script:IsUpdateMode) {
         $completed = [bool](Get-PropertyValue $state 'completed' $true)
         if ($completed) {
-            $UpdateNote.Text = '检测到已有部署：保留数据库与登录凭据，仅更新程序和配置。'
+            $UpdateNote.Text = '检测到已有部署：保留数据库与登录凭据；更新前自动备份数据库并保留旧程序。'
             $DeployButton.Text = '更新部署'
         } else {
             $UpdateNote.Text = '检测到未完成的部署：将沿用已生成的凭据继续完成。'
@@ -367,7 +367,7 @@ function Read-DeployOptionsFromForm {
             throw '管理员账号需要是 1-50 位字母、数字、点、下划线或连字符'
         }
         if (-not (Test-ValidAdminPassword $adminPassword)) {
-            throw '管理员密码需要是 8-128 位不含空格的英文、数字和常见符号'
+            throw '管理员密码需要是 8-72 位不含空格的英文、数字和常见符号'
         }
         if ($dbPort -eq $httpPort) {
             throw 'PostgreSQL 端口与访问端口需要设置成不同端口'

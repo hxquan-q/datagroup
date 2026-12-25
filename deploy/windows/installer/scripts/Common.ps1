@@ -128,7 +128,7 @@ function Test-ValidAdminUser {
 function Test-ValidAdminPassword {
     param([string]$Value)
     if ([string]::IsNullOrEmpty($Value)) { return $false }
-    return ($Value -match '^[\x21-\x7E]{8,128}$')
+    return ($Value -match '^[\x21-\x7E]{8,72}$')
 }
 
 function Test-ValidInstallPath {
