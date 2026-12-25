@@ -268,7 +268,14 @@ if (!baseline) {
     await page.getByText(messages.subject.directory.access.denied, { exact: true }).waitFor();
     assert.equal(await page.getByRole("menuitem", { name: messages.common.edit }).count(), 0);
     await page.keyboard.press("Escape");
-    assert.equal(await menu(stock).evaluate((el) => document.activeElement === el), true);
+    // The dropdown's exit animation delays returning focus to the menu button.
+    const stockMenu = await menu(stock).elementHandle();
+    assert.ok(stockMenu);
+    try {
+      await page.waitForFunction((el) => document.activeElement === el, stockMenu);
+    } finally {
+      await stockMenu.dispose();
+    }
     await menu(routine).click();
     await page.getByText(messages.subject.directory.access.error, { exact: true }).waitFor();
     assert.equal(await page.getByRole("menuitem", { name: messages.common.delete }).count(), 0);
@@ -585,7 +592,14 @@ for (const config of [{ width: 1366 }, { width: 390, mobile: true }]) {
     await entry.press("Escape");
     assert.ok(await create.isVisible());
     assert.equal(await create.getByText("Uncommitted alias", { exact: true }).count(), 0);
-    assert.ok(await add.evaluate((el) => el === document.activeElement));
+    // Cancelling the alias editor focuses the add-alias button after the next render.
+    const addAlias = await add.elementHandle();
+    assert.ok(addAlias);
+    try {
+      await page.waitForFunction((el) => el === document.activeElement, addAlias);
+    } finally {
+      await addAlias.dispose();
+    }
     await add.press("Enter");
     await entry.fill("Inspection");
     await entry.press("Enter");

@@ -452,7 +452,14 @@ test("compact dark workspace keeps history reachable without horizontal overflow
   const search = page.getByRole("searchbox", { name: "Search history" });
   assert.equal(await search.evaluate((el) => el === document.activeElement), true);
   await search.press("Escape");
-  assert.equal(await toggle.evaluate((el) => el === document.activeElement), true);
+  // Closing the history pane moves focus back to the toggle after the next render.
+  const historyToggle = await toggle.elementHandle();
+  assert.ok(historyToggle);
+  try {
+    await page.waitForFunction((el) => document.activeElement === el, historyToggle);
+  } finally {
+    await historyToggle.dispose();
+  }
   assert.equal(await page.locator("main").evaluate((el) => el.scrollWidth <= el.clientWidth), true);
   if (shots) await page.screenshot({ path: path.join(shots, "ask-mobile-dark.png") });
   const options = page.getByRole("button", { name: /^MCP query service/ });

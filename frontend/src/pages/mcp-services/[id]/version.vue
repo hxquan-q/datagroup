@@ -33,6 +33,7 @@ import {
   RELEASE_CARD_ORDER,
   RELEASE_COLLAPSE,
   chooseReleaseLayout,
+  refitReleaseLayout,
   type ReleaseCardHeights,
   type ReleaseCardKey,
 } from "~/components/mcp-service/releaseLayout";
@@ -188,8 +189,11 @@ const changes = computed(() => buildDraftChanges(props.diff));
 
 // The board uses CSS multi-column layout. The browser decides the column break in the same layout
 // pass as any width or content change, so no container height or per-frame measurement can fall
-// behind. The script only chooses the DOM order (left column cards, then right column cards) and
-// lets the last card of the shorter column take the leftover space at its bottom.
+// behind. The script picks the DOM order from the measured card heights (left column cards, then
+// right column cards) and lets the last card of the shorter column take the leftover space at its
+// bottom. While a request is in flight after the first arrangement, the order stays as it is and
+// only the bottom stretch follows the measured heights; crossing the single-column breakpoint
+// always reapplies the layout for the new column count.
 const board = ref<HTMLElement | null>(null);
 const boardReady = ref(false);
 const cardsMounted = ref(false);
@@ -205,6 +209,7 @@ const stretchKey = ref<ReleaseCardKey | null>(null);
 const stretchPx = ref(0);
 const cardEls = new Map<ReleaseCardKey, HTMLElement>();
 let cardObserver: ResizeObserver | undefined;
+let boardObserver: MutationObserver | undefined;
 let disposed = false;
 
 const layoutSettled = computed(
@@ -265,8 +270,8 @@ function restoreBoardFocus(saved: SavedFocus) {
   });
 }
 
-function applyMeasuredLayout() {
-  if (disposed || !layoutSettled.value || !cardsMounted.value) return;
+function applyMeasuredLayout(reorder: boolean) {
+  if (disposed || !cardsMounted.value) return;
   const heights = {} as ReleaseCardHeights;
   for (const key of RELEASE_CARD_ORDER) {
     const card = cardEls.get(key);
@@ -276,7 +281,11 @@ function applyMeasuredLayout() {
   const width = board.value?.getBoundingClientRect().width ?? 0;
   const single = width < RELEASE_COLLAPSE;
   if (single !== singleColumn.value) singleColumn.value = single;
-  const next = chooseReleaseLayout(heights, single);
+  // A refresh keeps the current card order; a settled measurement or a breakpoint crossing picks
+  // a new order.
+  const next = reorder
+    ? chooseReleaseLayout(heights, single)
+    : refitReleaseLayout(heights, orderedKeys.value, single);
   const orderChanged = next.order.some((key, index) => orderedKeys.value[index] !== key);
   const savedFocus = orderChanged ? captureBoardFocus() : undefined;
   for (const key of RELEASE_CARD_ORDER) cardNatural[key] = heights[key];
@@ -294,14 +303,15 @@ function updateLayout() {
   const width = boardEl.getBoundingClientRect().width;
   if (width <= 0) return;
   const single = width < RELEASE_COLLAPSE;
-  if (single !== singleColumn.value) singleColumn.value = single;
-  if (!layoutSettled.value) return;
+  const breakpointChanged = single !== singleColumn.value;
+  if (breakpointChanged) singleColumn.value = single;
   if (!cardsMounted.value) {
+    if (!layoutSettled.value) return;
     cardsMounted.value = true;
-    void nextTick(applyMeasuredLayout);
+    void nextTick(() => applyMeasuredLayout(true));
     return;
   }
-  applyMeasuredLayout();
+  applyMeasuredLayout(layoutSettled.value || breakpointChanged);
 }
 
 function setCardElement(key: ReleaseCardKey, target: Element | ComponentPublicInstance | null) {
@@ -340,7 +350,19 @@ watch(
 
 onMounted(() => {
   cardObserver = new ResizeObserver(() => updateLayout());
-  if (board.value) cardObserver.observe(board.value);
+  // Content changes inside the board refit the bottom stretch in the microtask after the DOM
+  // update, before the next frame is painted.
+  boardObserver = new MutationObserver(() => updateLayout());
+  if (board.value) {
+    cardObserver.observe(board.value);
+    boardObserver.observe(board.value, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+      attributes: true,
+      attributeFilter: ["style", "class"],
+    });
+  }
   for (const el of cardEls.values()) cardObserver.observe(el);
   updateLayout();
 });
@@ -349,6 +371,8 @@ onBeforeUnmount(() => {
   disposed = true;
   cardObserver?.disconnect();
   cardObserver = undefined;
+  boardObserver?.disconnect();
+  boardObserver = undefined;
   cardEls.clear();
 });
 

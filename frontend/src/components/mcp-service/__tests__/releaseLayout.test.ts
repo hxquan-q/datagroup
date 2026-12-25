@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { RELEASE_CARD_ORDER, chooseReleaseLayout, type ReleaseCardHeights } from "../releaseLayout";
+import {
+  RELEASE_CARD_ORDER,
+  chooseReleaseLayout,
+  refitReleaseLayout,
+  type ReleaseCardHeights,
+  type ReleaseCardKey,
+} from "../releaseLayout";
 
 const heights = (preflight: number, changes: number, history: number, access: number) =>
   ({ preflight, changes, history, access }) as ReleaseCardHeights;
@@ -65,5 +71,39 @@ describe("release card column layout", () => {
       "changes",
       "history",
     ]);
+  });
+
+  it("keeps the current order and recomputes the stretch from the measured heights", () => {
+    const order: ReleaseCardKey[] = ["preflight", "history", "changes", "access"];
+    const settled = refitReleaseLayout(heights(460.81, 588.44, 307.94, 185.94), order, false);
+    expect(settled.order).toEqual(order);
+    expect(settled.stretchKey).toBe("history");
+    expect(settled.stretchPx).toBeCloseTo(5.63, 2);
+
+    const checking = refitReleaseLayout(heights(433.81, 588.44, 307.94, 185.94), order, false);
+    expect(checking.order).toEqual(order);
+    expect(checking.stretchKey).toBe("history");
+    expect(checking.stretchPx).toBeCloseTo(32.63, 2);
+  });
+
+  it("keeps the current order without stretch when its best split exceeds 128px", () => {
+    const order: ReleaseCardKey[] = ["preflight", "changes", "access", "history"];
+    const layout = refitReleaseLayout(heights(460.81, 280.44, 2376.94, 185.94), order, false);
+    expect(layout.order).toEqual(order);
+    expect(layout.stretchKey).toBeNull();
+    expect(layout.stretchPx).toBe(0);
+  });
+
+  it("uses the fixed order without stretch for a single column", () => {
+    const layout = refitReleaseLayout(
+      heights(460.81, 588.44, 307.94, 185.94),
+      ["preflight", "history", "changes", "access"],
+      true,
+    );
+    expect(layout).toEqual({
+      order: RELEASE_CARD_ORDER,
+      stretchKey: null,
+      stretchPx: 0,
+    });
   });
 });

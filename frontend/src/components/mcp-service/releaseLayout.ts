@@ -60,3 +60,37 @@ export function chooseReleaseLayout(
     stretchPx,
   };
 }
+
+/* Keeps an existing two-column order and refits its bottom stretch to the current heights.
+   The order is split at the column break whose column heights are closest; ties prefer the
+   break that fills more cards into the left column, matching the browser's column fill.
+   A single-column board keeps the fixed card order without stretch. */
+export function refitReleaseLayout(
+  heights: ReleaseCardHeights,
+  order: ReleaseCardKey[],
+  singleColumn: boolean,
+): ReleaseLayout {
+  if (singleColumn) return { order: [...RELEASE_CARD_ORDER], stretchKey: null, stretchPx: 0 };
+  let best: { left: ReleaseCardKey[]; right: ReleaseCardKey[]; diff: number } | undefined;
+  for (let end = 1; end < order.length; end++) {
+    const left = order.slice(0, end);
+    const right = order.slice(end);
+    const diff = Math.abs(columnHeight(left, heights) - columnHeight(right, heights));
+    if (
+      !best ||
+      diff < best.diff - 0.01 ||
+      (Math.abs(diff - best.diff) <= 0.01 && left.length > best.left.length)
+    ) {
+      best = { left, right, diff };
+    }
+  }
+  if (!best) return { order: [...order], stretchKey: null, stretchPx: 0 };
+  const shorter =
+    columnHeight(best.left, heights) <= columnHeight(best.right, heights) ? best.left : best.right;
+  const stretchPx = best.diff <= RELEASE_STRETCH_LIMIT ? best.diff : 0;
+  return {
+    order: [...best.left, ...best.right],
+    stretchKey: stretchPx > 0 ? shorter[shorter.length - 1] : null,
+    stretchPx,
+  };
+}

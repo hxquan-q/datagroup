@@ -428,7 +428,14 @@ for (const { width, locale, messages } of [
     await aliasInput.press("Escape");
     await add.waitFor();
     assert.equal(await aliases.getByText("Cancel this alias", { exact: true }).count(), 0);
-    assert.ok(await add.evaluate((el) => document.activeElement === el));
+    // Cancelling the alias editor focuses the add-alias button after the next render.
+    const addAlias = await add.elementHandle();
+    assert.ok(addAlias);
+    try {
+      await page.waitForFunction((el) => document.activeElement === el, addAlias);
+    } finally {
+      await addAlias.dispose();
+    }
     await add.press("Enter");
     await aliasInput.fill("Accepted keyboard alias");
     await aliasInput.press("Enter");
