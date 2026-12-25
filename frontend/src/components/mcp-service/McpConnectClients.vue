@@ -12,7 +12,13 @@ import { Input } from "~/components/ui/input";
 import { Skeleton } from "~/components/ui/skeleton";
 import { useMcpServiceAccess } from "~/composables/useMcpServiceAccess";
 import { mcpDirectoryLocation } from "~/utils/mcp-directory";
-import { clients, clientSetup, resolveConnection, serviceKeyEnv } from "./clientConnection";
+import {
+  clients,
+  clientSetup,
+  resolveConnection,
+  serviceKeyEnv,
+  type Client,
+} from "./clientConnection";
 import { MCP_OVERVIEW_ANCHORS, focusMcpOverviewDestination } from "./mcp-overview-destinations";
 import { connectionReturnToToolGuide } from "./mcp-tool-discovery-route";
 import type { ToolDraftAccess } from "./tool-draft-access";
@@ -80,10 +86,13 @@ watch(serviceKey, () => (revealed.value = false));
 const env = computed(() => (props.service ? serviceKeyEnv(props.service.code) : ""));
 
 const selected = ref<string>(clients[0].key);
-const clientTabs = clients.map(({ key, label }) => ({ key, label }));
-const active = computed(
-  () => clients.find((client) => client.key === selected.value) ?? clients[0],
-);
+const clientLabel = (key: Client) => t(`mcpService.connect.clients.${key}`);
+const clientTabs = computed(() => clients.map(({ key }) => ({ key, label: clientLabel(key) })));
+const active = computed(() => {
+  const client = clients.find((client) => client.key === selected.value) ?? clients[0];
+  return { ...client, label: clientLabel(client.key) };
+});
+const workbuddy = computed(() => active.value.key.startsWith("workbuddy"));
 const setup = computed(() =>
   clientSetup(
     connection.value,
@@ -266,10 +275,10 @@ watch(
                   t(
                     inlineKey
                       ? "mcpService.connect.inlineKeyHint"
-                      : "mcpService.connect.keyEnvHint",
-                    {
-                      env,
-                    },
+                      : workbuddy
+                        ? "mcpService.connect.workbuddyKeyHint"
+                        : "mcpService.connect.keyEnvHint",
+                    { env },
                   )
                 }}
               </p>
@@ -278,7 +287,14 @@ watch(
               {{ t("mcpService.configuration.checking") }}
             </p>
             <p v-else class="connect-hint">
-              {{ t("mcpService.connect.keyFromManager", { env }) }}
+              {{
+                t(
+                  workbuddy
+                    ? "mcpService.connect.workbuddyKeyFromManager"
+                    : "mcpService.connect.keyFromManager",
+                  { env },
+                )
+              }}
             </p>
           </li>
 
@@ -368,6 +384,15 @@ watch(
                     :copy-label="t('mcpService.accessConfig.copyConfig')"
                   />
                   <p class="connect-hint">{{ t("mcpService.accessConfig.mergeHint") }}</p>
+                  <p v-if="workbuddy" class="connect-hint">
+                    {{
+                      t(
+                        active.key === "workbuddy-intl"
+                          ? "mcpService.connect.workbuddyIntlHint"
+                          : "mcpService.connect.workbuddyHint",
+                      )
+                    }}
+                  </p>
                 </template>
                 <a
                   class="surface-link w-fit"

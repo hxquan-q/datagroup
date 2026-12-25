@@ -199,10 +199,15 @@ const trendOption = computed<EChartsCoreOption>(() => {
       formatter: (params: any) => {
         const items = Array.isArray(params) ? params : [params];
         const lines = items.map((item) => {
-          const suffix = item.seriesType === "line" ? "%" : "";
-          const value = item.value == null ? "-" : `${item.value}${suffix}`;
+          const value = item.value == null ? "-" : String(item.value);
           return `${item.marker}${escapeHtml(String(item.seriesName ?? ""))}: ${value}`;
         });
+        const day = trend[items[0]?.dataIndex];
+        if (day) {
+          const rate =
+            day.total_calls > 0 && day.success_rate != null ? `${day.success_rate}%` : "—";
+          lines.push(`${escapeHtml(successRateLabel)}: ${rate}`);
+        }
         return [escapeHtml(items[0]?.axisValue || ""), ...lines].join("<br/>");
       },
     },
@@ -213,19 +218,10 @@ const trendOption = computed<EChartsCoreOption>(() => {
         formatter: (value: string) => value.slice(5),
       },
     },
-    yAxis: [
-      {
-        type: "value",
-        minInterval: 1,
-      },
-      {
-        type: "value",
-        min: 0,
-        max: 100,
-        axisLabel: { formatter: "{value}%" },
-        splitLine: { show: false },
-      },
-    ],
+    yAxis: {
+      type: "value",
+      minInterval: 1,
+    },
     series: [
       {
         name: t("mcpService.stats.successCount"),
@@ -242,16 +238,6 @@ const trendOption = computed<EChartsCoreOption>(() => {
         barMaxWidth: 18,
         data: trend.map((item) => item.failed_calls),
         itemStyle: { color: colors.danger, borderRadius: [3, 3, 0, 0] },
-      },
-      {
-        name: successRateLabel,
-        type: "line",
-        yAxisIndex: 1,
-        smooth: true,
-        symbolSize: 5,
-        data: trend.map((item) => item.success_rate),
-        lineStyle: { width: 2, color: colors.primary },
-        itemStyle: { color: colors.primary },
       },
     ],
   };
@@ -449,7 +435,7 @@ watch(
           </StatusBadge>
         </div>
         <div class="metric-value font-semibold">
-          {{ `${stats.success_rate}%` }}
+          {{ stats.total_calls > 0 ? `${stats.success_rate}%` : "—" }}
         </div>
       </WorkSurface>
 
@@ -473,7 +459,7 @@ watch(
         <div v-if="!stats?.daily_trend?.length" class="py-6">
           <el-empty :description="t('mcpService.stats.emptyStats')" :image-size="60" />
         </div>
-        <BaseChart v-else :option="trendOption" variant="bar-line" height="280px" />
+        <BaseChart v-else :option="trendOption" variant="bar" height="280px" />
       </WorkSurface>
 
       <!-- Tool Distribution -->

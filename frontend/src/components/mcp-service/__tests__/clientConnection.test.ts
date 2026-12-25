@@ -24,6 +24,37 @@ describe("service key variable", () => {
 });
 
 describe("external MCP onboarding", () => {
+  it("lists the WorkBuddy clients first with their config file paths", () => {
+    expect(clients.slice(0, 2).map(({ key, file }) => ({ key, file }))).toEqual([
+      { key: "workbuddy", file: "~/.workbuddy/mcp.json" },
+      { key: "workbuddy-intl", file: "~/.workbuddy-ai/mcp.json" },
+    ]);
+  });
+
+  it.each(["workbuddy", "workbuddy-intl"] as const)(
+    "writes a streamableHttp config with the service key in the header for %s",
+    (client) => {
+      expect(JSON.parse(clientSetup(published, client).config!)).toEqual({
+        mcpServers: {
+          "sales_sc-1": {
+            type: "streamableHttp",
+            url: absolute,
+            headers: { Authorization: "Bearer <SERVICE_KEY>" },
+          },
+        },
+      });
+      expect(JSON.parse(clientSetup(published, client, key).config!)).toEqual({
+        mcpServers: {
+          "sales_sc-1": {
+            type: "streamableHttp",
+            url: absolute,
+            headers: { Authorization: `Bearer ${key}` },
+          },
+        },
+      });
+    },
+  );
+
   it("preserves a reverse-proxy prefix and exports a Codex env reference, not a key", () => {
     expect(clientSetup(published, "codex").config).toBe(
       [

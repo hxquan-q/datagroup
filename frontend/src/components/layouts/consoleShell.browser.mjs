@@ -237,7 +237,7 @@ test("1024 rail leaves content room and header menus work by keyboard", async (t
   await page.keyboard.press("Enter");
   await page.getByRole("menuitem", { name: i18n.apiKeys.title }).waitFor();
   await page.keyboard.press("Escape");
-  assert.equal(await menu.evaluate((el) => el === document.activeElement), true);
+  await page.waitForFunction((el) => document.activeElement === el, await menu.elementHandle());
   await fits(page);
   assert.deepEqual(errors, []);
 });

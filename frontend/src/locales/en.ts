@@ -1990,6 +1990,24 @@ export default {
       claudeProjectHint:
         "To share it with your team, add this entry to .mcp.json in the project root; Claude Code expands the variable at startup.",
       httpHint: "Lists the live tools without running a query.",
+      clients: {
+        workbuddy: "WorkBuddy",
+        "workbuddy-intl": "WorkBuddy International",
+        cursor: "Cursor",
+        vscode: "VS Code",
+        claude: "Claude Code",
+        codex: "Codex",
+        dify: "Dify",
+        http: "HTTP / curl",
+      },
+      workbuddyKeyHint:
+        "The header in the configuration below uses <SERVICE_KEY> as a placeholder. Replace it with the service key above, or select “Put the key in the snippets” to generate a complete configuration.",
+      workbuddyKeyFromManager:
+        "A service manager holds the service key. Ask them for it, then replace <SERVICE_KEY> in the configuration below.",
+      workbuddyHint:
+        "After saving, trust and enable this service in WorkBuddy’s custom connectors.",
+      workbuddyIntlHint:
+        "After saving, trust and enable this service in WorkBuddy’s custom connectors; for the international edition, use the mcp.json path the app opens in its configuration editor.",
       dify: {
         steps:
           "In Dify, add an MCP server under Integrations → Tools → MCP with the values below; add the header under Advanced options → Custom headers.",

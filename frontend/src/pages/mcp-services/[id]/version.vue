@@ -434,9 +434,15 @@ const statusTone = computed<StatusTone>(() =>
 
 <style scoped>
 .release-stack {
-  display: grid;
+  display: flex;
   min-width: 0;
+  flex-direction: column;
   gap: 16px;
+}
+
+/* The first card in each stack takes the leftover height so both columns end on the same edge. */
+.release-stack > :first-child {
+  flex: 1 0 auto;
 }
 
 .release-note {

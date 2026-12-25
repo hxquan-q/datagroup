@@ -1899,6 +1899,23 @@ export default {
       claudeProjectHint:
         "要与团队共享，把下面的条目写入项目根目录的 .mcp.json，Claude Code 启动时展开其中的变量。",
       httpHint: "列出线上工具，不执行查询。",
+      clients: {
+        workbuddy: "WorkBuddy",
+        "workbuddy-intl": "WorkBuddy 国际版",
+        cursor: "Cursor",
+        vscode: "VS Code",
+        claude: "Claude Code",
+        codex: "Codex",
+        dify: "Dify",
+        http: "HTTP / curl",
+      },
+      workbuddyKeyHint:
+        "下方配置的请求头以 <SERVICE_KEY> 占位。粘贴后替换成上面的服务密钥，或勾选「片段中填入密钥」直接生成完整配置。",
+      workbuddyKeyFromManager:
+        "服务密钥由服务管理员保管。向其索取后，替换下方配置中的 <SERVICE_KEY>。",
+      workbuddyHint: "保存后在 WorkBuddy 的自定义连接器里信任并启用这个服务。",
+      workbuddyIntlHint:
+        "保存后在 WorkBuddy 的自定义连接器里信任并启用这个服务；国际版的配置文件路径以软件内打开的 mcp.json 为准。",
       dify: {
         steps:
           "在 Dify 的「集成 → 工具 → MCP」添加 MCP 服务器，填写下列内容；请求头在「高级选项 → 自定义请求头」中添加。",

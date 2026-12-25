@@ -3,8 +3,9 @@
  * The single source of column templates for multi-column workspaces.
  *
  * A page passes its tracks and never writes `grid-template-columns` itself, so every
- * workspace shares one set of breakpoints and one row behaviour. Columns keep their natural
- * height and start at the top: a short panel beside a tall one ends where its content ends.
+ * workspace shares one set of breakpoints and one row behaviour. Columns fill the row
+ * height so side-by-side panels share one bottom edge; a column that stacks several panels
+ * decides itself how its rows use the extra height.
  *
  * A child spans columns with `data-span`:
  * - `full` covers every column;
@@ -54,7 +55,7 @@ const tracks = (list: string[]) => list.join(" ");
 .workspace-columns-grid {
   display: grid;
   min-width: 0;
-  align-items: start;
+  align-items: stretch;
   gap: var(--workspace-columns-gap);
   grid-template-columns: var(--workspace-columns);
 }

@@ -1,4 +1,6 @@
 // Client formats:
+// WorkBuddy https://www.workbuddy.cn/docs/workbuddy/From-Beginner-to-Expert-Guide/Function-Description/MCP-Guide
+//   and https://www.codebuddy.ai/docs/zh/workbuddy/From-Beginner-to-Expert-Guide/Function-Description/MCP-Guide
 // Cursor https://cursor.com/docs/context/mcp and https://cursor.com/docs/context/mcp/install-links
 // VS Code https://code.visualstudio.com/docs/agents/reference/mcp-configuration
 //   and https://code.visualstudio.com/api/extension-guides/ai/mcp#create-an-mcp-installation-or-lookup-url
@@ -11,38 +13,42 @@ import type { McpServiceVO } from "~/api/mcp-service";
 export const MCP_PROTOCOL_VERSION = "2025-11-25";
 export const clients = [
   {
+    key: "workbuddy",
+    file: "~/.workbuddy/mcp.json",
+    docs: "https://www.workbuddy.cn/docs/workbuddy/From-Beginner-to-Expert-Guide/Function-Description/MCP-Guide",
+  },
+  {
+    key: "workbuddy-intl",
+    file: "~/.workbuddy-ai/mcp.json",
+    docs: "https://www.codebuddy.ai/docs/zh/workbuddy/From-Beginner-to-Expert-Guide/Function-Description/MCP-Guide",
+  },
+  {
     key: "cursor",
-    label: "Cursor",
     file: "~/.cursor/mcp.json",
     docs: "https://cursor.com/docs/context/mcp",
   },
   {
     key: "vscode",
-    label: "VS Code",
     file: ".mcp.json",
     docs: "https://code.visualstudio.com/docs/agents/reference/mcp-configuration",
   },
   {
     key: "claude",
-    label: "Claude Code",
     file: ".mcp.json",
     docs: "https://code.claude.com/docs/en/mcp",
   },
   {
     key: "codex",
-    label: "Codex",
     file: "~/.codex/config.toml",
     docs: "https://developers.openai.com/codex/mcp",
   },
   {
     key: "dify",
-    label: "Dify",
     file: undefined,
     docs: "https://docs.dify.ai/en/self-host/use-dify/workspace/tools",
   },
   {
     key: "http",
-    label: "HTTP / curl",
     file: undefined,
     docs: "https://modelcontextprotocol.io/specification/2025-11-25/basic/transports",
   },
@@ -139,11 +145,14 @@ const editorEnv: EnvReference = (env) => "${env:" + env + "}";
 const shellQuote = (value: string) => "'" + value.replace(/'/g, "'\\''") + "'";
 /** A double-quoted header whose key the shell reads from the environment variable. */
 const shellEnvHeader = (env: string) => `"Authorization: Bearer $${env}"`;
+/** WorkBuddy does not document environment-variable expansion, so an omitted key stays visible. */
+const workbuddyKeyPlaceholder = "Bearer <SERVICE_KEY>";
 const json = (value: unknown) => JSON.stringify(value, null, 2);
 
 /**
  * Builds the client setup for a ready connection. Without `key` every credential is a reference
- * to the service's environment variable; with `key` the plaintext key is written in place.
+ * to the service's environment variable, except WorkBuddy, which receives a placeholder.
+ * With `key` the plaintext key is written in place.
  */
 export function clientSetup(connection: Connection, client: Client, key?: string): ClientSetup {
   if (connection.state !== "ready") return {};
@@ -151,6 +160,19 @@ export function clientSetup(connection: Connection, client: Client, key?: string
   const env = serviceKeyEnv(code);
   const bearer = (reference: EnvReference) => "Bearer " + (key ?? reference(env));
   switch (client) {
+    case "workbuddy":
+    case "workbuddy-intl":
+      return {
+        config: json({
+          mcpServers: {
+            [code]: {
+              type: "streamableHttp",
+              url,
+              headers: { Authorization: key ? "Bearer " + key : workbuddyKeyPlaceholder },
+            },
+          },
+        }),
+      };
     case "cursor": {
       const server = { url, headers: { Authorization: bearer(editorEnv) } };
       const config = encodeURIComponent(btoa(JSON.stringify(server)));
