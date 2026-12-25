@@ -116,19 +116,13 @@ public class AssistantConfigController {
         return normalized;
     }
 
-    private void requireAdmin() {
-        if (!permissionService.isAdmin(RequestContext.getUser())) {
-            throw new DatiException(ErrorCode.PERMISSION_DENIED);
-        }
-    }
-
     private ProviderVO toVO(AssistantProviderPO po) {
         return new ProviderVO(po.getId(), po.getName(), po.getBaseUrl(),
             AssistantConfigService.maskKey(EncryptionUtils.decrypt(po.getApiKey())),
             Boolean.TRUE.equals(po.getEnabled()), po.getDescription());
     }
 
-    /** Whether the current user may manage the assistant. Open to any authenticated user. */
+    /** Reports whether the current user may manage the assistant. */
     @GetMapping("/access")
     public Map<String, Boolean> access() {
         return Map.of("admin", permissionService.isAdmin(RequestContext.getUser()));
@@ -136,13 +130,11 @@ public class AssistantConfigController {
 
     @GetMapping("/providers")
     public List<ProviderVO> providers() {
-        requireAdmin();
         return providerDAO.findByDeletedFalseOrderByCreatedAtAsc().stream().map(this::toVO).toList();
     }
 
     @PostMapping("/providers")
     public IdResponse createProvider(@RequestBody ProviderRequest request) {
-        requireAdmin();
         AssistantProviderPO po = new AssistantProviderPO();
         po.setName(request.name());
         po.setBaseUrl(request.base_url());
@@ -155,7 +147,6 @@ public class AssistantConfigController {
     @PutMapping("/providers/{id}")
     @Transactional
     public IdResponse updateProvider(@PathVariable String id, @RequestBody ProviderRequest request) {
-        requireAdmin();
         AssistantProviderPO po = providerDAO.findById(id)
             .orElseThrow(() -> new DatiException(ErrorCode.SM_ASSISTANT_INVALID_DRAFT, "provider not found"));
         if (request.name() != null) {
@@ -186,7 +177,6 @@ public class AssistantConfigController {
 
     @DeleteMapping("/providers/{id}")
     public void deleteProvider(@PathVariable String id) {
-        requireAdmin();
         AssistantProviderPO po = providerDAO.findById(id)
             .orElseThrow(() -> new DatiException(ErrorCode.SM_ASSISTANT_INVALID_DRAFT, "provider not found"));
         po.setDeleted(true);
@@ -199,7 +189,6 @@ public class AssistantConfigController {
 
     @PostMapping("/providers/{id}/test")
     public TestResponse testProvider(@PathVariable String id) {
-        requireAdmin();
         AssistantProviderPO po = providerDAO.findById(id)
             .orElseThrow(() -> new DatiException(ErrorCode.SM_ASSISTANT_INVALID_DRAFT, "provider not found"));
         List<String> models = configService.fetchRemoteModels(po.getBaseUrl(), EncryptionUtils.decrypt(po.getApiKey()));
@@ -218,7 +207,6 @@ public class AssistantConfigController {
 
     @GetMapping("/models")
     public List<ModelVO> models() {
-        requireAdmin();
         return modelDAO.findByDeletedFalse().stream().map(this::toVO).toList();
     }
 
@@ -233,7 +221,6 @@ public class AssistantConfigController {
     @PatchMapping("/models/{id}")
     @Transactional
     public ModelVO updateModel(@PathVariable String id, @RequestBody ModelPatch request) {
-        requireAdmin();
         var model = findModel(id);
         var efforts = AssistantConfigService.allowedEfforts(model);
         if (request.reasoningEfforts != null) {
@@ -258,7 +245,6 @@ public class AssistantConfigController {
 
     @PostMapping("/models")
     public IdResponse createModel(@RequestBody ModelRequest request) {
-        requireAdmin();
         if (request.provider_id() == null || request.provider_id().isBlank()
                 || request.model_name() == null || request.model_name().isBlank()) {
             throw new DatiException(ErrorCode.INVALID_PARAMETER, "provider_id and model_name are required");
@@ -289,7 +275,6 @@ public class AssistantConfigController {
     @PostMapping("/models/{id}/default")
     @Transactional
     public IdResponse setDefault(@PathVariable String id) {
-        requireAdmin();
         var target = findModel(id);
         if (!Boolean.TRUE.equals(target.getEnabled())) {
             throw new DatiException(ErrorCode.INVALID_PARAMETER, "model is disabled");
@@ -304,7 +289,6 @@ public class AssistantConfigController {
 
     @DeleteMapping("/models/{id}")
     public void deleteModel(@PathVariable String id) {
-        requireAdmin();
         var model = findModel(id);
         model.setDeleted(true);
         modelDAO.save(model);
@@ -322,7 +306,6 @@ public class AssistantConfigController {
 
     @GetMapping("/settings")
     public AssistantSettingsVO settings(@RequestParam(name = "scope", defaultValue = "chat") AssistantMode scope) {
-        requireAdmin();
         AssistantSettingsPO po = configService.loadOrCreateSettings(scope);
         AssistantConfigService.BehaviorSettings behavior = configService.behavior(scope);
         AssistantConfigService.EffectiveConfig effective = configService.resolveChat(null, null).config();
@@ -333,7 +316,6 @@ public class AssistantConfigController {
     @PutMapping("/settings")
     public void updateSettings(@RequestParam(name = "scope", defaultValue = "chat") AssistantMode scope,
                                @RequestBody AssistantSettingsRequest request) {
-        requireAdmin();
         AssistantSettingsPO po = configService.loadOrCreateSettings(scope);
         po.setSystemPrompt(request.system_prompt());
         po.setTimeoutSeconds(request.timeout_seconds());

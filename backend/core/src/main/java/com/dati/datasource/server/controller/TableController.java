@@ -3,6 +3,7 @@ package com.dati.datasource.server.controller;
 import com.dati.base.pojo.IdResponse;
 import com.dati.base.pojo.PageReq;
 import com.dati.base.pojo.PageResponse;
+import com.dati.config.Interceptor.OpenToUsers;
 import jakarta.validation.Valid;
 import com.dati.datasource.domain.service.TableService;
 import com.dati.datasource.server.assembler.TableAssembler;
@@ -35,6 +36,7 @@ public class TableController {
         return tableAssembler.toPageResponse(tableService.getTables(pageReq, datasourceId, keyword));
     }
 
+    @OpenToUsers
     @GetMapping("/tables/{tableId}")
     public TableInfoVO getTable(@PathVariable String datasourceId, @PathVariable String tableId) {
         return tableAssembler.toTableInfoVO(tableService.getTable(datasourceId, tableId));

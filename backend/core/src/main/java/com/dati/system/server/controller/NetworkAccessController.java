@@ -1,8 +1,6 @@
 package com.dati.system.server.controller;
 
 import com.dati.base.RequestContext;
-import com.dati.base.exception.DatiException;
-import com.dati.base.exception.ErrorCode;
 import com.dati.permission.domain.service.PermissionService;
 import com.dati.system.domain.service.McpConnectivityProbe;
 import com.dati.system.domain.service.NetworkAccessService;
@@ -41,25 +39,16 @@ public class NetworkAccessController {
 
     @GetMapping
     public Settings get() {
-        requireAdmin();
         return settings.get();
     }
 
     @PutMapping
     public Settings save(@RequestBody SettingsRequest request) {
-        requireAdmin();
         return settings.save(request.publicBaseUrl(), request.accessScope());
     }
 
     @PostMapping("/check/{code}")
     public McpConnectivityProbe.Result check(@PathVariable String code) {
-        requireAdmin();
         return probe.check(code);
-    }
-
-    private void requireAdmin() {
-        if (!access().admin()) {
-            throw new DatiException(ErrorCode.PERMISSION_DENIED);
-        }
     }
 }

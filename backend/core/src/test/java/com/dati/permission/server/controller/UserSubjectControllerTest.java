@@ -1,23 +1,26 @@
 package com.dati.permission.server.controller;
 
-import com.dati.base.exception.DatiException;
-import com.dati.base.exception.ErrorCode;
+import com.dati.auth.authentication.User;
+import com.dati.auth.domain.model.UserRole;
+import com.dati.auth.domain.service.AuthenticationService;
 import com.dati.permission.domain.service.AclService;
-import com.dati.permission.domain.service.PermissionService;
 import com.dati.permission.server.pojo.UserSubjectSourceVO;
 import com.dati.permission.server.pojo.UserSubjectVO;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.http.HttpHeaders;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.util.List;
+import java.util.Optional;
 
-import static org.mockito.Mockito.doThrow;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -38,7 +41,12 @@ class UserSubjectControllerTest {
     private AclService aclService;
 
     @MockitoBean
-    private PermissionService permissionService;
+    private AuthenticationService authenticationService;
+
+    @BeforeEach
+    void setUp() {
+        when(authenticationService.authenticate(any())).thenReturn(Optional.of(user(UserRole.ADMIN)));
+    }
 
     @Test
     void listReturnsSubjectsWithSources() throws Exception {
@@ -56,7 +64,7 @@ class UserSubjectControllerTest {
         subject.setSources(List.of(personal, group));
         when(aclService.listUserSubjects("u-1")).thenReturn(List.of(subject));
 
-        mockMvc.perform(get("/v1/users/u-1/subjects"))
+        mockMvc.perform(get("/v1/users/u-1/subjects").header(HttpHeaders.AUTHORIZATION, "Bearer test"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].subject_id").value("sub-1"))
                 .andExpect(jsonPath("$[0].subject_name").value("质量管理"))
@@ -65,17 +73,24 @@ class UserSubjectControllerTest {
                 .andExpect(jsonPath("$[0].sources[0].principal_name").value("Bob"))
                 .andExpect(jsonPath("$[0].sources[1].principal_type").value("GROUP"))
                 .andExpect(jsonPath("$[0].sources[1].principal_name").value("质量部"));
-        verify(permissionService).requireAdmin();
         verify(aclService).listUserSubjects("u-1");
     }
 
     @Test
     void regularUserIsRejected() throws Exception {
-        doThrow(new DatiException(ErrorCode.PERMISSION_DENIED)).when(permissionService).requireAdmin();
+        when(authenticationService.authenticate(any())).thenReturn(Optional.of(user(UserRole.USER)));
 
-        mockMvc.perform(get("/v1/users/u-1/subjects"))
+        mockMvc.perform(get("/v1/users/u-1/subjects").header(HttpHeaders.AUTHORIZATION, "Bearer test"))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("PM001"));
         verify(aclService, never()).listUserSubjects("u-1");
+    }
+
+    private static User user(UserRole role) {
+        User user = new User();
+        user.setId("user-id");
+        user.setName("user");
+        user.setRole(role);
+        return user;
     }
 }

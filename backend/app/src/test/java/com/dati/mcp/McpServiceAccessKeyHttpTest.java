@@ -106,13 +106,24 @@ class McpServiceAccessKeyHttpTest {
         write(strangerApiKey, put(access(id) + "/policy"), Map.of("ip_allowlist", List.of()))
             .andExpect(status().isForbidden());
 
-        // A queryable subject in the active snapshot lets the stranger read the service, not its access settings.
+        // A queryable subject in the active snapshot keeps the service in the stranger's list; its detail
+        // and access settings stay administrator only.
         jdbc.update("""
             insert into resource_acl (id, resource_id, principal_id, principal_type, resource_type, permission, created_at, updated_at)
             values ('access-key-subject-viewer', ?, ?, 'USER', 'SUBJECT', 'VIEW', current_timestamp, current_timestamp)
             """, SUBJECT, stranger.getId());
+        JsonNode serviceList = json(http.perform(get("/v1/mcp-services")
+            .param("status", "PUBLISHED").param("page", "1").param("size", "100")
+            .header(HttpHeaders.AUTHORIZATION, strangerApiKey)));
+        boolean listed = false;
+        for (JsonNode item : serviceList.path("data")) {
+            if (id.equals(item.path("id").asText())) {
+                listed = true;
+            }
+        }
+        assertThat(listed).isTrue();
         http.perform(get("/v1/mcp-services/" + id).header(HttpHeaders.AUTHORIZATION, strangerApiKey))
-            .andExpect(status().isOk());
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("PM001"));
         http.perform(get(access(id)).header(HttpHeaders.AUTHORIZATION, strangerApiKey))
             .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("PM001"));
         http.perform(post(access(id) + "/key/rotate").header(HttpHeaders.AUTHORIZATION, strangerApiKey))

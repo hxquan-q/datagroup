@@ -1,6 +1,7 @@
 package com.dati.system.server.controller;
 
 import com.dati.config.ColumnValueConfig;
+import com.dati.config.Interceptor.OpenToUsers;
 import com.dati.datasource.server.pojo.DatabaseTypeVO;
 import com.dati.db.DbType;
 import com.dati.system.server.pojo.SystemConfigResponse;
@@ -21,6 +22,7 @@ public class SystemConfigController {
         this.columnValueConfig = columnValueConfig;
     }
 
+    @OpenToUsers
     @GetMapping("/config")
     public SystemConfigResponse getConfig() {
         List<DatabaseTypeVO> supportedDatabaseTypes = Arrays.stream(DbType.values())

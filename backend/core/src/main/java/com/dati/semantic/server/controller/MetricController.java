@@ -3,6 +3,7 @@ package com.dati.semantic.server.controller;
 import com.dati.base.pojo.IdResponse;
 import com.dati.base.pojo.PageReq;
 import com.dati.base.pojo.PageResponse;
+import com.dati.config.Interceptor.OpenToUsers;
 import com.dati.mcp.server.pojo.MetricInspection;
 import com.dati.semantic.domain.model.Metric;
 import com.dati.semantic.domain.service.MetricGitopsService;
@@ -48,6 +49,7 @@ public class MetricController {
         return new IdResponse(metricService.createMetric(subjectId, metric).getId());
     }
 
+    @OpenToUsers
     @GetMapping("/v1/subjects/{subjectId}/metrics")
     public PageResponse<MetricVO> getMetrics(@PathVariable String subjectId, @Valid PageReq pageReq,
                                              @RequestParam(required = false) String keyword) {
@@ -56,11 +58,13 @@ public class MetricController {
             metricService.getMetrics(subjectId, keyword, pageReq.toPageRequest().withSort(sortBy)));
     }
 
+    @OpenToUsers
     @GetMapping("/v1/metrics/{id}")
     public MetricVO getMetric(@PathVariable String id) {
         return metricAssembler.toVO(metricService.getMetricById(id));
     }
 
+    @OpenToUsers
     @GetMapping("/v1/metrics/{id}/join-plan")
     public MetricInspection.JoinPlan getMetricJoinPlan(@PathVariable String id) {
         return metricService.getMetricJoinPlan(id);

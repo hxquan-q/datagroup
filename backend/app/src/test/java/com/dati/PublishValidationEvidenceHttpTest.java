@@ -92,9 +92,12 @@ class PublishValidationEvidenceHttpTest {
         http.perform(get(SUBJECT_PATH + "/publish-check").header(HttpHeaders.AUTHORIZATION, viewerKey))
             .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("PM001"));
         http.perform(get("/v1/validation-cases/" + stale).header(HttpHeaders.AUTHORIZATION, viewerKey))
-            .andExpect(status().isOk()).andExpect(jsonPath("$.id").value(stale));
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("PM001"));
         http.perform(get("/v1/validation-cases/" + restricted).header(HttpHeaders.AUTHORIZATION, viewerKey))
-            .andExpect(status().isOk()).andExpect(jsonPath("$.last_evidence.result_redacted").value(true));
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("PM001"));
+        http.perform(get(SUBJECT_PATH + "/validation-cases").param("size", "100")
+                .header(HttpHeaders.AUTHORIZATION, viewerKey))
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("PM001"));
         write(viewerKey, "/v1/validation-cases/" + stale + "/run", Map.of()).andExpect(status().isForbidden());
         http.perform(get(SUBJECT_PATH + "/publish-check").header(HttpHeaders.AUTHORIZATION, unscoped))
             .andExpect(status().isForbidden());
@@ -111,8 +114,6 @@ class PublishValidationEvidenceHttpTest {
         var fresh = report(ownerKey);
         assertThat(fresh.path("blockers").isEmpty()).isTrue();
         assertThat(issueIds(fresh.path("warnings"), "VALIDATION_STALE")).isEmpty();
-        assertThat(staleById(viewerKey)).containsExactlyInAnyOrderEntriesOf(Map.of(
-            restricted, false, stale, false, legacy, false, disabled, false, pending, false));
         http.perform(get(SUBJECT_PATH + "/publish-check").header(HttpHeaders.AUTHORIZATION, viewerKey))
             .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("PM001"));
         String released = id(write(ownerKey, SERVICE_PATH + "/publish", Map.of("release_note", "Validated draft")));

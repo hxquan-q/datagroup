@@ -4,6 +4,7 @@ import com.dati.base.RequestContext;
 import com.dati.base.pojo.IdResponse;
 import com.dati.base.pojo.PageReq;
 import com.dati.base.pojo.PageResponse;
+import com.dati.config.Interceptor.OpenToUsers;
 import com.dati.semantic.domain.model.Concept;
 import com.dati.semantic.domain.model.ConceptRelation;
 import com.dati.semantic.domain.model.ConceptRelation.Cardinality;
@@ -31,11 +32,13 @@ public class OntologyController {
     private final OntologyService service;
     private final OntologyTemplateService templates;
 
+    @OpenToUsers
     @GetMapping("/concepts")
     public PageResponse<Concept> listConcepts(@PathVariable String subjectId, @Valid PageReq page) {
         return PageResponse.of(service.listConcepts(subjectId, page.toPageRequest().withSort(Sort.by("code", "id"))));
     }
 
+    @OpenToUsers
     @GetMapping("/concepts/{id}")
     public Concept getConcept(@PathVariable String subjectId, @PathVariable String id) {
         return service.getConcept(subjectId, id);
@@ -59,11 +62,13 @@ public class OntologyController {
         return new IdResponse(id);
     }
 
+    @OpenToUsers
     @GetMapping("/concept-relations")
     public PageResponse<ConceptRelation> listConceptRelations(@PathVariable String subjectId, @Valid PageReq page) {
         return PageResponse.of(service.listRelations(subjectId, page.toPageRequest().withSort(Sort.by("name", "id"))));
     }
 
+    @OpenToUsers
     @GetMapping("/concept-relations/{id}")
     public ConceptRelation getConceptRelation(@PathVariable String subjectId, @PathVariable String id) {
         return service.getRelation(subjectId, id);

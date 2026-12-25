@@ -9,7 +9,6 @@ import com.dati.permission.domain.model.AdminAuditLog;
 import com.dati.permission.domain.model.AuditAction;
 import com.dati.permission.domain.model.AuditTargetType;
 import com.dati.permission.domain.service.AdminAuditQueryService;
-import com.dati.permission.domain.service.PermissionService;
 import com.dati.permission.server.pojo.AdminAuditLogVO;
 import jakarta.validation.Valid;
 import org.springframework.data.domain.Page;
@@ -28,11 +27,9 @@ import java.time.Instant;
 public class AdminAuditController {
 
     private final AdminAuditQueryService queryService;
-    private final PermissionService permissionService;
 
-    public AdminAuditController(AdminAuditQueryService queryService, PermissionService permissionService) {
+    public AdminAuditController(AdminAuditQueryService queryService) {
         this.queryService = queryService;
-        this.permissionService = permissionService;
     }
 
     @GetMapping
@@ -45,7 +42,6 @@ public class AdminAuditController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to,
             @Valid PageReq page) {
-        permissionService.requireAdmin();
         if (from != null && to != null && from.isAfter(to)) {
             throw new DatiException(ErrorCode.INVALID_PARAMETER, "from must not be later than to");
         }

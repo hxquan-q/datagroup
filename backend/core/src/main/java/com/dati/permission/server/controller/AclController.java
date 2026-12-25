@@ -5,7 +5,6 @@ import com.dati.permission.domain.model.PrincipalType;
 import com.dati.permission.domain.model.ResourceAcl;
 import com.dati.permission.domain.model.ResourceType;
 import com.dati.permission.domain.service.AclService;
-import com.dati.permission.domain.service.PermissionService;
 import com.dati.permission.server.pojo.AclEntryVO;
 import com.dati.permission.server.pojo.GrantRequest;
 import com.dati.permission.server.pojo.PrincipalAclVO;
@@ -26,18 +25,15 @@ import java.util.List;
 public class AclController {
 
     private final AclService aclService;
-    private final PermissionService permissionService;
 
-    public AclController(AclService aclService, PermissionService permissionService) {
+    public AclController(AclService aclService) {
         this.aclService = aclService;
-        this.permissionService = permissionService;
     }
 
     @PostMapping("/{type}/{resourceId}")
     public IdResponse grant(@PathVariable ResourceType type,
                             @PathVariable String resourceId,
                             @Valid @RequestBody GrantRequest request) {
-        permissionService.requireAdmin();
         String id = aclService.grant(type, resourceId, request.getPrincipalType(), request.getPrincipalId());
         return new IdResponse(id);
     }
@@ -47,7 +43,6 @@ public class AclController {
                              @PathVariable String resourceId,
                              @PathVariable PrincipalType principalType,
                              @PathVariable String principalId) {
-        permissionService.requireAdmin();
         aclService.revoke(type, resourceId, principalType, principalId);
         return new IdResponse(resourceId);
     }
@@ -55,7 +50,6 @@ public class AclController {
     @GetMapping("/{type}/{resourceId}")
     public List<AclEntryVO> list(@PathVariable ResourceType type,
                                  @PathVariable String resourceId) {
-        permissionService.requireAdmin();
         return aclService.list(type, resourceId).stream().map(this::toVO).toList();
     }
 
@@ -63,7 +57,6 @@ public class AclController {
     public List<PrincipalAclVO> listByPrincipal(
             @RequestParam(name = "principal_type") PrincipalType principalType,
             @RequestParam(name = "principal_id") String principalId) {
-        permissionService.requireAdmin();
         return aclService.listByPrincipal(principalType, principalId).stream()
                 .map(this::toPrincipalVO)
                 .toList();

@@ -6,6 +6,7 @@ import com.dati.auth.server.pojo.ApiKeyCreateRequest;
 import com.dati.auth.server.pojo.ApiKeyCreatedResponse;
 import com.dati.auth.server.pojo.ApiKeyVO;
 import com.dati.base.RequestContext;
+import com.dati.config.Interceptor.OpenToUsers;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -29,6 +30,7 @@ public class ApiKeyController {
         this.apiKeyService = apiKeyService;
     }
 
+    @OpenToUsers
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public ApiKeyCreatedResponse create(@Valid @RequestBody ApiKeyCreateRequest request) {
@@ -40,6 +42,7 @@ public class ApiKeyController {
             result.key().keyMask(), result.key().expiresAt());
     }
 
+    @OpenToUsers
     @GetMapping
     public List<ApiKeyVO> list() {
         String userId = RequestContext.getUser().getId();
@@ -49,6 +52,7 @@ public class ApiKeyController {
             .toList();
     }
 
+    @OpenToUsers
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@PathVariable String id) {

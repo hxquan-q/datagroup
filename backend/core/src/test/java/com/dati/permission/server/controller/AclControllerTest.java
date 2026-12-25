@@ -1,5 +1,8 @@
 package com.dati.permission.server.controller;
 
+import com.dati.auth.authentication.User;
+import com.dati.auth.domain.model.UserRole;
+import com.dati.auth.domain.service.AuthenticationService;
 import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
 import com.dati.permission.domain.model.Permission;
@@ -7,7 +10,7 @@ import com.dati.permission.domain.model.PrincipalType;
 import com.dati.permission.domain.model.ResourceAcl;
 import com.dati.permission.domain.model.ResourceType;
 import com.dati.permission.domain.service.AclService;
-import com.dati.permission.domain.service.PermissionService;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -20,10 +23,11 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doNothing;
-import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -48,25 +52,31 @@ class AclControllerTest {
     private AclService aclService;
 
     @MockitoBean
-    private PermissionService permissionService;
+    private AuthenticationService authenticationService;
+
+    @BeforeEach
+    void setUp() {
+        when(authenticationService.authenticate(any())).thenReturn(Optional.of(user(UserRole.ADMIN)));
+    }
 
     @Test
     void grantReturnsId() throws Exception {
         when(aclService.grant(ResourceType.SUBJECT, "sub-1", PrincipalType.USER, "u2")).thenReturn("acl-1");
         mockMvc.perform(post("/v1/acls/SUBJECT/sub-1")
+                        .header("Authorization", "Bearer test")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"principal_type":"USER","principal_id":"u2"}
                                 """))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value("acl-1"));
-        verify(permissionService).requireAdmin();
         verify(aclService).grant(ResourceType.SUBJECT, "sub-1", PrincipalType.USER, "u2");
     }
 
     @Test
     void grantRejectsUnknownResourceType() throws Exception {
         mockMvc.perform(post("/v1/acls/TEAM/sub-1")
+                        .header("Authorization", "Bearer test")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"principal_type":"USER","principal_id":"u2"}
@@ -79,6 +89,7 @@ class AclControllerTest {
     @Test
     void grantRejectsUnknownPrincipalType() throws Exception {
         mockMvc.perform(post("/v1/acls/SUBJECT/sub-1")
+                        .header("Authorization", "Bearer test")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"principal_type":"TEAM","principal_id":"t1"}
@@ -89,6 +100,7 @@ class AclControllerTest {
     @Test
     void grantRejectsBlankPrincipalId() throws Exception {
         mockMvc.perform(post("/v1/acls/SUBJECT/sub-1")
+                        .header("Authorization", "Bearer test")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"principal_type":"USER","principal_id":" "}
@@ -102,6 +114,7 @@ class AclControllerTest {
     void grantAllowsPublicGroupPrincipal() throws Exception {
         when(aclService.grant(ResourceType.SUBJECT, "sub-1", PrincipalType.GROUP, "ALL_USERS")).thenReturn("acl-9");
         mockMvc.perform(post("/v1/acls/SUBJECT/sub-1")
+                        .header("Authorization", "Bearer test")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"principal_type":"GROUP","principal_id":"ALL_USERS"}
@@ -113,15 +126,14 @@ class AclControllerTest {
     @Test
     void revokeReturnsId() throws Exception {
         doNothing().when(aclService).revoke(ResourceType.SUBJECT, "sub-1", PrincipalType.USER, "u2");
-        mockMvc.perform(delete("/v1/acls/SUBJECT/sub-1/USER/u2"))
+        mockMvc.perform(delete("/v1/acls/SUBJECT/sub-1/USER/u2").header("Authorization", "Bearer test"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value("sub-1"));
-        verify(permissionService).requireAdmin();
     }
 
     @Test
     void revokeRejectsUnknownPrincipalType() throws Exception {
-        mockMvc.perform(delete("/v1/acls/SUBJECT/sub-1/TEAM/t1"))
+        mockMvc.perform(delete("/v1/acls/SUBJECT/sub-1/TEAM/t1").header("Authorization", "Bearer test"))
                 .andExpect(status().isBadRequest());
     }
 
@@ -149,7 +161,7 @@ class AclControllerTest {
         groupAcl.setCreatedAt(GRANTED_AT);
         when(aclService.list(ResourceType.SUBJECT, "sub-1")).thenReturn(List.of(acl, groupAcl));
 
-        mockMvc.perform(get("/v1/acls/SUBJECT/sub-1"))
+        mockMvc.perform(get("/v1/acls/SUBJECT/sub-1").header("Authorization", "Bearer test"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].principal_type").value("USER"))
                 .andExpect(jsonPath("$[0].principal_id").value("u2"))
@@ -162,7 +174,6 @@ class AclControllerTest {
                 .andExpect(jsonPath("$[0].created_at").exists())
                 .andExpect(jsonPath("$[1].principal_name").value("质量部"))
                 .andExpect(jsonPath("$[1].member_count").value(3));
-        verify(permissionService).requireAdmin();
     }
 
     @Test
@@ -179,7 +190,8 @@ class AclControllerTest {
 
         mockMvc.perform(get("/v1/acls")
                         .param("principal_type", "GROUP")
-                        .param("principal_id", "ALL_USERS"))
+                        .param("principal_id", "ALL_USERS")
+                        .header("Authorization", "Bearer test"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].id").value("acl-1"))
                 .andExpect(jsonPath("$[0].resource_id").value("sub-1"))
@@ -187,14 +199,13 @@ class AclControllerTest {
                 .andExpect(jsonPath("$[0].permission").value("VIEW"))
                 .andExpect(jsonPath("$[0].created_by_name").value("管理员"))
                 .andExpect(jsonPath("$[0].created_at").exists());
-        verify(permissionService).requireAdmin();
     }
 
     @Test
     void listByPrincipalRequiresBothParameters() throws Exception {
-        mockMvc.perform(get("/v1/acls").param("principal_type", "GROUP"))
+        mockMvc.perform(get("/v1/acls").param("principal_type", "GROUP").header("Authorization", "Bearer test"))
                 .andExpect(status().isBadRequest());
-        mockMvc.perform(get("/v1/acls").param("principal_id", "ALL_USERS"))
+        mockMvc.perform(get("/v1/acls").param("principal_id", "ALL_USERS").header("Authorization", "Bearer test"))
                 .andExpect(status().isBadRequest());
     }
 
@@ -204,6 +215,7 @@ class AclControllerTest {
                 .thenThrow(new DatiException(ErrorCode.INVALID_PARAMETER, "type"));
 
         mockMvc.perform(post("/v1/acls/DATA_SOURCE/ds-1")
+                        .header("Authorization", "Bearer test")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"principal_type":"USER","principal_id":"u2"}
@@ -214,24 +226,26 @@ class AclControllerTest {
 
     @Test
     void regularUserIsRejectedFromEveryEndpoint() throws Exception {
-        doThrow(new DatiException(ErrorCode.PERMISSION_DENIED)).when(permissionService).requireAdmin();
+        when(authenticationService.authenticate(any())).thenReturn(Optional.of(user(UserRole.USER)));
 
         mockMvc.perform(post("/v1/acls/SUBJECT/sub-1")
+                        .header("Authorization", "Bearer test")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"principal_type":"USER","principal_id":"u2"}
                                 """))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("PM001"));
-        mockMvc.perform(delete("/v1/acls/SUBJECT/sub-1/USER/u2"))
+        mockMvc.perform(delete("/v1/acls/SUBJECT/sub-1/USER/u2").header("Authorization", "Bearer test"))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("PM001"));
-        mockMvc.perform(get("/v1/acls/SUBJECT/sub-1"))
+        mockMvc.perform(get("/v1/acls/SUBJECT/sub-1").header("Authorization", "Bearer test"))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("PM001"));
         mockMvc.perform(get("/v1/acls")
                         .param("principal_type", "GROUP")
-                        .param("principal_id", "ALL_USERS"))
+                        .param("principal_id", "ALL_USERS")
+                        .header("Authorization", "Bearer test"))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("PM001"));
 
@@ -241,5 +255,13 @@ class AclControllerTest {
                 eq(PrincipalType.USER), eq("u2"));
         verify(aclService, never()).list(eq(ResourceType.SUBJECT), eq("sub-1"));
         verify(aclService, never()).listByPrincipal(PrincipalType.GROUP, PrincipalType.ALL_USERS);
+    }
+
+    private static User user(UserRole role) {
+        User user = new User();
+        user.setId("user-id");
+        user.setName("user");
+        user.setRole(role);
+        return user;
     }
 }

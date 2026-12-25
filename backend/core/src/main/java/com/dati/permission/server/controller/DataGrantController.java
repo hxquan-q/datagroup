@@ -1,12 +1,7 @@
 package com.dati.permission.server.controller;
 
-import com.dati.auth.authentication.User;
-import com.dati.base.RequestContext;
-import com.dati.base.exception.DatiException;
-import com.dati.base.exception.ErrorCode;
 import com.dati.base.pojo.IdResponse;
 import com.dati.mcp.domain.service.ToolResultCache;
-import com.dati.permission.domain.service.PermissionService;
 import com.dati.permission.repository.dao.UserDataGrantDAO;
 import com.dati.permission.repository.po.UserDataGrantPO;
 import jakarta.validation.Valid;
@@ -29,13 +24,10 @@ import java.util.List;
 public class DataGrantController {
 
     private final UserDataGrantDAO userDataGrantDAO;
-    private final PermissionService permissionService;
     private final ToolResultCache toolResultCache;
 
-    public DataGrantController(UserDataGrantDAO userDataGrantDAO, PermissionService permissionService,
-                               ToolResultCache toolResultCache) {
+    public DataGrantController(UserDataGrantDAO userDataGrantDAO, ToolResultCache toolResultCache) {
         this.userDataGrantDAO = userDataGrantDAO;
-        this.permissionService = permissionService;
         this.toolResultCache = toolResultCache;
     }
 
@@ -52,7 +44,6 @@ public class DataGrantController {
     @GetMapping
     public List<DataGrantVO> list(@RequestParam(name = "user_id", required = false) String userId,
                                   @RequestParam(name = "grant_key", required = false) String grantKey) {
-        requireAdmin();
         List<UserDataGrantPO> pos = userId != null && grantKey != null
             ? userDataGrantDAO.findByUserIdAndGrantKey(userId, grantKey)
             : userDataGrantDAO.findAll();
@@ -65,7 +56,6 @@ public class DataGrantController {
 
     @PostMapping
     public IdResponse create(@Valid @RequestBody CreateDataGrantRequest request) {
-        requireAdmin();
         var existing = userDataGrantDAO.findByUserIdAndGrantKeyAndDataSourceId(
             request.userId(), request.grantKey(), request.dataSourceId()).stream()
             .filter(po -> po.getGrantValue().equals(request.grantValue())).findFirst();
@@ -84,15 +74,7 @@ public class DataGrantController {
 
     @DeleteMapping("/{id}")
     public void delete(@PathVariable String id) {
-        requireAdmin();
         userDataGrantDAO.deleteById(id);
         toolResultCache.evictMetricResults();
-    }
-
-    private void requireAdmin() {
-        User current = RequestContext.getUser();
-        if (!permissionService.isAdmin(current)) {
-            throw new DatiException(ErrorCode.PERMISSION_DENIED);
-        }
     }
 }

@@ -9,7 +9,6 @@ import com.dati.base.exception.ErrorCode;
 import com.dati.base.pojo.BasePO;
 import com.dati.base.pojo.PageReq;
 import com.dati.base.pojo.PageResponse;
-import com.dati.permission.domain.service.PermissionService;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.data.domain.Page;
@@ -36,11 +35,9 @@ public class LoginLogController {
     private static final char LIKE_ESCAPE = '!';
 
     private final LoginLogRepository loginLogRepository;
-    private final PermissionService permissionService;
 
-    public LoginLogController(LoginLogRepository loginLogRepository, PermissionService permissionService) {
+    public LoginLogController(LoginLogRepository loginLogRepository) {
         this.loginLogRepository = loginLogRepository;
-        this.permissionService = permissionService;
     }
 
     @GetMapping
@@ -51,7 +48,6 @@ public class LoginLogController {
                                          @RequestParam(required = false)
                                          @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to,
                                          @Valid PageReq page) {
-        permissionService.requireAdmin();
         if (from != null && to != null && !from.isBefore(to)) {
             throw new DatiException(ErrorCode.INVALID_PARAMETER, "from must be earlier than to");
         }

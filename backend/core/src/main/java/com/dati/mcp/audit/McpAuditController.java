@@ -5,7 +5,6 @@ import com.dati.base.exception.ErrorCode;
 import com.dati.base.pojo.PageReq;
 import com.dati.base.pojo.PageResponse;
 import com.dati.mcp.repository.dao.McpServiceDAO;
-import com.dati.permission.domain.service.PermissionService;
 import jakarta.validation.Valid;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -20,12 +19,10 @@ import java.time.Instant;
 @RequestMapping("/v1/mcp-services/{id}/audit-logs")
 public class McpAuditController {
     private final McpServiceDAO services;
-    private final PermissionService permissions;
     private final McpAuditStore store;
 
-    public McpAuditController(McpServiceDAO services, PermissionService permissions, McpAuditStore store) {
+    public McpAuditController(McpServiceDAO services, McpAuditStore store) {
         this.services = services;
-        this.permissions = permissions;
         this.store = store;
     }
 
@@ -36,7 +33,6 @@ public class McpAuditController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to,
             @Valid PageReq page) {
-        permissions.requireAdmin();
         services.findById(id).orElseThrow(() -> new DatiException(ErrorCode.MS_SERVICE_NOT_FOUND, id));
         if (from != null && to != null && !from.isBefore(to)) {
             throw new DatiException(ErrorCode.INVALID_PARAMETER, "from must be earlier than to");

@@ -7,6 +7,7 @@ import com.fasterxml.jackson.annotation.JsonSetter;
 import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
 import com.dati.base.exception.ErrorResponse;
+import com.dati.config.Interceptor.OpenToUsers;
 import com.dati.semantic.domain.model.AssistantMode;
 import com.dati.semantic.domain.model.AssistantPageContext;
 import com.dati.semantic.domain.model.AssistantReasoningEffort;
@@ -126,6 +127,7 @@ public class AssistantChatController {
     }
 
     @Operation(operationId = "getAssistantCapabilities")
+    @OpenToUsers
     @GetMapping("/capabilities")
     public AssistantConfigService.Capabilities capabilities(
             @RequestParam(name = "scope", defaultValue = "chat") AssistantMode scope) {
@@ -134,6 +136,7 @@ public class AssistantChatController {
     }
 
     @Operation(operationId = "listAssistantSessions")
+    @OpenToUsers
     @GetMapping("/sessions")
     public List<Conversation> list(@RequestParam(name = "mode") AssistantMode mode,
                                    @RequestParam(name = "keyword", required = false) String keyword) {
@@ -141,24 +144,28 @@ public class AssistantChatController {
     }
 
     @Operation(operationId = "createAssistantSession")
+    @OpenToUsers
     @PostMapping("/sessions")
     public Conversation create(@Valid @RequestBody CreateConversationRequest request) {
         return conversations.create(actor(), request.mode());
     }
 
     @Operation(operationId = "getAssistantSession")
+    @OpenToUsers
     @GetMapping("/sessions/{id}")
     public ConversationDetail read(@PathVariable String id) {
         return conversations.read(actor(), id);
     }
 
     @Operation(operationId = "renameAssistantSession")
+    @OpenToUsers
     @PatchMapping("/sessions/{id}")
     public Conversation rename(@PathVariable String id, @RequestBody RenameRequest request) {
         return conversations.rename(actor(), id, request.title());
     }
 
     @Operation(operationId = "deleteAssistantSession")
+    @OpenToUsers
     @DeleteMapping("/sessions/{id}")
     public ResponseEntity<Void> delete(@PathVariable String id) {
         conversations.delete(actor(), id);
@@ -166,6 +173,7 @@ public class AssistantChatController {
     }
 
     @Operation(operationId = "setAssistantMessageFeedback")
+    @OpenToUsers
     @PutMapping("/messages/{id}/feedback")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void setFeedback(@PathVariable String id, @RequestBody FeedbackRequest request) {
@@ -186,6 +194,7 @@ public class AssistantChatController {
     }
 
     @Operation(operationId = "reportAssistantFailedGap")
+    @OpenToUsers
     @PostMapping("/turns/{turnId}/report-gap")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void reportFailedGap(@PathVariable String turnId, @RequestBody ReportGapRequest request) {
@@ -212,6 +221,7 @@ public class AssistantChatController {
         content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = ErrorResponse.class)))
     @ApiResponse(responseCode = "409", description = "The session already has a running turn",
         content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = ErrorResponse.class)))
+    @OpenToUsers
     @PostMapping(value = "/chat", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public ResponseEntity<SseEmitter> chat(@RequestBody ChatRequest request) {
         String userId = actor();
@@ -240,6 +250,7 @@ public class AssistantChatController {
 
     @Operation(operationId = "cancelAssistantTurn", description = "Cancels the matching attempt. A stale attempt ID is a no-op; omit it to cancel the current turn.")
     @ApiResponse(responseCode = "204", description = "Attempt settled or already inactive")
+    @OpenToUsers
     @DeleteMapping("/sessions/{id}/active-turn")
     public ResponseEntity<Void> cancel(@PathVariable String id,
                                        @RequestParam(name = "attempt_id", required = false) String expectedAttemptId) {
@@ -258,6 +269,7 @@ public class AssistantChatController {
         content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = ErrorResponse.class)))
     @ApiResponse(responseCode = "403", description = "MS030 when the caller's data permissions refuse the query",
         content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = ErrorResponse.class)))
+    @OpenToUsers
     @PostMapping("/sessions/{id}/turns/{turnId}/queries/{queryId}")
     public WebAsyncTask<ResponseEntity<List<QueryResult>>> rerunQuery(
             @PathVariable String id,

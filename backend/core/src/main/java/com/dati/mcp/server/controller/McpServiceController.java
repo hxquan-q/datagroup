@@ -4,6 +4,7 @@ import com.dati.base.pojo.BasePO;
 import com.dati.base.pojo.IdResponse;
 import com.dati.base.pojo.PageReq;
 import com.dati.base.pojo.PageResponse;
+import com.dati.config.Interceptor.OpenToUsers;
 import com.dati.mcp.domain.model.McpService;
 import com.dati.mcp.domain.model.McpServiceDataScope;
 import com.dati.mcp.domain.model.McpServiceSnapshot;
@@ -115,6 +116,7 @@ public class McpServiceController {
         return mcpServiceAssembler.toMcpServiceVO(service);
     }
 
+    @OpenToUsers
     @GetMapping
     public PageResponse<McpServiceVO> listMcpServices(
             @Valid PageReq pageReq,

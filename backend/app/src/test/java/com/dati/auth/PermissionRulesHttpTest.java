@@ -226,6 +226,9 @@ class PermissionRulesHttpTest {
         grant(subjectId, creator.getId());
         assertThat(serviceIds(creatorAuth)).contains(publishedId).doesNotContain(draftId, draftChangedId);
         http.perform(get("/v1/mcp-services/" + publishedId).header(HttpHeaders.AUTHORIZATION, creatorAuth))
+            .andExpect(status().isForbidden())
+            .andExpect(jsonPath("$.code").value("PM001"));
+        http.perform(get("/v1/mcp-services/" + publishedId).header(HttpHeaders.AUTHORIZATION, adminAuth))
             .andExpect(status().isOk());
 
         http.perform(post("/v1/mcp-services/" + publishedId + "/disable")
@@ -233,6 +236,9 @@ class PermissionRulesHttpTest {
             .andExpect(status().isOk());
         assertThat(serviceIds(creatorAuth)).doesNotContain(publishedId);
         http.perform(get("/v1/mcp-services/" + publishedId).header(HttpHeaders.AUTHORIZATION, creatorAuth))
+            .andExpect(status().isForbidden())
+            .andExpect(jsonPath("$.code").value("PM001"));
+        http.perform(get("/v1/mcp-services/" + publishedId).header(HttpHeaders.AUTHORIZATION, adminAuth))
             .andExpect(status().isOk());
 
         http.perform(post("/v1/mcp-services/" + publishedId + "/enable")

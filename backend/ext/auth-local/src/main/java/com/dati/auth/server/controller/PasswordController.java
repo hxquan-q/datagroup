@@ -3,6 +3,7 @@ package com.dati.auth.server.controller;
 import com.dati.auth.domain.service.UserAccountService;
 import com.dati.auth.server.pojo.ChangePasswordRequest;
 import com.dati.auth.server.pojo.LoginResponse;
+import com.dati.config.Interceptor.OpenToUsers;
 import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -20,6 +21,7 @@ public class PasswordController {
         this.userAccountService = userAccountService;
     }
 
+    @OpenToUsers(whilePasswordChangeRequired = true)
     @PutMapping("/password")
     public LoginResponse changePassword(@Valid @RequestBody ChangePasswordRequest request) {
         return new LoginResponse(userAccountService.changeOwnPassword(

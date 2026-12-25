@@ -7,6 +7,7 @@ import com.dati.auth.server.pojo.LoginRequest;
 import com.dati.auth.server.pojo.LoginResponse;
 import com.dati.base.ClientAddressResolver;
 import com.dati.base.RequestContext;
+import com.dati.config.Interceptor.OpenToUsers;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
@@ -40,6 +41,7 @@ public class AuthController {
         return new LoginResponse(token);
     }
 
+    @OpenToUsers(whilePasswordChangeRequired = true)
     @GetMapping("/me")
     public User me() {
         return RequestContext.getUser();

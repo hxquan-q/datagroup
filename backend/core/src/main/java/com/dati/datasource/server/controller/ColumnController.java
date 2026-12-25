@@ -5,6 +5,7 @@ import com.dati.base.exception.ErrorCode;
 import com.dati.base.pojo.IdResponse;
 import com.dati.base.pojo.PageReq;
 import com.dati.base.pojo.PageResponse;
+import com.dati.config.Interceptor.OpenToUsers;
 import jakarta.validation.Valid;
 import com.dati.datasource.domain.model.ColumnInfo;
 import com.dati.datasource.domain.service.ColumnService;
@@ -44,6 +45,7 @@ public class ColumnController {
         this.columnValueService = columnValueService;
     }
 
+    @OpenToUsers
     @GetMapping
     public PageResponse<ColumnInfoVO> getColumns(
             @PathVariable String datasourceId,
@@ -97,6 +99,7 @@ public class ColumnController {
         }
     }
 
+    @OpenToUsers
     @GetMapping("/{columnId}/values")
     public PageResponse<ColumnValueVO> getValues(
             @PathVariable String datasourceId,

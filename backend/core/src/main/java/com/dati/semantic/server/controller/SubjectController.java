@@ -3,12 +3,12 @@ package com.dati.semantic.server.controller;
 import com.dati.base.pojo.IdResponse;
 import com.dati.base.pojo.PageReq;
 import com.dati.base.pojo.PageResponse;
+import com.dati.config.Interceptor.OpenToUsers;
 import com.dati.datasource.server.assembler.TableAssembler;
 import com.dati.datasource.server.pojo.TableInfoVO;
 import com.dati.mcp.domain.service.McpServiceService;
 import com.dati.mcp.server.assembler.McpServiceAssembler;
 import com.dati.mcp.server.pojo.McpServiceVO;
-import com.dati.permission.domain.service.PermissionService;
 import com.dati.semantic.domain.model.Subject;
 import com.dati.semantic.domain.service.SubjectService;
 import com.dati.semantic.server.assembler.SubjectAssembler;
@@ -43,7 +43,6 @@ public class SubjectController {
     private final TableAssembler tableAssembler;
     private final McpServiceService mcpServiceService;
     private final McpServiceAssembler mcpServiceAssembler;
-    private final PermissionService permissionService;
 
     @PostMapping
     public IdResponse createSubject(@Valid @RequestBody CreateSubjectRequest request) {
@@ -73,11 +72,13 @@ public class SubjectController {
         return new IdResponse(id);
     }
 
+    @OpenToUsers
     @GetMapping("/{id}")
     public SubjectVO getSubject(@PathVariable String id) {
         return subjectAssembler.toVO(subjectService.getSubjectById(id));
     }
 
+    @OpenToUsers
     @GetMapping("/{id}/tables")
     public PageResponse<TableInfoVO> getSubjectTables(
             @PathVariable String id,
@@ -97,7 +98,6 @@ public class SubjectController {
 
     @GetMapping("/{id}/published-services")
     public List<McpServiceVO> getPublishedServices(@PathVariable String id) {
-        permissionService.requireAdmin();
         return mcpServiceService.listPublishedServicesBySubject(id).stream()
                 .map(mcpServiceAssembler::toMcpServiceVO)
                 .toList();
@@ -115,6 +115,7 @@ public class SubjectController {
         return new IdResponse(tableId);
     }
 
+    @OpenToUsers
     @GetMapping
     public PageResponse<SubjectVO> getSubjects(@Valid PageReq pageReq, @RequestParam(required = false) String keyword) {
         Sort sortBy = Sort.by(Sort.Direction.DESC, "updatedAt");

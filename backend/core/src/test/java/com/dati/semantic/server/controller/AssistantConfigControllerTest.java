@@ -1,8 +1,12 @@
 package com.dati.semantic.server.controller;
 
 import com.dati.auth.authentication.User;
+import com.dati.auth.domain.model.UserRole;
+import com.dati.auth.domain.service.AuthenticationService;
+import com.dati.base.ClientAddressResolver;
 import com.dati.base.RequestContext;
 import com.dati.base.exception.GlobalExceptionHandler;
+import com.dati.config.Interceptor.AuthInterceptor;
 import com.dati.permission.domain.service.PermissionService;
 import com.dati.semantic.domain.model.AssistantReasoningEffort;
 import com.dati.semantic.domain.service.AssistantConfigService;
@@ -16,6 +20,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.mock.env.MockEnvironment;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
@@ -45,6 +50,7 @@ class AssistantConfigControllerTest {
     private AssistantConfigService config;
     private AssistantSettingsPO settings;
     private PermissionService permission;
+    private AuthenticationService authenticationService;
 
     @BeforeEach
     void setUp() {
@@ -53,9 +59,8 @@ class AssistantConfigControllerTest {
         var settingsDAO = mock(AssistantSettingsDAO.class);
         permission = mock(PermissionService.class);
         when(permission.isAdmin(any(User.class))).thenReturn(true);
-        var user = mock(User.class);
-        when(user.getName()).thenReturn("operator");
-        RequestContext.setUser(user);
+        authenticationService = mock(AuthenticationService.class);
+        when(authenticationService.authenticate(any())).thenReturn(Optional.of(user("operator", UserRole.ADMIN)));
         model = new AssistantModelPO();
         model.setId("m1");
         model.setModelName("chat");
@@ -68,6 +73,8 @@ class AssistantConfigControllerTest {
         when(settingsDAO.findById("default")).thenReturn(Optional.of(settings));
         config = spy(new AssistantConfigService(providers, models, settingsDAO, "http://localhost/v1", "", "fallback"));
         mvc = MockMvcBuilders.standaloneSetup(new AssistantConfigController(providers, models, settingsDAO, config, permission))
+            .addInterceptors(new AuthInterceptor(authenticationService,
+                new ClientAddressResolver(new MockEnvironment())))
             .setControllerAdvice(new GlobalExceptionHandler()).build();
     }
 
@@ -197,10 +204,18 @@ class AssistantConfigControllerTest {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.commands_enabled").value(false)).andExpect(jsonPath("$.mcp_enabled").value(false))
             .andExpect(jsonPath("$.system_prompt").value("prompt"));
-        when(permission.isAdmin(any(User.class))).thenReturn(false);
+        when(authenticationService.authenticate(any())).thenReturn(Optional.of(user("viewer", UserRole.USER)));
         mvc.perform(patch("/v1/assistant/admin/models/m1").contentType("application/json").content("{}"))
             .andExpect(status().isForbidden());
         mvc.perform(put("/v1/assistant/admin/settings").contentType("application/json").content("{}"))
             .andExpect(status().isForbidden());
+    }
+
+    private static User user(String name, UserRole role) {
+        User user = new User();
+        user.setId(name + "-id");
+        user.setName(name);
+        user.setRole(role);
+        return user;
     }
 }

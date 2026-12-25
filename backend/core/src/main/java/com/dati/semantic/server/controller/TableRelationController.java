@@ -3,6 +3,7 @@ package com.dati.semantic.server.controller;
 import com.dati.base.pojo.IdResponse;
 import com.dati.base.pojo.PageReq;
 import com.dati.base.pojo.PageResponse;
+import com.dati.config.Interceptor.OpenToUsers;
 import com.dati.datasource.repository.dao.TableInfoDAO;
 import com.dati.datasource.server.assembler.ColumnAssembler;
 import com.dati.datasource.server.pojo.ColumnInfoVO;
@@ -48,6 +49,7 @@ public class TableRelationController {
         return new IdResponse(service.createRelation(subjectId, item).getId());
     }
 
+    @OpenToUsers
     @GetMapping("/v1/subjects/{subjectId}/relations")
     public PageResponse<TableRelationVO> list(@PathVariable String subjectId, @Valid PageReq pageReq) {
         Sort sort = Sort.by(Sort.Direction.DESC, "updatedAt");
@@ -63,6 +65,7 @@ public class TableRelationController {
             .toList();
     }
 
+    @OpenToUsers
     @GetMapping("/v1/subjects/{subjectId}/tables/{tableId}/relation-columns")
     public List<ColumnInfoVO> relationColumns(@PathVariable String subjectId, @PathVariable String tableId) {
         return service.getRelationColumns(subjectId, tableId).stream().map(columnAssembler::toColumnInfoVO).toList();

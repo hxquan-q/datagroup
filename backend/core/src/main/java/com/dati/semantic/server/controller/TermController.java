@@ -3,6 +3,7 @@ package com.dati.semantic.server.controller;
 import com.dati.base.pojo.IdResponse;
 import com.dati.base.pojo.PageReq;
 import com.dati.base.pojo.PageResponse;
+import com.dati.config.Interceptor.OpenToUsers;
 import com.dati.semantic.domain.model.Term;
 import com.dati.semantic.domain.model.TermRelation;
 import com.dati.semantic.domain.service.TermService;
@@ -56,12 +57,14 @@ public class TermController {
         return new IdResponse(id);
     }
 
+    @OpenToUsers
     @GetMapping("/terms/{id}")
     public TermVO getTerm(@PathVariable String id) {
         Term term = termService.getTermByIdWithRelations(id);
         return termAssembler.toVO(term, term.getRelations());
     }
 
+    @OpenToUsers
     @GetMapping("/subjects/{subjectId}/terms")
     public PageResponse<TermVO> getTermsBySubject(
             @PathVariable String subjectId,
