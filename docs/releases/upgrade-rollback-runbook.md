@@ -38,22 +38,22 @@
 
 从尚未设置 `DATI_ENCRYPTION_KEY`（旧 Compose 未透传该变量）的版本升级时，先把升级前生效的 `JWT_SECRET` 原值写入 `DATI_ENCRYPTION_KEY`，再按下面的环境变量表启动候选版本；不要同时更换 `JWT_SECRET`。
 
-### 升级前检查：空库名的表
+### 升级前检查：空库名或带首尾空白的表
 
-数据范围按库名与表名完全一致匹配后，`table_info.table_schema` 为空的表不再匹配任何范围。升级前在元数据库执行：
+数据范围按库名与表名完全一致匹配后，`table_info.table_schema` 为空或带首尾空白的表不再匹配任何范围。升级前在元数据库执行：
 
 ```sql
 select t.id, t.data_source_id, t.name, d.default_schema
 from table_info t
 left join data_source d on d.id = t.data_source_id
-where (t.table_schema is null or trim(t.table_schema) = '')
+where (t.table_schema is null or trim(t.table_schema) = '' or t.table_schema <> trim(t.table_schema))
   and t.deleted = false;
 ```
 
 查询结果为空时可直接按下面步骤升级。有结果时先补齐库名再升级（本版本不做自动回填）：
 
-1. 用 `d.default_schema` 补齐 `table_info.table_schema`。同一数据源下若已有同库同名的有效记录（`deleted = false`），先核对并合并或删除重复行：重复记录会使范围匹配只取到其中一条。
-2. 指标的 `metric.fact_schema` 为空且 `fact_table_name` 对应这些表时，补上同一库名；`metric.dimension_mappings` JSON 数组中表名（`tableName`）对应这些表且 `schema` 为空或缺失的项，也要补上库名。
+1. 用 `d.default_schema` 补齐 `table_info.table_schema`；库名带首尾空白的记录先去掉首尾空白，去掉后为空（纯空白）的同样用 `d.default_schema` 补齐。同一数据源下若已有同库同名的有效记录（`deleted = false`），先核对并合并或删除重复行：重复记录会使范围匹配只取到其中一条。
+2. 指标的 `metric.fact_schema` 为空或带首尾空白且 `fact_table_name` 对应这些表时，去掉首尾空白后为空则补上同一库名，其余去掉首尾空白；`metric.dimension_mappings` JSON 数组中表名（`tableName`）对应这些表且 `schema` 为空、缺失或带首尾空白的项，同样去掉首尾空白后为空则补上库名，其余去掉首尾空白。
 3. 补完后在对应主题重跑校验用例，并重新发布受影响的服务，使快照中的表范围、指标和维度映射带上库名。旧快照里空库名的冻结表在重新发布前仍会被未带库名的 SQL 引用（如 `SELECT * FROM orders`）匹配并落到数据源默认库；带库名的引用、`get_table_schema` 和 `search_objects` 已不再匹配空库名记录。因此必须先补齐库名并重新发布受影响的服务，再继续使用这些服务。
 
 检查完成后执行以下步骤：
