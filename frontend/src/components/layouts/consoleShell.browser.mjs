@@ -237,7 +237,14 @@ test("1024 rail leaves content room and header menus work by keyboard", async (t
   await page.keyboard.press("Enter");
   await page.getByRole("menuitem", { name: i18n.apiKeys.title }).waitFor();
   await page.keyboard.press("Escape");
-  await page.waitForFunction((el) => document.activeElement === el, await menu.elementHandle());
+  // The dropdown's exit animation delays returning focus to the menu button.
+  const menuButton = await menu.elementHandle();
+  assert.ok(menuButton);
+  try {
+    await page.waitForFunction((el) => document.activeElement === el, menuButton);
+  } finally {
+    await menuButton.dispose();
+  }
   await fits(page);
   assert.deepEqual(errors, []);
 });

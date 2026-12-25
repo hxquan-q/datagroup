@@ -1,5 +1,14 @@
 <script setup lang="ts">
-import { computed, nextTick, onScopeDispose, ref, watch } from "vue";
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onScopeDispose,
+  ref,
+  watch,
+  type ComponentPublicInstance,
+} from "vue";
+import { useElementSize } from "@vueuse/core";
 import { mcpDirectoryLocation } from "~/utils/mcp-directory";
 import { useRoute } from "vue-router";
 import { useQuery, useQueryClient } from "@tanstack/vue-query";
@@ -167,6 +176,146 @@ const latestVersion = computed(
   () => snapshots.data.value?.[0]?.version_number ?? activeVersion.value ?? 0,
 );
 const changes = computed(() => buildDraftChanges(props.diff));
+
+type ReleaseCardKey = "preflight" | "changes" | "history" | "access";
+type ReleaseSide = "left" | "right";
+const RELEASE_CARD_ORDER: ReleaseCardKey[] = ["preflight", "changes", "history", "access"];
+const RELEASE_COLUMN_GAP = 16;
+const RELEASE_COLLAPSE = 900;
+
+// The cards keep their natural height. Once the data is settled, the board measures each card
+// and distributes them between two equal columns so both columns end on nearly the same edge.
+const board = ref<HTMLElement | null>(null);
+const { width: boardWidth } = useElementSize(board);
+const singleColumn = computed(() => boardWidth.value > 0 && boardWidth.value < RELEASE_COLLAPSE);
+const placement = ref<Partial<Record<ReleaseCardKey, ReleaseSide>> | null>(null);
+const boardHeight = ref<number | null>(null);
+const cardHeights: Partial<Record<ReleaseCardKey, number>> = {};
+const cardEls = new Map<ReleaseCardKey, HTMLElement>();
+let cardObserver: ResizeObserver | undefined;
+let layoutFrame: number | undefined;
+
+const layoutSettled = computed(
+  () =>
+    !check.isPending.value &&
+    !check.isFetching.value &&
+    !snapshots.isPending.value &&
+    !snapshots.isFetching.value &&
+    !access.isPending.value &&
+    !access.isFetching.value &&
+    (props.diff !== null || props.diffFailed),
+);
+
+function columnHeight(keys: ReleaseCardKey[]) {
+  const heights = keys.map((key) => cardHeights[key]);
+  if (heights.some((height) => height === undefined)) return undefined;
+  return (
+    heights.reduce<number>((sum, height) => sum + height!, 0) +
+    RELEASE_COLUMN_GAP * (keys.length - 1)
+  );
+}
+
+function sideScore(left: ReleaseCardKey[]) {
+  const has = (key: ReleaseCardKey) => left.includes(key);
+  return (
+    (has("preflight") ? 0 : 8) +
+    (has("changes") ? 0 : 4) +
+    (has("history") ? 2 : 0) +
+    (has("access") ? 1 : 0)
+  );
+}
+
+function clearPlacement() {
+  if (placement.value !== null) placement.value = null;
+  if (boardHeight.value !== null) boardHeight.value = null;
+}
+
+function balanceColumns() {
+  if (singleColumn.value) {
+    clearPlacement();
+    return;
+  }
+  if (!layoutSettled.value) return;
+  for (const [key, el] of cardEls) {
+    const height = el.getBoundingClientRect().height;
+    if (height > 0) cardHeights[key] = height;
+  }
+  let best:
+    { diff: number; left: ReleaseCardKey[]; right: ReleaseCardKey[]; height: number } | undefined;
+  const full = 1 << RELEASE_CARD_ORDER.length;
+  for (let mask = 1; mask < full - 1; mask++) {
+    const left = RELEASE_CARD_ORDER.filter((_, index) => mask & (1 << index));
+    const right = RELEASE_CARD_ORDER.filter((_, index) => !(mask & (1 << index)));
+    const leftHeight = columnHeight(left);
+    const rightHeight = columnHeight(right);
+    if (leftHeight === undefined || rightHeight === undefined) return;
+    const diff = Math.abs(leftHeight - rightHeight);
+    if (
+      !best ||
+      diff < best.diff - 0.01 ||
+      (Math.abs(diff - best.diff) <= 0.01 && sideScore(left) < sideScore(best.left))
+    ) {
+      best = { diff, left, right, height: Math.max(leftHeight, rightHeight) };
+    }
+  }
+  if (!best) return;
+  const next: Partial<Record<ReleaseCardKey, ReleaseSide>> = {};
+  for (const key of best.left) next[key] = "left";
+  for (const key of best.right) next[key] = "right";
+  const nextHeight = Math.ceil(best.height) + 1;
+  if (RELEASE_CARD_ORDER.some((key) => placement.value?.[key] !== next[key])) {
+    placement.value = next;
+  }
+  if (boardHeight.value !== nextHeight) boardHeight.value = nextHeight;
+}
+
+function scheduleBalance() {
+  if (layoutFrame !== undefined) return;
+  layoutFrame = requestAnimationFrame(() => {
+    layoutFrame = undefined;
+    balanceColumns();
+  });
+}
+
+function setCardElement(key: ReleaseCardKey, target: Element | ComponentPublicInstance | null) {
+  const el = target instanceof HTMLElement ? target : null;
+  const previous = cardEls.get(key);
+  if (previous === el) return;
+  if (previous) cardObserver?.unobserve(previous);
+  if (!el) {
+    cardEls.delete(key);
+    return;
+  }
+  cardEls.set(key, el);
+  if (!cardObserver && typeof ResizeObserver !== "undefined") {
+    cardObserver = new ResizeObserver(() => scheduleBalance());
+  }
+  cardObserver?.observe(el);
+  scheduleBalance();
+}
+
+watch([layoutSettled, singleColumn], () => {
+  if (singleColumn.value) clearPlacement();
+  scheduleBalance();
+});
+
+onBeforeUnmount(() => {
+  if (layoutFrame !== undefined) cancelAnimationFrame(layoutFrame);
+  cardObserver?.disconnect();
+  cardObserver = undefined;
+  cardEls.clear();
+});
+
+const boardStyle = computed(() =>
+  !singleColumn.value && placement.value && boardHeight.value !== null
+    ? { height: `${boardHeight.value}px` }
+    : undefined,
+);
+const cardOrder = (key: ReleaseCardKey) =>
+  (placement.value?.[key] === "left" ? 0 : 10) + RELEASE_CARD_ORDER.indexOf(key);
+const cardStyle = (key: ReleaseCardKey) =>
+  singleColumn.value || !placement.value ? undefined : { order: cardOrder(key) };
+
 const blockers = computed(() => check.data.value?.blockers ?? 0);
 const blocked = computed(() => blockers.value > 0);
 // An unavailable, in-progress or incomplete report cannot authorize publishing.
@@ -286,8 +435,18 @@ const statusTone = computed<StatusTone>(() =>
 </script>
 
 <template>
-  <WorkspaceColumns :columns="['minmax(0, 1.55fr)', 'minmax(0, 1fr)']" :collapse="900" gap="16">
-    <div class="release-stack">
+  <div
+    ref="board"
+    class="release-board"
+    :class="{ 'is-single': singleColumn, 'is-balanced': !singleColumn && placement }"
+    :style="boardStyle"
+  >
+    <div
+      :ref="(el) => setCardElement('preflight', el)"
+      class="release-card"
+      data-release-card="preflight"
+      :style="cardStyle('preflight')"
+    >
       <McpReleasePreflight
         :service-id="serviceId"
         :report="check.data.value"
@@ -301,6 +460,13 @@ const statusTone = computed<StatusTone>(() =>
         @refresh="refreshPreflight"
         @retry-failed="retryFailedSubjects"
       />
+    </div>
+    <div
+      :ref="(el) => setCardElement('changes', el)"
+      class="release-card"
+      data-release-card="changes"
+      :style="cardStyle('changes')"
+    >
       <WorkSurface density="compact" :title="t('mcpService.release.changesTitle')">
         <template #actions>
           <span class="surface-aside">
@@ -385,7 +551,12 @@ const statusTone = computed<StatusTone>(() =>
       </WorkSurface>
     </div>
 
-    <div class="release-stack">
+    <div
+      :ref="(el) => setCardElement('history', el)"
+      class="release-card"
+      data-release-card="history"
+      :style="cardStyle('history')"
+    >
       <McpReleaseHistory
         :service-id="serviceId"
         :service="service"
@@ -397,7 +568,14 @@ const statusTone = computed<StatusTone>(() =>
         @restored="afterRelease"
         @refreshed="emit('refresh')"
       />
+    </div>
 
+    <div
+      :ref="(el) => setCardElement('access', el)"
+      class="release-card"
+      data-release-card="access"
+      :style="cardStyle('access')"
+    >
       <WorkSurface density="compact" :title="t('mcpService.release.accessTitle')">
         <dl class="access-list">
           <div>
@@ -429,20 +607,43 @@ const statusTone = computed<StatusTone>(() =>
         </RouterLink>
       </WorkSurface>
     </div>
-  </WorkspaceColumns>
+  </div>
 </template>
 
 <style scoped>
-.release-stack {
-  display: flex;
+.release-board {
+  display: grid;
   min-width: 0;
-  flex-direction: column;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
   gap: 16px;
 }
 
-/* The first card in each stack takes the leftover height so both columns end on the same edge. */
-.release-stack > :first-child {
-  flex: 1 0 auto;
+.release-board.is-single {
+  display: flex;
+  flex-direction: column;
+}
+
+/* Balanced columns: cards flow down the first column, then wrap into the second. */
+.release-board.is-balanced {
+  display: flex;
+  flex-direction: column;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  align-items: flex-start;
+}
+
+.release-card {
+  min-width: 0;
+}
+
+.release-board.is-single > .release-card {
+  width: 100%;
+}
+
+.release-board.is-balanced > .release-card {
+  flex: none;
+  width: calc((100% - 16px) / 2);
 }
 
 .release-note {

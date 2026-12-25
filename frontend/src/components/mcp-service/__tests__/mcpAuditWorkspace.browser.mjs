@@ -622,6 +622,8 @@ for (const [width, lang] of [
     const total = page.locator(".metric-value").first();
     await total.waitFor();
     assert.match(await total.innerText(), /17/);
+    const successRate = page.locator(".metric-value").nth(2);
+    assert.equal((await successRate.innerText()).trim(), "100%");
     assert.equal(reads.length, readsBefore);
     await logs.getByRole("button", { name: labels.stats.refresh, exact: true }).click();
     await page.getByText(labels.stats.staleStats, { exact: true }).waitFor();
@@ -637,6 +639,7 @@ for (const [width, lang] of [
     await retry.press("Enter");
     await retry.waitFor({ state: "hidden" });
     assert.match(await total.innerText(), /^0/);
+    assert.equal((await successRate.innerText()).trim(), "—");
     assert.equal(await page.getByText(labels.stats.emptyStats, { exact: true }).count(), 2);
     assert.equal(attempts, 4);
     await logs.getByRole("button", { name: labels.stats.refresh, exact: true }).click();
@@ -653,6 +656,7 @@ for (const [width, lang] of [
     await retry.press("Enter");
     await total.waitFor();
     assert.match(await total.innerText(), /17/);
+    assert.equal((await successRate.innerText()).trim(), "100%");
     assert.equal(attempts, 7);
   });
 }

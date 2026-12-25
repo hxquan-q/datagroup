@@ -269,19 +269,19 @@ watch(
                   />
                   <label :for="inlineKeyId">{{ t("mcpService.connect.inlineKey") }}</label>
                 </div>
+                <p class="connect-hint">
+                  {{
+                    t(
+                      inlineKey
+                        ? "mcpService.connect.inlineKeyHint"
+                        : workbuddy
+                          ? "mcpService.connect.workbuddyKeyHint"
+                          : "mcpService.connect.keyEnvHint",
+                      { env },
+                    )
+                  }}
+                </p>
               </template>
-              <p class="connect-hint">
-                {{
-                  t(
-                    inlineKey
-                      ? "mcpService.connect.inlineKeyHint"
-                      : workbuddy
-                        ? "mcpService.connect.workbuddyKeyHint"
-                        : "mcpService.connect.keyEnvHint",
-                    { env },
-                  )
-                }}
-              </p>
             </template>
             <p v-else-if="draftAccess === 'checking'" class="connect-hint" role="status">
               {{ t("mcpService.configuration.checking") }}
