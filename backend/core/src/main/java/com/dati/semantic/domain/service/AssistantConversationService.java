@@ -1,5 +1,6 @@
 package com.dati.semantic.domain.service;
 
+import com.dati.base.RequestContext;
 import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
 import com.dati.common.JsonUtils;
@@ -148,6 +149,9 @@ public class AssistantConversationService {
 
     @Transactional(readOnly = true)
     public List<Conversation> list(String userId, AssistantMode mode, String keyword) {
+        if (mode == AssistantMode.platform && !permissions.isAdmin(RequestContext.getUser())) {
+            return List.of();
+        }
         String filter = keyword == null || keyword.isBlank() ? null : keyword.strip();
         return sessions.findNonEmptyByCreatedByOrderByUpdatedAtDesc(userId, mode, filter).stream().map(this::view).toList();
     }
@@ -162,6 +166,9 @@ public class AssistantConversationService {
         var rows = sessions.readOwned(id, userId, AssistantProposalPO.Status.SUPERSEDED);
         if (rows.isEmpty()) {
             throw notFound();
+        }
+        if (rows.getFirst().getConversation().getMode() == AssistantMode.platform) {
+            permissions.requireAdmin();
         }
         var byTurn = rows.stream().map(ConversationRow::getProposal).filter(Objects::nonNull)
             .collect(Collectors.groupingBy(AssistantProposalPO::getTurnId,

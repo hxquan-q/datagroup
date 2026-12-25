@@ -23,6 +23,7 @@ import com.dati.mcp.domain.model.McpServiceStatus;
 import com.dati.mcp.domain.model.McpToolType;
 import com.dati.mcp.domain.model.ToolConfig;
 import com.dati.semantic.domain.model.OntologyGraph;
+import com.dati.semantic.domain.service.SubjectPublishGate;
 import com.dati.mcp.repository.dao.McpServiceDAO;
 import com.dati.mcp.repository.dao.McpServiceSnapshotDAO;
 import com.dati.semantic.repository.dao.SubjectTableDAO;
@@ -74,9 +75,11 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -1197,6 +1200,33 @@ class McpServicePublishServiceTest {
         DatiException ex = org.junit.jupiter.api.Assertions.assertThrows(DatiException.class,
                 () -> publishService.publish(TestFixtures.TEST_MCP_SERVICE_ID, "note"));
         assertThat(ex.getCode()).isEqualTo(ErrorCode.PERMISSION_DENIED);
+    }
+
+    @Test
+    @DisplayName("Preview publish - rejects non-administrators before loading the service")
+    void previewPublish_requiresAdmin() {
+        doThrow(new DatiException(ErrorCode.PERMISSION_DENIED)).when(permissionService).requireAdmin();
+
+        DatiException ex = org.junit.jupiter.api.Assertions.assertThrows(DatiException.class,
+                () -> publishService.previewPublish(TestFixtures.TEST_MCP_SERVICE_ID));
+
+        assertThat(ex.getCode()).isEqualTo(ErrorCode.PERMISSION_DENIED);
+        verifyNoInteractions(mcpServiceDAO, dataScopeService, publishGate);
+    }
+
+    @Test
+    @DisplayName("Preview publish - administrators receive the draft preview")
+    void previewPublish_admitsAdministrators() {
+        when(mcpServiceDAO.findById(TestFixtures.TEST_MCP_SERVICE_ID)).thenReturn(Optional.of(testServicePO));
+        when(dataScopeService.getDataScope(TestFixtures.TEST_MCP_SERVICE_ID)).thenReturn(List.of());
+        when(toolService.listTools(TestFixtures.TEST_MCP_SERVICE_ID)).thenReturn(new ToolsResult(List.of(), List.of()));
+        when(promptService.listPrompts(TestFixtures.TEST_MCP_SERVICE_ID)).thenReturn(List.of());
+
+        var preview = publishService.previewPublish(TestFixtures.TEST_MCP_SERVICE_ID);
+
+        verify(permissionService).requireAdmin();
+        assertThat(preview.blockers()).extracting(SubjectPublishGate.Issue::code).containsExactly("SCOPE_EMPTY");
+        assertThat(preview.draftVersion()).isNotBlank();
     }
 
     @Test

@@ -136,6 +136,27 @@ class RowPolicyServiceTest {
     }
 
     @Test
+    @DisplayName("metadata lookup falls back to the data source default schema when the table schema is blank")
+    void hasEnabledPolicyUsesDefaultSchemaWhenSchemaIsBlank() {
+        when(dataSourceDAO.findById("ds-1")).thenReturn(Optional.of(dataSource(DbType.MYSQL, "sales")));
+        when(policyDAO.findFirstByDataSourceIdAndSchemaNameIgnoreCaseAndTableNameIgnoreCase(
+                "ds-1", "sales", "orders"))
+                .thenReturn(Optional.of(policy("p1", "sales", "orders", "1 = 1", true)));
+
+        assertThat(service.hasEnabledPolicy("ds-1", null, "orders")).isTrue();
+        assertThat(service.hasEnabledPolicy("ds-1", "  ", "orders")).isTrue();
+    }
+
+    @Test
+    @DisplayName("metadata lookup is false when neither the table nor the data source names a schema")
+    void hasEnabledPolicyIsFalseWithoutAnySchema() {
+        when(dataSourceDAO.findById("ds-1")).thenReturn(Optional.of(dataSource(DbType.MYSQL, null)));
+
+        assertThat(service.hasEnabledPolicy("ds-1", null, "orders")).isFalse();
+        verifyNoInteractions(policyDAO);
+    }
+
+    @Test
     @DisplayName("list requires VIEW permission")
     void listRequiresView() {
         doThrow(new DatiException(ErrorCode.PERMISSION_DENIED))

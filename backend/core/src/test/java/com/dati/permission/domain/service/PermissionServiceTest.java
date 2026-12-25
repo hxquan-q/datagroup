@@ -139,6 +139,17 @@ class PermissionServiceTest {
     }
 
     @Test
+    @DisplayName("require - throws PERMISSION_DENIED when the check fails and admits administrators")
+    void requireThrowsPermissionDeniedWhenDenied() {
+        DatiException ex = assertThrows(DatiException.class, () ->
+                service.require(user, ResourceType.SUBJECT, "sub-1", Permission.VIEW));
+        assertThat(ex.getCode()).isEqualTo(ErrorCode.PERMISSION_DENIED);
+
+        user.setRole(UserRole.ADMIN);
+        assertDoesNotThrow(() -> service.require(user, ResourceType.SUBJECT, "sub-1", Permission.EDIT));
+    }
+
+    @Test
     void dataSourceViewIsDeniedForRegularUsers() {
         assertThat(service.can(user, ResourceType.DATA_SOURCE, "ds-1", Permission.VIEW)).isFalse();
         verifyNoInteractions(checker);

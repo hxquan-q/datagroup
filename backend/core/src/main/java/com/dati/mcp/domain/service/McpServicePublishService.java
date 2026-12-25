@@ -121,11 +121,14 @@ public class McpServicePublishService {
     public record PublishPreview(List<SubjectPublishGate.Issue> blockers, List<SubjectPublishGate.Issue> warnings,
                                  String draftVersion) {}
 
-    /** Previews publishing the service's draft; requires VIEW on the service and on every scope it references. */
+    /**
+     * Previews publishing the service's draft; administrators only. Every scope the draft references is only
+     * checked for existence.
+     */
     public PublishPreview previewPublish(String serviceId) {
+        permissionService.requireAdmin();
         McpServicePO servicePO = mcpServiceDAO.findById(serviceId)
                 .orElseThrow(() -> new DatiException(ErrorCode.MS_SERVICE_NOT_FOUND, serviceId));
-        permissionService.requireMcpService(servicePO, Permission.VIEW);
         List<McpServiceDataScope> scopes = dataScopeService.getDataScope(serviceId);
         dataScopeService.validateScopePermission(scopes);
         var candidate = buildCurrentSnapshotContent(servicePO, scopes);

@@ -321,6 +321,18 @@ class DataSourceServiceTest {
     }
 
     @Test
+    @DisplayName("Paged query data sources - non-admin is rejected before reading the DAO")
+    void listDataSources_requiresAdmin() {
+        doThrow(new DatiException(ErrorCode.PERMISSION_DENIED)).when(permissionService).requireAdmin();
+
+        DatiException ex = assertThrows(DatiException.class,
+                () -> dataSourceService.listDataSources("test", PageRequest.of(0, 10)));
+
+        assertThat(ex.getCode()).isEqualTo(ErrorCode.PERMISSION_DENIED);
+        verifyNoInteractions(dataSourceDAO);
+    }
+
+    @Test
     @DisplayName("Get single data source - success returns defaultSchema")
     void getDataSource_shouldReturnWithDefaultSchema() {
         testDataSourcePO.setDefaultSchema("public");

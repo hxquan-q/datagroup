@@ -92,14 +92,27 @@ public class RowPolicyService {
                 .toList();
     }
 
-    /** Whether the table currently has an enabled row policy; used by metadata sample hiding. */
+    /**
+     * Whether the table currently has an enabled row policy; used by metadata sample hiding. A null or blank
+     * {@code schema} resolves to the data source's default schema.
+     */
     @Transactional(readOnly = true)
     public boolean hasEnabledPolicy(String dataSourceId, String schema, String tableName) {
-        if (dataSourceId == null || schema == null || tableName == null) {
+        if (dataSourceId == null || tableName == null) {
+            return false;
+        }
+        String effectiveSchema = trimToNull(schema);
+        if (effectiveSchema == null) {
+            effectiveSchema = dataSourceDAO.findById(dataSourceId)
+                    .map(DataSourcePO::getDefaultSchema)
+                    .map(RowPolicyService::trimToNull)
+                    .orElse(null);
+        }
+        if (effectiveSchema == null) {
             return false;
         }
         return policyDAO.findFirstByDataSourceIdAndSchemaNameIgnoreCaseAndTableNameIgnoreCase(
-                        dataSourceId, schema, tableName)
+                        dataSourceId, effectiveSchema, tableName)
                 .map(RowPolicyPO::isEnabled)
                 .orElse(false);
     }

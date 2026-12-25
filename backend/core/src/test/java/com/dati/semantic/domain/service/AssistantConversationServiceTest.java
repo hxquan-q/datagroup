@@ -45,6 +45,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -201,11 +203,31 @@ class AssistantConversationServiceTest {
 
         assertThat(started.mode()).isEqualTo(AssistantMode.platform);
         assertThat(service.mode("alice", platform.id())).isEqualTo(AssistantMode.platform);
+        when(permissions.isAdmin(any())).thenReturn(true);
         assertThat(service.list("alice", AssistantMode.platform, null)).extracting(AssistantConversationService.Conversation::id)
             .containsExactly(platform.id());
         assertThat(service.list("alice", AssistantMode.chat, null)).extracting(AssistantConversationService.Conversation::id)
             .containsExactly(chatConversation.id());
+        when(permissions.isAdmin(any())).thenReturn(false);
+        assertThat(service.list("alice", AssistantMode.platform, null)).isEmpty();
+        assertThat(service.list("alice", AssistantMode.chat, null)).extracting(AssistantConversationService.Conversation::id)
+            .containsExactly(chatConversation.id());
         assertThatThrownBy(() -> service.mode("bob", platform.id())).isInstanceOf(DatiException.class);
+    }
+
+    @Test
+    void platformConversationRequiresAdministratorToRead() {
+        var platform = service.create("alice", AssistantMode.platform);
+        var chatConversation = service.create("alice", AssistantMode.chat);
+
+        doThrow(new DatiException(ErrorCode.PERMISSION_DENIED)).when(permissions).requireAdmin();
+        assertThatThrownBy(() -> service.read("alice", platform.id()))
+            .isInstanceOfSatisfying(DatiException.class,
+                error -> assertThat(error.getCode()).isEqualTo(ErrorCode.PERMISSION_DENIED));
+        assertThat(service.read("alice", chatConversation.id()).conversation().id()).isEqualTo(chatConversation.id());
+
+        doNothing().when(permissions).requireAdmin();
+        assertThat(service.read("alice", platform.id()).conversation().id()).isEqualTo(platform.id());
     }
 
     @Test
