@@ -179,6 +179,21 @@ public class UserAccountService {
 
     @Transactional
     public String createUser(CreateUserRequest request) {
+        PreparedUser prepared = prepareUser(request);
+        return persistUser(prepared, passwordEncoder.encode(request.getPassword()));
+    }
+
+    /**
+     * Creates an account with a BCrypt hash encoded by the caller before this transaction started,
+     * so bulk imports do not hold a database connection while hashing. Validation, status, role
+     * default, audit entry and login-name normalization are the same as {@link #createUser(CreateUserRequest)}.
+     */
+    @Transactional
+    public String createUser(CreateUserRequest request, String encodedPassword) {
+        return persistUser(prepareUser(request), encodedPassword);
+    }
+
+    private PreparedUser prepareUser(CreateUserRequest request) {
         permissionService.requireAdmin();
         String actor = RequestContext.currentUserId();
         String name = LoginName.normalize(request.getName());
@@ -190,26 +205,35 @@ public class UserAccountService {
         }
         PasswordPolicy.requireValid(request.getPassword());
         List<String> groupIds = request.getGroupIds() == null ? List.of() : validateGroupIds(request.getGroupIds());
+        String displayName = normalizedDisplayName(request.getDisplayName(), name);
+        UserRole role = request.getRole() == null ? UserRole.USER : request.getRole();
+        return new PreparedUser(actor, name, displayName, role, request.getOrg(), request.getDept(), groupIds);
+    }
 
+    private String persistUser(PreparedUser prepared, String encodedPassword) {
         User user = new User();
-        user.setName(name);
-        user.setDisplayName(normalizedDisplayName(request.getDisplayName(), name));
-        user.setRole(request.getRole() == null ? UserRole.USER : request.getRole());
+        user.setName(prepared.name());
+        user.setDisplayName(prepared.displayName());
+        user.setRole(prepared.role());
         user.setPasswordChangeRequired(true);
-        UserPO po = UserMapper.toUserPO(user, passwordEncoder.encode(request.getPassword()));
+        UserPO po = UserMapper.toUserPO(user, encodedPassword);
         po.setStatus(UserStatus.ACTIVE);
-        po.setCreatedBy(actor);
-        po.setUpdatedBy(actor);
+        po.setCreatedBy(prepared.actor());
+        po.setUpdatedBy(prepared.actor());
         UserPO saved = userRepository.save(po);
 
-        Map<String, String> attributes = requestedAttributes(request.getOrg(), request.getDept());
+        Map<String, String> attributes = requestedAttributes(prepared.org(), prepared.dept());
         if (!attributes.isEmpty()) {
             userAttributeService.setUserAttributes(saved.getId(), attributes);
         }
-        addGroupMemberships(saved.getId(), groupIds, actor);
+        addGroupMemberships(saved.getId(), prepared.groupIds(), prepared.actor());
         adminAuditService.record(AuditTargetType.USER, saved.getId(), saved.getName(), AuditAction.CREATE,
-                null, snapshot(saved, profileAttributes(saved.getId()), groupIds));
+                null, snapshot(saved, profileAttributes(saved.getId()), prepared.groupIds()));
         return saved.getId();
+    }
+
+    private record PreparedUser(String actor, String name, String displayName, UserRole role,
+                                String org, String dept, List<String> groupIds) {
     }
 
     /** Partial update: null fields keep their stored value, a blank attribute clears it, null group ids keep membership. */

@@ -154,6 +154,7 @@ public enum ErrorCode {
     AUTH_CURRENT_PASSWORD_INCORRECT("AUTH011", 400, "Current password is incorrect"),
     AUTH_ADMIN_ACCOUNT_PROTECTED("AUTH012", 409,
         "Cannot disable yourself, change your own role, or leave no active administrator"),
+    AUTH_IMPORT_INVALID("AUTH013", 409, "The import file has errors in {0} row(s); no accounts were created"),
 
     // ── Permission module (PM) ───────────────────────────
 

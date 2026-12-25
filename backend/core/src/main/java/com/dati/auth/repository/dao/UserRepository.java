@@ -13,6 +13,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -22,6 +23,10 @@ public interface UserRepository extends JpaRepository<UserPO, String>, JpaSpecif
     Optional<UserPO> findByName(String name);
 
     boolean existsByName(String name);
+
+    /** Returns the stored login names among the given normalized names. */
+    @Query("SELECT u.name FROM UserPO u WHERE u.name IN :names")
+    List<String> findNamesByNameIn(@Param("names") Collection<String> names);
 
     boolean existsByRole(UserRole role);
 

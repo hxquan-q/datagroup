@@ -500,6 +500,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/users/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Import accounts from an uploaded user import file */
+        post: operations["importUsers"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/users/import/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Validate an uploaded user import file without writing */
+        post: operations["preview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/user-groups": {
         parameters: {
             query?: never;
@@ -573,7 +607,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["preview"];
+        post: operations["preview_1"];
         delete?: never;
         options?: never;
         head?: never;
@@ -685,7 +719,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["preview_1"];
+        post: operations["preview_2"];
         delete?: never;
         options?: never;
         head?: never;
@@ -797,7 +831,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["preview_2"];
+        post: operations["preview_3"];
         delete?: never;
         options?: never;
         head?: never;
@@ -878,7 +912,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Preview an uploaded semantic workbook without writing */
-        post: operations["preview_3"];
+        post: operations["preview_4"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1282,7 +1316,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["preview_4"];
+        post: operations["preview_5"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1634,6 +1668,23 @@ export interface paths {
             cookie?: never;
         };
         get: operations["search"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/users/import/template": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download the xlsx template for bulk user import */
+        get: operations["template"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2643,6 +2694,47 @@ export interface components {
             org?: string;
             dept?: string;
             group_ids?: string[];
+        };
+        UserImportResult: {
+            /** Format: int32 */
+            created?: number;
+            /** @enum {string} */
+            initial_status?: "ACTIVE" | "DISABLED";
+            password_change_required?: boolean;
+            message?: string;
+        };
+        UserImportPreview: {
+            /** Format: int32 */
+            total?: number;
+            /** Format: int32 */
+            valid?: number;
+            /** Format: int32 */
+            invalid?: number;
+            /** @enum {string} */
+            initial_status?: "ACTIVE" | "DISABLED";
+            password_change_required?: boolean;
+            notice?: string;
+            rows?: components["schemas"]["UserImportRow"][];
+        };
+        UserImportRow: {
+            /** Format: int32 */
+            row_number?: number;
+            name?: string;
+            display_name?: string;
+            /** @enum {string} */
+            role?: "ADMIN" | "USER";
+            org?: string;
+            dept?: string;
+            groups?: string[];
+            errors?: components["schemas"]["UserImportRowError"][];
+        };
+        UserImportRowError: {
+            /** Format: int32 */
+            row_number?: number;
+            column?: string;
+            /** @enum {string} */
+            type?: "REQUIRED" | "TOO_LONG" | "NAME_EXISTS" | "NAME_DUPLICATED" | "PASSWORD_INVALID" | "ROLE_UNKNOWN" | "GROUP_NOT_FOUND" | "NOT_TEXT" | "INVALID_VALUE";
+            message?: string;
         };
         CreateUserGroupRequest: {
             name: string;
@@ -6408,6 +6500,60 @@ export interface operations {
             };
         };
     };
+    importUsers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["UserImportResult"];
+                };
+            };
+        };
+    };
+    preview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["UserImportPreview"];
+                };
+            };
+        };
+    };
     list_2: {
         parameters: {
             query?: {
@@ -6572,7 +6718,7 @@ export interface operations {
             };
         };
     };
-    preview: {
+    preview_1: {
         parameters: {
             query?: never;
             header?: never;
@@ -6812,7 +6958,7 @@ export interface operations {
             };
         };
     };
-    preview_1: {
+    preview_2: {
         parameters: {
             query?: never;
             header?: never;
@@ -7041,7 +7187,7 @@ export interface operations {
             };
         };
     };
-    preview_2: {
+    preview_3: {
         parameters: {
             query?: never;
             header?: never;
@@ -7244,7 +7390,7 @@ export interface operations {
             };
         };
     };
-    preview_3: {
+    preview_4: {
         parameters: {
             query?: never;
             header?: never;
@@ -7980,7 +8126,7 @@ export interface operations {
             };
         };
     };
-    preview_4: {
+    preview_5: {
         parameters: {
             query?: never;
             header?: never;
@@ -8760,6 +8906,26 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["UserBriefVO"][];
+                };
+            };
+        };
+    };
+    template: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": string;
                 };
             };
         };
