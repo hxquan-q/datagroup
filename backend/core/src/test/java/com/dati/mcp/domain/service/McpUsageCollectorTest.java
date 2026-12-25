@@ -224,6 +224,79 @@ class McpUsageCollectorTest {
     }
 
     @Test
+    @DisplayName("Should write rejected rows to the rejected file before returning rows left by a connection failure")
+    void shouldWriteRejectedRowsBeforeReturningRowsWhenConnectionDrops() throws Exception {
+        when(logDAO.saveAll(anyList())).thenAnswer(invocation -> {
+            List<McpInvocationLogPO> rows = invocation.getArgument(0);
+            if (rows.size() > 1) {
+                throw new DataIntegrityViolationException("batch rejected");
+            }
+            if ("bad_row".equals(rows.getFirst().getToolName())) {
+                throw new DataIntegrityViolationException("bad row");
+            }
+            throw new CannotCreateTransactionException("database unavailable");
+        });
+        collector.record("svc-1", "tools/call", "bad_row", null, null, null, null, true, 10L, null);
+        collector.record("svc-1", "tools/call", "down_row", null, null, null, null, true, 10L, null);
+
+        collector.flush();
+
+        List<String> rejected = Files.readAllLines(spoolDir.resolve("invocation.rejected.jsonl"));
+        assertThat(rejected).hasSize(1);
+        assertThat(rejected.getFirst()).contains("bad_row");
+        List<String> pending = Files.readAllLines(spoolDir.resolve("invocation.jsonl"));
+        assertThat(pending).hasSize(1);
+        assertThat(pending.getFirst()).contains("down_row");
+    }
+
+    @Test
+    @DisplayName("Should treat a duplicate key wrapped in a data integrity error as already written")
+    void shouldTreatWrappedDuplicateKeyAsAlreadyWritten() {
+        when(logDAO.saveAll(anyList())).thenThrow(new DataIntegrityViolationException("could not execute statement",
+            new java.sql.SQLException("Duplicate entry 'id' for key 'PRIMARY'", "23000", 1062)));
+        collector.record("svc-1", "tools/call", "repeat", null, null, null, null, true, 10L, null);
+
+        collector.flush();
+
+        assertThat(spoolDir.resolve("invocation.rejected.jsonl")).doesNotExist();
+        assertThat(spoolDir.resolve("invocation.jsonl")).doesNotExist();
+        assertThat(spoolDir.resolve("invocation.replaying")).doesNotExist();
+    }
+
+    @Test
+    @DisplayName("Should spool the whole batch when every row fails retry with an unrecognised error and replay it later")
+    void shouldSpoolWholeBatchWhenEveryRowFailsRetry() throws Exception {
+        var failing = new java.util.concurrent.atomic.AtomicBoolean(true);
+        when(logDAO.saveAll(anyList())).thenAnswer(invocation -> {
+            List<McpInvocationLogPO> rows = invocation.getArgument(0);
+            if (failing.get() && rows.size() > 1) {
+                throw new DataIntegrityViolationException("batch rejected");
+            }
+            if (failing.get()) {
+                throw new IllegalStateException("unrecognised write failure");
+            }
+            return rows;
+        });
+        collector.record("svc-1", "tools/call", "first", null, null, null, null, true, 10L, null);
+        collector.record("svc-1", "tools/call", "second", null, null, null, null, true, 10L, null);
+
+        collector.flush();
+
+        assertThat(spoolDir.resolve("invocation.rejected.jsonl")).doesNotExist();
+        List<String> pending = Files.readAllLines(spoolDir.resolve("invocation.jsonl"));
+        assertThat(pending).hasSize(2);
+        assertThat(pending.get(0)).contains("first");
+        assertThat(pending.get(1)).contains("second");
+
+        failing.set(false);
+        collector.flush();
+
+        assertThat(spoolDir.resolve("invocation.jsonl")).doesNotExist();
+        assertThat(spoolDir.resolve("invocation.replaying")).doesNotExist();
+        assertThat(spoolDir.resolve("invocation.rejected.jsonl")).doesNotExist();
+    }
+
+    @Test
     @DisplayName("Should spool a record when the in-memory queue is full instead of dropping it")
     void shouldSpoolWhenQueueIsFull() throws Exception {
         var largeBatchCollector = new McpUsageCollector(logDAO, dailyStatDAO, spool, true, 20000);

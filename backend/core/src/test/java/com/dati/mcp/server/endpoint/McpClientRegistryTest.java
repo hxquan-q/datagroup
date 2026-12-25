@@ -21,7 +21,7 @@ class McpClientRegistryTest {
     void rememberedClientInfoIdentifiesTheCall() {
         registry.remember("svc-1", "10.0.0.1", "curl/8.5.0", "WorkBuddy 2.0", null);
 
-        assertThat(registry.resolveApp("svc-1", "10.0.0.1", "curl/8.5.0")).isEqualTo("WorkBuddy 2.0");
+        assertThat(registry.resolve("svc-1", "10.0.0.1", "curl/8.5.0").app()).isEqualTo("WorkBuddy 2.0");
     }
 
     @Test
@@ -31,7 +31,7 @@ class McpClientRegistryTest {
 
         assertThat(registry.resolve("svc-1", "10.0.0.1", "curl/8.5.0"))
             .isEqualTo(new McpClientRegistry.ClientInfo("Claude Code", "2.1.7"));
-        assertThat(registry.resolveApp("svc-1", "10.0.0.1", "curl/8.5.0")).isEqualTo("Claude Code");
+        assertThat(registry.resolve("svc-1", "10.0.0.1", "curl/8.5.0").app()).isEqualTo("Claude Code");
         assertThat(registry.resolve("svc-1", "10.0.0.1", "curl/8.5.0").version()).isEqualTo("2.1.7");
     }
 
@@ -40,8 +40,16 @@ class McpClientRegistryTest {
     void blankClientInfoFallsBackToUserAgent() {
         registry.remember("svc-1", "10.0.0.1", "cursor/1.2.0", "  ", null);
 
-        assertThat(registry.resolveApp("svc-1", "10.0.0.1", "cursor/1.2.0")).isEqualTo("cursor/1.2.0");
+        assertThat(registry.resolve("svc-1", "10.0.0.1", "cursor/1.2.0").app()).isEqualTo("cursor/1.2.0");
         assertThat(registry.resolve("svc-1", "10.0.0.1", "cursor/1.2.0").version()).isNull();
+    }
+
+    @Test
+    @DisplayName("a handshake whose application name is all NUL characters leaves the user agent as the answer")
+    void nulOnlyClientInfoFallsBackToUserAgent() {
+        registry.remember("svc-1", "10.0.0.1", "cursor/1.2.0", "\0\0", null);
+
+        assertThat(registry.resolve("svc-1", "10.0.0.1", "cursor/1.2.0").app()).isEqualTo("cursor/1.2.0");
     }
 
     @Test
@@ -49,14 +57,15 @@ class McpClientRegistryTest {
     void userAgentAloneIdentifiesTheCall() {
         String longAgent = "u".repeat(200);
 
-        assertThat(registry.resolveApp("svc-1", "10.0.0.1", longAgent)).hasSize(128);
+        assertThat(registry.resolve("svc-1", "10.0.0.1", longAgent).app()).hasSize(128);
     }
 
     @Test
     @DisplayName("a blank user agent without a handshake identifies no application")
     void noHeadersIdentifyNoApplication() {
-        assertThat(registry.resolveApp("svc-1", "10.0.0.1", null)).isNull();
-        assertThat(registry.resolveApp("svc-1", "10.0.0.1", "   ")).isNull();
+        assertThat(registry.resolve("svc-1", "10.0.0.1", null).app()).isNull();
+        assertThat(registry.resolve("svc-1", "10.0.0.1", "   ").app()).isNull();
+        assertThat(registry.resolve("svc-1", "10.0.0.1", "\0\0").app()).isNull();
     }
 
     @Test
@@ -64,9 +73,9 @@ class McpClientRegistryTest {
     void identityIsKeyed() {
         registry.remember("svc-1", "10.0.0.1", "cursor/1.2.0", "WorkBuddy", null);
 
-        assertThat(registry.resolveApp("svc-2", "10.0.0.1", "cursor/1.2.0")).isEqualTo("cursor/1.2.0");
-        assertThat(registry.resolveApp("svc-1", "10.0.0.2", "cursor/1.2.0")).isEqualTo("cursor/1.2.0");
-        assertThat(registry.resolveApp("svc-1", "10.0.0.1", "vscode/1.90")).isEqualTo("vscode/1.90");
+        assertThat(registry.resolve("svc-2", "10.0.0.1", "cursor/1.2.0").app()).isEqualTo("cursor/1.2.0");
+        assertThat(registry.resolve("svc-1", "10.0.0.2", "cursor/1.2.0").app()).isEqualTo("cursor/1.2.0");
+        assertThat(registry.resolve("svc-1", "10.0.0.1", "vscode/1.90").app()).isEqualTo("vscode/1.90");
     }
 
     @Test
@@ -75,7 +84,7 @@ class McpClientRegistryTest {
         registry.remember("svc-1", "10.0.0.1", "cursor/1.2.0", "Cursor", null);
         registry.remember("svc-1", "10.0.0.1", "cursor/1.2.0", "Claude Code", null);
 
-        assertThat(registry.resolveApp("svc-1", "10.0.0.1", "cursor/1.2.0")).isEqualTo("Claude Code");
+        assertThat(registry.resolve("svc-1", "10.0.0.1", "cursor/1.2.0").app()).isEqualTo("Claude Code");
     }
 
     @Test
@@ -83,7 +92,7 @@ class McpClientRegistryTest {
     void appNameIsTruncated() {
         registry.remember("svc-1", "10.0.0.1", "cursor/1.2.0", "n".repeat(200), null);
 
-        assertThat(registry.resolveApp("svc-1", "10.0.0.1", "cursor/1.2.0")).hasSize(128);
+        assertThat(registry.resolve("svc-1", "10.0.0.1", "cursor/1.2.0").app()).hasSize(128);
     }
 
     @Test

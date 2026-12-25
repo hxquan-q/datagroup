@@ -2,7 +2,7 @@ package com.dati.mcp.audit;
 
 import com.dati.common.ColumnText;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.dao.DuplicateKeyException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
@@ -44,17 +44,24 @@ public class McpAuditStore {
             log.warn("Spooled {} MCP audit records because the database is unavailable", unwritten.size());
             return;
         }
-        replayPending();
+        spool.clearReplayWait(LogSpool.AUDIT);
+        try {
+            replayPending();
+        } catch (RuntimeException e) {
+            log.error("Wrote {} MCP audit records but could not replay the pending audit spool: {}",
+                rows.size(), describe(e), e);
+        }
     }
 
-    private void replayPending() {
+    void replayPending() {
         spool.replay(LogSpool.AUDIT, McpAuditEvent.class, REPLAY_BATCH_SIZE, this::write);
     }
 
     /**
      * Writes one batch, falling back to single-row writes when the batch was refused. Rows the database
-     * refuses on their own are appended to the rejected file. Returns rows left unwritten because the
-     * database was unreachable.
+     * refuses on their own are appended to the rejected file. When every row fails with an error that is
+     * neither a row refusal nor a known database failure, the whole batch is returned as unwritten so it is
+     * spooled instead of rejected. Returns rows left unwritten because the database was unreachable.
      */
     private List<McpAuditEvent> write(List<McpAuditEvent> rows) {
         try {
@@ -70,24 +77,44 @@ public class McpAuditStore {
 
     private List<McpAuditEvent> retryRows(List<McpAuditEvent> rows) {
         List<McpAuditEvent> rejected = new ArrayList<>();
+        boolean allRowRefusals = true;
         for (int i = 0; i < rows.size(); i++) {
             McpAuditEvent row = rows.get(i);
             try {
                 writes.executeWithoutResult(status -> insertBatch(List.of(row)));
-            } catch (DuplicateKeyException alreadyWritten) {
-                // The row reached the table before an interrupted replay; its fixed id makes replay idempotent.
             } catch (RuntimeException e) {
+                if (LogSpool.duplicateKey(e)) {
+                    continue;
+                }
                 if (LogSpool.databaseUnavailable(e)) {
+                    writeRejected(rows, rejected);
                     return rows.subList(i, rows.size());
+                }
+                if (!(e instanceof DataIntegrityViolationException)) {
+                    allRowRefusals = false;
                 }
                 rejected.add(row);
             }
         }
-        if (!rejected.isEmpty()) {
-            spool.reject(LogSpool.AUDIT, rejected);
-            log.error("Rejected {} of {} MCP audit records after retrying each row", rejected.size(), rows.size());
+        if (!rejected.isEmpty() && rejected.size() == rows.size() && !allRowRefusals) {
+            return rows;
         }
+        writeRejected(rows, rejected);
         return List.of();
+    }
+
+    private void writeRejected(List<McpAuditEvent> rows, List<McpAuditEvent> rejected) {
+        if (rejected.isEmpty()) {
+            return;
+        }
+        spool.reject(LogSpool.AUDIT, rejected);
+        log.error("Rejected {} of {} MCP audit records after retrying each row", rejected.size(), rows.size());
+    }
+
+    private static String describe(Throwable error) {
+        Throwable cause = error.getCause();
+        String message = error.getClass().getSimpleName() + ": " + error.getMessage();
+        return cause == null ? message : message + " (cause: " + cause + ")";
     }
 
     private void insertBatch(List<McpAuditEvent> rows) {

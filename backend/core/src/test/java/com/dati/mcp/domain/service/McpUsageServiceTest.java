@@ -20,6 +20,8 @@ import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
@@ -33,8 +35,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -212,5 +215,20 @@ class McpUsageServiceTest {
         usageService.cleanupExpiredData();
 
         assertThat(rejected).doesNotExist();
+    }
+
+    @Test
+    @DisplayName("Should propagate a rejected spool cleanup failure after the database cleanup completes")
+    void shouldPropagateRejectedSpoolCleanupFailure() {
+        LogSpool failingSpool = mock(LogSpool.class);
+        var service = new McpUsageService(logDAO, dailyStatDAO, failingSpool, 15, permissionService);
+        when(logDAO.deleteByCreatedAtBefore(any(Instant.class))).thenReturn(2);
+        when(dailyStatDAO.deleteByStatDateBefore(anyString())).thenReturn(1);
+        when(failingSpool.deleteRejectedBefore(eq(LogSpool.INVOCATION), any(Instant.class)))
+            .thenThrow(new UncheckedIOException("Could not inspect rejected file", new IOException("disk failure")));
+
+        assertThatThrownBy(service::cleanupExpiredData).isInstanceOf(UncheckedIOException.class);
+        verify(logDAO).deleteByCreatedAtBefore(any(Instant.class));
+        verify(dailyStatDAO).deleteByStatDateBefore(anyString());
     }
 }

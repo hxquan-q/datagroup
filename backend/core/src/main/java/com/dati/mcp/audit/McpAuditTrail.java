@@ -117,7 +117,7 @@ public class McpAuditTrail {
         }
     }
 
-    @Scheduled(fixedDelay = 1000)
+    @Scheduled(fixedDelayString = "${dati.mcp.audit.flush-interval-ms:1000}")
     synchronized void flush() {
         long overflow = overflowed.sumThenReset();
         if (overflow > 0) {
@@ -143,14 +143,26 @@ public class McpAuditTrail {
             capacity.release();
             rows.add(row);
         }
-        if (!rows.isEmpty()) {
+        if (rows.isEmpty()) {
             try {
-                store.insert(rows);
+                store.replayPending();
             } catch (RuntimeException e) {
-                log.warn("Could not write {} MCP audit events ({})", rows.size(), e.getClass().getSimpleName());
+                log.warn("Could not replay pending MCP audit events: {}", describe(e), e);
             }
+            return false;
+        }
+        try {
+            store.insert(rows);
+        } catch (RuntimeException e) {
+            log.warn("Could not write {} MCP audit events: {}", rows.size(), describe(e), e);
         }
         return rows.size() == BATCH_SIZE;
+    }
+
+    private static String describe(Throwable error) {
+        Throwable cause = error.getCause();
+        String message = error.getClass().getSimpleName() + ": " + error.getMessage();
+        return cause == null ? message : message + " (cause: " + cause + ")";
     }
 
     @Scheduled(cron = "0 30 3 * * *", zone = "UTC")

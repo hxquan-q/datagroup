@@ -9,6 +9,7 @@ import com.dati.mcp.repository.po.McpUsageDailyStatPO;
 import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -26,8 +27,9 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.LongAdder;
 
 /**
- * High-performance in-memory micro-batch collector for MCP usage statistics.
- * Request path performs lock-free atomic in-memory aggregation and log queuing (< 0.1ms).
+ * In-memory micro-batch collector for MCP usage statistics.
+ * Request path aggregates counters and queues log records in memory; when the in-memory queue is full, the
+ * request thread appends the record to the on-disk spool itself.
  * Background scheduled task periodically flushes buffered logs and increments daily statistics in batches.
  * Records that cannot reach the database, including those queued while the in-memory queue is full, go to
  * the on-disk spool and are replayed once a later write succeeds.
@@ -242,6 +244,7 @@ public class McpUsageCollector {
             log.warn("Spooled {} MCP invocation logs because the database is unavailable", unwritten.size());
             return true;
         }
+        spool.clearReplayWait(LogSpool.INVOCATION);
         return false;
     }
 
@@ -255,8 +258,9 @@ public class McpUsageCollector {
 
     /**
      * Writes one batch, falling back to single-row writes when the batch was refused. Rows the database
-     * refuses on their own go to the rejected file. Returns rows left unwritten because the database was
-     * unreachable.
+     * refuses on their own go to the rejected file. When every row fails with an error that is neither a
+     * row refusal nor a known database failure, the whole batch is returned as unwritten so it is spooled
+     * instead of rejected. Returns rows left unwritten because the database was unreachable.
      */
     private List<McpInvocationLogPO> write(List<McpInvocationLogPO> rows) {
         try {
@@ -272,22 +276,38 @@ public class McpUsageCollector {
 
     private List<McpInvocationLogPO> retryRows(List<McpInvocationLogPO> rows) {
         List<McpInvocationLogPO> rejected = new ArrayList<>();
+        boolean allRowRefusals = true;
         for (int i = 0; i < rows.size(); i++) {
             McpInvocationLogPO row = rows.get(i);
             try {
                 logDAO.saveAll(List.of(row));
             } catch (RuntimeException e) {
+                if (LogSpool.duplicateKey(e)) {
+                    continue;
+                }
                 if (LogSpool.databaseUnavailable(e)) {
+                    writeRejected(rows, rejected);
                     return rows.subList(i, rows.size());
+                }
+                if (!(e instanceof DataIntegrityViolationException)) {
+                    allRowRefusals = false;
                 }
                 rejected.add(row);
             }
         }
-        if (!rejected.isEmpty()) {
-            spool.reject(LogSpool.INVOCATION, rejected);
-            log.error("Rejected {} of {} MCP invocation log rows after retrying each row", rejected.size(), rows.size());
+        if (!rejected.isEmpty() && rejected.size() == rows.size() && !allRowRefusals) {
+            return rows;
         }
+        writeRejected(rows, rejected);
         return List.of();
+    }
+
+    private void writeRejected(List<McpInvocationLogPO> rows, List<McpInvocationLogPO> rejected) {
+        if (rejected.isEmpty()) {
+            return;
+        }
+        spool.reject(LogSpool.INVOCATION, rejected);
+        log.error("Rejected {} of {} MCP invocation log rows after retrying each row", rejected.size(), rows.size());
     }
 
     private void flushDailyStats() {

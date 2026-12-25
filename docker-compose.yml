@@ -30,7 +30,7 @@ services:
       - MCP_AUDIT_RETENTION_DAYS=${MCP_AUDIT_RETENTION_DAYS:-30}
       - MCP_QA_LOG_RETENTION_DAYS=${MCP_QA_LOG_RETENTION_DAYS:-90}
       - MCP_STATS_RETENTION_DAYS=${MCP_STATS_RETENTION_DAYS:-15}
-      # Directory inside the dati_data volume where log records the database refused are spooled.
+      # Directory inside the dati_data volume where log records that could not be written to the database are spooled.
       - MCP_LOG_SPOOL_DIR=${MCP_LOG_SPOOL_DIR:-db/log-spool}
       - XIAOAI_SEARCH_ENGINE=elasticsearch
       - SPRING_ELASTICSEARCH_URIS=http://elasticsearch:9200

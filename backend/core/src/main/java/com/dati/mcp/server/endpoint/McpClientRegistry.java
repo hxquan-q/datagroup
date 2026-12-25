@@ -34,8 +34,8 @@ public class McpClientRegistry {
 
     /**
      * Stores the application and version an {@code initialize} handshake reported for the caller, keyed by
-     * service, caller address, and user agent. A blank application name records nothing, leaving a later call to
-     * fall back to the user agent.
+     * service, caller address, and user agent. An application name that is blank or empty after cleaning
+     * records nothing, leaving a later call to fall back to the user agent.
      */
     public void remember(String serviceId, String clientIp, String userAgent, String app, String version) {
         String name = appName(app);
@@ -57,23 +57,24 @@ public class McpClientRegistry {
         if (remembered != null) {
             return remembered;
         }
-        String normalized = normalize(userAgent);
-        return new ClientInfo(normalized == null ? null : ColumnText.fit(normalized, MAX_APP_LENGTH), null);
-    }
-
-    /** The calling application's name, or the user agent when no handshake named one. */
-    public String resolveApp(String serviceId, String clientIp, String userAgent) {
-        return resolve(serviceId, clientIp, userAgent).app();
+        return new ClientInfo(fitted(userAgent, MAX_APP_LENGTH), null);
     }
 
     private static String appName(String app) {
-        String normalized = normalize(app);
-        return normalized == null ? null : ColumnText.fit(normalized, MAX_APP_LENGTH);
+        return fitted(app, MAX_APP_LENGTH);
     }
 
     private static String version(String version) {
-        String normalized = normalize(version);
-        return normalized == null ? null : ColumnText.fit(normalized, MAX_VERSION_LENGTH);
+        return fitted(version, MAX_VERSION_LENGTH);
+    }
+
+    private static String fitted(String value, int maxLength) {
+        String normalized = normalize(value);
+        if (normalized == null) {
+            return null;
+        }
+        String fitted = ColumnText.fit(normalized, maxLength);
+        return fitted.isEmpty() ? null : fitted;
     }
 
     private static String normalize(String value) {

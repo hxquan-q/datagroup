@@ -1,14 +1,19 @@
 package com.dati.mcp.repository.po;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Index;
+import jakarta.persistence.PostLoad;
 import jakarta.persistence.Table;
+import jakarta.persistence.Transient;
+import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.Setter;
 import lombok.experimental.FieldNameConstants;
 import org.hibernate.annotations.UpdateTimestamp;
+import org.springframework.data.domain.Persistable;
 
 import java.io.Serial;
 import java.io.Serializable;
@@ -25,7 +30,7 @@ import java.time.Instant;
         @Index(name = "idx_mcp_log_created", columnList = "created_at")
     }
 )
-public class McpInvocationLogPO implements Serializable {
+public class McpInvocationLogPO implements Serializable, Persistable<String> {
 
     @Serial
     private static final long serialVersionUID = 1L;
@@ -34,6 +39,11 @@ public class McpInvocationLogPO implements Serializable {
     @Id
     @Column(length = 36)
     private String id;
+
+    @Transient
+    @Getter(AccessLevel.NONE)
+    @Setter(AccessLevel.NONE)
+    private boolean newRecord = true;
 
     /** When the call happened; logs are written in batches some seconds later. */
     @Column(name = "created_at", nullable = false)
@@ -96,4 +106,16 @@ public class McpInvocationLogPO implements Serializable {
 
     @Column(name = "row_count")
     private Integer rowCount;
+
+    /** A queued or replayed row is inserted with its pre-assigned id; a row loaded from the table is not new. */
+    @Override
+    @JsonIgnore
+    public boolean isNew() {
+        return newRecord;
+    }
+
+    @PostLoad
+    void markPersisted() {
+        newRecord = false;
+    }
 }

@@ -23,14 +23,18 @@ import org.springframework.test.context.DynamicPropertySource;
 import javax.sql.DataSource;
 import java.io.IOException;
 import java.io.PrintWriter;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Proxy;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.SQLFeatureNotSupportedException;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.logging.Logger;
 import java.util.stream.Stream;
 
@@ -38,7 +42,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 @SpringBootTest(properties = {
     "dati.mcp.stats.enabled=false",
-    "dati.mcp.stats.flush-interval-seconds=3600"
+    "dati.mcp.stats.flush-interval-seconds=3600",
+    "dati.mcp.audit.flush-interval-ms=3600000"
 })
 @ActiveProfiles("test")
 @Import(McpLogSpoolIntegrationTest.GateConfig.class)
@@ -61,6 +66,9 @@ class McpLogSpoolIntegrationTest {
 
     @Autowired
     private McpUsageDailyStatDAO dailyStatDAO;
+
+    @Autowired
+    private McpAuditTrail auditTrail;
 
     @DynamicPropertySource
     static void spoolLocation(DynamicPropertyRegistry registry) {
@@ -142,6 +150,82 @@ class McpLogSpoolIntegrationTest {
         assertThat(count("mcp_invocation_log")).isEqualTo(3);
         assertThat(invocationLogDAO.findAll()).extracting(McpInvocationLogPO::getId)
             .containsExactlyInAnyOrderElementsOf(stored.stream().map(McpInvocationLogPO::getId).toList());
+        assertThat(SPOOL_DIR.resolve("invocation.jsonl")).doesNotExist();
+        assertThat(SPOOL_DIR.resolve("invocation.replaying")).doesNotExist();
+        assertThat(SPOOL_DIR.resolve("invocation.rejected.jsonl")).doesNotExist();
+    }
+
+    @Test
+    @DisplayName("first write of new invocation logs issues only inserts")
+    void firstInvocationLogWriteIssuesOnlyInserts() throws Exception {
+        LogSpool spool = new LogSpool(SPOOL_DIR.toString());
+        var collector = new McpUsageCollector(invocationLogDAO, dailyStatDAO, spool, true, 100);
+        collector.record("svc-a5", "tools/call", "tool_a", "caller", "Caller", "203.0.113.7", "10.0.0.5",
+            "Claude Code", "2.1.7", true, 42L, null, null, null, null, null);
+        collector.record("svc-a5", "tools/call", "tool_b", "caller", "Caller", "203.0.113.7", "10.0.0.5",
+            "Claude Code", "2.1.7", true, 12L, null, null, null, null, null);
+        collector.record("svc-a5", "tools/call", "tool_c", "caller", "Caller", "203.0.113.7", "10.0.0.5",
+            "Claude Code", "2.1.7", false, 7L, "boom", null, null, null, null);
+
+        gate.recordStatements();
+        collector.flush();
+        List<String> statements = gate.recordedStatements().stream()
+            .map(sql -> sql.toLowerCase(Locale.ROOT).replaceAll("\\s+", " "))
+            .toList();
+
+        assertThat(statements).noneMatch(sql -> sql.contains("select"));
+        assertThat(statements).filteredOn(sql -> sql.contains("insert into mcp_invocation_log")).hasSize(3);
+        assertThat(count("mcp_invocation_log")).isEqualTo(3);
+    }
+
+    @Test
+    @DisplayName("audit events spooled during an outage replay on an empty-queue flush after recovery")
+    void auditEventsReplayOnEmptyQueueFlushAfterRecovery() throws Exception {
+        gate.stop();
+        try (var call = auditTrail.begin("svc-a5", 1, "MCP_HTTP", null, "query_metric")) {
+            call.failure("TOOL_NOT_FOUND", "Unknown tool");
+        }
+        auditTrail.flush();
+
+        assertThat(count("mcp_audit_log")).isZero();
+        assertThat(SPOOL_DIR.resolve("audit.jsonl")).exists();
+
+        gate.start();
+        auditTrail.flush();
+
+        assertThat(count("mcp_audit_log")).isEqualTo(1);
+        assertThat(SPOOL_DIR.resolve("audit.jsonl")).doesNotExist();
+        assertThat(SPOOL_DIR.resolve("audit.replaying")).doesNotExist();
+    }
+
+    @Test
+    @DisplayName("audit events spool across blocking outage cycles with a full queue and replay once")
+    void auditEventsSpoolAcrossBlockingOutageCyclesAndReplay() throws Exception {
+        LogSpool spool = new LogSpool(SPOOL_DIR.toString());
+        var store = new McpAuditStore(jdbc, new DataSourceTransactionManager(gate), spool);
+        var trail = new McpAuditTrail(store, spool, 30);
+
+        gate.block(2000);
+        for (int i = 0; i < 4097; i++) {
+            try (var call = trail.begin("svc-a5", 1, "MCP_HTTP", null, "query_metric")) {
+                call.failure("TOOL_NOT_FOUND", "event-" + i);
+            }
+        }
+        trail.flush();
+        trail.flush();
+
+        assertThat(count("mcp_audit_log")).isZero();
+        assertThat(Files.readAllLines(SPOOL_DIR.resolve("audit.jsonl"))).hasSize(513);
+
+        gate.start();
+        for (int i = 0; i < 16; i++) {
+            trail.flush();
+        }
+
+        assertThat(count("mcp_audit_log")).isEqualTo(4097);
+        assertThat(probe.queryForObject("select count(distinct id) from mcp_audit_log", Long.class))
+            .isEqualTo(4097);
+        assertThat(spoolFiles()).isEmpty();
     }
 
     @Test
@@ -189,6 +273,12 @@ class McpLogSpoolIntegrationTest {
         return probe.queryForObject("select count(*) from " + table, Long.class);
     }
 
+    private List<Path> spoolFiles() throws IOException {
+        try (Stream<Path> files = Files.list(SPOOL_DIR)) {
+            return files.toList();
+        }
+    }
+
     private static DriverManagerDataSource directSource() {
         var dataSource = new DriverManagerDataSource(H2_URL);
         dataSource.setUsername("sa");
@@ -221,8 +311,14 @@ class McpLogSpoolIntegrationTest {
 
     /** A real H2 data source that can refuse connections to simulate a database outage. */
     static final class Gate implements DataSource {
+        private enum Mode {
+            AVAILABLE, REFUSED, BLOCKING
+        }
+
         private final DriverManagerDataSource delegate;
-        private volatile boolean available = true;
+        private final ThreadLocal<List<String>> recorded = new ThreadLocal<>();
+        private volatile Mode mode = Mode.AVAILABLE;
+        private volatile long blockMillis;
 
         Gate(String url) {
             delegate = new DriverManagerDataSource(url);
@@ -231,29 +327,78 @@ class McpLogSpoolIntegrationTest {
         }
 
         void stop() {
-            available = false;
+            mode = Mode.REFUSED;
         }
 
         void start() {
-            available = true;
+            mode = Mode.AVAILABLE;
+        }
+
+        /** Refuses each connection attempt after blocking for the given time, like an unresponsive server. */
+        void block(long millis) {
+            blockMillis = millis;
+            mode = Mode.BLOCKING;
+        }
+
+        void recordStatements() {
+            recorded.set(new ArrayList<>());
+        }
+
+        List<String> recordedStatements() {
+            List<String> sink = recorded.get();
+            recorded.remove();
+            return sink == null ? List.of() : List.copyOf(sink);
+        }
+
+        private void record(String sql) {
+            List<String> sink = recorded.get();
+            if (sink != null) {
+                synchronized (sink) {
+                    sink.add(sql);
+                }
+            }
         }
 
         private void checkAvailable() throws SQLException {
-            if (!available) {
-                throw new SQLException("simulated database outage", "08001");
+            if (mode == Mode.AVAILABLE) {
+                return;
             }
+            if (mode == Mode.BLOCKING) {
+                try {
+                    Thread.sleep(blockMillis);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new SQLException("simulated database outage interrupted", "08001", e);
+                }
+            }
+            throw new SQLException("simulated database outage", "08001");
+        }
+
+        private Connection recording(Connection connection) {
+            return (Connection) Proxy.newProxyInstance(McpLogSpoolIntegrationTest.class.getClassLoader(),
+                new Class<?>[]{Connection.class}, (proxy, method, args) -> {
+                    if ("prepareStatement".equals(method.getName()) && args != null && args.length > 0
+                        && args[0] instanceof String sql) {
+                        record(sql);
+                    }
+                    try {
+                        return method.invoke(connection, args);
+                    } catch (InvocationTargetException e) {
+                        throw e.getCause();
+                    }
+                });
         }
 
         @Override
         public Connection getConnection() throws SQLException {
             checkAvailable();
-            return delegate.getConnection();
+            return recording(delegate.getConnection());
         }
 
         @Override
         public Connection getConnection(String username, String password) throws SQLException {
             checkAvailable();
-            return delegate.getConnection(username, password);
+            return recording(delegate.getConnection(username, password));
         }
 
         @Override

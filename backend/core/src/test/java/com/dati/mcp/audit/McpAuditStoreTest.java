@@ -124,6 +124,62 @@ class McpAuditStoreTest {
     }
 
     @Test
+    void writesRejectedRowsBeforeReturningRemainingRowsWhenConnectionDrops() throws Exception {
+        var jdbc = mock(JdbcTemplate.class);
+        var transactions = mock(PlatformTransactionManager.class);
+        when(transactions.getTransaction(any())).thenAnswer(invocation -> new SimpleTransactionStatus());
+        var store = new McpAuditStore(jdbc, transactions, spool);
+        var bad = event("bad");
+        var down = event("down");
+        when(jdbc.batchUpdate(anyString(), eq(List.of(bad, down)), anyInt(), any()))
+            .thenThrow(new DataIntegrityViolationException("rejected"));
+        when(jdbc.batchUpdate(anyString(), eq(List.of(bad)), anyInt(), any()))
+            .thenThrow(new DataIntegrityViolationException("bad row"));
+        when(jdbc.batchUpdate(anyString(), eq(List.of(down)), anyInt(), any()))
+            .thenThrow(new CannotCreateTransactionException("database unavailable"));
+
+        store.insert(List.of(bad, down));
+
+        List<String> rejected = Files.readAllLines(spoolDir.resolve("audit.rejected.jsonl"));
+        assertThat(rejected).hasSize(1);
+        assertThat(JsonUtils.fromJson(rejected.getFirst(), McpAuditEvent.class).id()).isEqualTo("bad");
+        List<String> pending = Files.readAllLines(spoolDir.resolve("audit.jsonl"));
+        assertThat(pending).hasSize(1);
+        assertThat(JsonUtils.fromJson(pending.getFirst(), McpAuditEvent.class).id()).isEqualTo("down");
+    }
+
+    @Test
+    void spoolsWholeBatchWhenEveryRowFailsDuringRetry() throws Exception {
+        var jdbc = mock(JdbcTemplate.class);
+        var transactions = mock(PlatformTransactionManager.class);
+        when(transactions.getTransaction(any())).thenAnswer(invocation -> new SimpleTransactionStatus());
+        var store = new McpAuditStore(jdbc, transactions, spool);
+        var first = event("first");
+        var second = event("second");
+        when(jdbc.batchUpdate(anyString(), eq(List.of(first, second)), anyInt(), any()))
+            .thenThrow(new DataIntegrityViolationException("rejected"))
+            .thenReturn(new int[0][]);
+        when(jdbc.batchUpdate(anyString(), eq(List.of(first)), eq(1), any()))
+            .thenThrow(new IllegalStateException("unrecognised write failure"));
+        when(jdbc.batchUpdate(anyString(), eq(List.of(second)), eq(1), any()))
+            .thenThrow(new IllegalStateException("unrecognised write failure"));
+
+        store.insert(List.of(first, second));
+
+        assertThat(spoolDir.resolve("audit.rejected.jsonl")).doesNotExist();
+        List<String> pending = Files.readAllLines(spoolDir.resolve("audit.jsonl"));
+        assertThat(pending).extracting(line -> JsonUtils.fromJson(line, McpAuditEvent.class).id())
+            .containsExactly("first", "second");
+
+        store.insert(List.of());
+
+        verify(jdbc, times(2)).batchUpdate(anyString(), eq(List.of(first, second)), eq(2), any());
+        assertThat(spoolDir.resolve("audit.jsonl")).doesNotExist();
+        assertThat(spoolDir.resolve("audit.replaying")).doesNotExist();
+        assertThat(spoolDir.resolve("audit.rejected.jsonl")).doesNotExist();
+    }
+
+    @Test
     void normalizesToolNamesWithoutSplittingUnicode() {
         assertThat(McpAuditStore.toolName("  a" + (char) 0 + "é".repeat(124) + "😀more  "))
             .isEqualTo("  a" + "é".repeat(124));

@@ -2,8 +2,11 @@ package com.dati.mcp.audit;
 
 import com.dati.common.JsonUtils;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.dao.RecoverableDataAccessException;
 import org.springframework.dao.TransientDataAccessException;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.TransactionException;
@@ -11,13 +14,18 @@ import org.springframework.transaction.TransactionException;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
+import java.sql.SQLException;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * JSON Lines files holding log records that could not be written to the database.
@@ -36,17 +44,54 @@ public class LogSpool {
     private static final String REPLAYING_SUFFIX = ".replaying";
     private static final String REJECTED_SUFFIX = ".rejected.jsonl";
 
-    private final Path directory;
+    private static final Duration DEFAULT_REPLAY_RETRY_INTERVAL = Duration.ofMinutes(1);
 
+    private final Path directory;
+    private final Duration replayRetryInterval;
+    private final Map<String, Instant> replayBlockedUntil = new HashMap<>();
+
+    @Autowired
     public LogSpool(@Value("${dati.mcp.log-spool-dir:db/log-spool}") String directory) {
-        this.directory = Path.of(directory);
+        this(directory, DEFAULT_REPLAY_RETRY_INTERVAL);
     }
 
-    /** Whether an error means the database itself is unreachable, as opposed to a row the database refused. */
+    LogSpool(String directory, Duration replayRetryInterval) {
+        this.directory = Path.of(directory);
+        this.replayRetryInterval = replayRetryInterval;
+    }
+
+    /**
+     * Whether an error means the database itself is unreachable rather than a row the database refused.
+     * Covers transaction failures ({@link TransactionException}), resource failures
+     * ({@link DataAccessResourceFailureException}), recoverable driver failures
+     * ({@link RecoverableDataAccessException}, such as MySQL {@code CommunicationsException} with SQLState 08S01),
+     * and transient failures ({@link TransientDataAccessException}, including query timeouts and lock conflicts).
+     * Row refusals such as oversized values, missing required values and duplicate keys translate to
+     * {@code DataIntegrityViolationException} subclasses and are not classified here. When every row of a batch
+     * fails in per-row retry with an unrecognised error, callers treat the whole batch as unwritten and spool it
+     * instead of writing a rejected file, because the failure is not attributable to individual rows.
+     */
     public static boolean databaseUnavailable(Throwable error) {
         return error instanceof TransactionException
             || error instanceof DataAccessResourceFailureException
+            || error instanceof RecoverableDataAccessException
             || error instanceof TransientDataAccessException;
+    }
+
+    /** Whether an error reports a duplicate key for a row that is already stored. */
+    public static boolean duplicateKey(Throwable error) {
+        for (Throwable current = error; current != null; current = current.getCause()) {
+            if (current instanceof DuplicateKeyException) {
+                return true;
+            }
+            if (current instanceof SQLException sql) {
+                String state = sql.getSQLState();
+                if ("23505".equals(state) || ("23000".equals(state) && sql.getErrorCode() == 1062)) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     /** Appends rows to the stream's pending file. */
@@ -57,6 +102,14 @@ public class LogSpool {
         List<String> lines = serialize(rows);
         synchronized (this) {
             appendLines(pending(stream), lines);
+            replayBlockedUntil.remove(stream);
+        }
+    }
+
+    /** Clears a failed-replay wait after a write to the database succeeded, so pending records replay next. */
+    public void clearReplayWait(String stream) {
+        synchronized (this) {
+            replayBlockedUntil.remove(stream);
         }
     }
 
@@ -74,14 +127,24 @@ public class LogSpool {
     /**
      * Replays the stream's pending records through the writer in batches.
      * A batch the writer reports as unwritten because the database was unavailable, and everything after
-     * it, stays in the replaying file for the next attempt. Returns true when no pending records remain.
+     * it, stays in the replaying file for the next attempt. Returns true when this pass has processed the
+     * records that were waiting; records appended while the pass runs stay pending for a later pass.
+     * After a failed pass the stream skips further replays for the retry interval unless new records were
+     * appended or a write to the database succeeded in the meantime.
      */
     public <T> boolean replay(String stream, Class<T> type, int batchSize, BatchWriter<T> writer) {
+        synchronized (this) {
+            Instant blockedUntil = replayBlockedUntil.get(stream);
+            if (blockedUntil != null && Instant.now().isBefore(blockedUntil)) {
+                return false;
+            }
+        }
         Path pending = pending(stream);
         Path replaying = replaying(stream);
         synchronized (this) {
             if (!Files.exists(replaying)) {
                 if (!Files.exists(pending)) {
+                    replayBlockedUntil.remove(stream);
                     return true;
                 }
                 try {
@@ -124,12 +187,14 @@ public class LogSpool {
                     unwritten = writer.write(rows);
                 } catch (RuntimeException e) {
                     log.warn("Could not replay {} spooled {} records: {}", rows.size(), stream, e.getMessage());
+                    blockReplay(stream);
                     retain(replaying, rows, lines, end);
                     return false;
                 }
                 if (unwritten != null && !unwritten.isEmpty()) {
                     log.warn("Database unavailable while replaying {} spooled {} records; {} remain spooled",
                         rows.size(), stream, unwritten.size());
+                    blockReplay(stream);
                     retain(replaying, unwritten, lines, end);
                     return false;
                 }
@@ -137,7 +202,16 @@ public class LogSpool {
             index = end;
         }
         deleteReplaying(replaying);
+        synchronized (this) {
+            replayBlockedUntil.remove(stream);
+        }
         return true;
+    }
+
+    private void blockReplay(String stream) {
+        synchronized (this) {
+            replayBlockedUntil.put(stream, Instant.now().plus(replayRetryInterval));
+        }
     }
 
     /** Deletes the stream's rejected file when its last write is older than {@code cutoff}. */
@@ -172,11 +246,24 @@ public class LogSpool {
             deleteReplaying(file);
             return;
         }
+        Path temp = null;
         try {
             Files.createDirectories(directory);
-            Files.writeString(file, String.join("\n", lines) + "\n", StandardCharsets.UTF_8,
-                StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE);
+            temp = Files.createTempFile(directory, file.getFileName() + "-", ".tmp");
+            Files.writeString(temp, String.join("\n", lines) + "\n", StandardCharsets.UTF_8,
+                StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE);
+            try {
+                Files.move(temp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            } catch (AtomicMoveNotSupportedException e) {
+                Files.move(temp, file, StandardCopyOption.REPLACE_EXISTING);
+            }
         } catch (IOException e) {
+            if (temp != null) {
+                try {
+                    Files.deleteIfExists(temp);
+                } catch (IOException ignored) {
+                }
+            }
             throw new UncheckedIOException("Could not rewrite " + file, e);
         }
     }

@@ -152,16 +152,12 @@ public class McpUsageService {
         Instant logCutoff = Instant.now().minus(retentionDays, ChronoUnit.DAYS);
         String statCutoff = LocalDate.now().minusDays(retentionDays).toString();
         log.info("Cleaning up MCP usage data older than {} (retention: {} days)", logCutoff, retentionDays);
-        try {
-            int logDeleted = logDAO.deleteByCreatedAtBefore(logCutoff);
-            int statDeleted = dailyStatDAO.deleteByStatDateBefore(statCutoff);
-            spool.deleteRejectedBefore(LogSpool.INVOCATION, logCutoff);
-            log.info("Cleaned up {} expired MCP invocation logs and {} daily stat rows", logDeleted, statDeleted);
-            return logDeleted + statDeleted;
-        } catch (Exception e) {
-            log.error("Failed to clean up expired MCP usage data: {}", e.getMessage(), e);
-            return 0;
-        }
+        int logDeleted = logDAO.deleteByCreatedAtBefore(logCutoff);
+        int statDeleted = dailyStatDAO.deleteByStatDateBefore(statCutoff);
+        log.info("Deleted {} expired MCP invocation logs and {} daily stat rows", logDeleted, statDeleted);
+        int rejectedDeleted = spool.deleteRejectedBefore(LogSpool.INVOCATION, logCutoff);
+        log.info("Deleted {} expired MCP invocation rejected spool files", rejectedDeleted);
+        return logDeleted + statDeleted;
     }
 
     private double roundOneDecimal(double val) {
