@@ -31,8 +31,11 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
+import java.sql.Timestamp;
+import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 
@@ -433,16 +436,17 @@ class UserGroupGrantIntegrationTest {
     }
 
     @Test
-    @DisplayName("Re-granting overwrites a legacy edit row to askable and records the previous permission")
+    @DisplayName("Re-granting overwrites a legacy edit row, refreshes grantor and times, and records the previous permission")
     void grantOverwritesLegacyEditRow() throws Exception {
         Session admin = account(UserRole.ADMIN);
         Session member = account(UserRole.USER);
         SubjectRow subject = subject("Subject " + shortId());
         jdbc.update("""
-            insert into resource_acl (id, created_at, updated_at, created_by, resource_type, resource_id,
+            insert into resource_acl (id, created_at, updated_at, created_by, updated_by, resource_type, resource_id,
                 principal_type, principal_id, permission)
-            values (?, current_timestamp, current_timestamp, 'legacy-admin', 'SUBJECT', ?, 'USER', ?, 'EDIT')
-            """, "acl-" + shortId(), subject.id(), member.userId());
+            values (?, ?, ?, 'legacy-admin', 'legacy-updater', 'SUBJECT', ?, 'USER', ?, 'EDIT')
+            """, "acl-" + shortId(), Timestamp.from(Instant.parse("2020-01-02T03:04:05Z")),
+                Timestamp.from(Instant.parse("2020-01-02T03:04:05Z")), subject.id(), member.userId());
         assertThat(canAsk(member, subject.id())).isTrue();
 
         for (int attempt = 0; attempt < 2; attempt++) {
@@ -457,8 +461,17 @@ class UserGroupGrantIntegrationTest {
                 subject.id())).isOne();
         assertThat(jdbc.queryForObject("select permission from resource_acl where resource_id = ?", String.class,
                 subject.id())).isEqualTo("VIEW");
-        assertThat(jdbc.queryForObject("select created_by from resource_acl where resource_id = ?", String.class,
-                subject.id())).isEqualTo(admin.userId());
+        Map<String, Object> row = jdbc.queryForMap("""
+            select created_by, updated_by from resource_acl where resource_id = ?
+            """, subject.id());
+        assertThat(row.get("CREATED_BY")).isEqualTo(admin.userId());
+        assertThat(row.get("UPDATED_BY")).isEqualTo(admin.userId());
+        Instant refreshedAfter = Instant.parse("2021-01-01T00:00:00Z");
+        assertThat(jdbc.queryForObject("""
+            select count(*) from resource_acl
+            where resource_id = ? and created_at > ? and updated_at > ?
+            """, Long.class, subject.id(), Timestamp.from(refreshedAfter), Timestamp.from(refreshedAfter)))
+                .isOne();
         http.perform(get("/v1/acls/SUBJECT/" + subject.id())
                         .header(HttpHeaders.AUTHORIZATION, admin.authorization()))
                 .andExpect(status().isOk())
@@ -467,11 +480,64 @@ class UserGroupGrantIntegrationTest {
                 .andExpect(jsonPath("$[0].principal_name").value(member.displayName()))
                 .andExpect(jsonPath("$[0].created_by_name").value(admin.displayName()));
         List<Map<String, Object>> oldValues = auditLogs.findAll().stream()
-                .filter(row -> row.getTargetType() == AuditTargetType.SUBJECT_GRANT)
-                .map(row -> JsonUtils.toMap(row.getOldValue()))
+                .filter(auditRow -> auditRow.getTargetType() == AuditTargetType.SUBJECT_GRANT)
+                .map(auditRow -> JsonUtils.toMap(auditRow.getOldValue()))
                 .toList();
         assertThat(oldValues).extracting(value -> value.get("permission"))
                 .containsExactlyInAnyOrder("EDIT", "VIEW");
+    }
+
+    @Test
+    @DisplayName("The built-in group name is rejected in any case when creating or renaming a group")
+    void builtInGroupNameIsRejectedRegardlessOfCase() throws Exception {
+        Session admin = account(UserRole.ADMIN);
+
+        for (String name : List.of("ALL_USERS", "all_users", "All_Users")) {
+            http.perform(post("/v1/user-groups")
+                            .header(HttpHeaders.AUTHORIZATION, admin.authorization())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"name\":\"" + name + "\"}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("CM001"));
+        }
+        String groupId = createGroup(admin, "质量部-" + shortId());
+        http.perform(put("/v1/user-groups/" + groupId)
+                        .header(HttpHeaders.AUTHORIZATION, admin.authorization())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"all_users\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("CM001"));
+
+        assertThat(jdbc.queryForObject(
+                "select count(*) from user_group where lower(name) = 'all_users'", Long.class)).isZero();
+    }
+
+    @Test
+    @DisplayName("A case-only rename is allowed while renaming to another group's name stays rejected")
+    void caseOnlyRenameIsAllowedAndDuplicatesStayRejected() throws Exception {
+        Session admin = account(UserRole.ADMIN);
+        String name = "Quality-" + shortId();
+        String groupId = createGroup(admin, name);
+        String renamed = name.toUpperCase(Locale.ROOT);
+
+        http.perform(put("/v1/user-groups/" + groupId)
+                        .header(HttpHeaders.AUTHORIZATION, admin.authorization())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"" + renamed + "\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(groupId));
+        assertThat(jdbc.queryForObject("select name from user_group where id = ?", String.class, groupId))
+                .isEqualTo(renamed);
+
+        String otherId = createGroup(admin, "Other-" + shortId());
+        http.perform(put("/v1/user-groups/" + otherId)
+                        .header(HttpHeaders.AUTHORIZATION, admin.authorization())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"" + renamed.toLowerCase(Locale.ROOT) + "\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("CM001"));
+        assertThat(jdbc.queryForObject("select name from user_group where id = ?", String.class, otherId))
+                .startsWith("Other-");
     }
 
     @Test

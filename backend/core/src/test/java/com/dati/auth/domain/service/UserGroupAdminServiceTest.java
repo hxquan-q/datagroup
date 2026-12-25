@@ -156,7 +156,7 @@ class UserGroupAdminServiceTest {
     void updateGroupRenamesAndAudits() {
         UserGroupPO existing = group("g-1", "质量部");
         when(userGroupDAO.findById("g-1")).thenReturn(java.util.Optional.of(existing));
-        when(userGroupDAO.existsByNameIgnoreCase("质量二部")).thenReturn(false);
+        when(userGroupDAO.existsByNameIgnoreCaseAndIdNot("质量二部", "g-1")).thenReturn(false);
 
         service.updateGroup("g-1", " 质量二部 ", "新说明");
 
@@ -181,13 +181,59 @@ class UserGroupAdminServiceTest {
 
         UserGroupPO existing = group("g-1", "质量部");
         when(userGroupDAO.findById("g-1")).thenReturn(java.util.Optional.of(existing));
-        when(userGroupDAO.existsByNameIgnoreCase("生产部")).thenReturn(true);
+        when(userGroupDAO.existsByNameIgnoreCaseAndIdNot("生产部", "g-1")).thenReturn(true);
         DatiException duplicate = assertThrows(DatiException.class,
                 () -> service.updateGroup("g-1", "生产部", null));
         assertThat(duplicate.getCode()).isEqualTo(ErrorCode.INVALID_PARAMETER);
 
         verify(userGroupDAO, never()).save(any());
         verify(adminAuditService, never()).record(any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("Create rejects the built-in group name regardless of case")
+    void createGroupRejectsBuiltInName() {
+        for (String name : List.of("ALL_USERS", "all_users", "All_Users")) {
+            DatiException ex = assertThrows(DatiException.class, () -> service.createGroup(name, null));
+            assertThat(ex.getCode()).isEqualTo(ErrorCode.INVALID_PARAMETER);
+        }
+
+        verify(userGroupDAO, never()).save(any());
+        verify(adminAuditService, never()).record(any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("Update rejects the built-in group name regardless of case")
+    void updateGroupRejectsBuiltInName() {
+        when(userGroupDAO.findById("g-1")).thenReturn(java.util.Optional.of(group("g-1", "质量部")));
+
+        for (String name : List.of("ALL_USERS", "all_users")) {
+            DatiException ex = assertThrows(DatiException.class,
+                    () -> service.updateGroup("g-1", name, null));
+            assertThat(ex.getCode()).isEqualTo(ErrorCode.INVALID_PARAMETER);
+        }
+
+        verify(userGroupDAO, never()).save(any());
+        verify(adminAuditService, never()).record(any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("Update allows a case-only rename because the group's own row is excluded from duplicates")
+    void updateGroupAllowsCaseOnlyRename() {
+        UserGroupPO existing = group("g-1", "Quality");
+        when(userGroupDAO.findById("g-1")).thenReturn(java.util.Optional.of(existing));
+        when(userGroupDAO.existsByNameIgnoreCaseAndIdNot("QUALITY", "g-1")).thenReturn(false);
+
+        service.updateGroup("g-1", "QUALITY", null);
+
+        verify(userGroupDAO).save(existing);
+        assertThat(existing.getName()).isEqualTo("QUALITY");
+        ArgumentCaptor<Object> oldValue = ArgumentCaptor.forClass(Object.class);
+        ArgumentCaptor<Object> newValue = ArgumentCaptor.forClass(Object.class);
+        verify(adminAuditService).record(eq(AuditTargetType.USER_GROUP), eq("g-1"), eq("QUALITY"),
+                eq(AuditAction.UPDATE), oldValue.capture(), newValue.capture());
+        assertThat(oldValue.getValue()).asInstanceOf(MAP).containsEntry("name", "Quality");
+        assertThat(newValue.getValue()).asInstanceOf(MAP).containsEntry("name", "QUALITY");
     }
 
     @Test

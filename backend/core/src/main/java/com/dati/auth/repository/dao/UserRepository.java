@@ -1,8 +1,12 @@
 package com.dati.auth.repository.dao;
 
 import com.dati.auth.domain.model.UserRole;
+import com.dati.auth.domain.model.UserStatus;
 import com.dati.auth.repository.po.UserPO;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -13,7 +17,7 @@ import java.util.List;
 import java.util.Optional;
 
 @Repository
-public interface UserRepository extends JpaRepository<UserPO, String> {
+public interface UserRepository extends JpaRepository<UserPO, String>, JpaSpecificationExecutor<UserPO> {
 
     Optional<UserPO> findByName(String name);
 
@@ -21,7 +25,65 @@ public interface UserRepository extends JpaRepository<UserPO, String> {
 
     boolean existsByRole(UserRole role);
 
-    List<UserPO> findByNameContainingIgnoreCaseOrDisplayNameContainingIgnoreCase(String name, String displayName);
+    /** Active accounts whose login name or display name contains the keyword, case-insensitively. */
+    @Query("""
+        SELECT u FROM UserPO u
+        WHERE u.status = :status
+          AND (lower(u.name) LIKE lower(concat('%', :keyword, '%'))
+               OR lower(u.displayName) LIKE lower(concat('%', :keyword, '%')))
+        ORDER BY u.name
+        """)
+    List<UserPO> searchByStatusAndKeyword(@Param("status") UserStatus status,
+                                          @Param("keyword") String keyword);
+
+    /**
+     * Reads the active administrators while locking their rows, so concurrent demotions or
+     * disablements cannot both pass the last-administrator check.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT u FROM UserPO u WHERE u.role = :role AND u.status = :status")
+    List<UserPO> findByRoleAndStatusForUpdate(@Param("role") UserRole role,
+                                              @Param("status") UserStatus status);
+
+    /**
+     * Replaces a user's password, bumps the credential version, clears failed-login state and marks
+     * the next login as requiring a password change in one statement.
+     */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+        UPDATE UserPO u
+        SET u.password = :passwordHash,
+            u.credentialVersion = u.credentialVersion + 1,
+            u.failedLoginCount = 0,
+            u.lockedUntil = NULL,
+            u.mustChangePassword = true,
+            u.updatedBy = :actor,
+            u.updatedAt = :now
+        WHERE u.id = :userId
+        """)
+    int resetCredentials(@Param("userId") String userId,
+                         @Param("passwordHash") String passwordHash,
+                         @Param("actor") String actor,
+                         @Param("now") Instant now);
+
+    /**
+     * Changes the password and bumps the credential version only when the stored version still matches
+     * the version the caller verified, so concurrent credential changes do not reuse a version number.
+     */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+        UPDATE UserPO u
+        SET u.password = :passwordHash,
+            u.credentialVersion = u.credentialVersion + 1,
+            u.mustChangePassword = false,
+            u.updatedBy = :userId,
+            u.updatedAt = :now
+        WHERE u.id = :userId AND u.credentialVersion = :expectedVersion
+        """)
+    int changePassword(@Param("userId") String userId,
+                       @Param("passwordHash") String passwordHash,
+                       @Param("expectedVersion") int expectedVersion,
+                       @Param("now") Instant now);
 
     /** Counts one wrong password for an account that is not currently locked. */
     @Modifying

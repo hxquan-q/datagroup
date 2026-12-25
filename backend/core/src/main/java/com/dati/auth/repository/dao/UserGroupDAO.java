@@ -11,6 +11,8 @@ public interface UserGroupDAO extends JpaRepository<UserGroupPO, String> {
 
     boolean existsByNameIgnoreCase(String name);
 
+    boolean existsByNameIgnoreCaseAndIdNot(String name, String id);
+
     List<UserGroupPO> findAllByOrderByNameAsc();
 
     List<UserGroupPO> findByNameContainingIgnoreCaseOrderByNameAsc(String keyword);

@@ -155,6 +155,9 @@ class AclServiceTest {
         assertThat(saved.getValue().getPrincipalId()).isEqualTo("u3");
         assertThat(saved.getValue().getPermission()).isEqualTo(Permission.VIEW);
         assertThat(saved.getValue().getCreatedBy()).isEqualTo("admin-1");
+        assertThat(saved.getValue().getUpdatedBy()).isEqualTo("admin-1");
+        assertThat(saved.getValue().getCreatedAt()).isNotNull();
+        assertThat(saved.getValue().getUpdatedAt()).isNotNull();
         ArgumentCaptor<Object> newValue = ArgumentCaptor.forClass(Object.class);
         verify(adminAuditService).record(eq(AuditTargetType.SUBJECT_GRANT), eq("sub-1"), eq("质量管理"),
                 eq(AuditAction.CREATE), isNull(), newValue.capture());
@@ -201,11 +204,14 @@ class AclServiceTest {
     }
 
     @Test
-    @DisplayName("Grant overwrites an existing row to askable and records the previous permission")
+    @DisplayName("Grant overwrites an existing row, refreshes grantor, grant time, modifier and update time, "
+            + "and records the previous permission")
     void grantOverwritesExistingRowToView() {
         when(subjectDAO.findById("sub-1")).thenReturn(Optional.of(subjectPo()));
         when(userService.getUserMap(List.of("u3"))).thenReturn(Map.of("u3", principalUser()));
         ResourceAclPO existing = aclPo("acl-1", PrincipalType.USER, "u3", Permission.EDIT, "old-admin");
+        existing.setUpdatedBy("old-admin");
+        existing.setUpdatedAt(GRANTED_AT);
         when(aclDAO.findByResourceTypeAndResourceIdAndPrincipalTypeAndPrincipalId(
                 ResourceType.SUBJECT, "sub-1", PrincipalType.USER, "u3")).thenReturn(Optional.of(existing));
         when(aclDAO.save(any(ResourceAclPO.class))).thenAnswer(invocation -> invocation.getArgument(0));
@@ -215,6 +221,9 @@ class AclServiceTest {
         assertThat(id).isEqualTo("acl-1");
         assertThat(existing.getPermission()).isEqualTo(Permission.VIEW);
         assertThat(existing.getCreatedBy()).isEqualTo("admin-1");
+        assertThat(existing.getUpdatedBy()).isEqualTo("admin-1");
+        assertThat(existing.getUpdatedAt()).isAfter(GRANTED_AT);
+        verify(aclDAO).refreshCreatedAt("acl-1");
         ArgumentCaptor<Object> oldValue = ArgumentCaptor.forClass(Object.class);
         ArgumentCaptor<Object> newValue = ArgumentCaptor.forClass(Object.class);
         verify(adminAuditService).record(eq(AuditTargetType.SUBJECT_GRANT), eq("sub-1"), eq("质量管理"),

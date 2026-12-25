@@ -15,6 +15,7 @@ public class UserMapper {
         po.setPassword(passwordHash);
         po.setDisplayName(user.getDisplayName());
         po.setRole(user.getRole());
+        po.setMustChangePassword(user.isPasswordChangeRequired());
         return po;
     }
 
@@ -27,6 +28,7 @@ public class UserMapper {
         user.setName(po.getName());
         user.setDisplayName(po.getDisplayName());
         user.setRole(po.getRole());
+        user.setPasswordChangeRequired(Boolean.TRUE.equals(po.getMustChangePassword()));
         return user;
     }
 

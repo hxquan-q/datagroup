@@ -15,6 +15,8 @@ public interface UserGroupMemberDAO extends JpaRepository<UserGroupMemberPO, Str
 
     List<UserGroupMemberPO> findByUserId(String userId);
 
+    List<UserGroupMemberPO> findByUserIdIn(Collection<String> userIds);
+
     List<UserGroupMemberPO> findByGroupId(String groupId);
 
     Optional<UserGroupMemberPO> findByGroupIdAndUserId(String groupId, String userId);

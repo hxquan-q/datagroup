@@ -1,64 +1,71 @@
 package com.dati.auth.server.controller;
 
-import com.dati.auth.authentication.User;
-import com.dati.auth.domain.model.LoginName;
-import com.dati.auth.repository.dao.UserRepository;
-import com.dati.auth.repository.mapper.UserMapper;
-import com.dati.base.RequestContext;
-import com.dati.base.exception.DatiException;
-import com.dati.base.exception.ErrorCode;
+import com.dati.auth.domain.model.UserRole;
+import com.dati.auth.domain.model.UserStatus;
+import com.dati.auth.domain.service.UserAccountService;
+import com.dati.auth.server.pojo.CreateUserRequest;
+import com.dati.auth.server.pojo.ResetPasswordRequest;
+import com.dati.auth.server.pojo.UpdateUserRequest;
+import com.dati.auth.server.pojo.UpdateUserStatusRequest;
+import com.dati.auth.server.pojo.UserAccountVO;
 import com.dati.base.pojo.IdResponse;
-import com.dati.permission.domain.service.PermissionService;
+import com.dati.base.pojo.PageReq;
+import com.dati.base.pojo.PageResponse;
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.Size;
-import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Admin-only account creation; self-registration does not exist. */
+/** Admin-only account administration; self-registration and account deletion do not exist. */
 @RestController
 @RequestMapping("/v1/users")
 public class UserAdminController {
 
-    private final UserRepository userRepository;
-    private final BCryptPasswordEncoder passwordEncoder;
-    private final PermissionService permissionService;
+    private final UserAccountService userAccountService;
 
-    public UserAdminController(UserRepository userRepository,
-                               BCryptPasswordEncoder passwordEncoder,
-                               PermissionService permissionService) {
-        this.userRepository = userRepository;
-        this.passwordEncoder = passwordEncoder;
-        this.permissionService = permissionService;
+    public UserAdminController(UserAccountService userAccountService) {
+        this.userAccountService = userAccountService;
     }
 
-    public record CreateUserRequest(
-        @NotBlank @Size(max = 64) String name,
-        @Size(max = 64) String displayName,
-        @NotBlank @Size(min = 6, max = 128) String password) {
+    @GetMapping
+    public PageResponse<UserAccountVO> list(
+            @Valid PageReq pageReq,
+            @RequestParam(name = "keyword", required = false) String keyword,
+            @RequestParam(name = "role", required = false) UserRole role,
+            @RequestParam(name = "status", required = false) UserStatus status,
+            @RequestParam(name = "group_id", required = false) String groupId,
+            @RequestParam(name = "org", required = false) String org,
+            @RequestParam(name = "dept", required = false) String dept) {
+        return userAccountService.listUsers(pageReq, keyword, role, status, groupId, org, dept);
     }
 
     @PostMapping
-    public IdResponse createUser(@Valid @RequestBody CreateUserRequest request) {
-        User current = RequestContext.getUser();
-        if (!permissionService.isAdmin(current)) {
-            throw new DatiException(ErrorCode.PERMISSION_DENIED);
-        }
-        String name = LoginName.normalize(request.name());
-        if (name.isEmpty()) {
-            throw new DatiException(ErrorCode.INVALID_PARAMETER, "name must not be blank");
-        }
-        if (userRepository.findByName(name).isPresent()) {
-            throw new DatiException(ErrorCode.INVALID_PARAMETER, "user name already exists: " + name);
-        }
-        User user = new User();
-        user.setName(name);
-        user.setDisplayName(request.displayName() == null || request.displayName().isBlank()
-            ? name : request.displayName());
-        var saved = userRepository.save(UserMapper.toUserPO(user, passwordEncoder.encode(request.password())));
-        return new IdResponse(saved.getId());
+    public IdResponse create(@Valid @RequestBody CreateUserRequest request) {
+        return new IdResponse(userAccountService.createUser(request));
+    }
+
+    @PutMapping("/{id}")
+    public IdResponse update(@PathVariable String id, @Valid @RequestBody UpdateUserRequest request) {
+        userAccountService.updateUser(id, request);
+        return new IdResponse(id);
+    }
+
+    @PutMapping("/{id}/status")
+    public IdResponse changeStatus(@PathVariable String id,
+                                   @Valid @RequestBody UpdateUserStatusRequest request) {
+        userAccountService.changeStatus(id, request.getStatus());
+        return new IdResponse(id);
+    }
+
+    @PutMapping("/{id}/password")
+    public IdResponse resetPassword(@PathVariable String id,
+                                    @Valid @RequestBody ResetPasswordRequest request) {
+        userAccountService.resetPassword(id, request.getPassword());
+        return new IdResponse(id);
     }
 }

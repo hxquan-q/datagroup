@@ -25,6 +25,7 @@ import com.dati.semantic.repository.po.SubjectPO;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -81,14 +82,25 @@ public class AclService {
         ResourceAclPO existing = aclDAO.findByResourceTypeAndResourceIdAndPrincipalTypeAndPrincipalId(
                 ResourceType.SUBJECT, resourceId, principalType, principalId).orElse(null);
         Map<String, Object> oldValue = existing == null ? null : grantSnapshot(existing);
-        ResourceAclPO po = existing == null ? new ResourceAclPO() : existing;
+        boolean isNew = existing == null;
+        ResourceAclPO po = isNew ? new ResourceAclPO() : existing;
+        String actor = RequestContext.currentUserId();
+        Instant now = Instant.now();
         po.setResourceType(ResourceType.SUBJECT);
         po.setResourceId(resourceId);
         po.setPrincipalType(principalType);
         po.setPrincipalId(principalId);
         po.setPermission(Permission.VIEW);
-        po.setCreatedBy(RequestContext.currentUserId());
+        po.setCreatedBy(actor);
+        if (isNew) {
+            po.setCreatedAt(now);
+        }
+        po.setUpdatedBy(actor);
+        po.setUpdatedAt(now);
         ResourceAclPO saved = aclDAO.save(po);
+        if (!isNew) {
+            aclDAO.refreshCreatedAt(saved.getId());
+        }
         adminAuditService.record(AuditTargetType.SUBJECT_GRANT, resourceId, subject.getName(),
                 AuditAction.CREATE, oldValue, grantSnapshot(saved));
         return saved.getId();

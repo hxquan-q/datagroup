@@ -1,11 +1,9 @@
 package com.dati.permission.server.controller;
 
-import com.dati.base.pojo.PageResponse;
 import com.dati.permission.domain.model.UserAttributeType;
 import com.dati.permission.domain.service.UserAttributeService;
 import com.dati.permission.server.assembler.UserAttributeAssembler;
 import com.dati.permission.server.pojo.UserAttributeSettingVO;
-import com.dati.permission.server.pojo.UserAttributeUserVO;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -41,29 +39,6 @@ class UserAttributeControllerTest {
 
     @MockitoBean
     private UserAttributeAssembler assembler;
-
-    @Test
-    @DisplayName("List users with attribute coverage")
-    void listUsersReturnsCoverage() throws Exception {
-        PageResponse<UserAttributeUserVO> response = new PageResponse<>();
-        UserAttributeUserVO vo = new UserAttributeUserVO();
-        vo.setId("u-1");
-        vo.setName("alice");
-        vo.setDisplayName("Alice");
-        vo.setSetAttributeKeys(java.util.Set.of("org"));
-        response.setData(List.of(vo));
-        response.setTotal(1);
-        when(assembler.toUserPage(any())).thenReturn(response);
-
-        mockMvc.perform(get("/v1/users")
-                        .param("missing_attribute", "org")
-                        .param("keyword", "ali"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data[0].name").value("alice"))
-                .andExpect(jsonPath("$.data[0].set_attribute_keys[0]").value("org"));
-
-        verify(userAttributeService).listUsers(any(), eq("ali"), eq("org"));
-    }
 
     @Test
     @DisplayName("List one user's attribute settings")

@@ -150,6 +150,10 @@ public enum ErrorCode {
     AUTH_KEY_INVALID_EXPIRY("AUTH006", 400, "expiresInDays must be one of 7/30/90/180/365"),
     AUTH_KEY_OWNER_INVALID("AUTH008", 403, "API keys can only be created for registered user accounts"),
     AUTH_TOKEN_REQUIRED("AUTH009", 401, "Authentication token is required"),
+    AUTH_PASSWORD_CHANGE_REQUIRED("AUTH010", 403, "Change your password before using this feature"),
+    AUTH_CURRENT_PASSWORD_INCORRECT("AUTH011", 400, "Current password is incorrect"),
+    AUTH_ADMIN_ACCOUNT_PROTECTED("AUTH012", 409,
+        "Cannot disable yourself, change your own role, or leave no active administrator"),
 
     // ── Permission module (PM) ───────────────────────────
 

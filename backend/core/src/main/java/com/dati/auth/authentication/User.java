@@ -15,6 +15,8 @@ public class User {
 
     private UserRole role = UserRole.USER;
 
+    private boolean passwordChangeRequired;
+
     @JsonIgnore
     private String apiKeyId;
 

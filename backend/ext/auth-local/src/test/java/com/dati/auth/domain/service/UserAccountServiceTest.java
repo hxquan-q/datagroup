@@ -1,0 +1,329 @@
+package com.dati.auth.domain.service;
+
+import com.dati.auth.authentication.User;
+import com.dati.auth.domain.model.UserCredentialsRevokedEvent;
+import com.dati.auth.domain.model.UserRole;
+import com.dati.auth.domain.model.UserStatus;
+import com.dati.auth.repository.dao.UserGroupDAO;
+import com.dati.auth.repository.dao.UserGroupMemberDAO;
+import com.dati.auth.repository.dao.UserRepository;
+import com.dati.auth.repository.po.UserPO;
+import com.dati.auth.server.pojo.CreateUserRequest;
+import com.dati.auth.server.pojo.UpdateUserRequest;
+import com.dati.base.RequestContext;
+import com.dati.base.exception.DatiException;
+import com.dati.base.exception.ErrorCode;
+import com.dati.permission.domain.model.AuditAction;
+import com.dati.permission.domain.model.AuditTargetType;
+import com.dati.permission.domain.service.AdminAuditService;
+import com.dati.permission.domain.service.PermissionService;
+import com.dati.permission.domain.service.UserAttributeService;
+import com.dati.permission.repository.dao.UserAttributeDefDAO;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+@ExtendWith(MockitoExtension.class)
+@DisplayName("UserAccountService unit tests")
+class UserAccountServiceTest {
+
+    @Mock private UserRepository userRepository;
+    @Mock private BCryptPasswordEncoder passwordEncoder;
+    @Mock private PermissionService permissionService;
+    @Mock private AdminAuditService adminAuditService;
+    @Mock private UserAttributeService userAttributeService;
+    @Mock private UserAttributeDefDAO attributeDefDAO;
+    @Mock private UserGroupDAO userGroupDAO;
+    @Mock private UserGroupMemberDAO memberDAO;
+    @Mock private ApplicationEventPublisher eventPublisher;
+    @Mock private JwtTokenHelper jwtTokenHelper;
+
+    private UserAccountService service;
+
+    @BeforeEach
+    void setUp() {
+        service = new UserAccountService(userRepository, passwordEncoder, permissionService, adminAuditService,
+                userAttributeService, attributeDefDAO, userGroupDAO, memberDAO, eventPublisher, jwtTokenHelper);
+        User admin = new User();
+        admin.setId("admin-2");
+        admin.setName("admin2");
+        admin.setRole(UserRole.ADMIN);
+        RequestContext.setUser(admin);
+    }
+
+    @AfterEach
+    void tearDown() {
+        RequestContext.clear();
+    }
+
+    @Test
+    @DisplayName("Disabling yourself is rejected")
+    void changeStatusDisablingSelfIsRejected() {
+        UserPO self = user("admin-2", "admin2", UserRole.ADMIN, UserStatus.ACTIVE);
+        when(userRepository.findById("admin-2")).thenReturn(Optional.of(self));
+
+        DatiException ex = assertThrows(DatiException.class,
+                () -> service.changeStatus("admin-2", UserStatus.DISABLED));
+
+        assertThat(ex.getCode()).isEqualTo(ErrorCode.AUTH_ADMIN_ACCOUNT_PROTECTED);
+        verify(userRepository, never()).save(any());
+        verifyNoInteractions(adminAuditService);
+    }
+
+    @Test
+    @DisplayName("Disabling the last active administrator is rejected")
+    void changeStatusDisablingLastActiveAdminIsRejected() {
+        UserPO onlyAdmin = user("admin-1", "admin1", UserRole.ADMIN, UserStatus.ACTIVE);
+        when(userRepository.findById("admin-1")).thenReturn(Optional.of(onlyAdmin));
+        when(userRepository.findByRoleAndStatusForUpdate(UserRole.ADMIN, UserStatus.ACTIVE))
+                .thenReturn(List.of(onlyAdmin));
+
+        DatiException ex = assertThrows(DatiException.class,
+                () -> service.changeStatus("admin-1", UserStatus.DISABLED));
+
+        assertThat(ex.getCode()).isEqualTo(ErrorCode.AUTH_ADMIN_ACCOUNT_PROTECTED);
+        verify(userRepository, never()).save(any());
+        verifyNoInteractions(adminAuditService);
+    }
+
+    @Test
+    @DisplayName("Changing your own role is rejected")
+    void updateChangingOwnRoleIsRejected() {
+        UserPO self = user("admin-2", "admin2", UserRole.ADMIN, UserStatus.ACTIVE);
+        when(userRepository.findById("admin-2")).thenReturn(Optional.of(self));
+        UpdateUserRequest request = new UpdateUserRequest();
+        request.setRole(UserRole.USER);
+
+        DatiException ex = assertThrows(DatiException.class, () -> service.updateUser("admin-2", request));
+
+        assertThat(ex.getCode()).isEqualTo(ErrorCode.AUTH_ADMIN_ACCOUNT_PROTECTED);
+        verify(userRepository, never()).save(any());
+        verifyNoInteractions(adminAuditService);
+    }
+
+    @Test
+    @DisplayName("Demoting the last active administrator is rejected")
+    void updateDemotingLastActiveAdminIsRejected() {
+        UserPO onlyAdmin = user("admin-1", "admin1", UserRole.ADMIN, UserStatus.ACTIVE);
+        when(userRepository.findById("admin-1")).thenReturn(Optional.of(onlyAdmin));
+        when(userRepository.findByRoleAndStatusForUpdate(UserRole.ADMIN, UserStatus.ACTIVE))
+                .thenReturn(List.of(onlyAdmin));
+        UpdateUserRequest request = new UpdateUserRequest();
+        request.setRole(UserRole.USER);
+
+        DatiException ex = assertThrows(DatiException.class, () -> service.updateUser("admin-1", request));
+
+        assertThat(ex.getCode()).isEqualTo(ErrorCode.AUTH_ADMIN_ACCOUNT_PROTECTED);
+        verify(userRepository, never()).save(any());
+        verifyNoInteractions(adminAuditService);
+    }
+
+    @Test
+    @DisplayName("Create hashes the password, marks first-login password change and audits without secrets")
+    void createMarksPasswordChangeAndAuditsWithoutSecrets() {
+        CreateUserRequest request = new CreateUserRequest();
+        request.setName(" Operator ");
+        request.setDisplayName("Operator");
+        request.setPassword("InitPass123");
+        request.setOrg("acme");
+        when(userRepository.existsByName("operator")).thenReturn(false);
+        when(passwordEncoder.encode("InitPass123")).thenReturn("bcrypt-hash");
+        when(userRepository.save(any(UserPO.class))).thenAnswer(invocation -> {
+            UserPO po = invocation.getArgument(0);
+            po.setId("u-new");
+            return po;
+        });
+        when(userAttributeService.attributeValuesByUser(List.of("u-new"), Set.of("org", "dept")))
+                .thenReturn(Map.of("u-new", Map.of("org", "acme")));
+
+        String id = service.createUser(request);
+
+        assertThat(id).isEqualTo("u-new");
+        ArgumentCaptor<UserPO> saved = ArgumentCaptor.forClass(UserPO.class);
+        verify(userRepository).save(saved.capture());
+        assertThat(saved.getValue().getName()).isEqualTo("operator");
+        assertThat(saved.getValue().getPassword()).isEqualTo("bcrypt-hash");
+        assertThat(saved.getValue().getRole()).isEqualTo(UserRole.USER);
+        assertThat(saved.getValue().getStatus()).isEqualTo(UserStatus.ACTIVE);
+        assertThat(saved.getValue().getMustChangePassword()).isTrue();
+        assertThat(saved.getValue().getCreatedBy()).isEqualTo("admin-2");
+        verify(userAttributeService).setUserAttributes("u-new", Map.of("org", "acme"));
+
+        ArgumentCaptor<Object> newValue = ArgumentCaptor.forClass(Object.class);
+        verify(adminAuditService).record(eq(AuditTargetType.USER), eq("u-new"), eq("operator"),
+                eq(AuditAction.CREATE), isNull(), newValue.capture());
+        String audited = String.valueOf(newValue.getValue());
+        assertThat(audited).contains("display_name", "operator", "role", "USER", "org", "acme");
+        assertThat(audited).doesNotContain("InitPass123", "bcrypt-hash");
+    }
+
+    @Test
+    @DisplayName("Reset bumps the credential version, clears the lock, requires a password change and revokes keys")
+    void resetPasswordUpdatesAccountAndPublishesRevocation() {
+        UserPO target = user("u-1", "alice", UserRole.USER, UserStatus.ACTIVE);
+        when(userRepository.findById("u-1")).thenReturn(Optional.of(target));
+        when(passwordEncoder.encode("ResetPass123")).thenReturn("reset-hash");
+        when(userRepository.resetCredentials(eq("u-1"), eq("reset-hash"), eq("admin-2"), any(Instant.class)))
+                .thenReturn(1);
+
+        String id = service.resetPassword("u-1", "ResetPass123");
+
+        assertThat(id).isEqualTo("u-1");
+        verify(userRepository).resetCredentials(eq("u-1"), eq("reset-hash"), eq("admin-2"), any(Instant.class));
+        verify(userRepository, never()).save(any());
+
+        ArgumentCaptor<Object> event = ArgumentCaptor.forClass(Object.class);
+        verify(eventPublisher).publishEvent(event.capture());
+        assertThat(event.getValue()).isEqualTo(new UserCredentialsRevokedEvent("u-1"));
+
+        ArgumentCaptor<Object> newValue = ArgumentCaptor.forClass(Object.class);
+        verify(adminAuditService).record(eq(AuditTargetType.USER), eq("u-1"), eq("alice"),
+                eq(AuditAction.RESET_PASSWORD), isNull(), newValue.capture());
+        assertThat(String.valueOf(newValue.getValue())).doesNotContain("ResetPass123", "reset-hash");
+    }
+
+    @Test
+    @DisplayName("Reset rejects a password that violates the policy before changing anything")
+    void resetPasswordRejectsInvalidPassword() {
+        UserPO target = user("u-1", "alice", UserRole.USER, UserStatus.ACTIVE);
+        when(userRepository.findById("u-1")).thenReturn(Optional.of(target));
+
+        DatiException ex = assertThrows(DatiException.class,
+                () -> service.resetPassword("u-1", "a".repeat(73)));
+
+        assertThat(ex.getCode()).isEqualTo(ErrorCode.INVALID_PARAMETER);
+        verify(userRepository, never()).resetCredentials(any(), any(), any(), any());
+        verify(userRepository, never()).save(any());
+        verifyNoInteractions(eventPublisher, passwordEncoder);
+        assertThat(target.getCredentialVersion()).isZero();
+    }
+
+    @Test
+    @DisplayName("Changing your own password with a wrong current password returns AUTH011")
+    void changeOwnPasswordRejectsWrongCurrentPassword() {
+        RequestContext.setUser(userModel("u-1", "alice", UserRole.USER));
+        UserPO stored = user("u-1", "alice", UserRole.USER, UserStatus.ACTIVE);
+        stored.setPassword("old-hash");
+        when(userRepository.findById("u-1")).thenReturn(Optional.of(stored));
+        when(passwordEncoder.matches("wrong", "old-hash")).thenReturn(false);
+
+        DatiException ex = assertThrows(DatiException.class,
+                () -> service.changeOwnPassword("wrong", "NewPass123"));
+
+        assertThat(ex.getCode()).isEqualTo(ErrorCode.AUTH_CURRENT_PASSWORD_INCORRECT);
+        verify(userRepository, never()).save(any());
+        verify(userRepository, never()).changePassword(any(), any(), anyInt(), any());
+        verifyNoInteractions(adminAuditService);
+    }
+
+    @Test
+    @DisplayName("Changing your own password returns a new token, clears the flag and keeps API keys")
+    void changeOwnPasswordBumpsVersionAndReturnsNewToken() {
+        RequestContext.setUser(userModel("u-1", "alice", UserRole.USER));
+        UserPO stored = user("u-1", "alice", UserRole.USER, UserStatus.ACTIVE);
+        stored.setPassword("old-hash");
+        stored.setCredentialVersion(2);
+        stored.setMustChangePassword(true);
+        when(userRepository.findById("u-1")).thenReturn(Optional.of(stored));
+        when(passwordEncoder.matches("OldPass123", "old-hash")).thenReturn(true);
+        when(passwordEncoder.encode("NewPass123")).thenReturn("new-hash");
+        when(userRepository.changePassword(eq("u-1"), eq("new-hash"), eq(2), any(Instant.class))).thenReturn(1);
+        when(jwtTokenHelper.generateToken("u-1", 3)).thenReturn("new-token");
+
+        String token = service.changeOwnPassword("OldPass123", "NewPass123");
+
+        assertThat(token).isEqualTo("new-token");
+        verify(userRepository).changePassword(eq("u-1"), eq("new-hash"), eq(2), any(Instant.class));
+        verify(userRepository, never()).save(any());
+        verifyNoInteractions(eventPublisher);
+
+        ArgumentCaptor<Object> newValue = ArgumentCaptor.forClass(Object.class);
+        verify(adminAuditService).record(eq(AuditTargetType.USER), eq("u-1"), eq("alice"),
+                eq(AuditAction.CHANGE_PASSWORD), isNull(), newValue.capture());
+        String audited = String.valueOf(newValue.getValue());
+        assertThat(audited).contains("must_change_password", "false");
+        assertThat(audited).doesNotContain("OldPass123", "NewPass123", "new-hash", "new-token");
+    }
+
+    @Test
+    @DisplayName("A concurrent credential change rejects the self-service change instead of reusing a version")
+    void changeOwnPasswordRejectsWhenStoredVersionMoved() {
+        RequestContext.setUser(userModel("u-1", "alice", UserRole.USER));
+        UserPO stored = user("u-1", "alice", UserRole.USER, UserStatus.ACTIVE);
+        stored.setPassword("old-hash");
+        stored.setCredentialVersion(2);
+        when(userRepository.findById("u-1")).thenReturn(Optional.of(stored));
+        when(passwordEncoder.matches("OldPass123", "old-hash")).thenReturn(true);
+        when(passwordEncoder.encode("NewPass123")).thenReturn("new-hash");
+        when(userRepository.changePassword(eq("u-1"), eq("new-hash"), eq(2), any(Instant.class))).thenReturn(0);
+
+        DatiException ex = assertThrows(DatiException.class,
+                () -> service.changeOwnPassword("OldPass123", "NewPass123"));
+
+        assertThat(ex.getCode()).isEqualTo(ErrorCode.AUTH_TOKEN_INVALID);
+        verifyNoInteractions(jwtTokenHelper, adminAuditService);
+    }
+
+    @Test
+    @DisplayName("Changing your own password rejects an over-long new password and keeps the session intact")
+    void changeOwnPasswordRejectsInvalidNewPassword() {
+        RequestContext.setUser(userModel("u-1", "alice", UserRole.USER));
+        UserPO stored = user("u-1", "alice", UserRole.USER, UserStatus.ACTIVE);
+        stored.setPassword("old-hash");
+        when(userRepository.findById("u-1")).thenReturn(Optional.of(stored));
+        when(passwordEncoder.matches("OldPass123", "old-hash")).thenReturn(true);
+
+        assertThatThrownBy(() -> service.changeOwnPassword("OldPass123", "a".repeat(73)))
+                .isInstanceOf(DatiException.class)
+                .extracting(e -> ((DatiException) e).getCode())
+                .isEqualTo(ErrorCode.INVALID_PARAMETER);
+
+        verify(userRepository, never()).changePassword(any(), any(), anyInt(), any());
+        verify(userRepository, never()).save(any());
+        assertThat(stored.getCredentialVersion()).isZero();
+    }
+
+    private static UserPO user(String id, String name, UserRole role, UserStatus status) {
+        UserPO po = new UserPO();
+        po.setId(id);
+        po.setName(name);
+        po.setDisplayName(name);
+        po.setRole(role);
+        po.setStatus(status);
+        return po;
+    }
+
+    private static User userModel(String id, String name, UserRole role) {
+        User user = new User();
+        user.setId(id);
+        user.setName(name);
+        user.setDisplayName(name);
+        user.setRole(role);
+        return user;
+    }
+}

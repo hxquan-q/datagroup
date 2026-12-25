@@ -1,6 +1,7 @@
 package com.dati.auth.domain.service;
 
 import com.dati.auth.domain.model.ApiKey;
+import com.dati.auth.domain.model.UserCredentialsRevokedEvent;
 import com.dati.auth.repository.dao.ApiKeyRepository;
 import com.dati.auth.repository.dao.UserRepository;
 import com.dati.auth.repository.po.ApiKeyPO;
@@ -170,6 +171,15 @@ class ApiKeyServiceTest {
 
         assertThat(found).isPresent();
         assertThat(found.get().userId()).isEqualTo("user-1");
+    }
+
+    @Test
+    @DisplayName("Credentials revocation deletes every key of the affected user")
+    void credentialsRevokedDeletesEveryKeyOfThatUser() {
+        service.onCredentialsRevoked(new UserCredentialsRevokedEvent("user-1"));
+
+        verify(repository).deleteByUserId("user-1");
+        verify(repository, never()).delete(any());
     }
 
     @Test

@@ -10,5 +10,6 @@ public enum AuditTargetType {
     MCP_SERVICE,
     USER_GROUP,
     USER_GROUP_MEMBER,
-    SUBJECT_GRANT
+    SUBJECT_GRANT,
+    USER
 }

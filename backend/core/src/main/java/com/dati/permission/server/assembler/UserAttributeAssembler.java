@@ -2,18 +2,13 @@ package com.dati.permission.server.assembler;
 
 import com.dati.auth.authentication.User;
 import com.dati.base.RequestContext;
-import com.dati.base.pojo.PageResponse;
 import com.dati.permission.domain.model.UserAttributeDef;
 import com.dati.permission.domain.model.UserAttributeDefUsage;
 import com.dati.permission.domain.model.UserAttributeState;
-import com.dati.permission.domain.model.UserAttributeUserSummary;
 import com.dati.permission.server.pojo.UserAttributeDefVO;
 import com.dati.permission.server.pojo.UserAttributeSettingVO;
-import com.dati.permission.server.pojo.UserAttributeUserVO;
-import org.springframework.data.domain.Page;
 import org.springframework.stereotype.Component;
 
-import java.util.LinkedHashSet;
 import java.util.List;
 
 @Component
@@ -60,16 +55,5 @@ public class UserAttributeAssembler {
         vo.setValue(state.valueText());
         vo.setSet(state.isSet());
         return vo;
-    }
-
-    public PageResponse<UserAttributeUserVO> toUserPage(Page<UserAttributeUserSummary> page) {
-        return PageResponse.of(page.map(summary -> {
-            UserAttributeUserVO vo = new UserAttributeUserVO();
-            vo.setId(summary.id());
-            vo.setName(summary.name());
-            vo.setDisplayName(summary.displayName());
-            vo.setSetAttributeKeys(new LinkedHashSet<>(summary.setAttributeKeys()));
-            return vo;
-        }));
     }
 }

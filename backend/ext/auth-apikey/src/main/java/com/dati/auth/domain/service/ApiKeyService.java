@@ -1,6 +1,7 @@
 package com.dati.auth.domain.service;
 
 import com.dati.auth.domain.model.ApiKey;
+import com.dati.auth.domain.model.UserCredentialsRevokedEvent;
 import com.dati.auth.repository.dao.ApiKeyRepository;
 import com.dati.auth.repository.dao.UserRepository;
 import com.dati.auth.repository.mapper.ApiKeyMapper;
@@ -8,7 +9,9 @@ import com.dati.auth.repository.po.ApiKeyPO;
 import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
 import com.dati.common.HashUtils;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.security.SecureRandom;
 import java.time.Instant;
@@ -80,6 +83,16 @@ public class ApiKeyService {
             key.setLastUsedAt(Instant.now());
             apiKeyRepository.save(key);
         });
+    }
+
+    /**
+     * Removes every API key of the user whose credentials were revoked. The listener runs synchronously
+     * in the publisher's transaction, so a rolled-back reset keeps the keys.
+     */
+    @EventListener
+    @Transactional
+    public void onCredentialsRevoked(UserCredentialsRevokedEvent event) {
+        apiKeyRepository.deleteByUserId(event.userId());
     }
 
     private static String generatePlaintext() {

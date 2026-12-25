@@ -1,33 +1,28 @@
 package com.dati.permission.domain.service;
 
-import com.dati.auth.repository.po.UserPO;
+import com.dati.auth.repository.dao.UserRepository;
 import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
-import com.dati.base.pojo.PageReq;
 import com.dati.permission.domain.model.AuditAction;
 import com.dati.permission.domain.model.AuditTargetType;
 import com.dati.permission.domain.model.UserAttributeDef;
 import com.dati.permission.domain.model.UserAttributeDefUsage;
 import com.dati.permission.domain.model.UserAttributeState;
 import com.dati.permission.domain.model.UserAttributeType;
-import com.dati.permission.domain.model.UserAttributeUserSummary;
 import com.dati.permission.domain.model.UserAttributeValue;
 import com.dati.permission.repository.dao.RowPolicyAttributeRefDAO;
 import com.dati.permission.repository.dao.UserAttributeDefDAO;
-import com.dati.permission.repository.dao.UserAttributeUserDAO;
 import com.dati.permission.repository.dao.UserAttributeValueDAO;
 import com.dati.permission.repository.mapper.UserAttributeDefMapper;
 import com.dati.permission.repository.mapper.UserAttributeValueMapper;
 import com.dati.permission.repository.po.UserAttributeDefPO;
 import com.dati.permission.repository.po.UserAttributeValuePO;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.util.Collection;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -36,11 +31,12 @@ import java.util.function.Function;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
-/** Attribute definitions, per-user values, and the attribute management user list. */
+/** Attribute definitions and per-user values, including the built-in org and dept attributes. */
 @Service
 public class UserAttributeService {
 
     private static final Pattern KEY_PATTERN = Pattern.compile("^[a-z][a-z0-9_]{0,63}$");
+    private static final Set<String> BUILT_IN_KEYS = Set.of("org", "dept");
     private static final int DISPLAY_NAME_MAX_LENGTH = 64;
     private static final int DESCRIPTION_MAX_LENGTH = 1024;
     private static final int VALUE_MAX_LENGTH = 1024;
@@ -48,20 +44,20 @@ public class UserAttributeService {
     private final UserAttributeDefDAO defDAO;
     private final UserAttributeValueDAO valueDAO;
     private final RowPolicyAttributeRefDAO attributeRefDAO;
-    private final UserAttributeUserDAO userDAO;
+    private final UserRepository userRepository;
     private final RowPermissionAuditService auditService;
     private final PermissionService permissionService;
 
     public UserAttributeService(UserAttributeDefDAO defDAO,
                                 UserAttributeValueDAO valueDAO,
                                 RowPolicyAttributeRefDAO attributeRefDAO,
-                                UserAttributeUserDAO userDAO,
+                                UserRepository userRepository,
                                 RowPermissionAuditService auditService,
                                 PermissionService permissionService) {
         this.defDAO = defDAO;
         this.valueDAO = valueDAO;
         this.attributeRefDAO = attributeRefDAO;
-        this.userDAO = userDAO;
+        this.userRepository = userRepository;
         this.auditService = auditService;
         this.permissionService = permissionService;
     }
@@ -123,6 +119,9 @@ public class UserAttributeService {
     public void deleteDef(String id) {
         permissionService.requireAdmin();
         UserAttributeDefPO po = requireDef(id);
+        if (BUILT_IN_KEYS.contains(po.getAttributeKey())) {
+            throw invalid("built-in attribute cannot be deleted: " + po.getAttributeKey());
+        }
         long referencingPolicies = attributeRefDAO.countByAttributeId(id);
         if (referencingPolicies > 0) {
             throw new DatiException(ErrorCode.ATTRIBUTE_IN_USE, referencingPolicies);
@@ -208,40 +207,30 @@ public class UserAttributeService {
         }
     }
 
+    /**
+     * Reads the requested attribute values for many users in one batch, keyed by user id and then attribute
+     * key. Users without a stored value are omitted.
+     */
     @Transactional(readOnly = true)
-    public Page<UserAttributeUserSummary> listUsers(PageReq pageReq, String keyword, String missingAttribute) {
-        permissionService.requireAdmin();
-        String normalizedKeyword = keyword == null ? "" : keyword.trim();
-        Pageable pageable = pageReq.toPageRequest();
-        Page<UserPO> users;
-        if (missingAttribute == null || missingAttribute.isBlank()) {
-            users = userDAO.searchByKeyword(normalizedKeyword, pageable);
-        } else {
-            String key = missingAttribute.trim();
-            UserAttributeDefPO def = defDAO.findByAttributeKey(key)
-                    .orElseThrow(() -> invalid("unknown attribute key: " + key));
-            users = userDAO.searchByKeywordExcludingAttribute(normalizedKeyword, def.getId(), pageable);
-        }
-        Map<String, Set<String>> setKeysByUser = setAttributeKeys(users.getContent());
-        return users.map(user -> new UserAttributeUserSummary(
-                user.getId(), user.getName(), user.getDisplayName(),
-                setKeysByUser.getOrDefault(user.getId(), Set.of())));
-    }
-
-    private Map<String, Set<String>> setAttributeKeys(List<UserPO> users) {
-        List<String> userIds = users.stream().map(UserPO::getId).toList();
-        if (userIds.isEmpty()) {
+    public Map<String, Map<String, String>> attributeValuesByUser(Collection<String> userIds,
+                                                                  Collection<String> keys) {
+        if (userIds == null || userIds.isEmpty() || keys == null || keys.isEmpty()) {
             return Map.of();
         }
-        Map<String, String> keyById = defDAO.findAll().stream()
+        Map<String, String> keyById = defDAO.findAllByOrderByAttributeKeyAsc().stream()
+                .filter(def -> keys.contains(def.getAttributeKey()))
                 .collect(Collectors.toMap(UserAttributeDefPO::getId, UserAttributeDefPO::getAttributeKey));
-        Map<String, Set<String>> result = new LinkedHashMap<>();
+        if (keyById.isEmpty()) {
+            return Map.of();
+        }
+        Map<String, Map<String, String>> result = new LinkedHashMap<>();
         for (UserAttributeValuePO value : valueDAO.findByUserIdIn(userIds)) {
             String key = keyById.get(value.getAttributeId());
             if (key == null || value.getValueText() == null) {
                 continue;
             }
-            result.computeIfAbsent(value.getUserId(), ignored -> new LinkedHashSet<>()).add(key);
+            result.computeIfAbsent(value.getUserId(), ignored -> new LinkedHashMap<>())
+                    .put(key, value.getValueText());
         }
         return result;
     }
@@ -252,7 +241,7 @@ public class UserAttributeService {
     }
 
     private void requireUser(String userId) {
-        if (userId == null || !userDAO.existsById(userId)) {
+        if (userId == null || !userRepository.existsById(userId)) {
             throw new DatiException(ErrorCode.ATTRIBUTE_USER_NOT_FOUND, userId);
         }
     }

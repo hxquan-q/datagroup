@@ -107,7 +107,7 @@ public class UserGroupAdminService {
         if (rawName != null) {
             String name = validateName(rawName);
             if (!name.equals(po.getName())) {
-                if (userGroupDAO.existsByNameIgnoreCase(name)) {
+                if (userGroupDAO.existsByNameIgnoreCaseAndIdNot(name, po.getId())) {
                     throw new DatiException(ErrorCode.INVALID_PARAMETER, "user group name already exists: " + name);
                 }
                 po.setName(name);
@@ -248,6 +248,9 @@ public class UserGroupAdminService {
         }
         if (name.length() > NAME_MAX_LENGTH) {
             throw new DatiException(ErrorCode.INVALID_PARAMETER, "name");
+        }
+        if (UserGroupService.ALL_USERS.equalsIgnoreCase(name)) {
+            throw new DatiException(ErrorCode.INVALID_PARAMETER, "reserved user group name: " + UserGroupService.ALL_USERS);
         }
         return name;
     }

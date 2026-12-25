@@ -9,5 +9,7 @@ public enum AuditAction {
     DISABLE,
     TEST_CONNECTION,
     EXPORT,
-    ROTATE_ACCESS_KEY
+    ROTATE_ACCESS_KEY,
+    RESET_PASSWORD,
+    CHANGE_PASSWORD
 }

@@ -109,6 +109,7 @@ class AuthenticationErrorResponseTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.name").value(name))
                 .andExpect(jsonPath("$.role").value("USER"))
+                .andExpect(jsonPath("$.password_change_required").value(false))
                 .andExpect(jsonPath("$.admin").doesNotExist());
     }
 

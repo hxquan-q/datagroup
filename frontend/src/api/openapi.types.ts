@@ -36,7 +36,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/user-groups/{id}": {
+    "/v1/users/{id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -45,6 +45,54 @@ export interface paths {
         };
         get?: never;
         put: operations["update_1"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/users/{id}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["changeStatus"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/users/{id}/password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["resetPassword"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/user-groups/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["update_2"];
         post?: never;
         delete: operations["delete_1"];
         options?: never;
@@ -156,7 +204,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        put: operations["update_2"];
+        put: operations["update_3"];
         post?: never;
         delete: operations["delete_2"];
         options?: never;
@@ -340,6 +388,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/auth/password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["changePassword"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/assistant/messages/{id}/feedback": {
         parameters: {
             query?: never;
@@ -427,9 +491,9 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["listUsers"];
+        get: operations["list_1"];
         put?: never;
-        post: operations["createUser"];
+        post: operations["create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -443,9 +507,9 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["list_1"];
+        get: operations["list_2"];
         put?: never;
-        post: operations["create"];
+        post: operations["create_1"];
         delete?: never;
         options?: never;
         head?: never;
@@ -571,9 +635,9 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["list_2"];
+        get: operations["list_3"];
         put?: never;
-        post: operations["create_1"];
+        post: operations["create_2"];
         delete?: never;
         options?: never;
         head?: never;
@@ -651,9 +715,9 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["list_3"];
+        get: operations["list_4"];
         put?: never;
-        post: operations["create_2"];
+        post: operations["create_3"];
         delete?: never;
         options?: never;
         head?: never;
@@ -976,7 +1040,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["list_4"];
+        get: operations["list_5"];
         put?: never;
         post: operations["save_1"];
         delete?: never;
@@ -1248,9 +1312,9 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["list_5"];
+        get: operations["list_6"];
         put?: never;
-        post: operations["create_3"];
+        post: operations["create_4"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1280,9 +1344,9 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["list_6"];
+        get: operations["list_7"];
         put?: never;
-        post: operations["create_4"];
+        post: operations["create_5"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1472,7 +1536,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["list_7"];
+        get: operations["list_8"];
         put?: never;
         post: operations["grant"];
         delete?: never;
@@ -1553,7 +1617,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["list_8"];
+        get: operations["list_9"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1891,7 +1955,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["list_9"];
+        get: operations["list_10"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2251,6 +2315,21 @@ export interface components {
                 [key: string]: string;
             };
         };
+        UpdateUserRequest: {
+            display_name?: string;
+            /** @enum {string} */
+            role?: "ADMIN" | "USER";
+            org?: string;
+            dept?: string;
+            group_ids?: string[];
+        };
+        UpdateUserStatusRequest: {
+            /** @enum {string} */
+            status: "ACTIVE" | "DISABLED";
+        };
+        ResetPasswordRequest: {
+            password: string;
+        };
         UpdateUserGroupRequest: {
             name?: string;
             description?: string;
@@ -2470,6 +2549,13 @@ export interface components {
             id?: string;
             warnings?: string[];
         };
+        ChangePasswordRequest: {
+            current_password: string;
+            new_password: string;
+        };
+        LoginResponse: {
+            token?: string;
+        };
         FeedbackRequest: {
             category?: string;
             description?: string;
@@ -2536,6 +2622,11 @@ export interface components {
             name: string;
             display_name?: string;
             password: string;
+            /** @enum {string} */
+            role?: "ADMIN" | "USER";
+            org?: string;
+            dept?: string;
+            group_ids?: string[];
         };
         CreateUserGroupRequest: {
             name: string;
@@ -3676,9 +3767,6 @@ export interface components {
             name: string;
             password: string;
         };
-        LoginResponse: {
-            token?: string;
-        };
         ApiKeyCreateRequest: {
             name: string;
             /** Format: int32 */
@@ -3885,8 +3973,8 @@ export interface components {
             /** Format: int32 */
             size?: number;
         };
-        PageResponseUserAttributeUserVO: {
-            data?: components["schemas"]["UserAttributeUserVO"][];
+        PageResponseUserAccountVO: {
+            data?: components["schemas"]["UserAccountVO"][];
             /** Format: int64 */
             total?: number;
             /** Format: int32 */
@@ -3896,11 +3984,25 @@ export interface components {
             /** Format: int32 */
             total_pages?: number;
         };
-        UserAttributeUserVO: {
+        UserAccountVO: {
             id?: string;
             name?: string;
             display_name?: string;
-            set_attribute_keys?: string[];
+            /** @enum {string} */
+            role?: "ADMIN" | "USER";
+            /** @enum {string} */
+            status?: "ACTIVE" | "DISABLED";
+            /** Format: date-time */
+            locked_until?: string;
+            /** Format: date-time */
+            last_login_at?: string;
+            org?: string;
+            dept?: string;
+            groups?: components["schemas"]["UserGroupBriefVO"][];
+        };
+        UserGroupBriefVO: {
+            id?: string;
+            name?: string;
         };
         UserSubjectSourceVO: {
             principal_type?: string;
@@ -4633,6 +4735,7 @@ export interface components {
             display_name?: string;
             /** @enum {string} */
             role?: "ADMIN" | "USER";
+            password_change_required?: boolean;
         };
         ApiKeyVO: {
             id?: string;
@@ -4735,11 +4838,11 @@ export interface components {
             /** Format: date-time */
             created_at?: string;
             /** @enum {string} */
-            target_type?: "ATTRIBUTE_DEF" | "ATTRIBUTE_VALUE" | "ROW_POLICY" | "DATA_SOURCE" | "SUBJECT" | "MCP_SERVICE" | "USER_GROUP" | "USER_GROUP_MEMBER" | "SUBJECT_GRANT";
+            target_type?: "ATTRIBUTE_DEF" | "ATTRIBUTE_VALUE" | "ROW_POLICY" | "DATA_SOURCE" | "SUBJECT" | "MCP_SERVICE" | "USER_GROUP" | "USER_GROUP_MEMBER" | "SUBJECT_GRANT" | "USER";
             target_id?: string;
             target_key?: string;
             /** @enum {string} */
-            action?: "CREATE" | "UPDATE" | "DELETE" | "ENABLE" | "DISABLE" | "TEST_CONNECTION" | "EXPORT" | "ROTATE_ACCESS_KEY";
+            action?: "CREATE" | "UPDATE" | "DELETE" | "ENABLE" | "DISABLE" | "TEST_CONNECTION" | "EXPORT" | "ROTATE_ACCESS_KEY" | "RESET_PASSWORD" | "CHANGE_PASSWORD";
             old_value?: string;
             new_value?: string;
             operator_id?: string;
@@ -4910,6 +5013,84 @@ export interface operations {
         };
     };
     update_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateUserRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["IdResponse"];
+                };
+            };
+        };
+    };
+    changeStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateUserStatusRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["IdResponse"];
+                };
+            };
+        };
+    };
+    resetPassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResetPasswordRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["IdResponse"];
+                };
+            };
+        };
+    };
+    update_2: {
         parameters: {
             query?: never;
             header?: never;
@@ -5335,7 +5516,7 @@ export interface operations {
             };
         };
     };
-    update_2: {
+    update_3: {
         parameters: {
             query?: never;
             header?: never;
@@ -5971,6 +6152,30 @@ export interface operations {
             };
         };
     };
+    changePassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangePasswordRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["LoginResponse"];
+                };
+            };
+        };
+    };
     setAssistantMessageFeedback: {
         parameters: {
             query?: never;
@@ -6135,12 +6340,16 @@ export interface operations {
             };
         };
     };
-    listUsers: {
+    list_1: {
         parameters: {
             query: {
                 pageReq: components["schemas"]["PageReq"];
                 keyword?: string;
-                missing_attribute?: string;
+                role?: "ADMIN" | "USER";
+                status?: "ACTIVE" | "DISABLED";
+                group_id?: string;
+                org?: string;
+                dept?: string;
             };
             header?: never;
             path?: never;
@@ -6154,12 +6363,12 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["PageResponseUserAttributeUserVO"];
+                    "*/*": components["schemas"]["PageResponseUserAccountVO"];
                 };
             };
         };
     };
-    createUser: {
+    create: {
         parameters: {
             query?: never;
             header?: never;
@@ -6183,7 +6392,7 @@ export interface operations {
             };
         };
     };
-    list_1: {
+    list_2: {
         parameters: {
             query?: {
                 keyword?: string;
@@ -6205,7 +6414,7 @@ export interface operations {
             };
         };
     };
-    create: {
+    create_1: {
         parameters: {
             query?: never;
             header?: never;
@@ -6464,7 +6673,7 @@ export interface operations {
             };
         };
     };
-    list_2: {
+    list_3: {
         parameters: {
             query: {
                 pageReq: components["schemas"]["PageReq"];
@@ -6488,7 +6697,7 @@ export interface operations {
             };
         };
     };
-    create_1: {
+    create_2: {
         parameters: {
             query?: never;
             header?: never;
@@ -6639,7 +6848,7 @@ export interface operations {
             };
         };
     };
-    list_3: {
+    list_4: {
         parameters: {
             query: {
                 pageReq: components["schemas"]["PageReq"];
@@ -6663,7 +6872,7 @@ export interface operations {
             };
         };
     };
-    create_2: {
+    create_3: {
         parameters: {
             query?: never;
             header?: never;
@@ -7345,7 +7554,7 @@ export interface operations {
             };
         };
     };
-    list_4: {
+    list_5: {
         parameters: {
             query?: never;
             header?: never;
@@ -7806,7 +8015,7 @@ export interface operations {
             };
         };
     };
-    list_5: {
+    list_6: {
         parameters: {
             query?: {
                 user_id?: string;
@@ -7829,7 +8038,7 @@ export interface operations {
             };
         };
     };
-    create_3: {
+    create_4: {
         parameters: {
             query?: never;
             header?: never;
@@ -7877,7 +8086,7 @@ export interface operations {
             };
         };
     };
-    list_6: {
+    list_7: {
         parameters: {
             query?: never;
             header?: never;
@@ -7897,7 +8106,7 @@ export interface operations {
             };
         };
     };
-    create_4: {
+    create_5: {
         parameters: {
             query?: never;
             header?: never;
@@ -8256,7 +8465,7 @@ export interface operations {
             };
         };
     };
-    list_7: {
+    list_8: {
         parameters: {
             query?: never;
             header?: never;
@@ -8496,7 +8705,7 @@ export interface operations {
             };
         };
     };
-    list_8: {
+    list_9: {
         parameters: {
             query?: never;
             header?: never;
@@ -9002,7 +9211,7 @@ export interface operations {
             };
         };
     };
-    list_9: {
+    list_10: {
         parameters: {
             query: {
                 keyword?: string;
@@ -9281,8 +9490,8 @@ export interface operations {
     listAdminAuditLogs: {
         parameters: {
             query: {
-                action?: "CREATE" | "UPDATE" | "DELETE" | "ENABLE" | "DISABLE" | "TEST_CONNECTION" | "EXPORT" | "ROTATE_ACCESS_KEY";
-                target_type?: "ATTRIBUTE_DEF" | "ATTRIBUTE_VALUE" | "ROW_POLICY" | "DATA_SOURCE" | "SUBJECT" | "MCP_SERVICE" | "USER_GROUP" | "USER_GROUP_MEMBER" | "SUBJECT_GRANT";
+                action?: "CREATE" | "UPDATE" | "DELETE" | "ENABLE" | "DISABLE" | "TEST_CONNECTION" | "EXPORT" | "ROTATE_ACCESS_KEY" | "RESET_PASSWORD" | "CHANGE_PASSWORD";
+                target_type?: "ATTRIBUTE_DEF" | "ATTRIBUTE_VALUE" | "ROW_POLICY" | "DATA_SOURCE" | "SUBJECT" | "MCP_SERVICE" | "USER_GROUP" | "USER_GROUP_MEMBER" | "SUBJECT_GRANT" | "USER";
                 target_id?: string;
                 operator?: string;
                 keyword?: string;

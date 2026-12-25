@@ -1,6 +1,7 @@
 package com.dati.auth.domain.service;
 
 import com.dati.auth.authentication.User;
+import com.dati.auth.domain.model.UserStatus;
 import com.dati.auth.repository.dao.UserRepository;
 import com.dati.auth.repository.mapper.UserMapper;
 import com.dati.auth.server.pojo.UserBriefVO;
@@ -36,12 +37,12 @@ public class UserService {
         return userRepository.count();
     }
 
-    /** 按用户名/显示名模糊搜索（授权场景选择被授权人），返回最小字段。 */
+    /** Active accounts matching the keyword in login or display name, returned with minimal fields. */
     public List<UserBriefVO> searchUsers(String keyword) {
         if (keyword == null || keyword.isBlank()) {
             return List.of();
         }
-        return userRepository.findByNameContainingIgnoreCaseOrDisplayNameContainingIgnoreCase(keyword, keyword)
+        return userRepository.searchByStatusAndKeyword(UserStatus.ACTIVE, keyword)
                 .stream()
                 .map(po -> {
                     UserBriefVO vo = new UserBriefVO();

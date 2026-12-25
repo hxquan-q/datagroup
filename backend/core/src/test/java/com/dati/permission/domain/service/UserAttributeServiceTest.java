@@ -1,19 +1,16 @@
 package com.dati.permission.domain.service;
 
-import com.dati.auth.repository.po.UserPO;
+import com.dati.auth.repository.dao.UserRepository;
 import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
-import com.dati.base.pojo.PageReq;
 import com.dati.permission.domain.model.AuditAction;
 import com.dati.permission.domain.model.AuditTargetType;
 import com.dati.permission.domain.model.UserAttributeDef;
 import com.dati.permission.domain.model.UserAttributeDefUsage;
 import com.dati.permission.domain.model.UserAttributeState;
 import com.dati.permission.domain.model.UserAttributeType;
-import com.dati.permission.domain.model.UserAttributeUserSummary;
 import com.dati.permission.repository.dao.RowPolicyAttributeRefDAO;
 import com.dati.permission.repository.dao.UserAttributeDefDAO;
-import com.dati.permission.repository.dao.UserAttributeUserDAO;
 import com.dati.permission.repository.dao.UserAttributeValueDAO;
 import com.dati.permission.repository.po.UserAttributeDefPO;
 import com.dati.permission.repository.po.UserAttributeValuePO;
@@ -26,9 +23,6 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageImpl;
-import org.springframework.data.domain.PageRequest;
 
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -56,7 +50,7 @@ class UserAttributeServiceTest {
     @Mock private UserAttributeDefDAO defDAO;
     @Mock private UserAttributeValueDAO valueDAO;
     @Mock private RowPolicyAttributeRefDAO attributeRefDAO;
-    @Mock private UserAttributeUserDAO userDAO;
+    @Mock private UserRepository userRepository;
     @Mock private RowPermissionAuditService auditService;
     @Mock private PermissionService permissionService;
 
@@ -64,7 +58,7 @@ class UserAttributeServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new UserAttributeService(defDAO, valueDAO, attributeRefDAO, userDAO, auditService, permissionService);
+        service = new UserAttributeService(defDAO, valueDAO, attributeRefDAO, userRepository, auditService, permissionService);
     }
 
     private static UserAttributeDefPO defPO(String id, String key, UserAttributeType type) {
@@ -244,7 +238,7 @@ class UserAttributeServiceTest {
     @Test
     @DisplayName("delete is blocked while a row policy references the attribute")
     void deleteBlockedWhenReferenced() {
-        when(defDAO.findById("a-1")).thenReturn(Optional.of(defPO("a-1", "org", UserAttributeType.STRING)));
+        when(defDAO.findById("a-1")).thenReturn(Optional.of(defPO("a-1", "level", UserAttributeType.NUMBER)));
         when(attributeRefDAO.countByAttributeId("a-1")).thenReturn(2L);
 
         assertThatThrownBy(() -> service.deleteDef("a-1"))
@@ -260,7 +254,7 @@ class UserAttributeServiceTest {
     @Test
     @DisplayName("delete removes values, the definition, and audits the old snapshot")
     void deleteRemovesValuesAndAudits() {
-        UserAttributeDefPO po = defPO("a-1", "org", UserAttributeType.STRING);
+        UserAttributeDefPO po = defPO("a-1", "level", UserAttributeType.NUMBER);
         when(defDAO.findById("a-1")).thenReturn(Optional.of(po));
         when(attributeRefDAO.countByAttributeId("a-1")).thenReturn(0L);
 
@@ -268,8 +262,24 @@ class UserAttributeServiceTest {
 
         verify(valueDAO).deleteByAttributeId("a-1");
         verify(defDAO).delete(po);
-        verify(auditService).record(eq(AuditTargetType.ATTRIBUTE_DEF), eq("a-1"), eq("org"),
+        verify(auditService).record(eq(AuditTargetType.ATTRIBUTE_DEF), eq("a-1"), eq("level"),
                 eq(AuditAction.DELETE), any(), isNull());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"org", "dept"})
+    @DisplayName("delete is blocked for the built-in org and dept attributes")
+    void deleteBuiltInAttributeIsRejected(String key) {
+        when(defDAO.findById("a-1")).thenReturn(Optional.of(defPO("a-1", key, UserAttributeType.STRING)));
+
+        assertThatThrownBy(() -> service.deleteDef("a-1"))
+                .isInstanceOf(DatiException.class)
+                .extracting(e -> ((DatiException) e).getCode())
+                .isEqualTo(ErrorCode.ATTRIBUTE_INVALID);
+
+        verify(valueDAO, never()).deleteByAttributeId(anyString());
+        verify(defDAO, never()).delete(any());
+        verifyNoInteractions(auditService);
     }
 
     @Test
@@ -289,7 +299,7 @@ class UserAttributeServiceTest {
     @Test
     @DisplayName("attribute values are normalized per declared type")
     void setValuesNormalizesPerType() {
-        when(userDAO.existsById("u-1")).thenReturn(true);
+        when(userRepository.existsById("u-1")).thenReturn(true);
         when(defDAO.findAll()).thenReturn(List.of(
                 defPO("a-1", "org", UserAttributeType.STRING),
                 defPO("a-2", "level", UserAttributeType.NUMBER),
@@ -315,7 +325,7 @@ class UserAttributeServiceTest {
     @DisplayName("blank input clears the stored value and is audited")
     void blankValueClearsStoredRow() {
         UserAttributeValuePO stored = valuePO("u-1", "a-1", "acme");
-        when(userDAO.existsById("u-1")).thenReturn(true);
+        when(userRepository.existsById("u-1")).thenReturn(true);
         when(defDAO.findAll()).thenReturn(List.of(defPO("a-1", "org", UserAttributeType.STRING)));
         when(valueDAO.findByUserIdAndAttributeId("u-1", "a-1")).thenReturn(Optional.of(stored));
 
@@ -331,7 +341,7 @@ class UserAttributeServiceTest {
     @DisplayName("an unchanged value is neither written nor audited")
     void unchangedValueIsSkipped() {
         UserAttributeValuePO stored = valuePO("u-1", "a-1", "acme");
-        when(userDAO.existsById("u-1")).thenReturn(true);
+        when(userRepository.existsById("u-1")).thenReturn(true);
         when(defDAO.findAll()).thenReturn(List.of(defPO("a-1", "org", UserAttributeType.STRING)));
         when(valueDAO.findByUserIdAndAttributeId("u-1", "a-1")).thenReturn(Optional.of(stored));
 
@@ -345,7 +355,7 @@ class UserAttributeServiceTest {
     @Test
     @DisplayName("an unknown attribute key is rejected")
     void unknownAttributeKeyIsRejected() {
-        when(userDAO.existsById("u-1")).thenReturn(true);
+        when(userRepository.existsById("u-1")).thenReturn(true);
         when(defDAO.findAll()).thenReturn(List.of(defPO("a-1", "org", UserAttributeType.STRING)));
 
         assertThatThrownBy(() -> service.setUserAttributes("u-1", Map.of("dept", "sales")))
@@ -357,7 +367,7 @@ class UserAttributeServiceTest {
     @Test
     @DisplayName("an invalid number is rejected")
     void invalidNumberIsRejected() {
-        when(userDAO.existsById("u-1")).thenReturn(true);
+        when(userRepository.existsById("u-1")).thenReturn(true);
         when(defDAO.findAll()).thenReturn(List.of(defPO("a-1", "level", UserAttributeType.NUMBER)));
 
         assertThatThrownBy(() -> service.setUserAttributes("u-1", Map.of("level", "high")))
@@ -369,7 +379,7 @@ class UserAttributeServiceTest {
     @Test
     @DisplayName("an invalid boolean is rejected")
     void invalidBooleanIsRejected() {
-        when(userDAO.existsById("u-1")).thenReturn(true);
+        when(userRepository.existsById("u-1")).thenReturn(true);
         when(defDAO.findAll()).thenReturn(List.of(defPO("a-1", "flag", UserAttributeType.BOOLEAN)));
 
         assertThatThrownBy(() -> service.setUserAttributes("u-1", Map.of("flag", "yes")))
@@ -381,7 +391,7 @@ class UserAttributeServiceTest {
     @Test
     @DisplayName("a string value with control characters is rejected")
     void controlCharactersAreRejected() {
-        when(userDAO.existsById("u-1")).thenReturn(true);
+        when(userRepository.existsById("u-1")).thenReturn(true);
         when(defDAO.findAll()).thenReturn(List.of(defPO("a-1", "org", UserAttributeType.STRING)));
 
         assertThatThrownBy(() -> service.setUserAttributes("u-1", Map.of("org", "a" + (char) 0 + "b")))
@@ -393,7 +403,7 @@ class UserAttributeServiceTest {
     @Test
     @DisplayName("setting values for an unknown user is rejected")
     void unknownUserIsRejected() {
-        when(userDAO.existsById("missing")).thenReturn(false);
+        when(userRepository.existsById("missing")).thenReturn(false);
 
         assertThatThrownBy(() -> service.setUserAttributes("missing", Map.of("org", "acme")))
                 .isInstanceOf(DatiException.class)
@@ -404,7 +414,7 @@ class UserAttributeServiceTest {
     @Test
     @DisplayName("user attributes mark unset definitions")
     void listUserAttributesMarksUnset() {
-        when(userDAO.existsById("u-1")).thenReturn(true);
+        when(userRepository.existsById("u-1")).thenReturn(true);
         when(defDAO.findAllByOrderByAttributeKeyAsc()).thenReturn(List.of(
                 defPO("a-1", "level", UserAttributeType.NUMBER),
                 defPO("a-2", "org", UserAttributeType.STRING)));
@@ -437,34 +447,23 @@ class UserAttributeServiceTest {
     }
 
     @Test
-    @DisplayName("user list filters by a missing attribute and reports set keys")
-    void listUsersFiltersByMissingAttribute() {
-        UserPO user = new UserPO();
-        user.setId("u-1");
-        user.setName("alice");
-        user.setDisplayName("Alice");
-        Page<UserPO> page = new PageImpl<>(List.of(user), PageRequest.of(0, 10), 1);
-        when(defDAO.findByAttributeKey("org")).thenReturn(Optional.of(defPO("a-1", "org", UserAttributeType.STRING)));
-        when(userDAO.searchByKeywordExcludingAttribute("", "a-1", PageRequest.of(0, 10))).thenReturn(page);
-        when(defDAO.findAll()).thenReturn(List.of(defPO("a-1", "org", UserAttributeType.STRING)));
-        when(valueDAO.findByUserIdIn(List.of("u-1"))).thenReturn(List.of(valuePO("u-1", "a-1", "acme")));
+    @DisplayName("batch attribute lookup returns only the requested keys for users that have values")
+    void attributeValuesByUserReturnsRequestedKeys() {
+        when(defDAO.findAllByOrderByAttributeKeyAsc()).thenReturn(List.of(
+                defPO("a-1", "org", UserAttributeType.STRING),
+                defPO("a-2", "dept", UserAttributeType.STRING),
+                defPO("a-3", "level", UserAttributeType.NUMBER)));
+        when(valueDAO.findByUserIdIn(List.of("u-1", "u-2"))).thenReturn(List.of(
+                valuePO("u-1", "a-1", "acme"),
+                valuePO("u-1", "a-2", "platform"),
+                valuePO("u-1", "a-3", "3"),
+                valuePO("u-2", "a-1", "beta")));
 
-        Page<UserAttributeUserSummary> result = service.listUsers(new PageReq(), null, "org");
+        Map<String, Map<String, String>> values = service.attributeValuesByUser(
+                List.of("u-1", "u-2"), Set.of("org", "dept"));
 
-        assertThat(result.getTotalElements()).isEqualTo(1);
-        assertThat(result.getContent().getFirst().setAttributeKeys()).isEqualTo(Set.of("org"));
-        verify(userDAO, never()).searchByKeyword(anyString(), any());
-    }
-
-    @Test
-    @DisplayName("user list without a filter searches all users")
-    void listUsersWithoutFilter() {
-        Page<UserPO> page = new PageImpl<>(List.of());
-        when(userDAO.searchByKeyword("", PageRequest.of(0, 10))).thenReturn(page);
-
-        Page<UserAttributeUserSummary> result = service.listUsers(new PageReq(), "  ", null);
-
-        assertThat(result.getContent()).isEmpty();
-        verify(userDAO).searchByKeyword("", PageRequest.of(0, 10));
+        assertThat(values.get("u-1")).containsEntry("org", "acme").containsEntry("dept", "platform")
+                .doesNotContainKey("level");
+        assertThat(values.get("u-2")).containsEntry("org", "beta").doesNotContainKey("dept");
     }
 }
