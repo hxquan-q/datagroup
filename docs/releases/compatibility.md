@@ -27,7 +27,7 @@
 ### 来源地址与反向代理（破坏性变更）
 
 - `server.forward-headers-strategy` 固定为 `none`：通过环境变量设置 `SERVER_FORWARD_HEADERS_STRATEGY`（值为 `native` 或 `framework`）时应用拒绝启动并提示改用新配置。
-- 新增 `DATI_TRUSTED_PROXIES`（逗号分隔 IP 或 CIDR，默认空）。只有直连地址在名单内时，应用才从右往左读取 `X-Forwarded-For`（多个同名请求头先合并）中第一个不在名单内的地址作为客户端地址；未登记代理或名单值非法时按直连地址处理。`X-Forwarded-For` 由客户端填写，未登记代理时伪造它不影响日志、审计和 IP 白名单。
+- 新增 `DATI_TRUSTED_PROXIES`（逗号分隔 IP 或 CIDR，默认空）。只有直连地址在名单内时，应用才从右往左读取 `X-Forwarded-For`（多个同名请求头先合并）中第一个不在名单内的地址作为客户端地址；转发头里的地址非法时回退到直连地址，`DATI_TRUSTED_PROXIES` 配置本身非法时应用启动失败并指出出错的条目。`X-Forwarded-For` 由客户端填写，未登记代理时伪造它不影响日志、审计和 IP 白名单。
 - MCP 来源 IP 白名单改为比对解析后的客户端地址。经反向代理部署且配置了白名单的环境，必须把代理地址（或网段）填入 `DATI_TRUSTED_PROXIES`，否则白名单看到的是代理地址并拒绝全部请求；同时应把应用端口限制为本机可连（例如 `XIAOAI_PORT=127.0.0.1:8085`），并让代理用 `$remote_addr` 覆盖 `X-Forwarded-For`。
 - 调用日志、问答日志和 MCP 审计日志新增连接对端地址 `peer_ip`；`mcp_audit_log` 同时保存解析后的客户端地址 `client_ip`。`GET /v1/mcp-services/{id}/audit-logs` 的响应新增可选字段 `client_ip`、`peer_ip`（`McpAuditEvent`）。问答日志到期脱敏时同时清空 `peer_ip`。
 

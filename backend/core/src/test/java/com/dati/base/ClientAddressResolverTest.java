@@ -1,7 +1,5 @@
 package com.dati.base;
 
-import com.dati.base.exception.DatiException;
-import com.dati.base.exception.ErrorCode;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.env.MockEnvironment;
@@ -130,11 +128,23 @@ class ClientAddressResolverTest {
     }
 
     @Test
-    @DisplayName("rejects a trusted proxy entry that is not an address or CIDR block")
+    @DisplayName("rejects a trusted proxy entry that is not an address or CIDR block and names the configuration")
     void rejectsInvalidTrustedProxyEntry() {
-        assertThatThrownBy(() -> resolver("proxy.internal"))
-            .isInstanceOfSatisfying(DatiException.class,
-                error -> assertThat(error.getCode()).isEqualTo(ErrorCode.MS_IP_ALLOWLIST_INVALID));
+        assertThatThrownBy(() -> resolver("10.0.0.0/8, proxy.internal"))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessageContaining("dati.network.trusted-proxies")
+            .hasMessageContaining("DATI_TRUSTED_PROXIES")
+            .hasMessageContaining("proxy.internal");
+    }
+
+    @Test
+    @DisplayName("rejects an out-of-range CIDR prefix in the trusted proxy list and reports the entry")
+    void rejectsOutOfRangeTrustedProxyPrefix() {
+        assertThatThrownBy(() -> resolver("10.0.0.0/33"))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessageContaining("dati.network.trusted-proxies")
+            .hasMessageContaining("DATI_TRUSTED_PROXIES")
+            .hasMessageContaining("10.0.0.0/33");
     }
 
     private static ClientAddressResolver resolver(String trustedProxies) {

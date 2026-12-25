@@ -1,11 +1,12 @@
 package com.dati.base;
 
+import com.dati.base.exception.DatiException;
 import com.dati.mcp.domain.service.McpIpAllowlist;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.env.Environment;
 
-import java.util.Arrays;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Enumeration;
 import java.util.List;
@@ -15,14 +16,15 @@ import java.util.List;
  * <p>
  * {@code X-Forwarded-For} is honored only when the connection peer is listed in
  * {@code dati.network.trusted-proxies}: the chain is read from right to left and the first address that is not a
- * listed proxy is the client. Without a trusted peer, or with a malformed chain, the peer address is used.
- * Spring's own forward-header handling is rejected at startup because it rewrites the request's remote address
- * and hides the connection peer.
+ * listed proxy is the client. Without a trusted peer, or with a malformed chain, the peer address is used. An
+ * invalid configured proxy list fails startup. Spring's own forward-header handling is rejected at startup because
+ * it rewrites the request's remote address and hides the connection peer.
  */
 public class ClientAddressResolver {
 
     private static final String FORWARD_HEADERS_PROPERTY = "server.forward-headers-strategy";
     private static final String TRUSTED_PROXIES_PROPERTY = "dati.network.trusted-proxies";
+    private static final String TRUSTED_PROXIES_ENV = "DATI_TRUSTED_PROXIES";
     private static final String FORWARDED_FOR = "X-Forwarded-For";
 
     public record ClientAddress(String clientIp, String peerIp) {
@@ -76,14 +78,28 @@ public class ClientAddressResolver {
         if (configured == null || configured.isBlank()) {
             return List.of();
         }
-        return McpIpAllowlist.normalize(Arrays.asList(configured.split(",")));
+        List<String> entries = new ArrayList<>();
+        for (String entry : configured.split(",")) {
+            if (entry.isBlank()) {
+                continue;
+            }
+            String trimmed = entry.strip();
+            try {
+                entries.addAll(McpIpAllowlist.normalize(List.of(trimmed)));
+            } catch (DatiException e) {
+                throw new IllegalStateException("Invalid value for " + TRUSTED_PROXIES_PROPERTY + " ("
+                    + TRUSTED_PROXIES_ENV + "): '" + trimmed
+                    + "' is not an IPv4 or IPv6 address or CIDR block.", e);
+            }
+        }
+        return entries;
     }
 
     private static void rejectForwardHeaderProcessing(Environment environment) {
         String strategy = environment.getProperty(FORWARD_HEADERS_PROPERTY);
         if (strategy != null && !strategy.isBlank() && !"none".equalsIgnoreCase(strategy.strip())) {
             throw new IllegalStateException(FORWARD_HEADERS_PROPERTY + " is '" + strategy
-                + "'; remove SERVER_FORWARD_HEADERS_STRATEGY and list the proxies in DATI_TRUSTED_PROXIES instead.");
+                + "'; remove SERVER_FORWARD_HEADERS_STRATEGY and list the proxies in " + TRUSTED_PROXIES_ENV + " instead.");
         }
     }
 }
