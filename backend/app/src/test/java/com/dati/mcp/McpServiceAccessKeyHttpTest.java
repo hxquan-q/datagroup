@@ -82,7 +82,7 @@ class McpServiceAccessKeyHttpTest {
         mcp(CODE, null).andExpect(status().isUnauthorized())
             .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, "Bearer"));
         mcp(CODE, ownerApiKey).andExpect(status().isUnauthorized());
-        String jwt = "Bearer " + tokens.generateToken(owner);
+        String jwt = "Bearer " + tokens.generateToken(owner.getId(), 0);
         http.perform(get("/v1/auth/me").header(HttpHeaders.AUTHORIZATION, jwt)).andExpect(status().isOk());
         mcp(CODE, jwt).andExpect(status().isUnauthorized());
         String otherKey = json(http.perform(get(access(otherId)).header(HttpHeaders.AUTHORIZATION, ownerApiKey)))

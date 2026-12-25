@@ -1,6 +1,5 @@
 package com.dati.auth.domain.service;
 
-import com.dati.auth.authentication.User;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
@@ -15,6 +14,11 @@ import java.time.Instant;
 import java.util.Date;
 import java.util.Set;
 
+/**
+ * Issues and parses web login tokens. A token carries only the user id and the credential version it
+ * was issued for; the user's current status, role and credential version are read from the database
+ * on every request.
+ */
 @Slf4j
 @Component
 public class JwtTokenHelper {
@@ -24,8 +28,14 @@ public class JwtTokenHelper {
             "your_jwt_secret_here_min_32_chars_long",
             "dev-secret-key-for-local-demo-seed-0123456789");
 
+    private static final String CREDENTIAL_VERSION_CLAIM = "ver";
+
     private final SecretKey secretKey;
     private final long expirationSeconds;
+
+    /** The identity and credential version carried by a verified token. */
+    public record TokenSubject(String userId, int credentialVersion) {
+    }
 
     public JwtTokenHelper(
             @Value("${auth.jwt.secret}") String secret,
@@ -38,21 +48,24 @@ public class JwtTokenHelper {
         this.expirationSeconds = expirationSeconds;
     }
 
-    public String generateToken(User user) {
+    public String generateToken(String userId, int credentialVersion) {
         Instant now = Instant.now();
         Instant expiration = now.plusSeconds(expirationSeconds);
 
         return Jwts.builder()
-                .subject(user.getId())
-                .claim("name", user.getName())
-                .claim("display_name", user.getDisplayName())
+                .subject(userId)
+                .claim(CREDENTIAL_VERSION_CLAIM, credentialVersion)
                 .issuedAt(Date.from(now))
                 .expiration(Date.from(expiration))
                 .signWith(secretKey)
                 .compact();
     }
 
-    public User validateToken(String token) {
+    /**
+     * Verifies the signature, expiration and required claims of a token. A token without a user id or
+     * credential version claim is rejected.
+     */
+    public TokenSubject validateToken(String token) {
         try {
             Claims claims = Jwts.parser()
                     .verifyWith(secretKey)
@@ -61,22 +74,17 @@ public class JwtTokenHelper {
                     .getPayload();
 
             String subject = claims.getSubject();
-            String name = claims.get("name", String.class);
+            Integer credentialVersion = claims.get(CREDENTIAL_VERSION_CLAIM, Integer.class);
             if (claims.getExpiration() == null
                     || subject == null || subject.isBlank()
-                    || name == null || name.isBlank()) {
+                    || credentialVersion == null) {
                 throw new JwtException("Token is missing required claims");
             }
             Date issuedAt = claims.getIssuedAt();
             if (issuedAt != null && issuedAt.after(new Date(System.currentTimeMillis() + 60_000))) {
                 throw new JwtException("Token was issued in the future");
             }
-
-            User user = new User();
-            user.setId(subject);
-            user.setName(name);
-            user.setDisplayName(claims.get("display_name", String.class));
-            return user;
+            return new TokenSubject(subject, credentialVersion);
         } catch (JwtException | IllegalArgumentException e) {
             log.debug("Invalid JWT token: {}", e.getMessage());
             return null;

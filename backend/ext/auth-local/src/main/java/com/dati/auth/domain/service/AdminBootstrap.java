@@ -13,9 +13,9 @@ import org.springframework.boot.ApplicationRunner;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Component;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Optional;
 
 /**
  * Ensures the installation has an administrator account. An existing administrator suppresses
@@ -73,21 +73,25 @@ public class AdminBootstrap implements ApplicationRunner {
 
     private void promoteConfiguredAdmins() {
         List<String> names = configuredAdminNames();
-        int promoted = 0;
-        for (String name : names) {
-            Optional<UserPO> existing = userRepository.findByName(name);
-            if (existing.isPresent()) {
-                existing.get().setRole(UserRole.ADMIN);
-                userRepository.save(existing.get());
-                promoted++;
-            }
+        if (names.isEmpty()) {
+            throw new IllegalStateException(
+                    "No administrator account exists and ADMIN_USERS is empty; set ADMIN_USERS to the login names of existing accounts.");
         }
-        if (promoted == 0) {
+        List<UserPO> promoted = new ArrayList<>();
+        for (String name : names) {
+            userRepository.findByName(name).ifPresent(existing -> {
+                existing.setRole(UserRole.ADMIN);
+                promoted.add(existing);
+            });
+        }
+        if (promoted.isEmpty()) {
             throw new IllegalStateException(
                     "No administrator account exists and none of the configured ADMIN_USERS matches an existing user: "
                             + String.join(", ", names));
         }
-        log.info("Promoted {} configured account(s) to administrator", promoted);
+        // saveAll runs in one repository transaction, so a failed promotion leaves no account promoted.
+        userRepository.saveAll(promoted);
+        log.info("Promoted {} configured account(s) to administrator", promoted.size());
     }
 
     private List<String> configuredAdminNames() {

@@ -68,7 +68,7 @@ public class ApiKeyAuthenticationProvider implements AuthenticationProvider {
     }
 
     @Override
-    public String login(LoginRequest request) {
+    public String login(LoginRequest request, LoginContext context) {
         throw new UnsupportedOperationException("API keys are not issued via login");
     }
 

@@ -1820,6 +1820,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/login-logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_7"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/data-sources/{id}/semantic-package": {
         parameters: {
             query?: never;
@@ -2715,11 +2731,11 @@ export interface components {
             reason?: string | null;
         };
         JsonNode: {
-            missing_node?: boolean;
             /** @enum {string} */
             node_type?: "ARRAY" | "BINARY" | "BOOLEAN" | "MISSING" | "NULL" | "NUMBER" | "OBJECT" | "POJO" | "STRING";
             string?: boolean;
             integral_number?: boolean;
+            missing_node?: boolean;
             value_node?: boolean;
             container?: boolean;
             object?: boolean;
@@ -4325,6 +4341,29 @@ export interface components {
         };
         PageResponseMcpAuditEvent: {
             data?: components["schemas"]["McpAuditEvent"][];
+            /** Format: int64 */
+            total?: number;
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+            /** Format: int32 */
+            total_pages?: number;
+        };
+        LoginLogVO: {
+            id?: string;
+            login_name?: string;
+            user_id?: string;
+            /** @enum {string} */
+            result?: "SUCCESS" | "BAD_PASSWORD" | "UNKNOWN_USER" | "LOCKED" | "DISABLED";
+            client_ip?: string;
+            peer_ip?: string;
+            user_agent?: string;
+            /** Format: date-time */
+            created_at?: string;
+        };
+        PageResponseLoginLogVO: {
+            data?: components["schemas"]["LoginLogVO"][];
             /** Format: int64 */
             total?: number;
             /** Format: int32 */
@@ -8612,6 +8651,32 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["McpServiceAccessVO"];
+                };
+            };
+        };
+    };
+    list_7: {
+        parameters: {
+            query: {
+                keyword?: string;
+                result?: "SUCCESS" | "BAD_PASSWORD" | "UNKNOWN_USER" | "LOCKED" | "DISABLED";
+                from?: string;
+                to?: string;
+                page: components["schemas"]["PageReq"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PageResponseLoginLogVO"];
                 };
             };
         };

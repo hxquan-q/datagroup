@@ -27,7 +27,7 @@ public interface AuthenticationProvider {
      *
      * @return 签发的 Token 字符串
      */
-    String login(LoginRequest request);
+    String login(LoginRequest request, LoginContext context);
 
     /**
      * 是否支持该认证类型（用于登录路由）

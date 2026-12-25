@@ -1,6 +1,7 @@
 package com.dati.auth.domain.service;
 
 import com.dati.auth.authentication.AuthenticationProvider;
+import com.dati.auth.authentication.LoginContext;
 import com.dati.auth.authentication.User;
 import com.dati.auth.server.pojo.LoginRequest;
 import com.dati.base.exception.DatiException;
@@ -109,24 +110,26 @@ class AuthenticationServiceTest {
     @DisplayName("Should route login to supporting provider")
     void login_shouldRouteToSupportingProvider() {
         LoginRequest request = new LoginRequest("local", "alice", "pass");
+        LoginContext context = new LoginContext("203.0.113.10", "10.0.0.2", "QA-Agent/1.0");
         when(localProvider.supports("local")).thenReturn(true);
-        when(localProvider.login(request)).thenReturn("mock-jwt-token");
+        when(localProvider.login(request, context)).thenReturn("mock-jwt-token");
 
-        String token = service.login(request);
+        String token = service.login(request, context);
 
         assertThat(token).isEqualTo("mock-jwt-token");
-        verify(localProvider).login(request);
-        verify(oauthProvider, never()).login(any());
+        verify(localProvider).login(request, context);
+        verify(oauthProvider, never()).login(any(), any());
     }
 
     @Test
     @DisplayName("Should throw AUTH_TYPE_UNSUPPORTED when no provider supports login type")
     void login_unsupportedType_shouldThrow() {
         LoginRequest request = new LoginRequest("ldap", "alice", "pass");
+        LoginContext context = new LoginContext("203.0.113.10", "10.0.0.2", "QA-Agent/1.0");
         when(localProvider.supports("ldap")).thenReturn(false);
         when(oauthProvider.supports("ldap")).thenReturn(false);
 
-        assertThatThrownBy(() -> service.login(request))
+        assertThatThrownBy(() -> service.login(request, context))
                 .isInstanceOf(DatiException.class)
                 .hasFieldOrPropertyWithValue("errorCode", ErrorCode.AUTH_TYPE_UNSUPPORTED);
     }

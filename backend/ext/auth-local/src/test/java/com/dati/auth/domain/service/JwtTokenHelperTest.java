@@ -1,6 +1,5 @@
 package com.dati.auth.domain.service;
 
-import com.dati.auth.authentication.User;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 import org.junit.jupiter.api.DisplayName;
@@ -38,19 +37,15 @@ class JwtTokenHelperTest {
     }
 
     @Test
-    @DisplayName("round-trips a generated token")
+    @DisplayName("round-trips the user id and credential version of a generated token")
     void validateToken_shouldAcceptGeneratedToken() {
-        User user = new User();
-        user.setId("user-1");
-        user.setName("qa-e2e-tester");
-        user.setDisplayName("QA");
+        String token = helper.generateToken("user-1", 3);
 
-        User validated = helper.validateToken(helper.generateToken(user));
+        JwtTokenHelper.TokenSubject subject = helper.validateToken(token);
 
-        assertThat(validated).isNotNull();
-        assertThat(validated.getId()).isEqualTo("user-1");
-        assertThat(validated.getName()).isEqualTo("qa-e2e-tester");
-        assertThat(validated.getDisplayName()).isEqualTo("QA");
+        assertThat(subject).isNotNull();
+        assertThat(subject.userId()).isEqualTo("user-1");
+        assertThat(subject.credentialVersion()).isEqualTo(3);
     }
 
     @Test
@@ -58,7 +53,7 @@ class JwtTokenHelperTest {
     void validateToken_shouldRejectMissingExpiration() {
         String token = Jwts.builder()
                 .subject("user-1")
-                .claim("name", "qa-e2e-tester")
+                .claim("ver", 0)
                 .issuedAt(Date.from(Instant.now()))
                 .signWith(KEY)
                 .compact();
@@ -70,7 +65,22 @@ class JwtTokenHelperTest {
     @DisplayName("rejects a token without a subject")
     void validateToken_shouldRejectMissingSubject() {
         String token = Jwts.builder()
+                .claim("ver", 0)
+                .issuedAt(Date.from(Instant.now()))
+                .expiration(Date.from(Instant.now().plusSeconds(3600)))
+                .signWith(KEY)
+                .compact();
+
+        assertThat(helper.validateToken(token)).isNull();
+    }
+
+    @Test
+    @DisplayName("rejects a token without a credential version, including tokens issued before the claim existed")
+    void validateToken_shouldRejectMissingCredentialVersion() {
+        String token = Jwts.builder()
+                .subject("user-1")
                 .claim("name", "qa-e2e-tester")
+                .claim("display_name", "QA")
                 .issuedAt(Date.from(Instant.now()))
                 .expiration(Date.from(Instant.now().plusSeconds(3600)))
                 .signWith(KEY)
@@ -85,7 +95,7 @@ class JwtTokenHelperTest {
         Instant future = Instant.now().plusSeconds(86_400);
         String token = Jwts.builder()
                 .subject("user-1")
-                .claim("name", "qa-e2e-tester")
+                .claim("ver", 0)
                 .issuedAt(Date.from(future))
                 .expiration(Date.from(future.plusSeconds(3600)))
                 .signWith(KEY)
@@ -100,7 +110,7 @@ class JwtTokenHelperTest {
         Instant past = Instant.now().minusSeconds(7200);
         String token = Jwts.builder()
                 .subject("user-1")
-                .claim("name", "qa-e2e-tester")
+                .claim("ver", 0)
                 .issuedAt(Date.from(past))
                 .expiration(Date.from(past.plusSeconds(60)))
                 .signWith(KEY)

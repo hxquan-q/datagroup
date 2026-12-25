@@ -1,6 +1,7 @@
 package com.dati.auth.domain.service;
 
 import com.dati.auth.authentication.AuthenticationProvider;
+import com.dati.auth.authentication.LoginContext;
 import com.dati.auth.authentication.User;
 import com.dati.auth.server.pojo.LoginRequest;
 import com.dati.base.exception.DatiException;
@@ -20,13 +21,13 @@ public class AuthenticationService {
         this.providers = providers;
     }
 
-    public String login(LoginRequest request) {
+    public String login(LoginRequest request, LoginContext context) {
         AuthenticationProvider provider = providers.stream()
                 .filter(p -> p.supports(request.type()))
                 .findFirst()
                 .orElseThrow(() -> new DatiException(ErrorCode.AUTH_TYPE_UNSUPPORTED, request.type()));
 
-        return provider.login(request);
+        return provider.login(request, context);
     }
 
     public Optional<User> authenticate(HttpServletRequest request) {

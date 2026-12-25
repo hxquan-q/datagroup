@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.boot.DefaultApplicationArguments;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 
+import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -68,11 +69,39 @@ class AdminBootstrapTest {
 
         assertThat(admin.getRole()).isEqualTo(UserRole.ADMIN);
         assertThat(ops.getRole()).isEqualTo(UserRole.ADMIN);
-        verify(userRepository).save(admin);
-        verify(userRepository).save(ops);
         verify(userRepository).findByName("ghost");
         verify(userRepository, never()).findByName("Admin");
         verify(userRepository, never()).findByName("OPS");
+    }
+
+    @Test
+    @DisplayName("run: should save promoted accounts in one batch so partial promotion cannot happen")
+    void run_existingUsersWithoutAdmin_shouldPromoteInOneBatch() {
+        when(userRepository.existsByRole(UserRole.ADMIN)).thenReturn(false);
+        when(userRepository.count()).thenReturn(2L);
+        UserPO admin = user("admin");
+        UserPO ops = user("ops");
+        when(userRepository.findByName("admin")).thenReturn(Optional.of(admin));
+        when(userRepository.findByName("ops")).thenReturn(Optional.of(ops));
+
+        bootstrap("admin,ops", "secret123").run(new DefaultApplicationArguments());
+
+        verify(userRepository).saveAll(List.of(admin, ops));
+        verify(userRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("run: should explain an empty ADMIN_USERS list when users exist without an administrator")
+    void run_existingUsersWithoutAdminAndEmptyAdminUsers_shouldFailClearly() {
+        when(userRepository.existsByRole(UserRole.ADMIN)).thenReturn(false);
+        when(userRepository.count()).thenReturn(2L);
+
+        assertThatThrownBy(() -> bootstrap("  ,  ", "secret123").run(new DefaultApplicationArguments()))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("ADMIN_USERS is empty")
+                .hasMessageNotContaining("matches an existing user");
+        verify(userRepository, never()).findByName(anyString());
+        verify(userRepository, never()).saveAll(any());
     }
 
     @Test

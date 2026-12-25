@@ -66,6 +66,14 @@ xiaoai:
     engine: ${XIAOAI_SEARCH_ENGINE:embedded}
 
 dati:
+  auth:
+    # Consecutive wrong passwords that lock an account, and how long the lock lasts.
+    login-lock:
+      max-failed-attempts: 5
+      duration-minutes: 15
+    # Days login attempts are kept before the daily cleanup removes them.
+    login-log:
+      retention-days: 190
   network:
     # Comma-separated proxy addresses or CIDR blocks whose X-Forwarded-For is trusted; empty ignores the header.
     trusted-proxies: ${DATI_TRUSTED_PROXIES:}
