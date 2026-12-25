@@ -109,6 +109,7 @@ pnpm typecheck && pnpm lint && pnpm format:check && pnpm test && pnpm build
 |---|---|
 | [Local Development Guide](docs/development.md) | Environment setup, dev profile defaults, startup commands, and quality checks |
 | [Server Deployment Guide](docs/deployment.md) | Production architecture, Docker Compose configuration, and operations |
+| [Windows Server One-Click Package](deploy/windows/README.md) | Visual deployment package build and guide with bundled Java 21 and PostgreSQL 17 |
 | [Architecture Overview](docs/architecture/overview.md) | System layers, module index, and backend/frontend conventions |
 | [AI Assistant Architecture](docs/architecture/assistant.md) | Dual-mode AI design, Provider → Multi-Model catalog, and governed proposals |
 | [User Guide](docs/user-guide/en/index.md) | Bilingual VitePress documentation (quickstart, assistant, templates, FAQ) |

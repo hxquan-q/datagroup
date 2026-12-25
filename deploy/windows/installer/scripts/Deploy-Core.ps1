@@ -252,7 +252,7 @@ function Copy-PreviousApplication {
     $source = Join-Path (Join-Path $InstallDir 'app') $jarName
     if (-not (Test-Path -LiteralPath $source)) { return $null }
     $targetDir = New-PreviousApplicationDirectory -InstallDir $InstallDir -Version $version
-    Copy-Item -LiteralPath $source -Destination (Join-Path $targetDir $jarName) -Force
+    Copy-Item -LiteralPath $source -Destination (Join-Path $targetDir $jarName) -Force -ErrorAction Stop
     Write-DeployLog -Message "旧程序已备份到：$targetDir" -OnLog $OnLog
     return $targetDir
 }
@@ -269,7 +269,7 @@ function Move-PreviousApplication {
     $source = Join-Path (Join-Path $InstallDir 'app') $jarName
     if (-not (Test-Path -LiteralPath $source)) { return $null }
     $targetDir = New-PreviousApplicationDirectory -InstallDir $InstallDir -Version $version
-    Move-Item -LiteralPath $source -Destination (Join-Path $targetDir $jarName)
+    Move-Item -LiteralPath $source -Destination (Join-Path $targetDir $jarName) -ErrorAction Stop
     Write-DeployLog -Message "旧程序已移到：$targetDir" -OnLog $OnLog
     return $targetDir
 }
@@ -834,7 +834,7 @@ function Invoke-XiaoaiDeploy {
         $preservedPreviousDir = Copy-PreviousApplication -InstallDir $installDir -ExistingState $existingState -OnLog $OnLog
     }
     try {
-        Copy-Item -LiteralPath $jarSource -Destination $jarDest -Force
+        Copy-Item -LiteralPath $jarSource -Destination $jarDest -Force -ErrorAction Stop
         foreach ($oldJar in @(Get-ChildItem -LiteralPath $appDir -Filter 'dati-app-*.jar' -File)) {
             if ($oldJar.FullName -eq $jarDest) { continue }
             if ($previousJarName -and $oldJar.Name -eq $previousJarName) { continue }

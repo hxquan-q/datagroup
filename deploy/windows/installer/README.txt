@@ -37,7 +37,7 @@ XIAOAI Windows Server 一键部署包
 
 更新失败如何还原
 - 升级失败时，原 deployment.json 不会被改写，上次部署成功的程序在 C:\XIAOAI\app\previous\<旧版本>-<时间>\，升级前的数据库备份在 C:\XIAOAI\data\backups\dati-pre-<新版本>-<时间>.dump。
-- 还原前先校验备份文件完整（能列出对象清单才可用于还原；报错说明备份不完整，请勿使用）：
+- 还原前先校验备份文件完整（能列出对象清单才可用于还原；报错说明备份不完整，请勿使用）。在 PowerShell 中执行：
   & C:\XIAOAI\runtime\postgresql\bin\pg_restore.exe --list C:\XIAOAI\data\backups\dati-pre-<新版本>-<时间>.dump
 - 只还原程序（数据库保留新版本数据；新版本只增加表、列和数据，旧程序可直接启动）：
   1. 在“Windows 服务”中停止 XIAOAI 服务，XIAOAIPostgresql 保持运行。

@@ -68,11 +68,11 @@ C:\XIAOAI\
 
 1. 校验管理员权限、64 位系统、输入项、端口占用与安装目录。
 2. 创建目录并设置 ACL：程序目录授予 `NetworkService` 只读执行；`config` 移除继承并仅保留 SYSTEM、Administrators 与 `NetworkService` 只读；`data`、`data\spool`、`logs` 授予 `NetworkService` 修改权限。
-3. 停止已有 `XIAOAI` 应用服务。检测到上次部署已完成且 `data\postgres\PG_VERSION` 存在时，停服务前先确认 `runtime\postgresql\bin\pg_dump.exe` 存在且 `data\backups` 可写；停服务后确认 `XIAOAIPostgresql` 在运行，再用 `pg_dump.exe -Fc` 把 `dati` 库写入 `data\backups\dati-pre-<新版本>-<时间>.dump.partial`，成功后改名为 `dati-pre-<新版本>-<时间>.dump`；检查或备份失败时删除临时文件、尝试重新启动更新前运行中的 `XIAOAI` 服务，再立即中止。首次部署或上次部署未完成时不备份。随后在需要更新 PostgreSQL 运行时的情况下停止数据库服务。
-4. 解析加密密钥文件 `config\.encryption-key`：已有则保留；没有但旧位置 `backend\app\db\.encryption-key` 存在，就原样复制；都没有才生成 32 字节随机密钥（Base64 文本）。复制脚本与 NSSM；新程序包在安装应用服务前复制，同时清理 `app` 下除新程序与 `deployment.json` 记录的上次成功版本之外的旧 jar。上次部署未完成时 `app` 下的失败程序不会被当成旧程序移动。版本与 jar 文件名相同时，覆盖前先把旧程序复制到 `app\previous\<版本>-<时间>\`；不同名时旧程序留在 `app`，待应用服务参数指向新程序后再移动。
+3. 检测到上次部署已完成且 `data\postgres\PG_VERSION` 存在时，停服务前先确认 `runtime\postgresql\bin\pg_dump.exe` 存在且 `data\backups` 可写；任一检查失败时立即中止，此时 `XIAOAI` 服务尚未停止，不会重启服务。检查通过或不需要备份时，停止已有 `XIAOAI` 应用服务；需要备份时确认 `XIAOAIPostgresql` 在运行，再用 `pg_dump.exe -Fc` 把 `dati` 库写入 `data\backups\dati-pre-<新版本>-<时间>.dump.partial`，成功后改名为 `dati-pre-<新版本>-<时间>.dump`；备份失败时删除临时文件、尝试重新启动更新前运行中的 `XIAOAI` 服务，再立即中止。首次部署或上次部署未完成时不备份。随后在需要更新 PostgreSQL 运行时的情况下停止数据库服务。
+4. 解析加密密钥文件 `config\.encryption-key`：已有则保留；没有但旧位置 `backend\app\db\.encryption-key` 存在，就原样复制；都没有才生成 32 字节随机密钥（Base64 文本）。复制脚本与 NSSM；新程序包在安装应用服务前复制，同时清理 `app` 下除新程序与 `deployment.json` 记录的上次成功版本之外的旧 jar。上次部署未完成时 `app` 下的失败程序不会被当成旧程序移动。部署记录里上次成功的 jar 文件名与本次的 jar 文件名相同时，覆盖前先把旧程序复制到 `app\previous\<版本>-<时间>\`；文件名不同时旧程序留在 `app`，待应用服务参数指向新程序后再移动。
 5. 释放 JRE 21 与 PostgreSQL 17 到 `runtime`（PostgreSQL 仅解压服务器运行所需的 `bin`、`lib`、`share`，跳过 pgAdmin 与文档，节省磁盘与解压时间），运行时版本未变时跳过。
 6. 写入 `config\application-prod.yaml`，由 Spring Boot 工作目录外部配置覆盖打包默认值，其中日志落盘目录 `dati.mcp.log-spool-dir` 指向 `data\spool`。首次部署生成随机 JWT 密钥、数据库密码与管理员密码，写入仅管理员可读的 `deployment.json`；再次运行部署包时识别已有记录，保留数据库密码、JWT 密钥、登录凭据与密钥文件，仅更新程序与可编辑配置。管理员密码为 8-72 位不含空格的英文、数字和常见符号。
-7. 以 `NetworkService` 身份注册并启动 PostgreSQL 服务 `XIAOAIPostgresql`，仅监听 `127.0.0.1`，初始化 `dati` 数据库；NSSM 注册 `XIAOAI` 应用服务，指定 `--spring.profiles.active=prod --server.port=<端口>` 与 `DATI_ENCRYPTION_KEY_FILE=<安装目录>\config\.encryption-key`，运行身份为 `NetworkService`。服务只拿到密钥文件路径，密钥内容不写入注册表。安装应用服务前复制新程序，服务参数指向新程序后确认旧程序已归档到 `app\previous\<版本>-<时间>\`（同名 jar 在覆盖前已复制；服务更新失败时恢复旧程序内容并移除本次副本），保证安装失败时服务仍指向 `app` 中存在的程序。
+7. 以 `NetworkService` 身份注册并启动 PostgreSQL 服务 `XIAOAIPostgresql`，仅监听 `127.0.0.1`，初始化 `dati` 数据库；NSSM 注册 `XIAOAI` 应用服务，指定 `--spring.profiles.active=prod --server.port=<端口>` 与 `DATI_ENCRYPTION_KEY_FILE=<安装目录>\config\.encryption-key`，运行身份为 `NetworkService`。服务只拿到密钥文件路径，密钥内容不写入注册表。安装应用服务前复制新程序，服务参数指向新程序后确认旧程序已归档到 `app\previous\<版本>-<时间>\`（部署记录里上次成功的 jar 文件名与本次的 jar 文件名相同时，旧程序在覆盖前已复制；服务更新失败时恢复旧程序内容并移除本次副本），保证安装失败时服务仍指向 `app` 中存在的程序。
 8. 添加或刷新 Windows 防火墙入站规则 `XIAOAI HTTP (<端口>)`。
 9. 等待 `/actuator/health` 返回 `UP`，首次部署调用 `/v1/auth/login` 验证管理员凭据；已完成部署的更新保留原账号并跳过登录验证。最后在完成窗口展示访问地址、账号与密码。
 
@@ -83,7 +83,7 @@ C:\XIAOAI\
 `deployment.json` 只在部署成功后写入新版本。升级失败时仍保留上次成功版本的记录，因此再次运行部署程序时：
 
 - `data\backups` 每次升级前生成新的 `dati-pre-<新版本>-<时间>.dump`，备份先写入 `.partial` 临时文件，成功后才改名；失败会删除临时文件、尝试重新启动更新前运行中的 `XIAOAI` 服务并中止；
-- `app\previous\<版本>-<时间>` 只接收 `deployment.json` 记录的上次成功版本的程序文件，且在应用服务启动参数指向新程序之后才归档（同名 jar 在覆盖前先复制）；升级失败后重试不会把失败的新程序移入 `previous`，已有备份目录不会被覆盖；
+- `app\previous\<版本>-<时间>` 只接收 `deployment.json` 记录的上次成功版本的程序文件，且在应用服务启动参数指向新程序之后才归档（部署记录里上次成功的 jar 文件名与本次相同时，在覆盖前先复制）；升级失败后重试不会把失败的新程序移入 `previous`，已有备份目录不会被覆盖；
 - `config\.encryption-key` 已有则保留，不会重新生成；从旧版本升级时，旧位置 `backend\app\db\.encryption-key` 的文件被原样复制到新位置，旧文件保留不动。
 
 更新失败后的手工还原步骤见 `README.txt` 的「更新失败如何还原」：先用 `pg_restore --list` 校验备份完整；把 `app\previous` 中的旧程序换回并调整 NSSM 的 `AppParameters` 即可只还原程序；需要把数据库也恢复到升级前时，再用 `pg_restore --clean --if-exists` 恢复 `data\backups` 中的 dump，备份之后的写入会丢失。
@@ -124,5 +124,5 @@ deploy/windows/build-package.sh 0.14.0 \
 - `Write-AppConfig` 生成的 `application-prod.yaml` 已在 Linux 容器中对照 PostgreSQL 17 验证：外部配置覆盖数据源、管理员账号、JWT 密钥、内置检索与 MCP 地址；应用启动后 Flyway 迁移、管理员初始化和 `/v1/auth/login` 返回 200。
 - 部署包已实际构建并解包检查：清单路径齐全、`.ps1` 为 UTF-8 BOM + CRLF 且解析通过、`.cmd` 为 ASCII + CRLF、`README.txt` 为 UTF-8 BOM + CRLF。
 - `start.cmd` 与 `Start-Silent.ps1` 已在 PowerShell 7 下通过语法解析与模拟启动测试：成功、启动失败、健康异常三条路径均正确写入 `logs\start.log` 并返回对应退出码；模拟部署确认安装目录生成 `start.cmd` 与 `scripts\Start-Silent.ps1`。
-- 升级保护逻辑在 PowerShell 7 与 Windows PowerShell 5.1 下用临时安装目录干跑验证（29 项）：密钥文件已有保留、旧位置原样复制、均不存在时生成 32 字节 Base64 密钥；旧程序在服务参数指向新程序之后才移动，同名版本覆盖前先复制到 `previous`，清理旧 jar 跳过上次成功版本；升级失败重试不会把失败的新程序移入 `previous`；仅已完成部署且数据库已初始化时才要求升级前备份，备份先写 `.partial` 再改名，失败会删除临时文件并尝试重启原服务，缺少 `pg_dump.exe` 或备份目录不可写时在停服务前中止；NSSM 只拿到密钥文件路径；管理员密码上限 72 位；`Write-AppConfig` 输出包含 `data\spool` 日志落盘目录。真实 `pg_dump` 备份、连续两次部署失败后的还原与旧数据源连接测试需在 Windows Server 测试机上验证。
+- 升级保护逻辑在 PowerShell 7 与 Windows PowerShell 5.1 下用临时安装目录干跑验证（31 项）：密钥文件已有保留、旧位置原样复制、均不存在时生成 32 字节 Base64 密钥；旧程序在服务参数指向新程序之后才移动，部署记录里上次成功的 jar 文件名与本次相同时覆盖前先复制到 `previous`，复制或移动旧程序失败、复制新程序失败时抛出错误并走恢复路径，清理旧 jar 跳过上次成功版本；升级失败重试不会把失败的新程序移入 `previous`；仅已完成部署且数据库已初始化时才要求升级前备份，备份先写 `.partial` 再改名，失败会删除临时文件并尝试重启原服务，缺少 `pg_dump.exe` 或备份目录不可写时在停服务前中止；NSSM 只拿到密钥文件路径；管理员密码上限 72 位；`Write-AppConfig` 输出包含 `data\spool` 日志落盘目录。真实 `pg_dump` 备份、连续两次部署失败后的还原与旧数据源连接测试需在 Windows Server 测试机上验证。
 - Windows 服务注册、NSSM、ACL 与 WinForms 交互依赖真实 Windows 环境，发布前建议在一台 Windows Server 测试机执行一遍 `deploy.cmd`，并在一台从 0.14.0 升级的测试机上核对健康检查、管理员登录、数据库备份（`pg_restore --list`）、旧程序保留与还原、原数据源连接测试、`start.cmd` 静默启动与 `manage.cmd` 的服务启停。
