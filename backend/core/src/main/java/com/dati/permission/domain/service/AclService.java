@@ -1,12 +1,16 @@
 package com.dati.permission.domain.service;
 
 import com.dati.auth.authentication.User;
+import com.dati.auth.domain.service.UserGroupService;
 import com.dati.auth.domain.service.UserService;
+import com.dati.auth.repository.dao.UserGroupDAO;
+import com.dati.auth.repository.dao.UserGroupMemberDAO;
+import com.dati.auth.repository.po.UserGroupPO;
 import com.dati.base.RequestContext;
 import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
-import com.dati.datasource.repository.dao.DataSourceDAO;
-import com.dati.mcp.repository.dao.McpServiceDAO;
+import com.dati.permission.domain.model.AuditAction;
+import com.dati.permission.domain.model.AuditTargetType;
 import com.dati.permission.domain.model.Permission;
 import com.dati.permission.domain.model.PrincipalType;
 import com.dati.permission.domain.model.ResourceAcl;
@@ -14,119 +18,330 @@ import com.dati.permission.domain.model.ResourceType;
 import com.dati.permission.repository.dao.ResourceAclDAO;
 import com.dati.permission.repository.mapper.ResourceAclMapper;
 import com.dati.permission.repository.po.ResourceAclPO;
+import com.dati.permission.server.pojo.UserSubjectSourceVO;
+import com.dati.permission.server.pojo.UserSubjectVO;
 import com.dati.semantic.repository.dao.SubjectDAO;
+import com.dati.semantic.repository.po.SubjectPO;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 
+/**
+ * Subject grants ("askable" = {@link Permission#VIEW}). Phase one accepts only {@link ResourceType#SUBJECT};
+ * grants, revocations and listings require an administrator and are written to the admin audit trail.
+ */
 @Service
 public class AclService {
 
     private final ResourceAclDAO aclDAO;
     private final UserService userService;
-    private final DataSourceDAO dataSourceDAO;
     private final SubjectDAO subjectDAO;
-    private final McpServiceDAO mcpServiceDAO;
+    private final UserGroupDAO userGroupDAO;
+    private final UserGroupMemberDAO memberDAO;
+    private final UserGroupService userGroupService;
     private final PermissionService permissionService;
+    private final AdminAuditService adminAuditService;
 
     public AclService(ResourceAclDAO aclDAO,
                       UserService userService,
-                      DataSourceDAO dataSourceDAO,
                       SubjectDAO subjectDAO,
-                      McpServiceDAO mcpServiceDAO,
-                      PermissionService permissionService) {
+                      UserGroupDAO userGroupDAO,
+                      UserGroupMemberDAO memberDAO,
+                      UserGroupService userGroupService,
+                      PermissionService permissionService,
+                      AdminAuditService adminAuditService) {
         this.aclDAO = aclDAO;
         this.userService = userService;
-        this.dataSourceDAO = dataSourceDAO;
         this.subjectDAO = subjectDAO;
-        this.mcpServiceDAO = mcpServiceDAO;
+        this.userGroupDAO = userGroupDAO;
+        this.memberDAO = memberDAO;
+        this.userGroupService = userGroupService;
         this.permissionService = permissionService;
+        this.adminAuditService = adminAuditService;
     }
 
+    /** Creates or overwrites the grant with the fixed askable permission and audits the change. */
     @Transactional
-    public String grant(ResourceType type, String resourceId, PrincipalType principalType,
-                        String principalId, Permission permission) {
-        String ownerId = resolveOwnerId(type, resourceId);
-        permissionService.requireCurrentUser(type, resourceId, Permission.EDIT, ownerId);
-        if (principalType == PrincipalType.USER) {
-            if (principalId.equals(RequestContext.getUser().getId())) {
-                throw new DatiException(ErrorCode.ACL_SELF_GRANT);
-            }
-            if (principalId.equals(ownerId)) {
-                throw new DatiException(ErrorCode.ACL_OWNER_GRANT);
-            }
-        }
-        if (principalType == PrincipalType.GROUP) {
-            // V1 仅支持全公开主体：只读、对所有人可见
-            if (!PrincipalType.ALL_USERS.equals(principalId)) {
-                throw new DatiException(ErrorCode.INVALID_PARAMETER, "principal_id");
-            }
-            if (permission != Permission.VIEW) {
-                throw new DatiException(ErrorCode.INVALID_PARAMETER, "permission");
-            }
-        } else if (!userService.getUserMap(List.of(principalId)).containsKey(principalId)) {
-            throw new DatiException(ErrorCode.INVALID_PARAMETER, "principal_id");
-        }
-        ResourceAclPO po = aclDAO.findByResourceTypeAndResourceIdAndPrincipalTypeAndPrincipalId(
-                        type, resourceId, principalType, principalId)
-                .orElseGet(ResourceAclPO::new);
-        po.setResourceType(type);
+    public String grant(ResourceType type, String resourceId, PrincipalType principalType, String principalId) {
+        permissionService.requireAdmin();
+        requireSubjectType(type);
+        SubjectPO subject = requireSubject(resourceId);
+        validatePrincipal(principalType, principalId);
+        ResourceAclPO existing = aclDAO.findByResourceTypeAndResourceIdAndPrincipalTypeAndPrincipalId(
+                ResourceType.SUBJECT, resourceId, principalType, principalId).orElse(null);
+        Map<String, Object> oldValue = existing == null ? null : grantSnapshot(existing);
+        ResourceAclPO po = existing == null ? new ResourceAclPO() : existing;
+        po.setResourceType(ResourceType.SUBJECT);
         po.setResourceId(resourceId);
         po.setPrincipalType(principalType);
         po.setPrincipalId(principalId);
-        po.setPermission(permission);
-        po.setCreatedBy(RequestContext.getUser().getId());
-        return aclDAO.save(po).getId();
+        po.setPermission(Permission.VIEW);
+        po.setCreatedBy(RequestContext.currentUserId());
+        ResourceAclPO saved = aclDAO.save(po);
+        adminAuditService.record(AuditTargetType.SUBJECT_GRANT, resourceId, subject.getName(),
+                AuditAction.CREATE, oldValue, grantSnapshot(saved));
+        return saved.getId();
     }
 
     @Transactional
     public void revoke(ResourceType type, String resourceId, PrincipalType principalType, String principalId) {
-        String ownerId = resolveOwnerId(type, resourceId);
-        permissionService.requireCurrentUser(type, resourceId, Permission.EDIT, ownerId);
+        permissionService.requireAdmin();
+        requireSubjectType(type);
+        SubjectPO subject = requireSubject(resourceId);
+        Optional<ResourceAclPO> existing = aclDAO.findByResourceTypeAndResourceIdAndPrincipalTypeAndPrincipalId(
+                ResourceType.SUBJECT, resourceId, principalType, principalId);
+        if (existing.isEmpty()) {
+            return;
+        }
+        Map<String, Object> oldValue = grantSnapshot(existing.get());
         aclDAO.deleteByResourceTypeAndResourceIdAndPrincipalTypeAndPrincipalId(
-                type, resourceId, principalType, principalId);
+                ResourceType.SUBJECT, resourceId, principalType, principalId);
+        adminAuditService.record(AuditTargetType.SUBJECT_GRANT, resourceId, subject.getName(),
+                AuditAction.DELETE, oldValue, null);
     }
 
+    /** Lists the grants of one subject with principal and grantor details. */
+    @Transactional(readOnly = true)
     public List<ResourceAcl> list(ResourceType type, String resourceId) {
-        String ownerId = resolveOwnerId(type, resourceId);
-        permissionService.requireCurrentUser(type, resourceId, Permission.EDIT, ownerId);
-        List<ResourceAcl> acls = aclDAO.findByResourceTypeAndResourceId(type, resourceId).stream()
+        permissionService.requireAdmin();
+        requireSubjectType(type);
+        requireSubject(resourceId);
+        List<ResourceAcl> acls = aclDAO.findByResourceTypeAndResourceId(ResourceType.SUBJECT, resourceId).stream()
                 .map(ResourceAclMapper::toModel)
                 .toList();
-        fillPrincipalNames(acls);
+        fillPrincipalDetails(acls);
         return acls;
     }
 
-    /** 批量填充主体用户名（displayName 优先，用户已删除则回退为 null）。 */
-    private void fillPrincipalNames(List<ResourceAcl> acls) {
+    /** Lists the subject grants issued to one user, group or the built-in all-users group. */
+    @Transactional(readOnly = true)
+    public List<ResourceAcl> listByPrincipal(PrincipalType principalType, String principalId) {
+        permissionService.requireAdmin();
+        validatePrincipal(principalType, principalId);
+        List<ResourceAcl> acls = aclDAO.findByResourceTypeAndPrincipalTypeAndPrincipalIdOrderByCreatedAtDesc(
+                        ResourceType.SUBJECT, principalType, principalId).stream()
+                .map(ResourceAclMapper::toModel)
+                .toList();
+        fillResourceAndCreatorNames(acls);
+        return acls;
+    }
+
+    /** Lists every subject a user may ask about, grouped by subject, with each grant source. */
+    @Transactional(readOnly = true)
+    public List<UserSubjectVO> listUserSubjects(String userId) {
+        permissionService.requireAdmin();
+        User user = userService.getUserMap(List.of(userId)).get(userId);
+        if (user == null) {
+            throw new DatiException(ErrorCode.NOT_FOUND);
+        }
+        String userName = displayName(user);
+        Set<String> groupIds = userGroupService.groupIdsOf(userId);
+        List<ResourceAclPO> rows = new ArrayList<>();
+        rows.addAll(aclDAO.findByResourceTypeAndPrincipalTypeAndPrincipalIdOrderByCreatedAtDesc(
+                ResourceType.SUBJECT, PrincipalType.USER, userId));
+        rows.addAll(aclDAO.findByResourceTypeAndPrincipalTypeAndPrincipalIdIn(
+                ResourceType.SUBJECT, PrincipalType.GROUP, groupIds));
+        if (rows.isEmpty()) {
+            return List.of();
+        }
+        Set<String> realGroupIds = groupIds.stream()
+                .filter(groupId -> !PrincipalType.ALL_USERS.equals(groupId))
+                .collect(Collectors.toCollection(HashSet::new));
+        Map<String, String> groupNames = new HashMap<>();
+        if (!realGroupIds.isEmpty()) {
+            userGroupDAO.findAllById(realGroupIds)
+                    .forEach(group -> groupNames.put(group.getId(), group.getName()));
+        }
+        Map<String, List<ResourceAclPO>> rowsBySubject = new LinkedHashMap<>();
+        for (ResourceAclPO row : rows) {
+            rowsBySubject.computeIfAbsent(row.getResourceId(), key -> new ArrayList<>()).add(row);
+        }
+        Map<String, SubjectPO> subjects = subjectDAO.findAllById(rowsBySubject.keySet()).stream()
+                .collect(Collectors.toMap(SubjectPO::getId, subject -> subject));
+        List<UserSubjectVO> result = new ArrayList<>();
+        for (Map.Entry<String, List<ResourceAclPO>> entry : rowsBySubject.entrySet()) {
+            SubjectPO subject = subjects.get(entry.getKey());
+            if (subject == null) {
+                continue;
+            }
+            UserSubjectVO vo = new UserSubjectVO();
+            vo.setSubjectId(subject.getId());
+            vo.setSubjectName(subject.getName());
+            vo.setSources(buildSources(entry.getValue(), userId, userName, groupNames));
+            result.add(vo);
+        }
+        result.sort(Comparator.comparing(UserSubjectVO::getSubjectName, String.CASE_INSENSITIVE_ORDER)
+                .thenComparing(UserSubjectVO::getSubjectId));
+        return result;
+    }
+
+    private static void requireSubjectType(ResourceType type) {
+        if (type != ResourceType.SUBJECT) {
+            throw new DatiException(ErrorCode.INVALID_PARAMETER,
+                    "resource type " + type + " is not supported; only SUBJECT can be granted");
+        }
+    }
+
+    private SubjectPO requireSubject(String resourceId) {
+        return subjectDAO.findById(resourceId)
+                .orElseThrow(() -> new DatiException(ErrorCode.SM_SUBJECT_NOT_FOUND, resourceId));
+    }
+
+    private void validatePrincipal(PrincipalType principalType, String principalId) {
+        if (principalType == PrincipalType.USER) {
+            if (!userService.getUserMap(List.of(principalId)).containsKey(principalId)) {
+                throw new DatiException(ErrorCode.INVALID_PARAMETER, "principal_id");
+            }
+            return;
+        }
+        if (!PrincipalType.ALL_USERS.equals(principalId) && !userGroupDAO.existsById(principalId)) {
+            throw new DatiException(ErrorCode.INVALID_PARAMETER, "principal_id");
+        }
+    }
+
+    private void fillPrincipalDetails(List<ResourceAcl> acls) {
         if (acls.isEmpty()) {
             return;
         }
-        Map<String, User> userMap = userService.getUserMap(
-                acls.stream().map(ResourceAcl::getPrincipalId).distinct().toList());
-        acls.forEach(acl -> {
-            User user = userMap.get(acl.getPrincipalId());
-            if (user != null) {
-                acl.setPrincipalName(user.getDisplayName() != null
-                        ? user.getDisplayName() : user.getName());
+        Set<String> lookupUserIds = new HashSet<>();
+        Set<String> groupIds = new HashSet<>();
+        boolean includesAllUsers = false;
+        for (ResourceAcl acl : acls) {
+            if (acl.getPrincipalType() == PrincipalType.USER) {
+                lookupUserIds.add(acl.getPrincipalId());
+            } else if (acl.getPrincipalType() == PrincipalType.GROUP) {
+                if (PrincipalType.ALL_USERS.equals(acl.getPrincipalId())) {
+                    includesAllUsers = true;
+                } else {
+                    groupIds.add(acl.getPrincipalId());
+                }
             }
-        });
+            if (acl.getCreatedBy() != null) {
+                lookupUserIds.add(acl.getCreatedBy());
+            }
+        }
+        Map<String, User> userMap = userService.getUserMap(lookupUserIds);
+        Map<String, UserGroupPO> groups = groupIds.isEmpty()
+                ? Map.of()
+                : userGroupDAO.findAllById(groupIds).stream()
+                        .collect(Collectors.toMap(UserGroupPO::getId, group -> group));
+        Map<String, Long> memberCounts = new LinkedHashMap<>();
+        if (!groupIds.isEmpty()) {
+            for (Object[] row : memberDAO.countByGroupIdIn(groupIds)) {
+                memberCounts.put((String) row[0], ((Number) row[1]).longValue());
+            }
+        }
+        int allUserCount = includesAllUsers ? (int) userService.countUsers() : 0;
+        for (ResourceAcl acl : acls) {
+            if (acl.getPrincipalType() == PrincipalType.USER) {
+                User principal = userMap.get(acl.getPrincipalId());
+                if (principal != null) {
+                    acl.setPrincipalName(displayName(principal));
+                    acl.setLoginName(principal.getName());
+                }
+            } else if (acl.getPrincipalType() == PrincipalType.GROUP) {
+                if (PrincipalType.ALL_USERS.equals(acl.getPrincipalId())) {
+                    acl.setPrincipalName(PrincipalType.ALL_USERS);
+                    acl.setMemberCount(allUserCount);
+                } else {
+                    UserGroupPO group = groups.get(acl.getPrincipalId());
+                    if (group != null) {
+                        acl.setPrincipalName(group.getName());
+                    }
+                    acl.setMemberCount(memberCounts.getOrDefault(acl.getPrincipalId(), 0L).intValue());
+                }
+            }
+            User creator = userMap.get(acl.getCreatedBy());
+            if (creator != null) {
+                acl.setCreatedByName(displayName(creator));
+            }
+        }
     }
 
-    /** 按资源类型查所属 DAO，返回资源创建者；资源不存在抛对应 NOT_FOUND。 */
-    private String resolveOwnerId(ResourceType type, String resourceId) {
-        return switch (type) {
-            case DATA_SOURCE -> dataSourceDAO.findById(resourceId)
-                    .orElseThrow(() -> new DatiException(ErrorCode.DS_NOT_FOUND, resourceId))
-                    .getCreatedBy();
-            case SUBJECT -> subjectDAO.findById(resourceId)
-                    .orElseThrow(() -> new DatiException(ErrorCode.SM_SUBJECT_NOT_FOUND, resourceId))
-                    .getCreatedBy();
-            case MCP_SERVICE -> mcpServiceDAO.findById(resourceId)
-                    .orElseThrow(() -> new DatiException(ErrorCode.MS_SERVICE_NOT_FOUND, resourceId))
-                    .getCreatedBy();
-        };
+    private void fillResourceAndCreatorNames(List<ResourceAcl> acls) {
+        if (acls.isEmpty()) {
+            return;
+        }
+        Set<String> subjectIds = acls.stream()
+                .map(ResourceAcl::getResourceId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        Map<String, SubjectPO> subjects = subjectDAO.findAllById(subjectIds).stream()
+                .collect(Collectors.toMap(SubjectPO::getId, subject -> subject));
+        Set<String> creatorIds = acls.stream()
+                .map(ResourceAcl::getCreatedBy)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        Map<String, User> creators = userService.getUserMap(creatorIds);
+        for (ResourceAcl acl : acls) {
+            SubjectPO subject = subjects.get(acl.getResourceId());
+            if (subject != null) {
+                acl.setResourceName(subject.getName());
+            }
+            User creator = creators.get(acl.getCreatedBy());
+            if (creator != null) {
+                acl.setCreatedByName(displayName(creator));
+            }
+        }
+    }
+
+    private static List<UserSubjectSourceVO> buildSources(List<ResourceAclPO> rows, String userId, String userName,
+                                                          Map<String, String> groupNames) {
+        Map<String, UserSubjectSourceVO> sources = new LinkedHashMap<>();
+        for (ResourceAclPO row : rows) {
+            if (row.getPrincipalType() == PrincipalType.USER) {
+                sources.computeIfAbsent("USER:" + row.getPrincipalId(),
+                        key -> source("USER", userId, userName));
+            } else if (row.getPrincipalType() == PrincipalType.GROUP) {
+                String groupId = row.getPrincipalId();
+                String groupName = PrincipalType.ALL_USERS.equals(groupId)
+                        ? PrincipalType.ALL_USERS
+                        : groupNames.getOrDefault(groupId, groupId);
+                sources.computeIfAbsent("GROUP:" + groupId, key -> source("GROUP", groupId, groupName));
+            }
+        }
+        List<UserSubjectSourceVO> ordered = new ArrayList<>(sources.values());
+        ordered.sort(Comparator.comparingInt(AclService::sourceRank)
+                .thenComparing(UserSubjectSourceVO::getPrincipalName, Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER))
+                .thenComparing(UserSubjectSourceVO::getPrincipalId));
+        return ordered;
+    }
+
+    private static int sourceRank(UserSubjectSourceVO source) {
+        if ("USER".equals(source.getPrincipalType())) {
+            return 0;
+        }
+        return PrincipalType.ALL_USERS.equals(source.getPrincipalId()) ? 2 : 1;
+    }
+
+    private static UserSubjectSourceVO source(String principalType, String principalId, String principalName) {
+        UserSubjectSourceVO source = new UserSubjectSourceVO();
+        source.setPrincipalType(principalType);
+        source.setPrincipalId(principalId);
+        source.setPrincipalName(principalName);
+        return source;
+    }
+
+    private static Map<String, Object> grantSnapshot(ResourceAclPO po) {
+        Map<String, Object> value = new LinkedHashMap<>();
+        value.put("principal_type", po.getPrincipalType().name());
+        value.put("principal_id", po.getPrincipalId());
+        value.put("permission", po.getPermission().name());
+        return value;
+    }
+
+    private static String displayName(User user) {
+        return user.getDisplayName() != null ? user.getDisplayName() : user.getName();
     }
 }

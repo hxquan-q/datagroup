@@ -10,8 +10,12 @@ public class ResourceAcl extends BaseResource {
 
     private ResourceType resourceType;
     private String resourceId;
+    private String resourceName;
     private PrincipalType principalType;
     private String principalId;
     private String principalName;
+    private String loginName;
+    private Integer memberCount;
     private Permission permission;
+    private String createdByName;
 }

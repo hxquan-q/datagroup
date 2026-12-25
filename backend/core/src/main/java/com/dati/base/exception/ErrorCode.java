@@ -154,8 +154,6 @@ public enum ErrorCode {
     // ── Permission module (PM) ───────────────────────────
 
     PERMISSION_DENIED("PM001", 403, "No permission to access this resource"),
-    ACL_SELF_GRANT("PM002", 400, "Cannot grant permissions to yourself"),
-    ACL_OWNER_GRANT("PM003", 400, "The resource owner already has full access"),
     ATTRIBUTE_INVALID("PM004", 400, "Invalid attribute: {0}"),
     ATTRIBUTE_DUPLICATE("PM005", 409, "Attribute key already exists: {0}"),
     ATTRIBUTE_IN_USE("PM006", 409, "Attribute is referenced by {0} row policies"),

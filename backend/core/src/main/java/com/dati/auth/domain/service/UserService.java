@@ -31,6 +31,11 @@ public class UserService {
                 .collect(Collectors.toMap(User::getId, u -> u));
     }
 
+    /** Total number of accounts, including disabled ones. */
+    public long countUsers() {
+        return userRepository.count();
+    }
+
     /** 按用户名/显示名模糊搜索（授权场景选择被授权人），返回最小字段。 */
     public List<UserBriefVO> searchUsers(String keyword) {
         if (keyword == null || keyword.isBlank()) {

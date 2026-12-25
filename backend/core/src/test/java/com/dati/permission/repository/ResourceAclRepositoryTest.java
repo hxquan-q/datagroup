@@ -26,10 +26,15 @@ class ResourceAclRepositoryTest {
     private ResourceAclDAO aclDAO;
 
     private ResourceAclPO acl(String principalId, Permission permission) {
+        return acl(ResourceType.DATA_SOURCE, "ds-1", PrincipalType.USER, principalId, permission);
+    }
+
+    private ResourceAclPO acl(ResourceType resourceType, String resourceId, PrincipalType principalType,
+                              String principalId, Permission permission) {
         ResourceAclPO po = new ResourceAclPO();
-        po.setResourceType(ResourceType.DATA_SOURCE);
-        po.setResourceId("ds-1");
-        po.setPrincipalType(PrincipalType.USER);
+        po.setResourceType(resourceType);
+        po.setResourceId(resourceId);
+        po.setPrincipalType(principalType);
         po.setPrincipalId(principalId);
         po.setPermission(permission);
         return po;
@@ -74,5 +79,50 @@ class ResourceAclRepositoryTest {
         aclDAO.save(acl("user-c", Permission.VIEW));
         aclDAO.deleteByResourceTypeAndResourceId(ResourceType.DATA_SOURCE, "ds-1");
         assertThat(aclDAO.findByResourceTypeAndResourceId(ResourceType.DATA_SOURCE, "ds-1")).isEmpty();
+    }
+
+    @Test
+    void findGrantsByPrincipal() {
+        aclDAO.save(acl(ResourceType.SUBJECT, "sub-1", PrincipalType.USER, "user-b", Permission.VIEW));
+        aclDAO.save(acl(ResourceType.SUBJECT, "sub-2", PrincipalType.USER, "user-b", Permission.VIEW));
+        aclDAO.save(acl(ResourceType.SUBJECT, "sub-1", PrincipalType.USER, "user-c", Permission.VIEW));
+
+        List<ResourceAclPO> grants = aclDAO.findByResourceTypeAndPrincipalTypeAndPrincipalIdOrderByCreatedAtDesc(
+                ResourceType.SUBJECT, PrincipalType.USER, "user-b");
+
+        assertThat(grants).extracting(ResourceAclPO::getResourceId)
+                .containsExactlyInAnyOrder("sub-1", "sub-2");
+    }
+
+    @Test
+    void findGrantsByPrincipalsIn() {
+        aclDAO.save(acl(ResourceType.SUBJECT, "sub-1", PrincipalType.GROUP, "group-1", Permission.VIEW));
+        aclDAO.save(acl(ResourceType.SUBJECT, "sub-2", PrincipalType.GROUP, "group-2", Permission.VIEW));
+        aclDAO.save(acl(ResourceType.SUBJECT, "sub-1", PrincipalType.GROUP, "ALL_USERS", Permission.VIEW));
+        aclDAO.save(acl(ResourceType.SUBJECT, "sub-1", PrincipalType.USER, "group-1", Permission.VIEW));
+
+        List<ResourceAclPO> grants = aclDAO.findByResourceTypeAndPrincipalTypeAndPrincipalIdIn(
+                ResourceType.SUBJECT, PrincipalType.GROUP, List.of("group-1", "group-2"));
+
+        assertThat(grants).extracting(ResourceAclPO::getPrincipalId)
+                .containsExactlyInAnyOrder("group-1", "group-2");
+    }
+
+    @Test
+    void deleteAllRowsByPrincipal() {
+        aclDAO.save(acl(ResourceType.SUBJECT, "sub-1", PrincipalType.GROUP, "group-1", Permission.VIEW));
+        aclDAO.save(acl(ResourceType.SUBJECT, "sub-2", PrincipalType.GROUP, "group-1", Permission.VIEW));
+        aclDAO.save(acl(ResourceType.SUBJECT, "sub-1", PrincipalType.GROUP, "group-2", Permission.VIEW));
+        aclDAO.save(acl(ResourceType.SUBJECT, "sub-1", PrincipalType.USER, "group-1", Permission.VIEW));
+
+        aclDAO.deleteByPrincipalTypeAndPrincipalId(PrincipalType.GROUP, "group-1");
+
+        assertThat(aclDAO.findByResourceTypeAndPrincipalTypeAndPrincipalIdIn(
+                ResourceType.SUBJECT, PrincipalType.GROUP, List.of("group-1", "group-2")))
+                .extracting(ResourceAclPO::getPrincipalId)
+                .containsExactly("group-2");
+        assertThat(aclDAO.findByResourceTypeAndPrincipalTypeAndPrincipalIdIn(
+                ResourceType.SUBJECT, PrincipalType.USER, List.of("group-1")))
+                .hasSize(1);
     }
 }

@@ -7,5 +7,8 @@ public enum AuditTargetType {
     ROW_POLICY,
     DATA_SOURCE,
     SUBJECT,
-    MCP_SERVICE
+    MCP_SERVICE,
+    USER_GROUP,
+    USER_GROUP_MEMBER,
+    SUBJECT_GRANT
 }

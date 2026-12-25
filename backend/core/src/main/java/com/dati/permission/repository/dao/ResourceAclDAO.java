@@ -19,8 +19,16 @@ public interface ResourceAclDAO extends JpaRepository<ResourceAclPO, String> {
 
     List<ResourceAclPO> findByResourceTypeAndResourceId(ResourceType resourceType, String resourceId);
 
+    List<ResourceAclPO> findByResourceTypeAndPrincipalTypeAndPrincipalIdOrderByCreatedAtDesc(
+            ResourceType resourceType, PrincipalType principalType, String principalId);
+
+    List<ResourceAclPO> findByResourceTypeAndPrincipalTypeAndPrincipalIdIn(
+            ResourceType resourceType, PrincipalType principalType, Collection<String> principalIds);
+
     void deleteByResourceTypeAndResourceIdAndPrincipalTypeAndPrincipalId(
             ResourceType resourceType, String resourceId, PrincipalType principalType, String principalId);
 
     void deleteByResourceTypeAndResourceId(ResourceType resourceType, String resourceId);
+
+    void deleteByPrincipalTypeAndPrincipalId(PrincipalType principalType, String principalId);
 }

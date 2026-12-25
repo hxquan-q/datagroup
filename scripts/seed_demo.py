@@ -319,15 +319,13 @@ def seed_metric_and_grants(token, sub_id, svc_id):
             }, token=token)
         if err is None:
             log("operator granted line=L1 (L2 rows must be invisible)")
-        _, err = api("POST", f"/v1/acls/MCP_SERVICE/{svc_id}", {
-            "principal_type": "USER", "principal_id": op_id, "permission": "EDIT",
+        _, err = api("POST", f"/v1/acls/SUBJECT/{sub_id}", {
+            "principal_type": "USER", "principal_id": op_id,
         }, token=token)
         if err is None:
-            log("operator granted EDIT on the demo service (console tool-test requires EDIT; row grants still filter data)")
-        api("POST", f"/v1/acls/SUBJECT/{sub_id}", {
-            "principal_type": "USER", "principal_id": op_id, "permission": "VIEW",
-        }, token=token)
-        log("operator granted VIEW on the demo subject")
+            log("operator granted askable access on the demo subject")
+        else:
+            log(f"warn: operator subject grant failed: {err}")
     else:
         log("WARN: operator user id not resolved, grants skipped")
 

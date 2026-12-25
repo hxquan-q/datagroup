@@ -36,6 +36,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/user-groups/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["update_1"];
+        post?: never;
+        delete: operations["delete_1"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/user-attribute-defs/{id}": {
         parameters: {
             query?: never;
@@ -140,9 +156,9 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        put: operations["update_1"];
+        put: operations["update_2"];
         post?: never;
-        delete: operations["delete_1"];
+        delete: operations["delete_2"];
         options?: never;
         head?: never;
         patch?: never;
@@ -420,6 +436,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/user-groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_1"];
+        put?: never;
+        post: operations["create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/user-groups/{id}/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listMembers"];
+        put?: never;
+        post: operations["addMembers"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/user-attribute-defs": {
         parameters: {
             query?: never;
@@ -523,9 +571,9 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["list_1"];
+        get: operations["list_2"];
         put?: never;
-        post: operations["create"];
+        post: operations["create_1"];
         delete?: never;
         options?: never;
         head?: never;
@@ -603,9 +651,9 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["list_2"];
+        get: operations["list_3"];
         put?: never;
-        post: operations["create_1"];
+        post: operations["create_2"];
         delete?: never;
         options?: never;
         head?: never;
@@ -928,7 +976,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["list_3"];
+        get: operations["list_4"];
         put?: never;
         post: operations["save_1"];
         delete?: never;
@@ -1200,9 +1248,9 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["list_4"];
+        get: operations["list_5"];
         put?: never;
-        post: operations["create_2"];
+        post: operations["create_3"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1232,9 +1280,9 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["list_5"];
+        get: operations["list_6"];
         put?: never;
-        post: operations["create_3"];
+        post: operations["create_4"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1424,7 +1472,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["list_6"];
+        get: operations["list_7"];
         put?: never;
         post: operations["grant"];
         delete?: never;
@@ -1459,7 +1507,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        delete: operations["delete_2"];
+        delete: operations["delete_3"];
         options?: never;
         head?: never;
         patch: operations["setEnabled"];
@@ -1496,6 +1544,22 @@ export interface paths {
         head?: never;
         /** @description Enabling a model explicitly confirms it can serve chat. Discovery alone does not confirm chat capability. */
         patch: operations["updateAssistantModel"];
+        trace?: never;
+    };
+    "/v1/users/{userId}/subjects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_8"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/v1/users/search": {
@@ -1702,7 +1766,7 @@ export interface paths {
         get: operations["detail"];
         put?: never;
         post?: never;
-        delete: operations["delete_3"];
+        delete: operations["delete_4"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1827,7 +1891,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["list_7"];
+        get: operations["list_9"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2029,6 +2093,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/acls": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listByPrincipal"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/user-groups/{id}/members/{userId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["removeMember"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/terms/{id}/relations/{relationId}": {
         parameters: {
             query?: never;
@@ -2071,7 +2167,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        delete: operations["delete_4"];
+        delete: operations["delete_5"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2087,7 +2183,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        delete: operations["delete_5"];
+        delete: operations["delete_6"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2154,6 +2250,10 @@ export interface components {
             values: {
                 [key: string]: string;
             };
+        };
+        UpdateUserGroupRequest: {
+            name?: string;
+            description?: string;
         };
         UpdateUserAttributeDefRequest: {
             display_name?: string;
@@ -2436,6 +2536,13 @@ export interface components {
             name: string;
             display_name?: string;
             password: string;
+        };
+        CreateUserGroupRequest: {
+            name: string;
+            description?: string;
+        };
+        AddUserGroupMembersRequest: {
+            user_ids: string[];
         };
         CreateUserAttributeDefRequest: {
             key: string;
@@ -3680,8 +3787,6 @@ export interface components {
             /** @enum {string} */
             principal_type: "USER" | "GROUP";
             principal_id: string;
-            /** @enum {string} */
-            permission: "VIEW" | "EDIT";
         };
         ChangeRef: {
             /** @enum {string} */
@@ -3797,6 +3902,16 @@ export interface components {
             display_name?: string;
             set_attribute_keys?: string[];
         };
+        UserSubjectSourceVO: {
+            principal_type?: string;
+            principal_id?: string;
+            principal_name?: string;
+        };
+        UserSubjectVO: {
+            subject_id?: string;
+            subject_name?: string;
+            sources?: components["schemas"]["UserSubjectSourceVO"][];
+        };
         UserAttributeSettingVO: {
             key?: string;
             display_name?: string;
@@ -3805,6 +3920,14 @@ export interface components {
             description?: string;
             value?: string;
             set?: boolean;
+        };
+        UserGroupVO: {
+            id?: string;
+            name?: string;
+            description?: string;
+            /** Format: int32 */
+            member_count?: number;
+            built_in?: boolean;
         };
         UserAttributeDefVO: {
             id?: string;
@@ -4612,7 +4735,7 @@ export interface components {
             /** Format: date-time */
             created_at?: string;
             /** @enum {string} */
-            target_type?: "ATTRIBUTE_DEF" | "ATTRIBUTE_VALUE" | "ROW_POLICY" | "DATA_SOURCE" | "SUBJECT" | "MCP_SERVICE";
+            target_type?: "ATTRIBUTE_DEF" | "ATTRIBUTE_VALUE" | "ROW_POLICY" | "DATA_SOURCE" | "SUBJECT" | "MCP_SERVICE" | "USER_GROUP" | "USER_GROUP_MEMBER" | "SUBJECT_GRANT";
             target_id?: string;
             target_key?: string;
             /** @enum {string} */
@@ -4635,13 +4758,29 @@ export interface components {
             /** Format: int32 */
             total_pages?: number;
         };
+        PrincipalAclVO: {
+            id?: string;
+            resource_id?: string;
+            resource_name?: string;
+            permission?: string;
+            created_by?: string;
+            created_by_name?: string;
+            /** Format: date-time */
+            created_at?: string;
+        };
         AclEntryVO: {
             id?: string;
             principal_type?: string;
             principal_id?: string;
             principal_name?: string;
+            login_name?: string;
+            /** Format: int32 */
+            member_count?: number;
             permission?: string;
             created_by?: string;
+            created_by_name?: string;
+            /** Format: date-time */
+            created_at?: string;
         };
     };
     responses: never;
@@ -4758,6 +4897,54 @@ export interface operations {
                 "application/json": components["schemas"]["SetUserAttributesRequest"];
             };
         };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["IdResponse"];
+                };
+            };
+        };
+    };
+    update_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateUserGroupRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["IdResponse"];
+                };
+            };
+        };
+    };
+    delete_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description OK */
             200: {
@@ -5148,7 +5335,7 @@ export interface operations {
             };
         };
     };
-    update_1: {
+    update_2: {
         parameters: {
             query?: never;
             header?: never;
@@ -5174,7 +5361,7 @@ export interface operations {
             };
         };
     };
-    delete_1: {
+    delete_2: {
         parameters: {
             query?: never;
             header?: never;
@@ -5996,6 +6183,100 @@ export interface operations {
             };
         };
     };
+    list_1: {
+        parameters: {
+            query?: {
+                keyword?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["UserGroupVO"][];
+                };
+            };
+        };
+    };
+    create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateUserGroupRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["IdResponse"];
+                };
+            };
+        };
+    };
+    listMembers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["UserBriefVO"][];
+                };
+            };
+        };
+    };
+    addMembers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddUserGroupMembersRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["IdResponse"];
+                };
+            };
+        };
+    };
     listDefs: {
         parameters: {
             query?: never;
@@ -6183,7 +6464,7 @@ export interface operations {
             };
         };
     };
-    list_1: {
+    list_2: {
         parameters: {
             query: {
                 pageReq: components["schemas"]["PageReq"];
@@ -6207,7 +6488,7 @@ export interface operations {
             };
         };
     };
-    create: {
+    create_1: {
         parameters: {
             query?: never;
             header?: never;
@@ -6358,7 +6639,7 @@ export interface operations {
             };
         };
     };
-    list_2: {
+    list_3: {
         parameters: {
             query: {
                 pageReq: components["schemas"]["PageReq"];
@@ -6382,7 +6663,7 @@ export interface operations {
             };
         };
     };
-    create_1: {
+    create_2: {
         parameters: {
             query?: never;
             header?: never;
@@ -7064,7 +7345,7 @@ export interface operations {
             };
         };
     };
-    list_3: {
+    list_4: {
         parameters: {
             query?: never;
             header?: never;
@@ -7525,7 +7806,7 @@ export interface operations {
             };
         };
     };
-    list_4: {
+    list_5: {
         parameters: {
             query?: {
                 user_id?: string;
@@ -7548,7 +7829,7 @@ export interface operations {
             };
         };
     };
-    create_2: {
+    create_3: {
         parameters: {
             query?: never;
             header?: never;
@@ -7596,7 +7877,7 @@ export interface operations {
             };
         };
     };
-    list_5: {
+    list_6: {
         parameters: {
             query?: never;
             header?: never;
@@ -7616,7 +7897,7 @@ export interface operations {
             };
         };
     };
-    create_3: {
+    create_4: {
         parameters: {
             query?: never;
             header?: never;
@@ -7975,7 +8256,7 @@ export interface operations {
             };
         };
     };
-    list_6: {
+    list_7: {
         parameters: {
             query?: never;
             header?: never;
@@ -8051,7 +8332,7 @@ export interface operations {
             };
         };
     };
-    delete_2: {
+    delete_3: {
         parameters: {
             query?: never;
             header?: never;
@@ -8211,6 +8492,28 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ModelVO"];
+                };
+            };
+        };
+    };
+    list_8: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["UserSubjectVO"][];
                 };
             };
         };
@@ -8503,7 +8806,7 @@ export interface operations {
             };
         };
     };
-    delete_3: {
+    delete_4: {
         parameters: {
             query?: never;
             header?: never;
@@ -8699,7 +9002,7 @@ export interface operations {
             };
         };
     };
-    list_7: {
+    list_9: {
         parameters: {
             query: {
                 keyword?: string;
@@ -8979,7 +9282,7 @@ export interface operations {
         parameters: {
             query: {
                 action?: "CREATE" | "UPDATE" | "DELETE" | "ENABLE" | "DISABLE" | "TEST_CONNECTION" | "EXPORT" | "ROTATE_ACCESS_KEY";
-                target_type?: "ATTRIBUTE_DEF" | "ATTRIBUTE_VALUE" | "ROW_POLICY" | "DATA_SOURCE" | "SUBJECT" | "MCP_SERVICE";
+                target_type?: "ATTRIBUTE_DEF" | "ATTRIBUTE_VALUE" | "ROW_POLICY" | "DATA_SOURCE" | "SUBJECT" | "MCP_SERVICE" | "USER_GROUP" | "USER_GROUP_MEMBER" | "SUBJECT_GRANT";
                 target_id?: string;
                 operator?: string;
                 keyword?: string;
@@ -9000,6 +9303,52 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["PageResponseAdminAuditLogVO"];
+                };
+            };
+        };
+    };
+    listByPrincipal: {
+        parameters: {
+            query: {
+                principal_type: "USER" | "GROUP";
+                principal_id: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PrincipalAclVO"][];
+                };
+            };
+        };
+    };
+    removeMember: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["IdResponse"];
                 };
             };
         };
@@ -9050,7 +9399,7 @@ export interface operations {
             };
         };
     };
-    delete_4: {
+    delete_5: {
         parameters: {
             query?: never;
             header?: never;
@@ -9070,7 +9419,7 @@ export interface operations {
             };
         };
     };
-    delete_5: {
+    delete_6: {
         parameters: {
             query?: never;
             header?: never;
