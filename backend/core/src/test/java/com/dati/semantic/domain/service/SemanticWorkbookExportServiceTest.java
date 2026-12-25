@@ -244,8 +244,7 @@ class SemanticWorkbookExportServiceTest {
     @Test
     void currentHidesPolicyProtectedValuesWithoutDatasourceEdit() {
         stubPolicyScenario(false);
-        when(rowPolicyService.hasEnabledPolicy(DATASOURCE_ID, null, "orders")).thenReturn(false);
-        when(rowPolicyService.hasEnabledPolicy(DATASOURCE_ID, "sales", "payments")).thenReturn(true);
+        stubPolicyProtection();
 
         Projection projection = service.current(SUBJECT_ID);
 
@@ -259,15 +258,39 @@ class SemanticWorkbookExportServiceTest {
     }
 
     @Test
-    void currentIncludesPolicyProtectedValuesForDatasourceEditors() {
+    void currentOmitsPolicyProtectedValuesForDatasourceEditors() {
         stubPolicyScenario(true);
+        stubPolicyProtection();
 
         Projection projection = service.current(SUBJECT_ID);
 
         assertThat(projection.canEditDatasource()).isTrue();
         assertThat(projection.rows()).filteredOn(row -> row.sheet() == Sheet.VALUE)
-            .extracting(Row::rowId).containsExactly("val-003", "val-hidden");
-        verifyNoInteractions(rowPolicyService);
+            .extracting(Row::rowId).containsExactly("val-003");
+        verify(rowPolicyService).hasEnabledPolicy(DATASOURCE_ID, null, "orders");
+        verify(rowPolicyService).hasEnabledPolicy(DATASOURCE_ID, "sales", "payments");
+    }
+
+    @Test
+    void exportOmitsPolicyProtectedValuesForDatasourceEditors() throws Exception {
+        SubjectPO subject = subject();
+        DataSourcePO dataSource = dataSource();
+        when(subjectDAO.findById(SUBJECT_ID)).thenReturn(Optional.of(subject));
+        when(dataSourceDAO.findById(DATASOURCE_ID)).thenReturn(Optional.of(dataSource));
+        stubDatasourceEdit(true);
+        stubPolicyTables();
+        stubPolicyProtection();
+
+        byte[] bytes = service.export(SUBJECT_ID, KEY);
+
+        SemanticWorkbook decoded = codec.read(bytes);
+        assertThat(decoded.rows()).filteredOn(row -> row.sheet() == Sheet.VALUE)
+            .extracting(Row::rowId).containsExactly("val-003");
+        assertThat(decoded.rows()).flatExtracting(row -> row.cells().values())
+            .allSatisfy(text -> assertThat(text).doesNotContain("999", "隐藏"));
+        try (XSSFWorkbook workbook = new XSSFWorkbook(new ByteArrayInputStream(bytes))) {
+            assertThat(workbook.getSheet("3_字段码值").getLastRowNum()).isEqualTo(1);
+        }
     }
 
     @Test
@@ -403,6 +426,10 @@ class SemanticWorkbookExportServiceTest {
         when(subjectDAO.findById(SUBJECT_ID)).thenReturn(Optional.of(subject));
         when(dataSourceDAO.findById(DATASOURCE_ID)).thenReturn(Optional.of(dataSource));
         stubDatasourcePermissions(true, canEditDatasource);
+        stubPolicyTables();
+    }
+
+    private void stubPolicyTables() {
         when(subjectTableDAO.findBySubjectId(SUBJECT_ID)).thenReturn(List.of(
             subjectTable("table-orders"), subjectTable("table-payments")));
         when(tableInfoDAO.findByDataSourceId(DATASOURCE_ID)).thenReturn(List.of(
@@ -419,6 +446,11 @@ class SemanticWorkbookExportServiceTest {
         ));
         when(termDAO.findBySubjectId(SUBJECT_ID)).thenReturn(List.of());
         when(metricDAO.findBySubjectId(SUBJECT_ID)).thenReturn(List.of());
+    }
+
+    private void stubPolicyProtection() {
+        when(rowPolicyService.hasEnabledPolicy(DATASOURCE_ID, null, "orders")).thenReturn(false);
+        when(rowPolicyService.hasEnabledPolicy(DATASOURCE_ID, "sales", "payments")).thenReturn(true);
     }
 
     private void stubDatasourcePermissions(boolean canView, boolean canEdit) {

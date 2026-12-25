@@ -516,8 +516,7 @@ export default {
     target: {
       description: "Import as a new data source, or into a data source that already exists here.",
       newMode: "New data source",
-      newHint:
-        "Connection details come from the package; change them to an address this environment can reach. Enter the password.",
+      newHint: "Enter the connection address, username and password this environment can reach.",
       existingMode: "Existing data source",
       existingHint:
         "Tables are matched by schema and table name. Existing content is updated, never deleted.",

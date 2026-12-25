@@ -2820,8 +2820,6 @@ export interface components {
             description?: string;
             /** @enum {string} */
             type?: "MYSQL" | "POSTGRESQL" | "MARIADB" | "CLICKHOUSE" | "DORIS" | "UNKNOWN";
-            jdbc_url?: string;
-            username?: string;
         };
         SemanticPackageJoin: {
             fact?: components["schemas"]["SemanticPackageColumnRef"];

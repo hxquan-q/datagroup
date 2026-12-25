@@ -26,8 +26,6 @@ const source = {
   name: "Production copy",
   description: "MES",
   type: "MYSQL",
-  jdbc_url: "jdbc:mysql://db:3306/mes",
-  username: "reader",
 };
 
 const pkg = {
@@ -118,7 +116,7 @@ describe("parseSemanticPackage", () => {
     [text({ ...pkg, version: 2 }), "UNSUPPORTED_VERSION"],
     [text({ ...pkg, version: "1" }), "UNSUPPORTED_VERSION"],
     [text({ ...pkg, data_source: undefined }), "INVALID_CONTENT"],
-    [text({ ...pkg, data_source: { ...source, jdbc_url: 1 } }), "INVALID_CONTENT"],
+    [text({ ...pkg, data_source: { ...source, type: 1 } }), "INVALID_CONTENT"],
     [text({ ...pkg, tables: {} }), "INVALID_CONTENT"],
     [text({ ...pkg, tables: [{ name: "t", columns: {} }] }), "INVALID_CONTENT"],
     [text({ ...pkg, subjects: ["Production"] }), "INVALID_CONTENT"],

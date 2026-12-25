@@ -163,8 +163,7 @@ public class SemanticWorkbookExportService {
         }
 
         Set<String> valueTableIds = subjectTablesList.stream()
-            .filter(table -> canEditDatasource
-                || !rowPolicies.hasEnabledPolicy(datasourceId, table.getSchema(), table.getName()))
+            .filter(table -> !rowPolicies.hasEnabledPolicy(datasourceId, table.getSchema(), table.getName()))
             .map(BasePO::getId)
             .collect(Collectors.toSet());
         Set<String> valueColumnIds = columnsByTable.entrySet().stream()

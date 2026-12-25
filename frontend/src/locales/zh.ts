@@ -505,7 +505,7 @@ export default {
     target: {
       description: "导入为新的数据源，或写入本环境已有的数据源。",
       newMode: "新建数据源",
-      newHint: "连接信息按语义包预填，可以改成本环境能访问的地址；需要填写密码。",
+      newHint: "填写本环境能访问的连接地址、用户名和密码。",
       existingMode: "导入到已有数据源",
       existingHint: "按「库名.表名」匹配本环境已登记的表；已有内容只更新，不删除。",
       passwordHint: "语义包不含密码",

@@ -82,7 +82,6 @@ const facts = computed<InfoListItem[]>(() => {
     },
     { key: "source", label: t("semanticPackage.file.source"), value: source.name },
     { key: "type", label: t("semanticPackage.file.type"), value: source.type },
-    { key: "jdbc", label: t("datasource.jdbcUrl"), value: source.jdbc_url, mono: true, wrap: true },
     {
       key: "exported",
       label: t("semanticPackage.file.exportedAt"),

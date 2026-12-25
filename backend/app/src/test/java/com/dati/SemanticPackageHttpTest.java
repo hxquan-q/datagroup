@@ -112,6 +112,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @ActiveProfiles("test")
 class SemanticPackageHttpTest {
     private static final String SOURCE_URL = "jdbc:mysql://source.example:3306/mes";
+    private static final String SOURCE_USER = "source-reader-6b2a";
     private static final String TARGET_URL = "jdbc:mysql://target.example:3306/mes";
     private static final String SOURCE_SECRET = "source-secret-7d1f";
 
@@ -185,12 +186,15 @@ class SemanticPackageHttpTest {
             .andExpect(header().string(HttpHeaders.CONTENT_DISPOSITION, containsString("MES rt-semantic-")))
             .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
         assertThat(body).doesNotContain(SOURCE_SECRET, sourceKey, "10.0.0.0/8", "access_key", "ip_allowlist",
-            "\"password\"", source.dataSourceId());
+            "\"password\"", source.dataSourceId(), SOURCE_URL, SOURCE_USER);
         JsonNode exported = JsonUtils.parseJson(body);
         assertThat(exported.path("format").asText()).isEqualTo("xiaoai.semantic-package");
         assertThat(exported.path("version").asInt()).isEqualTo(1);
         assertThat(exported.path("platform_version").asText()).isEqualTo(PlatformVersion.CURRENT);
-        assertThat(exported.path("data_source").path("jdbc_url").asText()).isEqualTo(SOURCE_URL);
+        assertThat(exported.path("data_source").path("name").asText()).isEqualTo("MES rt");
+        assertThat(exported.path("data_source").path("type").asText()).isEqualTo("MYSQL");
+        assertThat(exported.path("data_source").has("jdbc_url")).isFalse();
+        assertThat(exported.path("data_source").has("username")).isFalse();
         assertThat(exported.path("mcp_services").get(0).path("custom_tools").get(0).path("config")
             .has("data_source_id")).isFalse();
 
@@ -234,10 +238,39 @@ class SemanticPackageHttpTest {
             .isEqualTo(owner.getId());
 
         JsonNode again = export(copy);
-        assertThat(again.path("data_source").path("jdbc_url").asText()).isEqualTo(TARGET_URL);
+        assertThat(again.path("data_source").path("name").asText()).isEqualTo("MES copy");
+        assertThat(again.path("data_source").has("jdbc_url")).isFalse();
+        assertThat(again.path("data_source").has("username")).isFalse();
+        assertThat(jdbc.queryForObject("select jdbc_url from data_source where id = ?", String.class, copy))
+            .isEqualTo(TARGET_URL);
+        assertThat(jdbc.queryForObject("select user_name from data_source where id = ?", String.class, copy))
+            .isEqualTo("writer");
         assertThat(again.path("tables")).isEqualTo(exported.path("tables"));
         assertThat(again.path("subjects")).isEqualTo(exported.path("subjects"));
         assertThat(again.path("mcp_services")).isEqualTo(exported.path("mcp_services"));
+    }
+
+    @Test
+    void exportsNoValuesForTablesProtectedByAnEnabledRowPolicy() throws Exception {
+        Fixture source = source("policy");
+        String regionId = columnId(source.dataSourceId(), "customers", "region");
+        String customersId = jdbc.queryForObject("select table_id from column_info where id = ?", String.class,
+            regionId);
+        signIn();
+        try {
+            valueService.saveValues(source.dataSourceId(), customersId, regionId,
+                List.of(value("EAST", List.of("华东"))), null);
+        } finally {
+            RequestContext.clear();
+        }
+        enableRowPolicy(source.dataSourceId(), "mes", "orders");
+
+        JsonNode exported = export(source.dataSourceId());
+
+        assertThat(column(exported, "orders", "status").path("values").isEmpty()).isTrue();
+        assertThat(column(exported, "customers", "region").path("values")).hasSize(1);
+        assertThat(named(column(exported, "customers", "region").path("values"), "value", "EAST")
+            .path("synonyms").get(0).asText()).isEqualTo("华东");
     }
 
     @Test
@@ -608,7 +641,7 @@ class SemanticPackageHttpTest {
             connection.setName("MES " + tag);
             connection.setType(DbType.MYSQL);
             connection.setJdbcUrl(SOURCE_URL);
-            connection.setUsername("reader");
+            connection.setUsername(SOURCE_USER);
             connection.setPassword(SOURCE_SECRET);
             connection.setCreatedBy(owner.getId());
             String dataSourceId = dataSources.addDataSource(connection);
@@ -764,6 +797,14 @@ class SemanticPackageHttpTest {
 
     private String key(String userId) {
         return "Bearer " + keys.create(userId, "semantic package test", null).plaintext();
+    }
+
+    private void enableRowPolicy(String dataSourceId, String schema, String table) {
+        jdbc.update("""
+            insert into row_policy (id, data_source_id, schema_name, table_name, predicate, enabled,
+                                    created_at, updated_at)
+            values (?, ?, ?, ?, ?, true, current_timestamp, current_timestamp)
+            """, UUID.randomUUID().toString(), dataSourceId, schema, table, "status = 'PAID'");
     }
 
     private void grant(String dataSourceId, String userId, String permission) {

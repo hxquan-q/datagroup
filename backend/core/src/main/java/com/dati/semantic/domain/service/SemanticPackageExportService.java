@@ -26,6 +26,7 @@ import com.dati.mcp.repository.po.McpServiceDataScopePO;
 import com.dati.mcp.repository.po.McpServicePO;
 import com.dati.permission.domain.model.Permission;
 import com.dati.permission.domain.service.PermissionService;
+import com.dati.permission.domain.service.RowPolicyService;
 import com.dati.semantic.domain.model.SemanticPackage;
 import com.dati.semantic.domain.model.SemanticPackage.ColumnEntry;
 import com.dati.semantic.domain.model.SemanticPackage.ConceptEntry;
@@ -79,8 +80,9 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
- * Exports the semantic assets of one data source as a {@link SemanticPackage}. Connection secrets, service keys,
- * IP allowlists, users, grants, row policies, audit, history and last validation results stay out of the package.
+ * Exports the semantic assets of one data source as a {@link SemanticPackage}. Connection details and secrets,
+ * service keys, IP allowlists, users, grants, row policies, audit, history and last validation results stay out of
+ * the package; column values are omitted for tables with an enabled row policy.
  */
 @Service
 @RequiredArgsConstructor
@@ -107,6 +109,7 @@ public class SemanticPackageExportService {
     private final McpCustomToolDAO customTools;
     private final McpPromptDAO prompts;
     private final PermissionService permissions;
+    private final RowPolicyService rowPolicies;
 
     /**
      * Requires EDIT on the data source. Subjects and MCP services the caller cannot view are left out, and so is
@@ -130,8 +133,7 @@ public class SemanticPackageExportService {
 
         return new SemanticPackage(SemanticPackage.FORMAT, SemanticPackage.VERSION, Instant.now(),
             PlatformVersion.CURRENT,
-            new DataSourceEntry(source.getName(), source.getDescription(), source.getType(), source.getJdbcUrl(),
-                source.getUserName()),
+            new DataSourceEntry(source.getName(), source.getDescription(), source.getType()),
             exportTables(dataSourceId, tableList),
             subjectList.stream().map(subject -> exportSubject(subject, tablesById)).toList(),
             exportServices(dataSourceId, subjectNames));
@@ -145,16 +147,24 @@ public class SemanticPackageExportService {
             .collect(Collectors.groupingBy(ColumnValuePO::getColumnId));
         return tableList.stream()
             .sorted(Comparator.comparing(TableInfoPO::getSchema, TEXT).thenComparing(TableInfoPO::getName, TEXT))
-            .map(table -> SemanticPackageProjection.table(table,
-                columnsByTable.getOrDefault(table.getId(), List.of()).stream()
-                    .sorted(Comparator.comparing(ColumnInfoPO::getName, TEXT))
-                    .map(column -> SemanticPackageProjection.column(column,
-                        valuesByColumn.getOrDefault(column.getId(), List.of()).stream()
-                            .map(SemanticPackageProjection::value)
-                            .sorted(Comparator.comparing(ValueEntry::value, TEXT))
-                            .toList()))
-                    .toList()))
+            .map(table -> exportTable(dataSourceId, table, columnsByTable, valuesByColumn))
             .toList();
+    }
+
+    private TableEntry exportTable(String dataSourceId, TableInfoPO table,
+                                   Map<String, List<ColumnInfoPO>> columnsByTable,
+                                   Map<String, List<ColumnValuePO>> valuesByColumn) {
+        boolean policyProtected = rowPolicies.hasEnabledPolicy(dataSourceId, table.getSchema(), table.getName());
+        return SemanticPackageProjection.table(table,
+            columnsByTable.getOrDefault(table.getId(), List.of()).stream()
+                .sorted(Comparator.comparing(ColumnInfoPO::getName, TEXT))
+                .map(column -> SemanticPackageProjection.column(column, policyProtected
+                    ? List.of()
+                    : valuesByColumn.getOrDefault(column.getId(), List.of()).stream()
+                        .map(SemanticPackageProjection::value)
+                        .sorted(Comparator.comparing(ValueEntry::value, TEXT))
+                        .toList()))
+                .toList());
     }
 
     private SubjectEntry exportSubject(SubjectPO subject, Map<String, TableInfoPO> tablesById) {

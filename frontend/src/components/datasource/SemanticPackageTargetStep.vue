@@ -80,8 +80,8 @@ const validationSchema = computed(() =>
 const prefill = (source: SemanticPackageDataSource): SemanticPackageConnection => ({
   name: source.name,
   description: source.description ?? "",
-  jdbc_url: source.jdbc_url,
-  username: source.username ?? "",
+  jdbc_url: "",
+  username: "",
   password: "",
 });
 

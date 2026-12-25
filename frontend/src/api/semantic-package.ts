@@ -7,13 +7,11 @@ const TRANSFER_TIMEOUT = 300_000;
 export const SEMANTIC_PACKAGE_FORMAT = "xiaoai.semantic-package";
 export const SEMANTIC_PACKAGE_VERSION = 1;
 
-/** Connection facts of the exported data source; the package never contains a password. */
+/** Identity of the exported data source; the package carries no connection details or password. */
 export interface SemanticPackageDataSource {
   name: string;
   description?: string | null;
   type: string;
-  jdbc_url: string;
-  username: string;
 }
 
 export interface SemanticPackageColumn {
@@ -93,7 +91,6 @@ export function parseSemanticPackage(text: string): SemanticPackageParseResult {
     isRecord(source) &&
     typeof source.name === "string" &&
     typeof source.type === "string" &&
-    typeof source.jdbc_url === "string" &&
     isOptionalList(value.tables) &&
     isOptionalList(value.subjects) &&
     isOptionalList(value.mcp_services) &&

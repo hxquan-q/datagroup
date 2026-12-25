@@ -34,7 +34,7 @@ public record SemanticPackage(String format, Integer version, Instant exportedAt
     }
 
     @Schema(name = "SemanticPackageDataSource")
-    public record DataSourceEntry(String name, String description, DbType type, String jdbcUrl, String username) {
+    public record DataSourceEntry(String name, String description, DbType type) {
         public DataSourceEntry {
             description = text(description);
         }
