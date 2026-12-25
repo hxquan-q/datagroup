@@ -116,7 +116,11 @@ class EndpointAccessContractTest {
     private static final Map<String, RequestShape> SPECIAL_REQUESTS = Map.of(
         routeKey("POST", "/v1/subjects/{subjectId}/metrics/gitops-import"), RequestShape.YAML,
         routeKey("POST", "/v1/subjects/{id}/semantic-workbook/preview"), RequestShape.MULTIPART,
-        routeKey("POST", "/v1/subjects/{id}/semantic-workbook/apply"), RequestShape.MULTIPART
+        routeKey("POST", "/v1/subjects/{id}/semantic-workbook/apply"), RequestShape.MULTIPART,
+        // The route scan only requests routes present in the runtime mapping; upload endpoints that
+        // exist are sent as multipart so a 415 response never masks the 403 assertion.
+        routeKey("POST", "/v1/users/import/preview"), RequestShape.MULTIPART,
+        routeKey("POST", "/v1/users/import"), RequestShape.MULTIPART
     );
 
     @Autowired
