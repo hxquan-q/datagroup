@@ -23,6 +23,10 @@ if [ -f "$PROJECT_DIR/.env" ]; then
     . "$PROJECT_DIR/.env"
     set +a
 fi
+# An empty value from the template would override the dev profile's random secret.
+if [ -z "${JWT_SECRET:-}" ]; then
+    unset JWT_SECRET
+fi
 
 # 配置优先级：环境变量 > test-env.yaml server.* > 硬编码兜底
 if command -v yq &>/dev/null && [ -f "$ENV_FILE" ]; then

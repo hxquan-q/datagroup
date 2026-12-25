@@ -21,7 +21,7 @@ This guide walks you through setting up and running XIAOAI locally for developme
 - **Quick Local Setup**:
   - Default (no Chinese segmentation needed, vanilla image):
     ```bash
-    docker run -d --name dati-es-dev -p 9200:9200 \
+    docker run -d --name dati-es-dev -p 127.0.0.1:9200:9200 \
       -e "discovery.type=single-node" \
       -e "xpack.security.enabled=false" \
       -e "ES_JAVA_OPTS=-Xms512m -Xmx512m" \
@@ -29,7 +29,7 @@ This guide walks you through setting up and running XIAOAI locally for developme
     ```
   - Chinese word-level segmentation: use the pre-bundled image with the IK plugin (matches the `docker-compose.yml` default) and inject the analyzer configuration when starting the backend:
     ```bash
-    docker run -d --name dati-es-dev -p 9200:9200 \
+    docker run -d --name dati-es-dev -p 127.0.0.1:9200:9200 \
       -e "discovery.type=single-node" \
       -e "xpack.security.enabled=false" \
       -e "ES_JAVA_OPTS=-Xms512m -Xmx512m" \
@@ -44,11 +44,14 @@ This guide walks you through setting up and running XIAOAI locally for developme
 
 ## Backend Startup & Configuration
 
-### Out-of-the-Box Dev Profile Defaults
-The development environment activates `spring.profiles.active=dev` by default:
+### Development Profile Defaults
+The packaged default profile is `prod`. `backend/app/pom.xml` sets `spring-boot.run.profiles=dev` for `mvn -pl app spring-boot:run`, so the CLI command below starts in the `dev` profile without extra arguments. Running `com.dati.DatIApplication` from an IDE requires `SPRING_PROFILES_ACTIVE=dev`. To run `spring-boot:run` in another profile, pass `-Dspring-boot.run.profiles=prod`; this Maven property overrides `SPRING_PROFILES_ACTIVE` for the plugin.
+
+The `dev` profile provides:
 - **PostgreSQL metadata database**: Defaults to `jdbc:postgresql://127.0.0.1:5432/dati` and username `dati`; there is no default password. Flyway migrates the schema at startup; Hibernate validates it. Automated tests use in-memory H2.
 - **API Documentation (Swagger)**: Available at `http://localhost:8085/swagger-ui.html`.
-- **Security & Admin**: `application-dev.yaml` ships a local-only `JWT_SECRET` default (so dev tokens survive restarts; unset `JWT_SECRET` in any other profile makes startup fail). Default admin identifier is `admin` (`ADMIN_USERS=admin`).
+- **Security & Admin**: `application-dev.yaml` generates a random `JWT_SECRET` per process when the variable is unset, so dev login tokens do not survive restarts; set `JWT_SECRET` to keep them across restarts. Other profiles such as `prod` require `JWT_SECRET` at startup. Every profile rejects the example secrets that were previously published in this repository. Default admin identifier is `admin` (`ADMIN_USERS=admin`).
+- **Credential encryption key**: Stored data source passwords and MCP service keys are encrypted with a key derived from `DATI_ENCRYPTION_KEY`, or from the file named by `DATI_ENCRYPTION_KEY_FILE` when that variable is unset (the file is created on first use). `mvn -pl app spring-boot:run` sets `DATI_ENCRYPTION_KEY_FILE` to `${project.basedir}/db/.encryption-key`, that is `backend/app/db/.encryption-key`. IDE runs must set one of the two variables, in addition to `SPRING_PROFILES_ACTIVE=dev`. Before Flyway runs, the application decrypts existing encrypted credentials and refuses to start when the key does not match.
 - **MCP Endpoint**: `dati.mcp.endpoint-base-url` automatically resolves to `http://localhost:8085`.
 
 ### Key Configurations to Review (`application-dev.yaml`)
@@ -78,7 +81,7 @@ Before starting the backend, verify `backend/app/src/main/resources/application-
 ### Starting the Backend
 From the repository root, set `POSTGRES_PASSWORD` in `.env` and run `docker compose up -d --wait postgres`. Set the same password as `SPRING_DATASOURCE_PASSWORD` in the Maven or IDE process environment; Maven does not read the Compose `.env` file. Set `ADMIN_PASSWORD` in the backend process environment if you need to bootstrap an administrator for API or UI access.
 
-- **Via IDE (Recommended)**: Run the `com.dati.DatIApplication` main class.
+- **Via IDE (Recommended)**: Run the `com.dati.DatIApplication` main class with `SPRING_PROFILES_ACTIVE=dev` and `DATI_ENCRYPTION_KEY_FILE` pointing at `backend/app/db/.encryption-key`, or set `DATI_ENCRYPTION_KEY` instead.
 - **Via CLI**:
   ```bash
   mvn -DskipTests install
@@ -86,6 +89,12 @@ From the repository root, set `POSTGRES_PASSWORD` in `.env` and run `docker comp
   mvn -pl app spring-boot:run
   ```
 Check `http://localhost:8085/actuator/health`. Elasticsearch health is included only in Elasticsearch mode.
+
+#### Upgrading an Existing Local Development Database
+The encryption key no longer falls back to `JWT_SECRET` or to an implicit relative path:
+- If you previously started the backend with `mvn -pl app spring-boot:run` without `JWT_SECRET`, the generated key file is at `backend/app/backend/app/db/.encryption-key` (relative to the `backend/app` working directory used by the plugin). Copy it to `backend/app/db/.encryption-key` before starting the upgraded backend.
+- If you previously exported `JWT_SECRET` (for example by sourcing `.env`), set `DATI_ENCRYPTION_KEY` to that same value so existing encrypted credentials stay readable. `JWT_SECRET` can be changed afterwards.
+- An exported empty `JWT_SECRET` still counts as a value; unset it to use the dev profile's random default. The e2e helper script unsets an empty value loaded from `.env`.
 
 ---
 
@@ -134,6 +143,6 @@ pnpm typecheck && pnpm lint && pnpm format:check && pnpm test && pnpm build
 
 1. **Initial Administrator Setup**
    - In Docker Compose / production (`prod` profile), set `ADMIN_PASSWORD` in `.env` so the first startup bootstraps the `admin` account automatically.
-   - In local `dev` profile without `ADMIN_PASSWORD`, register with username `admin` (matching `ADMIN_USERS=admin`) on first visit to receive super administrator privileges.
+   - In local `dev` profile, set `ADMIN_PASSWORD` (and optionally `ADMIN_USERS`) to bootstrap the first administrator; there is no self-registration endpoint.
 2. **JSON Naming Convention**
    - The dev environment uses `SNAKE_CASE` JSON naming globally. Write `camelCase` in Java code and DTO fields; serialization automatically converts them to `snake_case`.

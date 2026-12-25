@@ -6,6 +6,8 @@ import javax.crypto.SecretKey;
 import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.util.Base64;
@@ -14,11 +16,14 @@ import java.util.Base64;
  * AES-GCM encryption for stored secrets. Encrypted values carry an "enc:" prefix;
  * anything without the prefix is treated as legacy plaintext and passed through,
  * so rows written before encryption existed keep working.
- * The key derives from the DATI_ENCRYPTION_KEY environment variable, falling back
- * to JWT_SECRET so deployments need no extra configuration.
+ * The key derives from the DATI_ENCRYPTION_KEY environment variable, or from the
+ * file named by DATI_ENCRYPTION_KEY_FILE when the variable is unset; the file is
+ * created on first use when it does not exist.
  */
 public class EncryptionUtils {
 
+    public static final String ENCRYPTION_KEY_VARIABLE = "DATI_ENCRYPTION_KEY";
+    public static final String ENCRYPTION_KEY_FILE_VARIABLE = "DATI_ENCRYPTION_KEY_FILE";
     private static final String PREFIX = "enc:v1:";
     private static final int GCM_TAG_BITS = 128;
     private static final int IV_BYTES = 12;
@@ -70,29 +75,56 @@ public class EncryptionUtils {
     }
 
     /**
-     * Last-resort key for development installs without any configured secret:
-     * generated once and stored next to the database, so restarts keep data
-     * readable while database copies alone do not expose credentials.
+     * Resolves the configured root secret now, so startup fails before any migration
+     * when neither DATI_ENCRYPTION_KEY nor DATI_ENCRYPTION_KEY_FILE is available.
      */
-    private static String persistedLocalKey() {
+    public static void requireRootSecret() {
+        key();
+    }
+
+    static String resolveRootSecret(String configuredKey, String configuredKeyFile) {
+        if (configuredKey != null && !configuredKey.isBlank()) {
+            return configuredKey;
+        }
+        if (configuredKeyFile == null || configuredKeyFile.isBlank()) {
+            throw new IllegalStateException("Missing encryption key: set " + ENCRYPTION_KEY_VARIABLE
+                + " or " + ENCRYPTION_KEY_FILE_VARIABLE + ".");
+        }
+        return persistedLocalKey(configuredKeyFile);
+    }
+
+    private static String rootSecret() {
+        return resolveRootSecret(
+            System.getenv(ENCRYPTION_KEY_VARIABLE),
+            System.getenv(ENCRYPTION_KEY_FILE_VARIABLE));
+    }
+
+    private static String persistedLocalKey(String configuredPath) {
         try {
-            java.nio.file.Path path = java.nio.file.Path.of(
-                System.getenv().getOrDefault("DATI_ENCRYPTION_KEY_FILE", "backend/app/db/.encryption-key"));
-            if (java.nio.file.Files.exists(path)) {
-                return java.nio.file.Files.readString(path).trim();
+            Path path = Path.of(configuredPath);
+            if (Files.exists(path)) {
+                String existing = Files.readString(path).trim();
+                if (existing.isEmpty()) {
+                    throw new IllegalStateException(ENCRYPTION_KEY_FILE_VARIABLE + " points to an empty file: " + path);
+                }
+                return existing;
             }
             byte[] random = new byte[32];
             RANDOM.nextBytes(random);
             String generated = Base64.getEncoder().encodeToString(random);
-            java.nio.file.Files.createDirectories(path.getParent());
-            java.nio.file.Files.writeString(path, generated);
+            if (path.toAbsolutePath().getParent() != null) {
+                Files.createDirectories(path.toAbsolutePath().getParent());
+            }
+            Files.writeString(path, generated);
             try {
-                java.nio.file.Files.setPosixFilePermissions(path,
+                Files.setPosixFilePermissions(path,
                     java.nio.file.attribute.PosixFilePermissions.fromString("rw-------"));
             } catch (UnsupportedOperationException ignored) {
                 // Non-posix filesystems (Windows) rely on directory permissions.
             }
             return generated;
+        } catch (IllegalStateException e) {
+            throw e;
         } catch (Exception e) {
             throw new IllegalStateException("local key persistence failed", e);
         }
@@ -102,13 +134,7 @@ public class EncryptionUtils {
         if (key == null) {
             synchronized (EncryptionUtils.class) {
                 if (key == null) {
-                    String secret = System.getenv("DATI_ENCRYPTION_KEY");
-                    if (secret == null || secret.isBlank()) {
-                        secret = System.getenv("JWT_SECRET");
-                    }
-                    if (secret == null || secret.isBlank()) {
-                        secret = persistedLocalKey();
-                    }
+                    String secret = rootSecret();
                     try {
                         byte[] hash = MessageDigest.getInstance("SHA-256")
                             .digest(secret.getBytes(StandardCharsets.UTF_8));
@@ -131,7 +157,7 @@ public class EncryptionUtils {
         if (current == null) {
             synchronized (EncryptionUtils.class) {
                 if (workbookSigningKey == null) {
-                    workbookSigningKey = deriveSemanticWorkbookSigningKey(workbookRootSecret());
+                    workbookSigningKey = deriveSemanticWorkbookSigningKey(rootSecret());
                 }
                 current = workbookSigningKey;
             }
@@ -152,16 +178,5 @@ public class EncryptionUtils {
         } catch (Exception e) {
             throw new IllegalStateException("workbook signing key derivation failed", e);
         }
-    }
-
-    private static String workbookRootSecret() {
-        String secret = System.getenv("DATI_ENCRYPTION_KEY");
-        if (secret == null || secret.isBlank()) {
-            secret = System.getenv("JWT_SECRET");
-        }
-        if (secret == null || secret.isBlank()) {
-            secret = persistedLocalKey();
-        }
-        return secret;
     }
 }

@@ -16,7 +16,7 @@ Docker Compose 由三个容器服务组成，默认硬件预算适配 2C4G 规�
    - **资源预算**：内存上限默认 1.5GB（JVM 堆内存自适应约 75%）。
 
 2. **`elasticsearch`（语义检索容器）**
-   - **版本与插件**：使用 `davyinsa/elasticsearch-ik:9.5.5` 镜像（预置 IK 中文分词器），与后端 ES 9 Java Client 协议对齐，监听 `9200` 端口。
+   - **版本与插件**：使用 `davyinsa/elasticsearch-ik:9.5.5` 镜像（预置 IK 中文分词器），与后端 ES 9 Java Client 协议对齐，监听 `9200` 端口；宿主机端口仅绑定 `127.0.0.1`。
    - **数据持久化**：语义索引数据持久化于 `es_data9` 卷。
    - **从 ES 8 镜像升级**：使用新的 ES 9 数据卷。应用可从关系库恢复主题、表、字段、术语、人工列值及其同义词，步骤见下文。
    - **资源预算**：内存上限默认 1GB，JVM 堆内存固定 `-Xms512m -Xmx512m`。
@@ -51,7 +51,8 @@ cd datagroup
 cp .env.example .env
 ```
 编辑 `.env` 补充必填密钥：
-- `JWT_SECRET`：Token 签名密钥（不少于 32 字符的随机字符串）。
+- `JWT_SECRET`：Token 签名密钥（不少于 32 字符的随机字符串）。历史版本公开过的示例值会被拒绝。
+- `DATI_ENCRYPTION_KEY`：加密已保存的数据源密码和 MCP 服务密钥的根密钥（随机字符串）。从还没有该变量的版本升级时，把现有 `JWT_SECRET` 的原值填到这里，已有密文才能继续解密。
 - `ADMIN_PASSWORD`：首次启动空库时创建管理员的初始密码。
 - `SPRING_ELASTICSEARCH_PASSWORD`：Elasticsearch 访问密码。
 - `POSTGRES_PASSWORD`：使用内置 PostgreSQL 时必填。未设置密码时，PostgreSQL 容器拒绝初始化空数据目录。不启动该服务时可留空。
@@ -95,7 +96,7 @@ docker compose up -d --build
 
    在 `.env` 设置 `MCP_ENDPOINT_BASE_URL=https://mcp.example.com`。如果 MCP 客户端会发送 `Origin`，在 `MCP_ALLOWED_ORIGINS` 中填入实际可信来源（完整 origin，逗号分隔）。管理员在「设置 → 网络访问」保存的对外基础地址优先；预期访问范围不更改监听、端口或防火墙。
 
-   下例假定 nginx 与 Docker 宿主机在同一台机器。用防火墙或端口绑定限制 `8085` 和 Elasticsearch 端口，不直接暴露到公网。配置 DNS 和有效证书后，仅代理 MCP 路由：
+   下例假定 nginx 与 Docker 宿主机在同一台机器。用防火墙或端口绑定限制 `8085` 端口，不直接暴露到公网；Elasticsearch 的宿主机端口默认只监听 `127.0.0.1`。配置 DNS 和有效证书后，仅代理 MCP 路由：
 
    ```nginx
    server {
@@ -144,7 +145,7 @@ H2 数据持久化于 `dati_data` 卷。切换连接不会在数据库之间复�
 ## 元数据库备份与升级
 
 1. 记录当前应用镜像版本。在维护窗口停止 `dati-app` 并禁用其他写入方。PostgreSQL 或 MySQL 应使用数据库快照或原生备份工具。可选的 H2 部署应备份 `dati_data` 卷中的整个 `/app/db`，包括 `dati.mv.db`。
-2. 通过现有密钥备份流程保留 `DATI_ENCRYPTION_KEY` 或其回退值 `JWT_SECRET`。若使用本地密钥文件，也要备份该文件。恢复后应用需要同一密钥解密已保存的数据源凭据。
+2. 通过现有密钥备份流程保留 `DATI_ENCRYPTION_KEY`（还没有该变量的旧版本即其使用的 `JWT_SECRET` 原值）。值来自 `DATI_ENCRYPTION_KEY_FILE` 指向的文件时，也要备份该文件。恢复后应用需要同一密钥解密已保存的数据源凭据；`JWT_SECRET` 只用于登录令牌签名，`DATI_ENCRYPTION_KEY` 配置好后即可更换。
 3. 先恢复到隔离卷或独立数据库，用目标版本启动并检查健康状态、管理员登录、已保存数据源及已发布服务。全新部署请使用空元数据库，Flyway 从 V1 开始执行迁移。更新前保留已验证的备份；回滚时搭配使用原镜像与更新前备份。
 
 MCP 审计日志默认保留 30 天，可用正整数 `MCP_AUDIT_RETENTION_DAYS` 调整。日志可能包含 SQL 文本，仅管理员及对应服务的所有者可读。
@@ -173,7 +174,8 @@ CI 在 PR 中使用空 PostgreSQL 库检查 Flyway 和 API，并使用同一应�
 
 | 现象 | 处理方式 |
 |------|----------|
-| 启动报 `must be set in .env` | 检查 `.env` 文件是否存在，且 `JWT_SECRET`、`SPRING_ELASTICSEARCH_PASSWORD` 均已填入有效值。 |
+| 启动报 `must be set in .env` | 检查 `.env` 文件是否存在，且 `JWT_SECRET`、`DATI_ENCRYPTION_KEY`、`SPRING_ELASTICSEARCH_PASSWORD` 均已填入有效值。 |
+| 启动报 `Cannot decrypt ...` 或 `DATI_ENCRYPTION_KEY does not match` | 把 `DATI_ENCRYPTION_KEY` 设为加密现有数据时使用的密钥；从没有该变量的旧版本升级时，就是原来的 `JWT_SECRET` 值。 |
 | 应用日志报 ES 401 | 检查是否曾改动过 ES 密码；若在已有卷上改过密码，需按前文说明重建 `datagroup_es_data9` 卷。 |
 | `/actuator/health` 报 DOWN | 执行 `docker compose logs dati-app` 查看具体是 `db` 还是 `elasticsearch` 组件连接异常。 |
 | 容器发生 OOM 异常退出 | 默认容器内存上限合计约 3GB，请为宿主机预留余量。 |

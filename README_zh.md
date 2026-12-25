@@ -68,7 +68,7 @@ datagroup/
 git clone https://github.com/hxquan-q/datagroup.git
 cd datagroup
 cp .env.example .env
-# 在 .env 中配置 POSTGRES_PASSWORD、JWT_SECRET、ADMIN_PASSWORD 与 SPRING_ELASTICSEARCH_PASSWORD
+# 在 .env 中配置 POSTGRES_PASSWORD、JWT_SECRET、DATI_ENCRYPTION_KEY、ADMIN_PASSWORD 与 SPRING_ELASTICSEARCH_PASSWORD
 docker compose up -d --build
 ```
 

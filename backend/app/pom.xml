@@ -63,11 +63,20 @@
         </dependency>
     </dependencies>
 
+    <properties>
+        <spring-boot.run.profiles>dev</spring-boot.run.profiles>
+    </properties>
+
     <build>
         <plugins>
             <plugin>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
+                <configuration>
+                    <environmentVariables>
+                        <DATI_ENCRYPTION_KEY_FILE>${project.basedir}/db/.encryption-key</DATI_ENCRYPTION_KEY_FILE>
+                    </environmentVariables>
+                </configuration>
             </plugin>
         </plugins>
     </build>

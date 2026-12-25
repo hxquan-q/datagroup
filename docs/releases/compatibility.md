@@ -2,6 +2,15 @@
 
 ## v0.14.0 → 下一版（未发布）
 
+### 启动配置与密钥（破坏性变更）
+
+- 打包配置的默认 profile 从 `dev` 改为 `prod`：不带环境变量直接 `java -jar` 或缺少必填配置时启动失败，不再使用仓库内置的登录密钥。`backend/app/pom.xml` 为 `mvn -pl app spring-boot:run` 固定了 `dev` profile，本地启动命令不变；IDE 运行需设置 `SPRING_PROFILES_ACTIVE=dev`。
+- `dev` profile 未设置 `JWT_SECRET` 时为每个进程生成随机值，重启后旧登录失效。历史公开过的示例密钥（旧 dev 默认值、旧 `.env.example` 示例值、`seed_demo.py` 示例值）在所有 profile 下都被拒绝。
+- 已保存凭据的加密密钥独立为 `DATI_ENCRYPTION_KEY`，不再回退到 `JWT_SECRET`，也不再使用隐含的相对密钥文件路径。升级前必须在 `.env` 写入 `DATI_ENCRYPTION_KEY`，值为当前 `JWT_SECRET` 原文，否则 Compose 直接报错或启动因无法解密已有凭据而失败。升级稳定后可更换 `JWT_SECRET`；新部署的两个变量应各用独立的随机值。
+- Compose 透传 `DATI_ENCRYPTION_KEY`、`MCP_QA_LOG_RETENTION_DAYS`（默认 90）与 `MCP_STATS_RETENTION_DAYS`（默认 15）；Elasticsearch 宿主机端口改为只绑定 `127.0.0.1`。
+- Flyway 迁移前会先解密 `data_source.encrypted_password`、`mcp_service.access_key`、`assistant_provider.api_key` 中带 `enc:v1:` 的值，任一失败就拒绝启动并报告表名与行编号；空库同样要求配置加密密钥。
+- 曾使用公开示例 `JWT_SECRET` 的环境升级后，即使更换了 `JWT_SECRET`，若把旧的公开值填入 `DATI_ENCRYPTION_KEY`，已有凭据仍由公开值派生；建议升级后重新录入数据源密码和服务密钥。
+
 ### MCP 端点鉴权（破坏性变更）
 
 - `POST /{code}/mcp` 只接受该服务自己的服务密钥（`Authorization: Bearer mcp_…`）。用户登录令牌和用户 API Key（`sk_…`）在这个端点一律返回 401；它们调用 `/v1/**` 不受影响。

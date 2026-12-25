@@ -222,7 +222,7 @@ def api(method, path, body=None, token=None, tolerate=(400, 404, 409)):
     except urllib.error.URLError:
         sys.exit(
             f"backend unreachable at {BACKEND} — start it first, e.g.\n"
-            f"  JWT_SECRET=dev-secret-key-for-local-demo-seed-0123456789 SPRING_ELASTICSEARCH_PASSWORD={ES_PASSWORD}"
+            f"  SPRING_ELASTICSEARCH_PASSWORD={ES_PASSWORD}"
             f" SPRING_ELASTICSEARCH_URIS=http://localhost:{ES_PORT} ADMIN_USERS={ADMIN_NAME}"
             " mvn -q -pl app spring-boot:run   (from backend/)"
         )

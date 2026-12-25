@@ -176,7 +176,7 @@ auth:
   enabled: true                    # 是否启用认证拦截
   admin-users: ${ADMIN_USERS:admin}  # 全局管理员（按登录名，逗号分隔；授权判定使用，见 permission.md）
   jwt:
-    secret: ${JWT_SECRET}          # JWT 签名密钥（≥256位）；仅 dev profile 内置本地默认值，其余 profile 缺失即启动失败
+    secret: ${JWT_SECRET}          # JWT 签名密钥（≥256位）；dev profile 未设置时为每进程随机值，其余 profile 缺失即启动失败；历史示例值被拒绝
     expiration-seconds: 604800     # Token 有效期，默认 7 天
 ```
 

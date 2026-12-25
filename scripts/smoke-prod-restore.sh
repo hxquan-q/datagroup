@@ -20,6 +20,7 @@ export SPRING_ELASTICSEARCH_URIS=${DATI_SMOKE_ES_URL:?Set the URL of a dedicated
 export XIAOAI_SEARCH_ENGINE=elasticsearch
 export SPRING_ELASTICSEARCH_PASSWORD=
 export ADMIN_USERS=admin JWT_SECRET=temporary-signing-secret-for-restore-smoke-test
+export DATI_ENCRYPTION_KEY=temporary-encryption-key-for-restore-smoke-test
 index_url="$SPRING_ELASTICSEARCH_URIS/semantic_search"
 
 stop_app() {

@@ -13,10 +13,16 @@ import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Date;
+import java.util.Set;
 
 @Slf4j
 @Component
 public class JwtTokenHelper {
+
+    private static final Set<String> PUBLISHED_EXAMPLE_SECRETS = Set.of(
+            "this-is-a-32-char-long-default-secret-key",
+            "your_jwt_secret_here_min_32_chars_long",
+            "dev-secret-key-for-local-demo-seed-0123456789");
 
     private final SecretKey secretKey;
     private final long expirationSeconds;
@@ -24,6 +30,10 @@ public class JwtTokenHelper {
     public JwtTokenHelper(
             @Value("${auth.jwt.secret}") String secret,
             @Value("${auth.jwt.expiration-seconds:604800}") long expirationSeconds) {
+        if (PUBLISHED_EXAMPLE_SECRETS.contains(secret)) {
+            throw new IllegalStateException(
+                    "JWT_SECRET uses a published example value; set a new random JWT_SECRET.");
+        }
         this.secretKey = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
         this.expirationSeconds = expirationSeconds;
     }

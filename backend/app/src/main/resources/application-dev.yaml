@@ -12,8 +12,8 @@ spring:
 
 auth:
   jwt:
-    # Local-only default so dev tokens survive restarts; never used by other profiles.
-    secret: ${JWT_SECRET:this-is-a-32-char-long-default-secret-key}
+    # Random per process when unset so dev login tokens never rely on a committed secret.
+    secret: ${JWT_SECRET:${random.uuid}}
 
 dati:
   mcp:

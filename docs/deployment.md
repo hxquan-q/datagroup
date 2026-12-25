@@ -16,7 +16,7 @@ XIAOAI runs as three container services via Docker Compose, configured by defaul
    - **Resource Budget**: Memory limit capped at 1.5GB (JVM heap auto-allocates ~75%).
 
 2. **`elasticsearch` (Semantic Search Container)**
-   - **Image & Plugin**: Uses `davyinsa/elasticsearch-ik:9.5.5` (pre-installed IK Chinese analyzer), protocol-aligned with the application's ES 9 Java Client, listening on port `9200`. The compose file accordingly injects `XIAOAI_ELASTICSEARCH_INDEX_ANALYZER=ik_max_word` / `XIAOAI_ELASTICSEARCH_SEARCH_ANALYZER=ik_smart`; if you switch to a vanilla Elasticsearch image (no IK plugin), set both to `standard`. Analyzers apply when the index is first created.
+   - **Image & Plugin**: Uses `davyinsa/elasticsearch-ik:9.5.5` (pre-installed IK Chinese analyzer), protocol-aligned with the application's ES 9 Java Client, listening on port `9200`. Its host port is bound to loopback only (`127.0.0.1`). The compose file accordingly injects `XIAOAI_ELASTICSEARCH_INDEX_ANALYZER=ik_max_word` / `XIAOAI_ELASTICSEARCH_SEARCH_ANALYZER=ik_smart`; if you switch to a vanilla Elasticsearch image (no IK plugin), set both to `standard`. Analyzers apply when the index is first created.
    - **Data Persistence**: Semantic search indices persisted in the `es_data9` volume.
    - **Upgrading from the ES 8 image**: Use a fresh ES 9 volume. Follow the recovery instructions below to rebuild subjects, tables, fields, terms, and curated column values and synonyms from the relational database.
    - **Resource Budget**: Memory limit capped at 1GB, JVM heap pinned to `-Xms512m -Xmx512m`.
@@ -42,7 +42,8 @@ Copy the template file:
 cp .env.example .env
 ```
 Edit `.env` and fill in the required secrets:
-- `JWT_SECRET`: Secret key for signing tokens (random string, minimum 32 characters).
+- `JWT_SECRET`: Secret key for signing tokens (random string, minimum 32 characters). Example values published in earlier versions are rejected.
+- `DATI_ENCRYPTION_KEY`: Root key for encrypting stored data source passwords and MCP service keys (random string). When upgrading a deployment that does not have this variable yet, copy the current `JWT_SECRET` value here so existing credentials remain readable.
 - `ADMIN_PASSWORD`: Initial password for the administrator created on an empty database.
 - `SPRING_ELASTICSEARCH_PASSWORD`: Password for Elasticsearch authentication.
 - `POSTGRES_PASSWORD`: Required for bundled PostgreSQL. The PostgreSQL container refuses to initialize an empty data directory without a password. Leave blank when starting the app without this service.
@@ -106,7 +107,7 @@ H2 data is persisted in the `dati_data` volume. Changing the connection does not
 ## Metadata Database Backup and Upgrade
 
 1. Record the current application image version. Stop `dati-app` and pause any other writers during a maintenance window. For PostgreSQL or MySQL, take a database snapshot or use the engine's native backup tool. For optional H2, back up all of `/app/db` from the `dati_data` volume, including `dati.mv.db`.
-2. Preserve `DATI_ENCRYPTION_KEY` or its fallback, `JWT_SECRET`, using your existing secret backup process. Back up the local key file if your deployment uses one. The restored instance needs the same key to read stored data source credentials.
+2. Preserve `DATI_ENCRYPTION_KEY` (for releases before it existed, that is the `JWT_SECRET` value they used) using your existing secret backup process. Back up the file named by `DATI_ENCRYPTION_KEY_FILE` if your deployment uses one. The restored instance needs the same key to read stored data source credentials; `JWT_SECRET` only signs login tokens and can be rotated once `DATI_ENCRYPTION_KEY` is set.
 3. Restore into an isolated volume or database. Start the target image and check application health, admin login, a saved data source, and a published service. For new installations, start with an empty metadata database; Flyway applies migrations starting at V1. Keep a verified backup before updating the live database and use it with the original image to roll back.
 
 MCP audit entries expire after 30 days by default. Set `MCP_AUDIT_RETENTION_DAYS` to a positive number to change retention. Only administrators and service owners may read a service's audit entries, which can contain SQL text.
@@ -135,7 +136,8 @@ Check the five document counts in the response and confirm that semantic search 
 
 | Symptom | Resolution |
 |---------|------------|
-| `must be set in .env` error on startup | Ensure `.env` exists and that required variables (`JWT_SECRET`, `SPRING_ELASTICSEARCH_PASSWORD`) are populated. |
+| `must be set in .env` error on startup | Ensure `.env` exists and that required variables (`JWT_SECRET`, `DATI_ENCRYPTION_KEY`, `SPRING_ELASTICSEARCH_PASSWORD`) are populated. |
+| Startup reports `Cannot decrypt ...` or `DATI_ENCRYPTION_KEY does not match` | Set `DATI_ENCRYPTION_KEY` to the key that encrypted the existing data; for an upgrade from a release without the variable, that is the previous `JWT_SECRET` value. |
 | App log reports `ES 401 Unauthorized` | Check if ES password was modified after volume creation. Recreate `datagroup_es_data9` volume as described above. |
 | `/actuator/health` reports `DOWN` | Run `docker compose logs dati-app` to check whether the `db` or `elasticsearch` component failed. |
 | Container exits due to OOM | The default stack has about 3GB in combined memory limits; leave headroom for the host. |

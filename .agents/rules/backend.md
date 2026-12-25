@@ -165,7 +165,7 @@ customToolDAO.delete(po);
 - **`MapperUtils`**: Static helpers for copying base fields between `BaseResource` and `BaseResourcePO`
 - **`BaseAssembler`**: Base class for assemblers. Provides `copyBaseInfo()`, `fillUsersFromRequest()`, `fillUpdateUserFromRequest()`, `fillUserInfo()`
 - **`RequestContext`**: Thread-local context holder for current user. Use `RequestContext.getUser()`
-- **`EncryptionUtils`**: Password encryption/decryption (currently pass-through, TODO for actual encryption)
+- **`EncryptionUtils`**: AES-GCM encryption/decryption for stored credentials, keyed from `DATI_ENCRYPTION_KEY` or `DATI_ENCRYPTION_KEY_FILE`
 - **`DatiException`**: Business exception with structured error codes. Supports parameterized `{0}`-style templates.
 
 **`ErrorCode`**: Enum defining all error codes with fixed prefixes:

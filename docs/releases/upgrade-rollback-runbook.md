@@ -20,8 +20,9 @@
    | --- | --- |
    | `SPRING_PROFILES_ACTIVE=prod` | 生产配置 |
    | `SPRING_DATASOURCE_URL` / `SPRING_DATASOURCE_USERNAME` / `SPRING_DATASOURCE_PASSWORD` | 元数据库连接 |
-   | `JWT_SECRET` | 登录令牌密钥；**升级/回滚期间必须保持不变**，否则已加密的数据源凭据无法解密 |
-   | `DATI_ENCRYPTION_KEY` | 可选；不设置时回退使用 `JWT_SECRET` 派生密钥 |
+   | `JWT_SECRET` | 登录令牌密钥；回滚到旧版本前必须与升级前一致（旧版本用它派生加密密钥），升级稳定后可更换 |
+   | `DATI_ENCRYPTION_KEY` | 已保存凭据的加密根密钥；**升级/回滚期间必须保持不变**。从尚未使用该变量的旧版本升级时，填入升级前的 `JWT_SECRET` 原值 |
+   | `DATI_ENCRYPTION_KEY_FILE` | 可选；未设置 `DATI_ENCRYPTION_KEY` 时从该文件读取根密钥，不存在会在首次使用时生成；升级时保留该文件 |
    | `ADMIN_USERS` / `ADMIN_PASSWORD` | 首次启动的管理员引导（库内已有管理员后不再生效） |
    | `SERVER_PORT` | 默认 8085 |
    | `XIAOAI_SEARCH_ENGINE=embedded` | 内嵌搜索，无需外部 Elasticsearch |
@@ -35,10 +36,12 @@
 
 前提：升级前先读 `compatibility.md` 中对应版本的"元数据库迁移"。`v0.12.x → v0.13.0` 为首个受支持的跨版本路径，迁移只做加法；`v0.13.0 → v0.14.0` 的 V9 删除了 `assistant_settings.max_rounds` 列，升级后旧版 JAR 无法直接连接该库，回滚只能按下节从升级前备份恢复。更早版本（无 Flyway 历史的 `v0.12.0` 及以前）不在直接升级范围，需另行立项迁移。
 
+从尚未识别 `DATI_ENCRYPTION_KEY` 的版本升级时，先把升级前生效的 `JWT_SECRET` 原值写入 `DATI_ENCRYPTION_KEY`，再按下面的环境变量表启动候选版本；不要同时更换 `JWT_SECRET`。
+
 1. **停写并停应用**：先停止所有对该实例的写入流量（管理端登录、MCP 服务调用方），然后**停止应用**。平台内置定时任务（元数据同步，默认每晚 02:00，`dati.metadata.sync-cron` 可调）会在应用运行期间写库，"只断外部流量"不足以保证停写；应用停止后再备份，备份才是无写入的最终状态。
 2. **备份元数据库**：`pg_dump -Fc -f dati-pre-upgrade-<timestamp>.dump <db>`，同时记录当前 JAR 的版本、tag 与 commit（manifest）。此备份是回滚点。
 3. **替换 JAR**：将新 `dati-app-<version>.jar` 放入应用目录，保留旧 JAR 为 `dati-app-<old>.jar`。
-4. **启动候选版本**：使用与升级前完全相同的环境变量（尤其 `JWT_SECRET`/`DATI_ENCRYPTION_KEY`）启动。启动时 Flyway 自动应用新迁移。
+4. **启动候选版本**：使用与升级前完全相同的环境变量（尤其 `DATI_ENCRYPTION_KEY` 与升级前的 `JWT_SECRET`）启动。启动时 Flyway 自动应用新迁移。
 5. **验收（全部通过才算升级成功）**：
    - `flyway_schema_history` 中新版本迁移 `success=true`，启动日志无 Flyway 报错；
    - 管理员可登录；
@@ -53,7 +56,7 @@
 
 1. 停止候选版本应用（停写）。
 2. 用备份恢复元数据库：`pg_restore -c -d <db> dati-pre-upgrade-<timestamp>.dump`（或新建库恢复后切换连接）。
-3. 恢复升级前的 JAR 与原配置（含原 `JWT_SECRET`/`DATI_ENCRYPTION_KEY`），启动旧版本。
+3. 恢复升级前的 JAR 与原配置（含原 `JWT_SECRET`；升级时新增的 `DATI_ENCRYPTION_KEY` 可保留，旧版本会忽略它，但 `JWT_SECRET` 需恢复为旧版本派生凭据所用的原值），启动旧版本。
 4. 重新执行第 5 步的登录、数据源连通、MCP 查询三项验证。
 
 ## 首次上线前演练

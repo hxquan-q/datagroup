@@ -28,6 +28,8 @@ services:
       - SPRING_DATASOURCE_PASSWORD=${SPRING_DATASOURCE_PASSWORD-${POSTGRES_PASSWORD:-}}
       - SPRING_JPA_DATABASE_PLATFORM=${SPRING_JPA_DATABASE_PLATFORM:-}
       - MCP_AUDIT_RETENTION_DAYS=${MCP_AUDIT_RETENTION_DAYS:-30}
+      - MCP_QA_LOG_RETENTION_DAYS=${MCP_QA_LOG_RETENTION_DAYS:-90}
+      - MCP_STATS_RETENTION_DAYS=${MCP_STATS_RETENTION_DAYS:-15}
       - XIAOAI_SEARCH_ENGINE=elasticsearch
       - SPRING_ELASTICSEARCH_URIS=http://elasticsearch:9200
       - SPRING_ELASTICSEARCH_USERNAME=elastic
@@ -40,6 +42,8 @@ services:
       # 首次启动引导管理员账号的初始密码（仅库里无用户时生效），部署时必须显式设置
       - ADMIN_PASSWORD=${ADMIN_PASSWORD:?set ADMIN_PASSWORD for the initial administrator account}
       - JWT_SECRET=${JWT_SECRET:?JWT_SECRET must be set in .env}
+      # Root key for stored credentials; existing deployments copy the current JWT_SECRET value here.
+      - DATI_ENCRYPTION_KEY=${DATI_ENCRYPTION_KEY:?DATI_ENCRYPTION_KEY must be set in .env}
       - MCP_ENDPOINT_BASE_URL=${MCP_ENDPOINT_BASE_URL:-}
       - MCP_ALLOWED_ORIGINS=${MCP_ALLOWED_ORIGINS:-}
       # Behind a reverse proxy set "native" so the MCP IP allowlist sees the real client address.
@@ -85,7 +89,7 @@ services:
         limits:
           memory: ${ES_MEM_LIMIT:-1g}
     ports:
-      - "${ES_PORT:-9200}:9200"
+      - "127.0.0.1:${ES_PORT:-9200}:9200"
     environment:
       - discovery.type=single-node
       - xpack.security.enabled=true
