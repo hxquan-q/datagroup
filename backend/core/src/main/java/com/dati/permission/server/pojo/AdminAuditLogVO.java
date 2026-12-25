@@ -1,14 +1,17 @@
-package com.dati.permission.domain.model;
+package com.dati.permission.server.pojo;
 
+import com.dati.permission.domain.model.AuditAction;
+import com.dati.permission.domain.model.AuditTargetType;
 import lombok.Data;
 
 import java.time.Instant;
 
-/** Append-only audit entry for attribute and row policy changes. */
 @Data
-public class RowPermissionAuditLog {
+public class AdminAuditLogVO {
 
     private String id;
+
+    private Instant createdAt;
 
     private AuditTargetType targetType;
 
@@ -26,5 +29,7 @@ public class RowPermissionAuditLog {
 
     private String operatorName;
 
-    private Instant createdAt;
+    private String clientIp;
+
+    private String peerIp;
 }

@@ -13,8 +13,11 @@ import com.dati.datasource.repository.po.ColumnInfoPO;
 import com.dati.datasource.repository.po.ColumnValuePO;
 import com.dati.datasource.repository.po.DataSourcePO;
 import com.dati.datasource.repository.po.TableInfoPO;
+import com.dati.permission.domain.model.AuditAction;
+import com.dati.permission.domain.model.AuditTargetType;
 import com.dati.permission.domain.model.Permission;
 import com.dati.permission.domain.model.ResourceType;
+import com.dati.permission.domain.service.AdminAuditService;
 import com.dati.permission.domain.service.PermissionService;
 import com.dati.permission.domain.service.RowPolicyService;
 import com.dati.semantic.domain.TermRelationType;
@@ -84,6 +87,7 @@ public class SemanticWorkbookExportService {
     private final PermissionService permissions;
     private final RowPolicyService rowPolicies;
     private final SemanticWorkbookCodec codec;
+    private final AdminAuditService adminAuditService;
 
     public record Projection(String datasourceId, List<Row> rows, boolean canEditDatasource) {
         public Projection {
@@ -102,7 +106,10 @@ public class SemanticWorkbookExportService {
         Projection projection = project(subject, dataSource, true, canEditDatasource);
         String metadata = SemanticWorkbookBaseline.issue(
             subject.getId(), dataSource.getId(), projection.rows(), key);
-        return codec.write(new SemanticWorkbook(projection.rows(), metadata));
+        byte[] workbook = codec.write(new SemanticWorkbook(projection.rows(), metadata));
+        adminAuditService.recordInNewTransaction(AuditTargetType.SUBJECT, subject.getId(), subject.getName(),
+            AuditAction.EXPORT, null, Map.of("format", "semantic-workbook"));
+        return workbook;
     }
 
     @Transactional(readOnly = true)

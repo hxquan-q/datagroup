@@ -1,14 +1,14 @@
 package com.dati.permission.repository.mapper;
 
-import com.dati.permission.domain.model.RowPermissionAuditLog;
-import com.dati.permission.repository.po.RowPermissionAuditLogPO;
+import com.dati.permission.domain.model.AdminAuditLog;
+import com.dati.permission.repository.po.AdminAuditLogPO;
 
-public final class RowPermissionAuditLogMapper {
+public final class AdminAuditLogMapper {
 
-    private RowPermissionAuditLogMapper() {}
+    private AdminAuditLogMapper() {}
 
-    public static RowPermissionAuditLogPO toPO(RowPermissionAuditLog log) {
-        RowPermissionAuditLogPO po = new RowPermissionAuditLogPO();
+    public static AdminAuditLogPO toPO(AdminAuditLog log) {
+        AdminAuditLogPO po = new AdminAuditLogPO();
         po.setId(log.getId());
         po.setTargetType(log.getTargetType());
         po.setTargetId(log.getTargetId());
@@ -18,12 +18,14 @@ public final class RowPermissionAuditLogMapper {
         po.setNewValue(log.getNewValue());
         po.setOperatorId(log.getOperatorId());
         po.setOperatorName(log.getOperatorName());
+        po.setClientIp(log.getClientIp());
+        po.setPeerIp(log.getPeerIp());
         po.setCreatedAt(log.getCreatedAt());
         return po;
     }
 
-    public static RowPermissionAuditLog toModel(RowPermissionAuditLogPO po) {
-        RowPermissionAuditLog log = new RowPermissionAuditLog();
+    public static AdminAuditLog toModel(AdminAuditLogPO po) {
+        AdminAuditLog log = new AdminAuditLog();
         log.setId(po.getId());
         log.setTargetType(po.getTargetType());
         log.setTargetId(po.getTargetId());
@@ -33,6 +35,8 @@ public final class RowPermissionAuditLogMapper {
         log.setNewValue(po.getNewValue());
         log.setOperatorId(po.getOperatorId());
         log.setOperatorName(po.getOperatorName());
+        log.setClientIp(po.getClientIp());
+        log.setPeerIp(po.getPeerIp());
         log.setCreatedAt(po.getCreatedAt());
         return log;
     }

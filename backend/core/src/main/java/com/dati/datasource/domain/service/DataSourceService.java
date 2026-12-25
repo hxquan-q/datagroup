@@ -18,8 +18,11 @@ import com.dati.db.HikariPoolManager;
 import com.dati.db.JdbcConnector;
 import com.dati.db.JdbcFailures;
 import com.dati.db.Table;
+import com.dati.permission.domain.model.AuditAction;
+import com.dati.permission.domain.model.AuditTargetType;
 import com.dati.permission.domain.model.Permission;
 import com.dati.permission.domain.model.ResourceType;
+import com.dati.permission.domain.service.AdminAuditService;
 import com.dati.permission.domain.service.PermissionService;
 import com.dati.permission.domain.service.RowPolicyService;
 import lombok.extern.slf4j.Slf4j;
@@ -27,10 +30,13 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.sql.SQLException;
 import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -49,11 +55,14 @@ public class DataSourceService {
     private final TableService tableService;
     private final RowPolicyService rowPolicyService;
     private final ApplicationEventPublisher events;
+    private final AdminAuditService adminAuditService;
+    private final TransactionTemplate writeTransaction;
 
     public DataSourceService(DataSourceDAO dataSourceDAO, TableInfoDAO tableInfoDAO,
                              JdbcMetaService jdbcMetaService, PermissionService permissionService,
                              UserGroupService userGroupService, TableService tableService,
-                             RowPolicyService rowPolicyService, ApplicationEventPublisher events) {
+                             RowPolicyService rowPolicyService, ApplicationEventPublisher events,
+                             AdminAuditService adminAuditService, PlatformTransactionManager transactionManager) {
         this.dataSourceDAO = dataSourceDAO;
         this.tableInfoDAO = tableInfoDAO;
         this.jdbcMetaService = jdbcMetaService;
@@ -62,6 +71,8 @@ public class DataSourceService {
         this.tableService = tableService;
         this.rowPolicyService = rowPolicyService;
         this.events = events;
+        this.adminAuditService = adminAuditService;
+        this.writeTransaction = new TransactionTemplate(transactionManager);
     }
 
     /**
@@ -74,7 +85,18 @@ public class DataSourceService {
      */
     public boolean testConnection(DataSource dataSource, String existingId) {
         permissionService.requireAdmin();
-        detectDefaultSchema(resolveProbeTarget(dataSource, existingId));
+        String targetKey = null;
+        try {
+            DataSource target = resolveProbeTarget(dataSource, existingId);
+            targetKey = target.getName();
+            detectDefaultSchema(target);
+        } catch (RuntimeException failure) {
+            adminAuditService.recordInNewTransaction(AuditTargetType.DATA_SOURCE, existingId, targetKey,
+                AuditAction.TEST_CONNECTION, null, Map.of("success", false));
+            throw failure;
+        }
+        adminAuditService.recordInNewTransaction(AuditTargetType.DATA_SOURCE, existingId, targetKey,
+            AuditAction.TEST_CONNECTION, null, Map.of("success", true));
         return true;
     }
 
@@ -107,8 +129,12 @@ public class DataSourceService {
         String schema = detectDefaultSchema(dataSource);
         DataSourcePO dataSourcePO = DSMapper.toDataSourcePO(dataSource);
         dataSourcePO.setDefaultSchema(schema);
-        dataSourcePO = dataSourceDAO.save(dataSourcePO);
-        return dataSourcePO.getId();
+        return writeTransaction.execute(status -> {
+            DataSourcePO saved = dataSourceDAO.save(dataSourcePO);
+            adminAuditService.record(AuditTargetType.DATA_SOURCE, saved.getId(), saved.getName(),
+                AuditAction.CREATE, null, dataSourceSnapshot(saved));
+            return saved.getId();
+        });
     }
 
     /**
@@ -125,6 +151,7 @@ public class DataSourceService {
 
         DataSource current = DSMapper.toDataSource(po);
         JdbcConnector oldConnector = new JdbcConnector(current);
+        Map<String, Object> oldValue = dataSourceSnapshot(po);
 
         String newJdbcUrl = dataSource.getJdbcUrl() != null ? dataSource.getJdbcUrl() : current.getJdbcUrl();
         String newUsername = dataSource.getUsername() != null ? dataSource.getUsername() : current.getUsername();
@@ -178,7 +205,11 @@ public class DataSourceService {
             po.setDefaultSchema(schema);
         }
 
-        dataSourceDAO.save(po);
+        writeTransaction.executeWithoutResult(status -> {
+            dataSourceDAO.save(po);
+            adminAuditService.record(AuditTargetType.DATA_SOURCE, id, po.getName(),
+                AuditAction.UPDATE, oldValue, dataSourceSnapshot(po));
+        });
 
         if (connectionChanged) {
             // 保存成功后，用变更前的连接信息关闭旧连接池
@@ -214,6 +245,7 @@ public class DataSourceService {
         }
         DataSourcePO po = dataSourcePOOptional.get();
         permissionService.requireCurrentUser(ResourceType.DATA_SOURCE, id, Permission.EDIT, po.getCreatedBy());
+        Map<String, Object> oldValue = dataSourceSnapshot(po);
         JdbcConnector jdbcConnector = new JdbcConnector(DSMapper.toDataSource(po));
         HikariPoolManager.close(jdbcConnector);
 
@@ -224,6 +256,8 @@ public class DataSourceService {
         dataSourceDAO.deleteById(id);
         permissionService.onResourceDeleted(ResourceType.DATA_SOURCE, id);
         rowPolicyService.onDataSourceDeleted(id);
+        adminAuditService.record(AuditTargetType.DATA_SOURCE, id, po.getName(), AuditAction.DELETE,
+            oldValue, null);
         events.publishEvent(new DatasourceRefreshedEvent(id));
     }
 
@@ -289,5 +323,15 @@ public class DataSourceService {
                 .collect(Collectors.toMap(DataSourcePO::getId,
                         po -> new DsBrief(po.getName(), po.getType(),
                                 po.getDefaultSchema(), po.getDescription())));
+    }
+
+    /** Audit snapshot of a data source: connection endpoint, user name and password are never included. */
+    private static Map<String, Object> dataSourceSnapshot(DataSourcePO po) {
+        Map<String, Object> snapshot = new LinkedHashMap<>();
+        snapshot.put("name", po.getName());
+        snapshot.put("description", po.getDescription());
+        snapshot.put("type", po.getType() == null ? null : po.getType().name());
+        snapshot.put("default_schema", po.getDefaultSchema());
+        return snapshot;
     }
 }

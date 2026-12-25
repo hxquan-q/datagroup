@@ -22,6 +22,7 @@ import com.dati.db.DbType;
 import com.dati.db.Table;
 import com.dati.permission.domain.model.Permission;
 import com.dati.permission.domain.model.ResourceType;
+import com.dati.permission.domain.service.AdminAuditService;
 import com.dati.permission.domain.service.PermissionService;
 import com.dati.permission.domain.service.RowPolicyService;
 import com.dati.semantic.domain.service.AssistantChatService.Proposal;
@@ -43,6 +44,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.transaction.PlatformTransactionManager;
 
 import java.sql.SQLException;
 import java.util.ArrayList;
@@ -83,6 +85,8 @@ class PlatformAssistantToolsTest {
     @Mock ApplicationEventPublisher events;
     @Mock MetadataSyncService metadataSyncService;
     @Mock McpAssistantProposals mcpServices;
+    @Mock AdminAuditService adminAuditService;
+    @Mock PlatformTransactionManager transactionManager;
 
     private PlatformAssistantTools tools;
     private User user;
@@ -91,7 +95,7 @@ class PlatformAssistantToolsTest {
     void setUp() {
         var datasources = new DatasourceAssistantProposals(dataSourceDAO, tableInfoDAO,
             new DataSourceService(dataSourceDAO, tableInfoDAO, jdbcMetaService, permissionService, userGroupService,
-                tableService, rowPolicyService, events),
+                tableService, rowPolicyService, events, adminAuditService, transactionManager),
             tableService, metadataSyncService, permissionService, Validation.buildDefaultValidatorFactory().getValidator());
         var registry = new AssistantProposalRegistry(List.of(
             new OntologyAssistantProposals(conceptDAO, conceptRelationDAO, ontology, permissionService), datasources));

@@ -3,11 +3,11 @@ package com.dati.permission.repository;
 import com.dati.permission.domain.model.AuditAction;
 import com.dati.permission.domain.model.AuditTargetType;
 import com.dati.permission.domain.model.UserAttributeType;
-import com.dati.permission.repository.dao.RowPermissionAuditLogDAO;
+import com.dati.permission.repository.dao.AdminAuditLogDAO;
 import com.dati.permission.repository.dao.RowPolicyAttributeRefDAO;
 import com.dati.permission.repository.dao.UserAttributeDefDAO;
 import com.dati.permission.repository.dao.UserAttributeValueDAO;
-import com.dati.permission.repository.po.RowPermissionAuditLogPO;
+import com.dati.permission.repository.po.AdminAuditLogPO;
 import com.dati.permission.repository.po.RowPolicyAttributeRefPO;
 import com.dati.permission.repository.po.UserAttributeDefPO;
 import com.dati.permission.repository.po.UserAttributeValuePO;
@@ -39,7 +39,7 @@ class UserAttributeRepositoryTest {
     private RowPolicyAttributeRefDAO attributeRefDAO;
 
     @Autowired
-    private RowPermissionAuditLogDAO auditLogDAO;
+    private AdminAuditLogDAO auditLogDAO;
 
     private UserAttributeDefPO def(String key) {
         UserAttributeDefPO po = new UserAttributeDefPO();
@@ -129,7 +129,7 @@ class UserAttributeRepositoryTest {
     @Test
     @DisplayName("audit entries are append-only and queryable by target")
     void auditEntriesQueryable() {
-        RowPermissionAuditLogPO log = new RowPermissionAuditLogPO();
+        AdminAuditLogPO log = new AdminAuditLogPO();
         log.setTargetType(AuditTargetType.ATTRIBUTE_DEF);
         log.setTargetId("a-1");
         log.setTargetKey("org");
@@ -137,12 +137,16 @@ class UserAttributeRepositoryTest {
         log.setNewValue("{\"key\":\"org\"}");
         log.setOperatorId("u-1");
         log.setOperatorName("admin");
+        log.setClientIp("203.0.113.7");
+        log.setPeerIp("10.0.0.2");
         auditLogDAO.saveAndFlush(log);
 
-        List<RowPermissionAuditLogPO> logs = auditLogDAO
+        List<AdminAuditLogPO> logs = auditLogDAO
                 .findByTargetTypeAndTargetIdOrderByCreatedAtAsc(AuditTargetType.ATTRIBUTE_DEF, "a-1");
         assertThat(logs).hasSize(1);
         assertThat(logs.getFirst().getAction()).isEqualTo(AuditAction.CREATE);
+        assertThat(logs.getFirst().getClientIp()).isEqualTo("203.0.113.7");
+        assertThat(logs.getFirst().getPeerIp()).isEqualTo("10.0.0.2");
         assertThat(logs.getFirst().getCreatedAt()).isNotNull();
     }
 }

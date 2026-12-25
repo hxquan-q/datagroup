@@ -69,6 +69,9 @@ class MetricGitopsServiceTest {
     @Mock
     private com.dati.permission.domain.service.PermissionService permissionService;
 
+    @Mock
+    private com.dati.permission.domain.service.AdminAuditService adminAuditService;
+
     @InjectMocks
     private MetricGitopsService gitopsService;
 

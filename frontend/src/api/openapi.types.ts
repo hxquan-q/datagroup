@@ -2013,6 +2013,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin-audit-logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listAdminAuditLogs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/terms/{id}/relations/{relationId}": {
         parameters: {
             query?: never;
@@ -4590,6 +4606,34 @@ export interface components {
             api_key_masked?: string;
             enabled?: boolean;
             description?: string;
+        };
+        AdminAuditLogVO: {
+            id?: string;
+            /** Format: date-time */
+            created_at?: string;
+            /** @enum {string} */
+            target_type?: "ATTRIBUTE_DEF" | "ATTRIBUTE_VALUE" | "ROW_POLICY" | "DATA_SOURCE" | "SUBJECT" | "MCP_SERVICE";
+            target_id?: string;
+            target_key?: string;
+            /** @enum {string} */
+            action?: "CREATE" | "UPDATE" | "DELETE" | "ENABLE" | "DISABLE" | "TEST_CONNECTION" | "EXPORT" | "ROTATE_ACCESS_KEY";
+            old_value?: string;
+            new_value?: string;
+            operator_id?: string;
+            operator_name?: string;
+            client_ip?: string;
+            peer_ip?: string;
+        };
+        PageResponseAdminAuditLogVO: {
+            data?: components["schemas"]["AdminAuditLogVO"][];
+            /** Format: int64 */
+            total?: number;
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+            /** Format: int32 */
+            total_pages?: number;
         };
         AclEntryVO: {
             id?: string;
@@ -8927,6 +8971,35 @@ export interface operations {
                     "*/*": {
                         [key: string]: boolean;
                     };
+                };
+            };
+        };
+    };
+    listAdminAuditLogs: {
+        parameters: {
+            query: {
+                action?: "CREATE" | "UPDATE" | "DELETE" | "ENABLE" | "DISABLE" | "TEST_CONNECTION" | "EXPORT" | "ROTATE_ACCESS_KEY";
+                target_type?: "ATTRIBUTE_DEF" | "ATTRIBUTE_VALUE" | "ROW_POLICY" | "DATA_SOURCE" | "SUBJECT" | "MCP_SERVICE";
+                target_id?: string;
+                operator?: string;
+                keyword?: string;
+                from?: string;
+                to?: string;
+                page: components["schemas"]["PageReq"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PageResponseAdminAuditLogVO"];
                 };
             };
         };

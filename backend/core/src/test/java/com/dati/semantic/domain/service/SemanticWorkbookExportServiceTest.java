@@ -14,6 +14,7 @@ import com.dati.datasource.repository.po.DataSourcePO;
 import com.dati.datasource.repository.po.TableInfoPO;
 import com.dati.permission.domain.model.Permission;
 import com.dati.permission.domain.model.ResourceType;
+import com.dati.permission.domain.service.AdminAuditService;
 import com.dati.permission.domain.service.PermissionService;
 import com.dati.permission.domain.service.RowPolicyService;
 import com.dati.semantic.domain.TermRelationType;
@@ -101,6 +102,8 @@ class SemanticWorkbookExportServiceTest {
     private PermissionService permissionService;
     @Mock
     private RowPolicyService rowPolicyService;
+    @Mock
+    private AdminAuditService adminAuditService;
     @Spy
     private SemanticWorkbookCodec codec = new SemanticWorkbookCodec();
 

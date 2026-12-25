@@ -3,6 +3,9 @@ package com.dati.semantic.domain.service;
 import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
 import com.dati.common.JsonUtils;
+import com.dati.permission.domain.model.AuditAction;
+import com.dati.permission.domain.model.AuditTargetType;
+import com.dati.permission.domain.service.AdminAuditService;
 import com.dati.semantic.domain.model.FirstPassDedup;
 import com.dati.semantic.domain.model.Metric;
 import com.dati.semantic.domain.model.MetricDimension;
@@ -50,6 +53,7 @@ public class MetricGitopsService {
     private final SubjectDAO subjectDAO;
     private final TableRelationDAO tableRelationDAO;
     private final com.dati.permission.domain.service.PermissionService permissionService;
+    private final AdminAuditService adminAuditService;
 
     public record ImportResult(int created, int updated, List<String> codes) {
     }
@@ -86,7 +90,11 @@ public class MetricGitopsService {
             relationEntries.add(entry);
         }
         doc.put("relations", relationEntries);
-        return YAMLMapper.shared().writeValueAsString(doc);
+        String yaml = YAMLMapper.shared().writeValueAsString(doc);
+        String subjectName = subjectDAO.findById(subjectId).map(SubjectPO::getName).orElse(null);
+        adminAuditService.recordInNewTransaction(AuditTargetType.SUBJECT, subjectId, subjectName,
+            AuditAction.EXPORT, null, Map.of("format", "metric-yaml"));
+        return yaml;
     }
 
     @Transactional

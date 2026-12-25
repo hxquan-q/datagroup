@@ -21,6 +21,7 @@ import com.dati.db.DbType;
 import com.dati.db.JdbcConnector;
 import com.dati.db.Table;
 import com.dati.permission.domain.model.Permission;
+import com.dati.permission.domain.service.AdminAuditService;
 import com.dati.permission.domain.service.PermissionService;
 import com.dati.permission.domain.service.RowPolicyService;
 import com.dati.semantic.domain.model.AssistantSecret;
@@ -39,6 +40,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.transaction.PlatformTransactionManager;
 
 import java.sql.SQLException;
 import java.time.Instant;
@@ -73,6 +75,8 @@ class DatasourceAssistantProposalsTest {
     @Mock RowPolicyService rowPolicyService;
     @Mock ApplicationEventPublisher events;
     @Mock MetadataSyncService metadataSyncService;
+    @Mock AdminAuditService adminAuditService;
+    @Mock PlatformTransactionManager transactionManager;
 
     private AssistantProposalRegistry registry;
     private DataSourcePO mes;
@@ -80,7 +84,7 @@ class DatasourceAssistantProposalsTest {
     @BeforeEach
     void setUp() throws SQLException {
         var dataSourceService = new DataSourceService(dataSourceDAO, tableInfoDAO, jdbcMetaService, permissionService,
-            userGroupService, tableService, rowPolicyService, events);
+            userGroupService, tableService, rowPolicyService, events, adminAuditService, transactionManager);
         registry = new AssistantProposalRegistry(List.of(new DatasourceAssistantProposals(dataSourceDAO,
             tableInfoDAO, dataSourceService, tableService, metadataSyncService, permissionService,
             Validation.buildDefaultValidatorFactory().getValidator())));

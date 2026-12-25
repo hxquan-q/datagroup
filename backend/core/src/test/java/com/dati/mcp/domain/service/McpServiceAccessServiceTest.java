@@ -8,8 +8,11 @@ import com.dati.mcp.repository.dao.McpInvocationLogDAO;
 import com.dati.mcp.repository.dao.McpServiceDAO;
 import com.dati.mcp.repository.po.McpInvocationLogPO;
 import com.dati.mcp.repository.po.McpServicePO;
+import com.dati.permission.domain.model.AuditAction;
+import com.dati.permission.domain.model.AuditTargetType;
 import com.dati.permission.domain.model.Permission;
 import com.dati.permission.domain.model.ResourceType;
+import com.dati.permission.domain.service.AdminAuditService;
 import com.dati.permission.domain.service.PermissionService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -42,6 +45,8 @@ class McpServiceAccessServiceTest {
     private McpInvocationLogDAO invocationLogDAO;
     @Mock
     private PermissionService permissionService;
+    @Mock
+    private AdminAuditService adminAuditService;
     @InjectMocks
     private McpServiceAccessService accessService;
 
@@ -102,6 +107,8 @@ class McpServiceAccessServiceTest {
         assertThat(McpAccessKey.matches(service, TestFixtures.TEST_MCP_SERVICE_KEY)).isFalse();
         assertThat(service.getAccessKeyRotatedBy()).isEqualTo("editor-7");
         verify(serviceDAO).save(service);
+        verify(adminAuditService).record(AuditTargetType.MCP_SERVICE, service.getId(), service.getName(),
+            AuditAction.ROTATE_ACCESS_KEY, null, null);
     }
 
     @Test

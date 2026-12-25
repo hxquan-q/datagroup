@@ -1,10 +1,13 @@
 package com.dati.permission.domain.model;
 
-/** Operation recorded in the row-permission audit log. */
+/** Operation recorded in the admin audit log. */
 public enum AuditAction {
     CREATE,
     UPDATE,
     DELETE,
     ENABLE,
-    DISABLE
+    DISABLE,
+    TEST_CONNECTION,
+    EXPORT,
+    ROTATE_ACCESS_KEY
 }

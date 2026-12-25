@@ -8,8 +8,11 @@ import com.dati.mcp.repository.dao.McpInvocationLogDAO;
 import com.dati.mcp.repository.dao.McpServiceDAO;
 import com.dati.mcp.repository.po.McpInvocationLogPO;
 import com.dati.mcp.repository.po.McpServicePO;
+import com.dati.permission.domain.model.AuditAction;
+import com.dati.permission.domain.model.AuditTargetType;
 import com.dati.permission.domain.model.Permission;
 import com.dati.permission.domain.model.ResourceType;
+import com.dati.permission.domain.service.AdminAuditService;
 import com.dati.permission.domain.service.PermissionService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,12 +30,14 @@ public class McpServiceAccessService {
     private final McpServiceDAO serviceDAO;
     private final McpInvocationLogDAO invocationLogDAO;
     private final PermissionService permissionService;
+    private final AdminAuditService adminAuditService;
 
     public McpServiceAccessService(McpServiceDAO serviceDAO, McpInvocationLogDAO invocationLogDAO,
-                                   PermissionService permissionService) {
+                                   PermissionService permissionService, AdminAuditService adminAuditService) {
         this.serviceDAO = serviceDAO;
         this.invocationLogDAO = invocationLogDAO;
         this.permissionService = permissionService;
+        this.adminAuditService = adminAuditService;
     }
 
     public McpServiceAccess getAccess(String serviceId) {
@@ -44,7 +49,10 @@ public class McpServiceAccessService {
     public McpServiceAccess rotateKey(String serviceId, String userId) {
         McpServicePO po = editable(serviceId);
         McpAccessKey.issue(po, userId);
-        return toAccess(serviceDAO.save(po));
+        McpServicePO saved = serviceDAO.save(po);
+        adminAuditService.record(AuditTargetType.MCP_SERVICE, saved.getId(), saved.getName(),
+            AuditAction.ROTATE_ACCESS_KEY, null, null);
+        return toAccess(saved);
     }
 
     /**

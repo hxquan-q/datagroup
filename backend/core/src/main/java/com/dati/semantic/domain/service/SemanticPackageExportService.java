@@ -24,7 +24,10 @@ import com.dati.mcp.repository.po.McpPrebuiltToolConfigPO;
 import com.dati.mcp.repository.po.McpPromptPO;
 import com.dati.mcp.repository.po.McpServiceDataScopePO;
 import com.dati.mcp.repository.po.McpServicePO;
+import com.dati.permission.domain.model.AuditAction;
+import com.dati.permission.domain.model.AuditTargetType;
 import com.dati.permission.domain.model.Permission;
+import com.dati.permission.domain.service.AdminAuditService;
 import com.dati.permission.domain.service.PermissionService;
 import com.dati.permission.domain.service.RowPolicyService;
 import com.dati.semantic.domain.model.SemanticPackage;
@@ -110,6 +113,7 @@ public class SemanticPackageExportService {
     private final McpPromptDAO prompts;
     private final PermissionService permissions;
     private final RowPolicyService rowPolicies;
+    private final AdminAuditService adminAuditService;
 
     /**
      * Requires EDIT on the data source. Subjects and MCP services the caller cannot view are left out, and so is
@@ -131,12 +135,15 @@ public class SemanticPackageExportService {
         Map<String, String> subjectNames = subjectList.stream()
             .collect(Collectors.toMap(BasePO::getId, SubjectPO::getName));
 
-        return new SemanticPackage(SemanticPackage.FORMAT, SemanticPackage.VERSION, Instant.now(),
-            PlatformVersion.CURRENT,
+        SemanticPackage semanticPackage = new SemanticPackage(SemanticPackage.FORMAT, SemanticPackage.VERSION,
+            Instant.now(), PlatformVersion.CURRENT,
             new DataSourceEntry(source.getName(), source.getDescription(), source.getType()),
             exportTables(dataSourceId, tableList),
             subjectList.stream().map(subject -> exportSubject(subject, tablesById)).toList(),
             exportServices(dataSourceId, subjectNames));
+        adminAuditService.recordInNewTransaction(AuditTargetType.DATA_SOURCE, source.getId(), source.getName(),
+            AuditAction.EXPORT, null, Map.of("format", semanticPackage.format()));
+        return semanticPackage;
     }
 
     private List<TableEntry> exportTables(String dataSourceId, List<TableInfoPO> tableList) {
