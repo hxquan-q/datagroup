@@ -52,11 +52,14 @@ public class HikariPoolManager {
     }
 
 
-    private static HikariConfig buildConfig(JdbcConnector jdbcConnector) {
+    static HikariConfig buildConfig(JdbcConnector jdbcConnector) {
         HikariConfig cfg = new HikariConfig();
         cfg.setJdbcUrl(jdbcConnector.jdbcUrl());
         cfg.setUsername(jdbcConnector.username());
         cfg.setPassword(jdbcConnector.password());
+        if (DbType.fromUrl(jdbcConnector.jdbcUrl()) == DbType.MARIADB) {
+            cfg.addDataSourceProperty("allowLocalInfile", "false");
+        }
         cfg.setMaximumPoolSize(10);
         cfg.setMinimumIdle(0);
         cfg.setConnectionTimeout(10_000);
@@ -65,12 +68,21 @@ public class HikariPoolManager {
         return cfg;
     }
 
+    private static void requireAllowedParameters(JdbcConnector jdbcConnector) {
+        DbType type = DbType.fromUrl(jdbcConnector.jdbcUrl());
+        if (type != null) {
+            JdbcUrl.requireAllowedParameters(jdbcConnector.jdbcUrl(), type);
+        }
+    }
+
     /**
      * Hikari config validation/driver loading failures (e.g. unparseable jdbcUrl, missing driver)
      * and pool initialization failures (auth/network) are converted to SQLException so callers can
-     * uniformly map them to 4xx business errors.
+     * uniformly map them to 4xx business errors. A URL carrying a disallowed connection parameter
+     * fails with {@code DS_CONNECTION_PARAMETER_NOT_ALLOWED} before the pool is created.
      */
     public static HikariDataSource getDataSource(JdbcConnector jdbcConnector) throws SQLException {
+        requireAllowedParameters(jdbcConnector);
         HikariDataSource existing = POOLS.get(jdbcConnector);
         if (existing != null) {
             return existing;
@@ -110,6 +122,7 @@ public class HikariPoolManager {
     }
 
     static HikariDataSource getQueryDataSource(String dataSourceId, JdbcConnector connector) throws SQLException {
+        requireAllowedParameters(connector);
         try {
             return QUERY_POOLS.get(new QueryPoolKey(dataSourceId, connector), key -> {
                 HikariConfig config = buildConfig(key.connector());

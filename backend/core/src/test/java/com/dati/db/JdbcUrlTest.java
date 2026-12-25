@@ -4,6 +4,8 @@ import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -51,6 +53,90 @@ class JdbcUrlTest {
                 .isEqualTo("default");
         assertThat(JdbcUrl.parse("jdbc:clickhouse:https://ch.example.com/db", DbType.CLICKHOUSE).port())
                 .isEqualTo(8123);
+    }
+
+    @Test
+    @DisplayName("accepts allowed parameters regardless of letter case")
+    void shouldAcceptAllowedParametersCaseInsensitively() {
+        JdbcUrl url = JdbcUrl.parse(
+                "jdbc:mysql://db.internal:3306/shop?USESSL=false&CharacterEncoding=utf8"
+                        + "&socketFactory=" + MySqlLoginSocketFactory.class.getName(),
+                DbType.MYSQL);
+
+        assertThat(url.host()).isEqualTo("db.internal");
+        assertThat(url.database()).isEqualTo("shop");
+    }
+
+    @Test
+    @DisplayName("accepts allowed parameters for every database type")
+    void shouldAcceptAllowedParametersForEachType() {
+        assertThat(JdbcUrl.parse(
+                "jdbc:mysql://127.0.0.1:3306/dati_metric_test?sslMode=DISABLED&allowPublicKeyRetrieval=true",
+                DbType.MYSQL).database()).isEqualTo("dati_metric_test");
+        assertThat(JdbcUrl.parse(
+                "jdbc:mariadb://localhost:3306/app?sslMode=verify-full&timezone=UTC&allowPublicKeyRetrieval=true",
+                DbType.MARIADB).database()).isEqualTo("app");
+        assertThat(JdbcUrl.parse(
+                "jdbc:postgresql://localhost:5432/app?sslmode=require&ApplicationName=app&reWriteBatchedInserts=true",
+                DbType.POSTGRESQL).database()).isEqualTo("app");
+        assertThat(JdbcUrl.parse(
+                "jdbc:clickhouse:https://ch.example.com:8443/default?connection_timeout=5000&use_time_zone=UTC",
+                DbType.CLICKHOUSE).database()).isEqualTo("default");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "jdbc:mysql://db.internal:3306/shop?allowLoadLocalInfile=true",
+        "jdbc:mysql://db.internal:3306/shop?autoDeserialize=true",
+        "jdbc:mysql://db.internal:3306/shop?sessionVariables=sql_mode=ANSI",
+        "jdbc:mysql://db.internal:3306/shop?allowMultiQueries=true",
+        "jdbc:mysql://db.internal:3306/shop?allow%4CoadLocalInfile=true",
+        "jdbc:mysql://db.internal:3306/shop?socketFactory=com.example.OtherFactory",
+        "jdbc:postgresql://db.internal:5432/shop?options=-c%20search_path=public"
+    })
+    @DisplayName("rejects parameters outside the allow list without echoing their values")
+    void shouldRejectDisallowedParameters(String jdbcUrl) {
+        assertThatThrownBy(() -> JdbcUrl.parse(jdbcUrl, typeOf(jdbcUrl)))
+                .isInstanceOf(DatiException.class)
+                .satisfies(e -> {
+                    assertThat(((DatiException) e).getCode())
+                            .isEqualTo(ErrorCode.DS_CONNECTION_PARAMETER_NOT_ALLOWED);
+                    assertThat(e.getMessage())
+                            .doesNotContain("true", "sql_mode", "com.example.OtherFactory", "search_path", "ANSI");
+                });
+    }
+
+    private static DbType typeOf(String jdbcUrl) {
+        return jdbcUrl.startsWith("jdbc:postgresql:") ? DbType.POSTGRESQL : DbType.MYSQL;
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "jdbc:mysql://(host=x,allowLoadLocalInfile=true),u@127.0.0.1:3306/db",
+        "jdbc:mysql://address=(host=h)(port=3306)(allowLoadLocalInfile=true)/db",
+        "jdbc:mysql://h1,h2/db",
+        "jdbc:postgresql://localhost:5432/db;options=x"
+    })
+    @DisplayName("rejects connection attributes written into the host section")
+    void shouldRejectAttributesInTheHostSection(String jdbcUrl) {
+        DbType type = jdbcUrl.startsWith("jdbc:postgresql:") ? DbType.POSTGRESQL : DbType.MYSQL;
+        assertThatThrownBy(() -> JdbcUrl.parse(jdbcUrl, type))
+                .isInstanceOf(DatiException.class)
+                .satisfies(e -> {
+                    assertThat(((DatiException) e).getCode())
+                            .isEqualTo(ErrorCode.DS_CONNECTION_PARAMETER_NOT_ALLOWED);
+                    assertThat(e.getMessage())
+                            .doesNotContain("allowLoadLocalInfile", "127.0.0.1", "h1", "h2", "options=x");
+                });
+    }
+
+    @Test
+    @DisplayName("accepts a URL with allowed parameters after embedded credentials")
+    void shouldAcceptAllowedParameterAfterUserInfo() {
+        JdbcUrl url = JdbcUrl.parse("jdbc:mysql://root:secret@db.internal:3307/shop?useSSL=false", DbType.MYSQL);
+
+        assertThat(url.host()).isEqualTo("db.internal");
+        assertThat(url.database()).isEqualTo("shop");
     }
 
     @Test

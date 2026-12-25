@@ -3,20 +3,60 @@ package com.dati.db;
 import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
 
+import java.util.Arrays;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
+
 /**
  * JDBC URL parsed into the endpoint pieces needed for pre-flight checks and user-facing messages.
- * Instances only exist for URLs that satisfy the selected {@link DbType}; parsing throws a
- * {@link DatiException} describing exactly what is wrong otherwise.
+ * Instances only exist for URLs that satisfy the selected {@link DbType} and carry only connection
+ * parameters from the allow list for that type; parsing throws a {@link DatiException} describing
+ * exactly what is wrong otherwise.
  */
 public record JdbcUrl(String raw, DbType type, String host, int port, String database) {
 
     private static final String SCHEME_SEPARATOR = "://";
+    private static final String SOCKET_FACTORY_PARAMETER = "socketfactory";
+    private static final String ALLOWED_SOCKET_FACTORY = MySqlLoginSocketFactory.class.getName();
+    private static final String[] HOST_ATTRIBUTE_CHARS = {"(", ")", "=", ","};
+
+    private static final Set<String> MYSQL_PARAMETERS = lowerCase(
+            "useSSL", "requireSSL", "verifyServerCertificate", "sslMode", "tlsVersions",
+            "allowPublicKeyRetrieval", "serverTimezone", "connectionTimeZone",
+            "forceConnectionTimeZoneToSession", "preserveInstants", "useUnicode", "characterEncoding",
+            "connectionCollation", "zeroDateTimeBehavior", "tinyInt1isBit", "yearIsDateType",
+            "connectTimeout", "socketTimeout", "tcpKeepAlive", "useCompression", "useInformationSchema",
+            "nullCatalogMeansCurrent", "cachePrepStmts", "prepStmtCacheSize", "prepStmtCacheSqlLimit",
+            "useServerPrepStmts", "rewriteBatchedStatements", "openTelemetry", "socketFactory");
+    private static final Set<String> MARIADB_PARAMETERS = lowerCase(
+            "sslMode", "useSsl", "connectTimeout", "socketTimeout", "tcpKeepAlive", "timezone",
+            "connectionTimeZone", "forceConnectionTimeZoneToSession", "preserveInstants", "useCompression",
+            "tinyInt1isBit", "yearIsDateType", "cachePrepStmts", "prepStmtCacheSize",
+            "useServerPrepStmts", "connectionCollation", "allowPublicKeyRetrieval");
+    private static final Set<String> POSTGRESQL_PARAMETERS = lowerCase(
+            "ssl", "sslmode", "currentSchema", "connectTimeout", "socketTimeout", "loginTimeout",
+            "tcpKeepAlive", "ApplicationName", "stringtype", "prepareThreshold",
+            "preparedStatementCacheQueries", "binaryTransfer", "reWriteBatchedInserts");
+    private static final Set<String> CLICKHOUSE_PARAMETERS = lowerCase(
+            "ssl", "ssl_mode", "compress", "connection_timeout", "socket_timeout",
+            "max_execution_time", "use_server_time_zone", "use_time_zone");
+
+    private static final Map<DbType, Set<String>> ALLOWED_PARAMETERS = Map.of(
+            DbType.MYSQL, MYSQL_PARAMETERS,
+            DbType.DORIS, MYSQL_PARAMETERS,
+            DbType.MARIADB, MARIADB_PARAMETERS,
+            DbType.POSTGRESQL, POSTGRESQL_PARAMETERS,
+            DbType.CLICKHOUSE, CLICKHOUSE_PARAMETERS);
 
     /**
      * Parses and validates {@code jdbcUrl} for {@code type}.
      *
      * @throws DatiException {@code DS_UNSUPPORTED_TYPE} for unknown types,
      *                       {@code DS_JDBC_TYPE_MISMATCH} when the prefix belongs to another database type,
+     *                       {@code DS_CONNECTION_PARAMETER_NOT_ALLOWED} when the URL carries an option
+     *                       that is not on the allow list or writes attributes into the host section,
      *                       {@code DS_INVALID_JDBC_URL} when the host or port is unusable,
      *                       {@code DS_DATABASE_NOT_SPECIFIED} when the URL has no database name
      */
@@ -29,6 +69,7 @@ public record JdbcUrl(String raw, DbType type, String host, int port, String dat
             throw new DatiException(ErrorCode.DS_JDBC_TYPE_MISMATCH,
                     type.getLabel(), type.primaryUrlPrefix(), redact(raw));
         }
+        requireAllowedParameters(raw, type);
 
         String normalized = normalize(raw);
         String remainder = normalized.substring(normalized.indexOf(SCHEME_SEPARATOR) + SCHEME_SEPARATOR.length());
@@ -46,6 +87,59 @@ public record JdbcUrl(String raw, DbType type, String host, int port, String dat
             throw new DatiException(ErrorCode.DS_DATABASE_NOT_SPECIFIED, type.getJdbcUrlTemplate());
         }
         return new JdbcUrl(raw, type, endpoint.host(), endpoint.port(), database);
+    }
+
+    /**
+     * Rejects a URL whose host section carries connection attributes and whose query string contains
+     * a parameter outside the allow list for {@code type}. Host-section checks run on the whole
+     * authority, before any {@code user@} prefix is stripped, so attributes cannot hide ahead of
+     * credentials. Error messages name the rejected option or character and never its value.
+     */
+    public static void requireAllowedParameters(String jdbcUrl, DbType type) {
+        String raw = jdbcUrl == null ? "" : jdbcUrl.trim();
+        if (raw.indexOf(';') >= 0) {
+            throw notAllowed(";");
+        }
+        int scheme = raw.indexOf(SCHEME_SEPARATOR);
+        if (scheme >= 0) {
+            String remainder = raw.substring(scheme + SCHEME_SEPARATOR.length());
+            int authorityEnd = indexOfAny(remainder, '/', '?');
+            String authority = authorityEnd < 0 ? remainder : remainder.substring(0, authorityEnd);
+            for (String disallowed : HOST_ATTRIBUTE_CHARS) {
+                if (authority.contains(disallowed)) {
+                    throw notAllowed(disallowed);
+                }
+            }
+        }
+        int queryStart = raw.indexOf('?');
+        if (queryStart < 0) {
+            return;
+        }
+        Set<String> allowed = ALLOWED_PARAMETERS.get(type);
+        for (String segment : raw.substring(queryStart + 1).split("&", -1)) {
+            int equals = segment.indexOf('=');
+            String name = equals >= 0 ? segment.substring(0, equals) : segment;
+            String key = name.toLowerCase(Locale.ROOT);
+            if (allowed == null || !allowed.contains(key)) {
+                throw notAllowed(name.isEmpty() ? "?" : name);
+            }
+            if (SOCKET_FACTORY_PARAMETER.equals(key)) {
+                String value = equals >= 0 ? segment.substring(equals + 1) : "";
+                if (!ALLOWED_SOCKET_FACTORY.equals(value)) {
+                    throw notAllowed(name);
+                }
+            }
+        }
+    }
+
+    private static DatiException notAllowed(String name) {
+        return new DatiException(ErrorCode.DS_CONNECTION_PARAMETER_NOT_ALLOWED, name);
+    }
+
+    private static Set<String> lowerCase(String... names) {
+        return Arrays.stream(names)
+                .map(name -> name.toLowerCase(Locale.ROOT))
+                .collect(Collectors.toUnmodifiableSet());
     }
 
     /** Parses a URL without throwing; returns {@code null} when it is not a valid URL for the type. */

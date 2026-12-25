@@ -73,6 +73,7 @@ public class DataSourceService {
      * saved values: a stored password is never used against an endpoint chosen by the request.
      */
     public boolean testConnection(DataSource dataSource, String existingId) {
+        permissionService.requireAdmin();
         detectDefaultSchema(resolveProbeTarget(dataSource, existingId));
         return true;
     }
@@ -102,6 +103,7 @@ public class DataSourceService {
      * 探测失败（连接异常、不支持的类型、探测结果为空）均转为 DatiException，且不落库。
      */
     public String addDataSource(DataSource dataSource) {
+        permissionService.requireAdmin();
         String schema = detectDefaultSchema(dataSource);
         DataSourcePO dataSourcePO = DSMapper.toDataSourcePO(dataSource);
         dataSourcePO.setDefaultSchema(schema);
@@ -116,6 +118,7 @@ public class DataSourceService {
      * 不加 @Transactional：探测涉及外部网络 I/O，不应包裹在元数据库事务中。
      */
     public void updateDataSource(String id, DataSource dataSource) {
+        permissionService.requireAdmin();
         DataSourcePO po = dataSourceDAO.findById(id)
                 .orElseThrow(() -> new DatiException(ErrorCode.DS_NOT_FOUND, id));
         permissionService.requireCurrentUser(ResourceType.DATA_SOURCE, id, Permission.EDIT, po.getCreatedBy());

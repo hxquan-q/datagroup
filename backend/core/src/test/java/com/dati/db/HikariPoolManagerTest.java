@@ -1,5 +1,8 @@
 package com.dati.db;
 
+import com.dati.base.exception.DatiException;
+import com.dati.base.exception.ErrorCode;
+import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.SQLExceptionOverride;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
@@ -8,6 +11,8 @@ import org.junit.jupiter.api.Test;
 import java.sql.SQLException;
 import java.sql.SQLTimeoutException;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -65,6 +70,44 @@ class HikariPoolManagerTest {
     @DisplayName("getDataSource - converts driver/URL validation failure to SQLException")
     void getDataSource_shouldWrapDriverLoadFailureAsSQLException() {
         assertThrows(SQLException.class, () -> HikariPoolManager.getDataSource(INVALID_URL_CONNECTOR));
+    }
+
+    @Test
+    @DisplayName("pools reject a stored URL with a disallowed parameter before opening any connection")
+    void poolsRejectStoredUrlWithDisallowedParameter() {
+        var connector = new JdbcConnector(
+                "jdbc:mysql://127.0.0.1:1/test_db?allowLoadLocalInfile=true", "root", "password");
+        try {
+            assertThatThrownBy(() -> HikariPoolManager.getDataSource(connector))
+                    .isInstanceOfSatisfying(DatiException.class, error ->
+                            assertThat(error.getCode()).isEqualTo(ErrorCode.DS_CONNECTION_PARAMETER_NOT_ALLOWED));
+            assertThatThrownBy(() -> HikariPoolManager.getQueryDataSource("disallowed-param", connector))
+                    .isInstanceOfSatisfying(DatiException.class, error ->
+                            assertThat(error.getCode()).isEqualTo(ErrorCode.DS_CONNECTION_PARAMETER_NOT_ALLOWED));
+        } finally {
+            HikariPoolManager.close(connector);
+        }
+    }
+
+    @Test
+    @DisplayName("pools still accept an H2 test URL that contains semicolon options")
+    void poolsAcceptH2UrlWithSemicolonOptions() throws SQLException {
+        var connector = new JdbcConnector(
+                "jdbc:h2:mem:allowed_h2_options;DB_CLOSE_DELAY=-1;MODE=MySQL", "sa", "");
+        try {
+            assertSame(HikariPoolManager.getDataSource(connector), HikariPoolManager.getDataSource(connector));
+        } finally {
+            HikariPoolManager.close(connector);
+        }
+    }
+
+    @Test
+    @DisplayName("MariaDB pool config disables LOCAL INFILE")
+    void mariaDbPoolConfigDisablesLocalInfile() {
+        HikariConfig config = HikariPoolManager.buildConfig(
+                new JdbcConnector("jdbc:mariadb://127.0.0.1:3306/test_db", "root", "password"));
+
+        assertEquals("false", config.getDataSourceProperties().getProperty("allowLocalInfile"));
     }
 
     @Test

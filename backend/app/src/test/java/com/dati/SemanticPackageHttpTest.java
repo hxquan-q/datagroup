@@ -104,7 +104,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /** Exporting a data source as a semantic package and importing it back, against the real metadata database. */
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:semantic-package;MODE=MySQL;DB_CLOSE_DELAY=-1")
+@SpringBootTest(properties = {
+    "spring.datasource.url=jdbc:h2:mem:semantic-package;MODE=MySQL;DB_CLOSE_DELAY=-1",
+    "auth.admin-users=admin,package-owner"
+})
 @AutoConfigureMockMvc(print = MockMvcPrint.NONE)
 @ActiveProfiles("test")
 class SemanticPackageHttpTest {
@@ -548,7 +551,8 @@ class SemanticPackageHttpTest {
             body(exported, existing(source.dataSourceId()), "0".repeat(64)), null).andExpect(status().isForbidden());
 
         post(outsider, "/v1/semantic-packages/preview", body(exported, newTarget("MES outsider"), null), null)
-            .andExpect(status().isOk());
+            .andExpect(status().isForbidden())
+            .andExpect(jsonPath("$.code").value("PM001"));
         jdbc.update("update resource_acl set permission = 'EDIT' where resource_id = ? and principal_id = ?",
             source.dataSourceId(), outsiderId);
         http.perform(get("/v1/data-sources/" + source.dataSourceId() + "/semantic-package")

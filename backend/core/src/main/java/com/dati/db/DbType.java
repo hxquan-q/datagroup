@@ -43,4 +43,17 @@ public enum DbType {
         String lowerCaseUrl = jdbcUrl.toLowerCase(Locale.ROOT);
         return urlPrefixes.stream().anyMatch(lowerCaseUrl::startsWith);
     }
+
+    /** Returns the type whose URL prefix matches {@code jdbcUrl}, or null when no supported type does. */
+    static DbType fromUrl(String jdbcUrl) {
+        if (jdbcUrl == null) {
+            return null;
+        }
+        for (DbType type : values()) {
+            if (type.supported && type.acceptsUrl(jdbcUrl)) {
+                return type;
+            }
+        }
+        return null;
+    }
 }

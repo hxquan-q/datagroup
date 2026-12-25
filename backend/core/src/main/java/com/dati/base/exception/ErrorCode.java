@@ -39,6 +39,7 @@ public enum ErrorCode {
     DS_PASSWORD_REQUIRED_FOR_UPDATE("DS021", 400, "The connection details changed. Re-enter the password to save the new connection."),
     DS_SESSION_FAILED("DS022", 400, "The server accepted the TCP connection but the JDBC session failed. Check the proxy, SSL and driver settings."),
     DS_DESCRIBE_TIMEOUT("DS023", 504, "Connected to {0}, but reading the table structure took longer than {1} seconds. The database or the network to it responds too slowly; try again later."),
+    DS_CONNECTION_PARAMETER_NOT_ALLOWED("DS024", 400, "The JDBC URL contains a disallowed connection parameter: {0}"),
 
     // ── Semantic module (SM) ─────────────────────────────
 

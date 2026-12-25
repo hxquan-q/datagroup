@@ -362,6 +362,39 @@ class DataSourceServiceTest {
     }
 
     @Test
+    @DisplayName("Test connection - non-admin is rejected before probing or loading a stored source")
+    void testConnection_requiresAdmin() {
+        doThrow(new DatiException(ErrorCode.PERMISSION_DENIED)).when(permissionService).requireAdmin();
+
+        DatiException ex = assertThrows(DatiException.class,
+                () -> dataSourceService.testConnection(testDataSource, TestFixtures.TEST_DATASOURCE_ID));
+        assertThat(ex.getCode()).isEqualTo(ErrorCode.PERMISSION_DENIED);
+        verifyNoInteractions(dataSourceDAO, jdbcMetaService);
+    }
+
+    @Test
+    @DisplayName("Add data source - non-admin is rejected before probing")
+    void addDataSource_requiresAdmin() {
+        doThrow(new DatiException(ErrorCode.PERMISSION_DENIED)).when(permissionService).requireAdmin();
+
+        DatiException ex = assertThrows(DatiException.class,
+                () -> dataSourceService.addDataSource(testDataSource));
+        assertThat(ex.getCode()).isEqualTo(ErrorCode.PERMISSION_DENIED);
+        verifyNoInteractions(dataSourceDAO, jdbcMetaService);
+    }
+
+    @Test
+    @DisplayName("Update data source - non-admin is rejected before loading the target")
+    void updateDataSource_requiresAdmin() {
+        doThrow(new DatiException(ErrorCode.PERMISSION_DENIED)).when(permissionService).requireAdmin();
+
+        DatiException ex = assertThrows(DatiException.class,
+                () -> dataSourceService.updateDataSource(TestFixtures.TEST_DATASOURCE_ID, testDataSource));
+        assertThat(ex.getCode()).isEqualTo(ErrorCode.PERMISSION_DENIED);
+        verifyNoInteractions(dataSourceDAO);
+    }
+
+    @Test
     @DisplayName("Update data source - denies without EDIT permission")
     void updateDataSource_requiresEditPermission() {
         DataSourcePO other = TestFixtures.createTestDataSourcePO();

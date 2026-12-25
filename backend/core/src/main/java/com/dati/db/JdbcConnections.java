@@ -109,6 +109,9 @@ public final class JdbcConnections {
         properties.setProperty("user", connector.username() == null ? "" : connector.username());
         properties.setProperty("password", connector.password() == null ? "" : connector.password());
         applyConnectTimeout(properties, connector.jdbcUrl(), url.type());
+        if (url.type() == DbType.MARIADB) {
+            properties.setProperty("allowLocalInfile", "false");
+        }
         return DriverManager.getConnection(connector.jdbcUrl(), properties);
     }
 

@@ -83,6 +83,13 @@ docker compose up -d --build
 3. **Public Access Control**
    - Only sign-in is possible: no self-registration or guest access exists. The initial administrator uses `ADMIN_PASSWORD`; change it if the deployment is reachable beyond your trusted network.
 
+4. **Data Source Connection Parameters**
+   - Testing, creating and editing a data source requires a global administrator. The JDBC URL must use a supported database prefix and only the parameters on the allow list for that type. Parameter names are matched case-insensitively without URL decoding; attributes written in the host section (`(host=...)`, `address=(...)`), multiple hosts and semicolon options are rejected with `400 DS024` ("The JDBC URL contains a disallowed connection parameter: <name>"), and the message never echoes a parameter value.
+   - MySQL / Doris: `useSSL`, `requireSSL`, `verifyServerCertificate`, `sslMode`, `tlsVersions`, `allowPublicKeyRetrieval`, `serverTimezone`, `connectionTimeZone`, `forceConnectionTimeZoneToSession`, `preserveInstants`, `useUnicode`, `characterEncoding`, `connectionCollation`, `zeroDateTimeBehavior`, `tinyInt1isBit`, `yearIsDateType`, `connectTimeout`, `socketTimeout`, `tcpKeepAlive`, `useCompression`, `useInformationSchema`, `nullCatalogMeansCurrent`, `cachePrepStmts`, `prepStmtCacheSize`, `prepStmtCacheSqlLimit`, `useServerPrepStmts`, `rewriteBatchedStatements`, `openTelemetry`; `socketFactory` is accepted only with the value `com.dati.db.MySqlLoginSocketFactory`.
+   - MariaDB: `sslMode`, `useSsl`, `connectTimeout`, `socketTimeout`, `tcpKeepAlive`, `timezone`, `connectionTimeZone`, `forceConnectionTimeZoneToSession`, `preserveInstants`, `useCompression`, `tinyInt1isBit`, `yearIsDateType`, `cachePrepStmts`, `prepStmtCacheSize`, `useServerPrepStmts`, `connectionCollation`, `allowPublicKeyRetrieval`. LOCAL INFILE is always disabled on MariaDB connections.
+   - PostgreSQL: `ssl`, `sslmode`, `currentSchema`, `connectTimeout`, `socketTimeout`, `loginTimeout`, `tcpKeepAlive`, `ApplicationName`, `stringtype`, `prepareThreshold`, `preparedStatementCacheQueries`, `binaryTransfer`, `reWriteBatchedInserts`.
+   - ClickHouse: `ssl`, `ssl_mode`, `compress`, `connection_timeout`, `socket_timeout`, `max_execution_time`, `use_server_time_zone`, `use_time_zone`.
+
 ---
 
 ## Optional Embedded H2

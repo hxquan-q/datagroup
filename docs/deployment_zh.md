@@ -121,6 +121,13 @@ docker compose up -d --build
 
    服务端自检只探测管理员已保存的对外地址，支持回环和局域网地址，但会拦截链路本地地址、云元数据地址及其他受限地址。自检不发送凭据、不跟随跳转；收到 `401` 只表示 HTTP 路径可达。正式验收应从部署目标网络使用服务密钥调用 MCP。
 
+5. **数据源连接参数**
+   - 测试连接、新建和修改数据源仅管理员可操作。JDBC URL 必须使用受支持的数据库前缀，并且只包含该数据库类型的放行参数。参数名不区分大小写、按原文（不做 URL 解码）比对；主机段写属性（`(host=...)`、`address=(...)`）、多主机和分号选项会被拒绝，返回 `400 DS024`（“JDBC URL 包含不允许的连接参数：<名称>”），消息不返回参数值。
+   - MySQL / Doris：`useSSL`、`requireSSL`、`verifyServerCertificate`、`sslMode`、`tlsVersions`、`allowPublicKeyRetrieval`、`serverTimezone`、`connectionTimeZone`、`forceConnectionTimeZoneToSession`、`preserveInstants`、`useUnicode`、`characterEncoding`、`connectionCollation`、`zeroDateTimeBehavior`、`tinyInt1isBit`、`yearIsDateType`、`connectTimeout`、`socketTimeout`、`tcpKeepAlive`、`useCompression`、`useInformationSchema`、`nullCatalogMeansCurrent`、`cachePrepStmts`、`prepStmtCacheSize`、`prepStmtCacheSqlLimit`、`useServerPrepStmts`、`rewriteBatchedStatements`、`openTelemetry`；`socketFactory` 只接受 `com.dati.db.MySqlLoginSocketFactory`。
+   - MariaDB：`sslMode`、`useSsl`、`connectTimeout`、`socketTimeout`、`tcpKeepAlive`、`timezone`、`connectionTimeZone`、`forceConnectionTimeZoneToSession`、`preserveInstants`、`useCompression`、`tinyInt1isBit`、`yearIsDateType`、`cachePrepStmts`、`prepStmtCacheSize`、`useServerPrepStmts`、`connectionCollation`、`allowPublicKeyRetrieval`。MariaDB 连接始终关闭 LOCAL INFILE。
+   - PostgreSQL：`ssl`、`sslmode`、`currentSchema`、`connectTimeout`、`socketTimeout`、`loginTimeout`、`tcpKeepAlive`、`ApplicationName`、`stringtype`、`prepareThreshold`、`preparedStatementCacheQueries`、`binaryTransfer`、`reWriteBatchedInserts`。
+   - ClickHouse：`ssl`、`ssl_mode`、`compress`、`connection_timeout`、`socket_timeout`、`max_execution_time`、`use_server_time_zone`、`use_time_zone`。
+
 ---
 
 ## 可选嵌入式 H2
