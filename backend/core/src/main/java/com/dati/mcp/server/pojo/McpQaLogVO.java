@@ -21,6 +21,8 @@ public class McpQaLogVO {
 
     private String clientApp;
 
+    private String clientVersion;
+
     private String userAgent;
 
     private String question;

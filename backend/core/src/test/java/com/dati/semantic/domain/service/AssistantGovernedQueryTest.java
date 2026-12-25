@@ -44,7 +44,7 @@ class AssistantGovernedQueryTest {
     private final PublishedToolDispatcher tools = mock(PublishedToolDispatcher.class);
     private final PermissionService permissions = mock(PermissionService.class);
     private final AssistantGovernedQuery query = new AssistantGovernedQuery(services, snapshots, tools, permissions,
-        new com.dati.mcp.audit.McpAuditTrail(null, 30));
+        new com.dati.mcp.audit.McpAuditTrail(null, new com.dati.mcp.audit.LogSpool("target/test-spool"), 30));
 
     @Test
     void anUnpublishedServiceReportsTheMissingSnapshot() {

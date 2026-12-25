@@ -57,7 +57,7 @@ class PlaygroundChatServiceTest {
         when(toolExecutor.getToolType()).thenReturn(McpToolType.SEARCH_METADATA);
         dispatcher = new PublishedToolDispatcher(snapshotToolResolver, parameterBinder, List.of(toolExecutor));
         service = new PlaygroundChatService(clientFactory, mcpServiceDAO, snapshots, toolDefinitionConverter,
-            dispatcher, permissionService, new com.dati.mcp.audit.McpAuditTrail(null, 30),
+            dispatcher, permissionService, new com.dati.mcp.audit.McpAuditTrail(null, new com.dati.mcp.audit.LogSpool("target/test-spool"), 30),
             instructions);
 
         servicePO = TestFixtures.createTestMcpServicePO();

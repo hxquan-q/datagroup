@@ -1,7 +1,8 @@
 package com.dati.mcp.audit;
 
+import com.dati.common.ColumnText;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.dao.DataAccessException;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
@@ -13,37 +14,80 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import java.sql.Timestamp;
 import java.time.Instant;
-import java.util.List;
 import java.util.ArrayList;
+import java.util.List;
 
 @Repository
 @Slf4j
 public class McpAuditStore {
+    private static final int REPLAY_BATCH_SIZE = 256;
+
     private final JdbcTemplate jdbc;
     private final TransactionTemplate writes;
+    private final LogSpool spool;
 
-    public McpAuditStore(JdbcTemplate jdbc, PlatformTransactionManager transactions) {
+    public McpAuditStore(JdbcTemplate jdbc, PlatformTransactionManager transactions, LogSpool spool) {
         this.jdbc = jdbc;
         this.writes = new TransactionTemplate(transactions);
         writes.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        this.spool = spool;
     }
 
     void insert(List<McpAuditEvent> rows) {
+        if (rows.isEmpty()) {
+            replayPending();
+            return;
+        }
+        List<McpAuditEvent> unwritten = write(rows);
+        if (!unwritten.isEmpty()) {
+            spool.append(LogSpool.AUDIT, unwritten);
+            log.warn("Spooled {} MCP audit records because the database is unavailable", unwritten.size());
+            return;
+        }
+        replayPending();
+    }
+
+    private void replayPending() {
+        spool.replay(LogSpool.AUDIT, McpAuditEvent.class, REPLAY_BATCH_SIZE, this::write);
+    }
+
+    /**
+     * Writes one batch, falling back to single-row writes when the batch was refused. Rows the database
+     * refuses on their own are appended to the rejected file. Returns rows left unwritten because the
+     * database was unreachable.
+     */
+    private List<McpAuditEvent> write(List<McpAuditEvent> rows) {
         try {
             writes.executeWithoutResult(status -> insertBatch(rows));
-        } catch (DataAccessException e) {
-            int dropped = 0;
-            for (var row : rows) {
-                try {
-                    writes.executeWithoutResult(status -> insertBatch(List.of(row)));
-                } catch (DataAccessException badRow) {
-                    dropped++;
-                }
+            return List.of();
+        } catch (RuntimeException e) {
+            if (LogSpool.databaseUnavailable(e)) {
+                return rows;
             }
-            if (dropped > 0) {
-                log.warn("Dropped {} of {} MCP audit records after retrying a rejected batch", dropped, rows.size());
+            return retryRows(rows);
+        }
+    }
+
+    private List<McpAuditEvent> retryRows(List<McpAuditEvent> rows) {
+        List<McpAuditEvent> rejected = new ArrayList<>();
+        for (int i = 0; i < rows.size(); i++) {
+            McpAuditEvent row = rows.get(i);
+            try {
+                writes.executeWithoutResult(status -> insertBatch(List.of(row)));
+            } catch (DuplicateKeyException alreadyWritten) {
+                // The row reached the table before an interrupted replay; its fixed id makes replay idempotent.
+            } catch (RuntimeException e) {
+                if (LogSpool.databaseUnavailable(e)) {
+                    return rows.subList(i, rows.size());
+                }
+                rejected.add(row);
             }
         }
+        if (!rejected.isEmpty()) {
+            spool.reject(LogSpool.AUDIT, rejected);
+            log.error("Rejected {} of {} MCP audit records after retrying each row", rejected.size(), rows.size());
+        }
+        return List.of();
     }
 
     private void insertBatch(List<McpAuditEvent> rows) {
@@ -54,60 +98,35 @@ public class McpAuditStore {
                 arguments, error_message, client_ip, peer_ip)
             values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """, rows, rows.size(), (ps, row) -> {
-                ps.setString(1, normalize(row.id(), 36));
-                ps.setString(2, normalize(row.traceId(), 64));
-                ps.setString(3, normalize(row.serviceId(), 36));
-                ps.setString(4, normalize(row.subjectId(), 36));
-                ps.setString(5, normalize(row.principalType(), 16));
-                ps.setString(6, normalize(row.principalId(), 128));
-                ps.setString(7, normalize(row.channel(), 24));
+                ps.setString(1, ColumnText.fit(row.id(), 36));
+                ps.setString(2, ColumnText.fit(row.traceId(), 64));
+                ps.setString(3, ColumnText.fit(row.serviceId(), 36));
+                ps.setString(4, ColumnText.fit(row.subjectId(), 36));
+                ps.setString(5, ColumnText.fit(row.principalType(), 16));
+                ps.setString(6, ColumnText.fit(row.principalId(), 128));
+                ps.setString(7, ColumnText.fit(row.channel(), 24));
                 ps.setObject(8, row.snapshotVersion(), java.sql.Types.INTEGER);
                 ps.setString(9, toolName(row.toolName()));
-                ps.setString(10, normalize(row.generatedSql(), 8192));
+                ps.setString(10, ColumnText.fit(row.generatedSql(), 8192));
                 ps.setLong(11, row.durationMs());
                 ps.setObject(12, row.scannedRows(), java.sql.Types.BIGINT);
                 ps.setObject(13, row.returnedRows(), java.sql.Types.BIGINT);
                 ps.setBoolean(14, row.truncated());
-                ps.setString(15, normalize(row.cacheLevel(), 8));
-                ps.setString(16, normalize(row.guardrailStatus(), 64));
-                ps.setString(17, normalize(row.guardrailReason(), 512));
-                ps.setString(18, normalize(row.status(), 16));
-                ps.setString(19, normalize(row.errorCode(), 64));
+                ps.setString(15, ColumnText.fit(row.cacheLevel(), 8));
+                ps.setString(16, ColumnText.fit(row.guardrailStatus(), 64));
+                ps.setString(17, ColumnText.fit(row.guardrailReason(), 512));
+                ps.setString(18, ColumnText.fit(row.status(), 16));
+                ps.setString(19, ColumnText.fit(row.errorCode(), 64));
                 ps.setTimestamp(20, Timestamp.from(row.createdAt()));
-                ps.setString(21, normalize(row.arguments(), 8192));
-                ps.setString(22, normalize(row.errorMessage(), 1024));
-                ps.setString(23, normalize(row.clientIp(), 45));
-                ps.setString(24, normalize(row.peerIp(), 45));
+                ps.setString(21, ColumnText.fit(row.arguments(), 8192));
+                ps.setString(22, ColumnText.fit(row.errorMessage(), 1024));
+                ps.setString(23, ColumnText.fit(row.clientIp(), 45));
+                ps.setString(24, ColumnText.fit(row.peerIp(), 45));
             });
     }
 
     static String toolName(String name) {
-        return normalize(name, 128, true);
-    }
-
-    private static String normalize(String value, int limit) {
-        return normalize(value, limit, false);
-    }
-
-    private static String normalize(String value, int limit, boolean stripControls) {
-        if (value == null) {
-            return null;
-        }
-        var normalized = new StringBuilder(Math.min(value.length(), limit));
-        for (int offset = 0; offset < value.length() && normalized.length() < limit;) {
-            int codePoint = value.codePointAt(offset);
-            int chars = Character.charCount(codePoint);
-            offset += chars;
-            if (codePoint == 0 || (stripControls && Character.isISOControl(codePoint))
-                || (codePoint >= Character.MIN_SURROGATE && codePoint <= Character.MAX_SURROGATE)) {
-                continue;
-            }
-            if (normalized.length() + chars > limit) {
-                break;
-            }
-            normalized.appendCodePoint(codePoint);
-        }
-        return normalized.toString();
+        return ColumnText.fitWithoutControls(name, 128);
     }
 
     void deleteBefore(Instant cutoff) {

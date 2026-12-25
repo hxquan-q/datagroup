@@ -23,6 +23,8 @@ public class McpInvocationLogVO {
 
     private String clientApp;
 
+    private String clientVersion;
+
     private Boolean success;
 
     private Long durationMs;

@@ -50,6 +50,9 @@ logs/
 *.mv.db
 *.trace.db
 
+# Log spool files written by the default local run configuration
+**/db/log-spool/
+
 # Local env secrets (template: .env.example)
 .env
 .env.local

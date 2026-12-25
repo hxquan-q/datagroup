@@ -216,7 +216,7 @@ class ChatFeedbackScopeWorkflowIntegrationTest {
     @DisplayName("VIEW-only users still read ordinary external QA logs without an edit scope")
     void viewOnlyExternalLogIsNotRestricted() {
         grant(viewer.getId(), Permission.VIEW);
-        var external = qaLogService.record(serviceId, 1, "10.0.0.1", "10.0.0.1", "Cursor", "Cursor/1.0",
+        var external = qaLogService.record(serviceId, 1, "10.0.0.1", "10.0.0.1", "Cursor", null, "Cursor/1.0",
             new ReportQuerySessionArgs("External question", "External answer", "Cursor", "answered",
                 "missing metric definition"));
         var feedback = feedbackLog("SECRET_QUESTION_THREE");

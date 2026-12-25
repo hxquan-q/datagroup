@@ -39,6 +39,7 @@ export interface McpQaLogVO {
   snapshot_version?: number | null;
   client_ip?: string | null;
   client_app?: string | null;
+  client_version?: string | null;
   user_agent?: string | null;
   question: string;
   answer_summary: string;

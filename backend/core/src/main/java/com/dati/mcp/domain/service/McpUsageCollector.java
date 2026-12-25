@@ -1,5 +1,7 @@
 package com.dati.mcp.domain.service;
 
+import com.dati.common.ColumnText;
+import com.dati.mcp.audit.LogSpool;
 import com.dati.mcp.repository.dao.McpInvocationLogDAO;
 import com.dati.mcp.repository.dao.McpUsageDailyStatDAO;
 import com.dati.mcp.repository.po.McpInvocationLogPO;
@@ -14,8 +16,10 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
@@ -25,6 +29,8 @@ import java.util.concurrent.atomic.LongAdder;
  * High-performance in-memory micro-batch collector for MCP usage statistics.
  * Request path performs lock-free atomic in-memory aggregation and log queuing (< 0.1ms).
  * Background scheduled task periodically flushes buffered logs and increments daily statistics in batches.
+ * Records that cannot reach the database, including those queued while the in-memory queue is full, go to
+ * the on-disk spool and are replayed once a later write succeeds.
  */
 @Slf4j
 @Component
@@ -33,13 +39,24 @@ public class McpUsageCollector {
     private static final int MAX_QUEUE_CAPACITY = 10000;
     private static final int MAX_ERROR_LENGTH = 500;
     private static final int MAX_EVIDENCE_LENGTH = 60000;
+    private static final int MAX_SERVICE_ID_LENGTH = 64;
+    private static final int MAX_METHOD_LENGTH = 32;
+    private static final int MAX_TOOL_NAME_LENGTH = 128;
+    private static final int MAX_CALLER_ID_LENGTH = 64;
+    private static final int MAX_CALLER_NAME_LENGTH = 64;
+    private static final int MAX_ADDRESS_LENGTH = 45;
+    private static final int MAX_CLIENT_APP_LENGTH = 128;
+    private static final int MAX_CLIENT_VERSION_LENGTH = 64;
+    private static final int MAX_METRIC_CODE_LENGTH = 128;
 
     private final McpInvocationLogDAO logDAO;
     private final McpUsageDailyStatDAO dailyStatDAO;
+    private final LogSpool spool;
     private final boolean enabled;
     private final int batchSize;
 
     private final ConcurrentLinkedQueue<McpInvocationLogPO> logQueue = new ConcurrentLinkedQueue<>();
+    private final Semaphore queueCapacity = new Semaphore(MAX_QUEUE_CAPACITY);
     private final ConcurrentHashMap<StatKey, StatAccumulator> accumulators = new ConcurrentHashMap<>();
     private final AtomicBoolean flushing = new AtomicBoolean(false);
 
@@ -89,19 +106,14 @@ public class McpUsageCollector {
     public record DeltaSnapshot(long total, long success, long failed, long duration, long maxDuration) {
     }
 
-    private static String truncate(String value, int max) {
-        if (value == null) {
-            return null;
-        }
-        return value.length() > max ? value.substring(0, max) : value;
-    }
-
     public McpUsageCollector(McpInvocationLogDAO logDAO,
                              McpUsageDailyStatDAO dailyStatDAO,
+                             LogSpool spool,
                              @Value("${dati.mcp.stats.enabled:true}") boolean enabled,
                              @Value("${dati.mcp.stats.batch-size:100}") int batchSize) {
         this.logDAO = logDAO;
         this.dailyStatDAO = dailyStatDAO;
+        this.spool = spool;
         this.enabled = enabled;
         this.batchSize = batchSize;
     }
@@ -109,60 +121,64 @@ public class McpUsageCollector {
     public void record(String serviceId, String method, String toolName,
                        String callerId, String callerName, String clientIp, String peerIp,
                        boolean success, long durationMs, String errorMessage) {
-        record(serviceId, method, toolName, callerId, callerName, clientIp, peerIp, null,
+        record(serviceId, method, toolName, callerId, callerName, clientIp, peerIp, null, null,
             success, durationMs, errorMessage, null, null, null, null);
     }
 
     /**
      * Buffers one invocation and adds it to the day's counters.
      *
-     * @param clientIp  the caller's address, checked against the allowlist and shown as the service's last caller
-     * @param peerIp    the connection peer address; differs from clientIp when a registered proxy forwarded the call
-     * @param clientApp the calling application's name, resolved from the endpoint handshake or its user agent
+     * @param clientIp      the caller's address, checked against the allowlist and shown as the service's last caller
+     * @param peerIp        the connection peer address; differs from clientIp when a registered proxy forwarded the call
+     * @param clientApp     the calling application's name, resolved from the endpoint handshake or its user agent
+     * @param clientVersion the calling application's version reported during the initialize handshake
      */
     public void record(String serviceId, String method, String toolName,
                        String callerId, String callerName, String clientIp, String peerIp, String clientApp,
-                       boolean success, long durationMs, String errorMessage,
+                       String clientVersion, boolean success, long durationMs, String errorMessage,
                        String requestParams, String executedSql, String metricCode, Integer rowCount) {
         if (!enabled || serviceId == null) {
             return;
         }
 
         try {
-            String safeToolName = toolName == null ? "" : toolName;
+            String fittedServiceId = ColumnText.fit(serviceId, MAX_SERVICE_ID_LENGTH);
+            String safeToolName = ColumnText.fit(toolName == null ? "" : toolName, MAX_TOOL_NAME_LENGTH);
             String statDate = LocalDate.now().toString();
 
             // 1. Accumulate in-memory counters (nanosecond-level lock-free CAS)
-            StatKey key = new StatKey(serviceId, safeToolName, statDate);
+            StatKey key = new StatKey(fittedServiceId, safeToolName, statDate);
             accumulators.computeIfAbsent(key, k -> new StatAccumulator()).record(success, durationMs);
 
             // 2. Buffer raw invocation log
-            if (logQueue.size() < MAX_QUEUE_CAPACITY) {
-                McpInvocationLogPO po = new McpInvocationLogPO();
-                po.setCreatedAt(Instant.now());
-                po.setServiceId(serviceId);
-                po.setMethod(method != null ? method : "");
-                po.setToolName(safeToolName);
-                po.setCallerId(callerId);
-                po.setCallerName(callerName);
-                po.setClientIp(clientIp);
-                po.setPeerIp(peerIp);
-                po.setClientApp(clientApp);
-                po.setSuccess(success);
-                po.setDurationMs(durationMs);
-                po.setStatDate(statDate);
-                if (errorMessage != null && !errorMessage.isBlank()) {
-                    po.setErrorMessage(errorMessage.length() > MAX_ERROR_LENGTH
-                        ? errorMessage.substring(0, MAX_ERROR_LENGTH)
-                        : errorMessage);
-                }
-                po.setRequestParams(truncate(requestParams, MAX_EVIDENCE_LENGTH));
-                po.setExecutedSql(truncate(executedSql, MAX_EVIDENCE_LENGTH));
-                po.setMetricCode(truncate(metricCode, 128));
-                po.setRowCount(rowCount);
+            McpInvocationLogPO po = new McpInvocationLogPO();
+            po.setId(UUID.randomUUID().toString());
+            po.setCreatedAt(Instant.now());
+            po.setServiceId(fittedServiceId);
+            po.setMethod(ColumnText.fit(method != null ? method : "", MAX_METHOD_LENGTH));
+            po.setToolName(safeToolName);
+            po.setCallerId(ColumnText.fit(callerId, MAX_CALLER_ID_LENGTH));
+            po.setCallerName(ColumnText.fit(callerName, MAX_CALLER_NAME_LENGTH));
+            po.setClientIp(ColumnText.fit(clientIp, MAX_ADDRESS_LENGTH));
+            po.setPeerIp(ColumnText.fit(peerIp, MAX_ADDRESS_LENGTH));
+            po.setClientApp(ColumnText.fit(clientApp, MAX_CLIENT_APP_LENGTH));
+            po.setClientVersion(ColumnText.fit(clientVersion, MAX_CLIENT_VERSION_LENGTH));
+            po.setSuccess(success);
+            po.setDurationMs(durationMs);
+            po.setStatDate(statDate);
+            if (errorMessage != null && !errorMessage.isBlank()) {
+                po.setErrorMessage(ColumnText.fit(errorMessage, MAX_ERROR_LENGTH));
+            }
+            po.setRequestParams(ColumnText.fit(requestParams, MAX_EVIDENCE_LENGTH));
+            po.setExecutedSql(ColumnText.fit(executedSql, MAX_EVIDENCE_LENGTH));
+            po.setMetricCode(ColumnText.fit(metricCode, MAX_METRIC_CODE_LENGTH));
+            po.setRowCount(rowCount);
+
+            if (queueCapacity.tryAcquire()) {
                 logQueue.offer(po);
             } else {
-                log.warn("MCP usage log queue is full, dropping detailed log for service {}", serviceId);
+                spool.append(LogSpool.INVOCATION, List.of(po));
+                log.warn("MCP usage log queue is full; spooled the log of service {}", fittedServiceId);
             }
 
             // 3. Eager flush if batch size threshold is reached
@@ -190,21 +206,88 @@ public class McpUsageCollector {
     }
 
     private void flushLogs() {
-        if (logQueue.isEmpty()) {
+        boolean databaseDown = false;
+        try {
+            List<McpInvocationLogPO> batch = new ArrayList<>(batchSize);
+            McpInvocationLogPO item;
+            while ((item = logQueue.poll()) != null) {
+                queueCapacity.release();
+                batch.add(item);
+                if (batch.size() >= batchSize) {
+                    databaseDown = writeLive(batch, databaseDown);
+                    batch.clear();
+                }
+            }
+            if (!batch.isEmpty()) {
+                databaseDown = writeLive(batch, databaseDown);
+            }
+        } catch (RuntimeException e) {
+            log.error("Failed to flush MCP usage logs: {}", e.getMessage(), e);
             return;
         }
-        List<McpInvocationLogPO> batch = new ArrayList<>(batchSize);
-        McpInvocationLogPO item;
-        while ((item = logQueue.poll()) != null) {
-            batch.add(item);
-            if (batch.size() >= batchSize) {
-                logDAO.saveAll(batch);
-                batch.clear();
+        if (!databaseDown) {
+            replaySpool();
+        }
+    }
+
+    /** Writes one drained batch, or spools it when the database was already unavailable in this flush. */
+    private boolean writeLive(List<McpInvocationLogPO> batch, boolean databaseDown) {
+        if (databaseDown) {
+            spool.append(LogSpool.INVOCATION, batch);
+            return true;
+        }
+        List<McpInvocationLogPO> unwritten = write(batch);
+        if (!unwritten.isEmpty()) {
+            spool.append(LogSpool.INVOCATION, unwritten);
+            log.warn("Spooled {} MCP invocation logs because the database is unavailable", unwritten.size());
+            return true;
+        }
+        return false;
+    }
+
+    private void replaySpool() {
+        try {
+            spool.replay(LogSpool.INVOCATION, McpInvocationLogPO.class, batchSize, this::write);
+        } catch (RuntimeException e) {
+            log.warn("Could not replay spooled MCP invocation logs: {}", e.getMessage());
+        }
+    }
+
+    /**
+     * Writes one batch, falling back to single-row writes when the batch was refused. Rows the database
+     * refuses on their own go to the rejected file. Returns rows left unwritten because the database was
+     * unreachable.
+     */
+    private List<McpInvocationLogPO> write(List<McpInvocationLogPO> rows) {
+        try {
+            logDAO.saveAll(rows);
+            return List.of();
+        } catch (RuntimeException e) {
+            if (LogSpool.databaseUnavailable(e)) {
+                return rows;
+            }
+            return retryRows(rows);
+        }
+    }
+
+    private List<McpInvocationLogPO> retryRows(List<McpInvocationLogPO> rows) {
+        List<McpInvocationLogPO> rejected = new ArrayList<>();
+        for (int i = 0; i < rows.size(); i++) {
+            McpInvocationLogPO row = rows.get(i);
+            try {
+                logDAO.saveAll(List.of(row));
+            } catch (RuntimeException e) {
+                if (LogSpool.databaseUnavailable(e)) {
+                    return rows.subList(i, rows.size());
+                }
+                rejected.add(row);
             }
         }
-        if (!batch.isEmpty()) {
-            logDAO.saveAll(batch);
+        if (!rejected.isEmpty()) {
+            spool.reject(LogSpool.INVOCATION, rejected);
+            log.error("Rejected {} of {} MCP invocation log rows after retrying each row", rejected.size(), rows.size());
         }
+        return List.of();
     }
 
     private void flushDailyStats() {

@@ -229,7 +229,7 @@ class McpServicePublishServiceTest {
         var publisher = new McpServicePublishService(mcpServiceDAO, snapshotDAO, dataScopeService, toolService,
             promptService, permissionService, tableInfoDAO, subjectTableDAO, metricService, relationSnapshotService,
             ontology, publishGate, event -> snapshots.onSnapshotPublished((SnapshotPublishedEvent) event), persistence);
-        var audit = new com.dati.mcp.audit.McpAuditTrail(null, 30);
+        var audit = new com.dati.mcp.audit.McpAuditTrail(null, new com.dati.mcp.audit.LogSpool("target/test-spool"), 30);
         var assistant = new AssistantGovernedQuery(mcpServiceDAO, snapshots, dispatcher, permissionService, audit);
         var toolDefinitions = new ToolDefinitionConverter(new McpParameterSchemaGenerator(),
             new QueryExecutionPipeline(500, 2 * 1024 * 1024, 15, 500_000, null, null));

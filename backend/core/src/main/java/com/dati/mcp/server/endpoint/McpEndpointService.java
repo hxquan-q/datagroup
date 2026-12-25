@@ -130,18 +130,19 @@ public class McpEndpointService {
             if (message instanceof McpSchema.JSONRPCRequest req) {
                 long startTime = System.currentTimeMillis();
                 McpSchema.JSONRPCResponse resp;
-                String clientApp = rememberClient(service.getId(), req, request);
+                McpClientRegistry.ClientInfo client = rememberClient(service.getId(), req, request);
                 RequestContext.markServiceKeyCall();
                 RequestContext.setClientCall(
-                    new RequestContext.ClientCall(request.clientIp(), request.userAgent(), clientApp,
-                        service.getActiveVersionNumber(), request.peerIp()));
+                    new RequestContext.ClientCall(request.clientIp(), request.userAgent(), client.app(),
+                        service.getActiveVersionNumber(), request.peerIp(), client.version()));
                 try {
                     resp = protocolHandler.handle(service, content, req);
                 } finally {
                     RequestContext.clear();
                 }
                 long duration = System.currentTimeMillis() - startTime;
-                recordUsage(service.getId(), req, resp, duration, request.clientIp(), request.peerIp(), clientApp);
+                recordUsage(service.getId(), req, resp, duration, request.clientIp(), request.peerIp(),
+                    client.app(), client.version());
                 return new McpEndpointResult(HttpStatus.OK, resp);
             }
             // notifications: accept without response (2025-11-25 allows; we have none to handle)
@@ -162,30 +163,35 @@ public class McpEndpointService {
     }
 
     /**
-     * Records the application of an {@code initialize} handshake and returns the application this call comes from:
-     * the last name that handshake reported for the caller, or its user agent. Any other method keeps using what
+     * Records the application and version of an {@code initialize} handshake and returns the application this call
+     * comes from: the last handshake reported for the caller, or its user agent. Any other method keeps using what
      * the registry already remembers.
      */
-    private String rememberClient(String serviceId, McpSchema.JSONRPCRequest req, McpHttpRequest request) {
+    private McpClientRegistry.ClientInfo rememberClient(String serviceId, McpSchema.JSONRPCRequest req,
+                                                       McpHttpRequest request) {
         if (McpSchema.METHOD_INITIALIZE.equals(req.method())) {
-            clientRegistry.remember(serviceId, request.clientIp(), request.userAgent(), clientInfo(req));
+            McpClientRegistry.ClientInfo info = clientInfo(req);
+            if (info != null) {
+                clientRegistry.remember(serviceId, request.clientIp(), request.userAgent(), info.app(), info.version());
+            }
         }
-        return clientRegistry.resolveApp(serviceId, request.clientIp(), request.userAgent());
+        return clientRegistry.resolve(serviceId, request.clientIp(), request.userAgent());
     }
 
-    /** The {@code clientInfo.name} of an initialize request; null when the request names none. */
-    private String clientInfo(McpSchema.JSONRPCRequest req) {
+    /** The {@code clientInfo} of an initialize request; null when the request names none. */
+    private McpClientRegistry.ClientInfo clientInfo(McpSchema.JSONRPCRequest req) {
         try {
             var initReq = jsonMapper.convertValue(req.params(), McpSchema.InitializeRequest.class);
             var info = initReq == null ? null : initReq.clientInfo();
-            return info == null ? null : info.name();
+            return info == null ? null : new McpClientRegistry.ClientInfo(info.name(), info.version());
         } catch (Exception e) {
             return null;
         }
     }
 
     private void recordUsage(String serviceId, McpSchema.JSONRPCRequest req, McpSchema.JSONRPCResponse resp,
-                             long durationMs, String clientIp, String peerIp, String clientApp) {
+                             long durationMs, String clientIp, String peerIp, String clientApp,
+                             String clientVersion) {
         if (usageCollector == null || serviceId == null || req == null) {
             return;
         }
@@ -228,7 +234,7 @@ public class McpEndpointService {
             rowCount = extractEvidenceRowCount((Map<String, Object>) structuredMap);
         }
 
-        usageCollector.record(serviceId, method, toolName, null, null, clientIp, peerIp, clientApp,
+        usageCollector.record(serviceId, method, toolName, null, null, clientIp, peerIp, clientApp, clientVersion,
             success, durationMs, errorMessage, requestParams, executedSql, metricCode, rowCount);
     }
 

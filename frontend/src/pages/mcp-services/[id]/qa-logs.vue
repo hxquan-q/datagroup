@@ -655,6 +655,11 @@ function detailItems(row: McpQaLogVO): InfoListItem[] {
     { key: "clientIp", label: t("mcpService.qaLogs.clientIp"), value: row.client_ip, mono: true },
     { key: "clientApp", label: t("mcpService.qaLogs.clientApp"), value: row.client_app },
     {
+      key: "clientVersion",
+      label: t("mcpService.qaLogs.clientVersion"),
+      value: row.client_version,
+    },
+    {
       key: "snapshot",
       label: t("mcpService.qaLogs.snapshotVersion"),
       value: row.snapshot_version == null ? null : `v${row.snapshot_version}`,
@@ -1436,7 +1441,9 @@ function openDetail(row: McpQaLogVO) {
         <DialogTitle>{{ t("mcpService.qaLogs.detailTitle") }}</DialogTitle>
         <DialogDescription v-if="selected">
           {{ formatDateTime(selected.created_at, "—") }}
-          <span v-if="selected.client_app"> · {{ selected.client_app }}</span>
+          <span v-if="selected.client_app || selected.client_version">
+            · {{ [selected.client_app, selected.client_version].filter(Boolean).join(" ") }}
+          </span>
         </DialogDescription>
       </DialogHeader>
       <ReuseDetails v-if="selected" :row="selected" />

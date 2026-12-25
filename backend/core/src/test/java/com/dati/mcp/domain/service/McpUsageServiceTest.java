@@ -1,5 +1,6 @@
 package com.dati.mcp.domain.service;
 
+import com.dati.mcp.audit.LogSpool;
 import com.dati.mcp.repository.dao.McpInvocationLogDAO;
 import com.dati.mcp.repository.dao.McpUsageDailyStatDAO;
 import com.dati.mcp.repository.po.McpInvocationLogPO;
@@ -10,6 +11,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.io.TempDir;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -18,6 +20,9 @@ import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
@@ -47,10 +52,15 @@ class McpUsageServiceTest {
     private com.dati.permission.domain.service.PermissionService permissionService;
 
     private McpUsageService usageService;
+    private LogSpool spool;
+
+    @TempDir
+    Path spoolDir;
 
     @BeforeEach
     void setUp() {
-        usageService = new McpUsageService(logDAO, dailyStatDAO, 15, permissionService);
+        spool = new LogSpool(spoolDir.toString());
+        usageService = new McpUsageService(logDAO, dailyStatDAO, spool, 15, permissionService);
     }
 
     @Test
@@ -188,5 +198,19 @@ class McpUsageServiceTest {
         ArgumentCaptor<String> dateCaptor = ArgumentCaptor.forClass(String.class);
         verify(dailyStatDAO).deleteByStatDateBefore(dateCaptor.capture());
         assertThat(dateCaptor.getValue()).isEqualTo(LocalDate.now().minusDays(15).toString());
+    }
+
+    @Test
+    @DisplayName("Should delete rejected spool files older than the retention window")
+    void shouldDeleteExpiredRejectedSpool() throws Exception {
+        Path rejected = spoolDir.resolve("invocation.rejected.jsonl");
+        Files.writeString(rejected, "bad\n");
+        Files.setLastModifiedTime(rejected, FileTime.from(Instant.now().minus(20, ChronoUnit.DAYS)));
+        when(logDAO.deleteByCreatedAtBefore(any(Instant.class))).thenReturn(0);
+        when(dailyStatDAO.deleteByStatDateBefore(anyString())).thenReturn(0);
+
+        usageService.cleanupExpiredData();
+
+        assertThat(rejected).doesNotExist();
     }
 }

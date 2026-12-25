@@ -53,7 +53,7 @@ class McpQaLogServiceTest {
 
     private McpQaLogPO saveAt(String serviceId, String clientApp, String question, String answer,
                               String outcome, String gaps, Instant createdAt) {
-        McpQaLogPO saved = service.record(serviceId, 1, "10.0.0.1", "10.0.0.2", clientApp, "Agent/1.0",
+        McpQaLogPO saved = service.record(serviceId, 1, "10.0.0.1", "10.0.0.2", clientApp, null, "Agent/1.0",
             new ReportQuerySessionArgs(question, answer, clientApp, outcome, gaps));
         entityManager.createQuery("update McpQaLogPO l set l.createdAt = :ts where l.id = :id")
             .setParameter("ts", createdAt)
@@ -192,5 +192,22 @@ class McpQaLogServiceTest {
         when(permissionService.canMcpService(SERVICE_A, Permission.EDIT)).thenReturn(true);
         Page<McpQaLogPO> editor = service.list(SERVICE_A, null, null, null, null, null, null, null, NEWEST_FIRST);
         assertThat(editor.getContent()).extracting(McpQaLogPO::getId).containsExactly(chatRow.getId(), mcpRow.getId());
+    }
+
+    @Test
+    @DisplayName("record stores the client version and drops NUL characters from text columns")
+    void storesClientVersionAndRemovesNulCharacters() {
+        McpQaLogPO saved = service.record(SERVICE_A, 1, "10.0.0.1\0", "10.0.0.2", "Claude Code\0",
+            "2.1.7-" + "v".repeat(80), "Claude-Code/2.1.7",
+            new ReportQuerySessionArgs("Q\0uestion", "Ans\0wer", "Claude Code", "answered", "ga\0p"));
+        entityManager.clear();
+
+        McpQaLogPO row = qaLogDAO.findById(saved.getId()).orElseThrow();
+        assertThat(row.getClientIp()).isEqualTo("10.0.0.1");
+        assertThat(row.getClientApp()).isEqualTo("Claude Code");
+        assertThat(row.getClientVersion()).isEqualTo("2.1.7-" + "v".repeat(58));
+        assertThat(row.getQuestion()).isEqualTo("Question");
+        assertThat(row.getAnswerSummary()).isEqualTo("Answer");
+        assertThat(row.getKnowledgeGaps()).isEqualTo("gap");
     }
 }

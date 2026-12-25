@@ -17,19 +17,31 @@ class McpClientRegistryTest {
     }
 
     @Test
-    @DisplayName("a remembered clientInfo names the application even when its version is stripped")
+    @DisplayName("a remembered clientInfo keeps the full application name")
     void rememberedClientInfoIdentifiesTheCall() {
-        registry.remember("svc-1", "10.0.0.1", "curl/8.5.0", "WorkBuddy 2.0");
+        registry.remember("svc-1", "10.0.0.1", "curl/8.5.0", "WorkBuddy 2.0", null);
 
-        assertThat(registry.resolveApp("svc-1", "10.0.0.1", "curl/8.5.0")).isEqualTo("WorkBuddy");
+        assertThat(registry.resolveApp("svc-1", "10.0.0.1", "curl/8.5.0")).isEqualTo("WorkBuddy 2.0");
+    }
+
+    @Test
+    @DisplayName("a handshake names the application together with its version")
+    void handshakeKeepsNameAndVersionSeparately() {
+        registry.remember("svc-1", "10.0.0.1", "curl/8.5.0", "Claude Code", "2.1.7");
+
+        assertThat(registry.resolve("svc-1", "10.0.0.1", "curl/8.5.0"))
+            .isEqualTo(new McpClientRegistry.ClientInfo("Claude Code", "2.1.7"));
+        assertThat(registry.resolveApp("svc-1", "10.0.0.1", "curl/8.5.0")).isEqualTo("Claude Code");
+        assertThat(registry.resolve("svc-1", "10.0.0.1", "curl/8.5.0").version()).isEqualTo("2.1.7");
     }
 
     @Test
     @DisplayName("a handshake naming no application leaves the user agent as the answer")
     void blankClientInfoFallsBackToUserAgent() {
-        registry.remember("svc-1", "10.0.0.1", "cursor/1.2.0", "  ");
+        registry.remember("svc-1", "10.0.0.1", "cursor/1.2.0", "  ", null);
 
         assertThat(registry.resolveApp("svc-1", "10.0.0.1", "cursor/1.2.0")).isEqualTo("cursor/1.2.0");
+        assertThat(registry.resolve("svc-1", "10.0.0.1", "cursor/1.2.0").version()).isNull();
     }
 
     @Test
@@ -50,7 +62,7 @@ class McpClientRegistryTest {
     @Test
     @DisplayName("another service, address, or user agent is not the remembered caller")
     void identityIsKeyed() {
-        registry.remember("svc-1", "10.0.0.1", "cursor/1.2.0", "WorkBuddy");
+        registry.remember("svc-1", "10.0.0.1", "cursor/1.2.0", "WorkBuddy", null);
 
         assertThat(registry.resolveApp("svc-2", "10.0.0.1", "cursor/1.2.0")).isEqualTo("cursor/1.2.0");
         assertThat(registry.resolveApp("svc-1", "10.0.0.2", "cursor/1.2.0")).isEqualTo("cursor/1.2.0");
@@ -60,17 +72,25 @@ class McpClientRegistryTest {
     @Test
     @DisplayName("a later handshake replaces the remembered application")
     void laterHandshakeReplacesApplication() {
-        registry.remember("svc-1", "10.0.0.1", "cursor/1.2.0", "Cursor");
-        registry.remember("svc-1", "10.0.0.1", "cursor/1.2.0", "Claude Code");
+        registry.remember("svc-1", "10.0.0.1", "cursor/1.2.0", "Cursor", null);
+        registry.remember("svc-1", "10.0.0.1", "cursor/1.2.0", "Claude Code", null);
 
-        assertThat(registry.resolveApp("svc-1", "10.0.0.1", "cursor/1.2.0")).isEqualTo("Claude");
+        assertThat(registry.resolveApp("svc-1", "10.0.0.1", "cursor/1.2.0")).isEqualTo("Claude Code");
     }
 
     @Test
     @DisplayName("the remembered name never exceeds the stored column width")
     void appNameIsTruncated() {
-        registry.remember("svc-1", "10.0.0.1", "cursor/1.2.0", "n".repeat(200));
+        registry.remember("svc-1", "10.0.0.1", "cursor/1.2.0", "n".repeat(200), null);
 
         assertThat(registry.resolveApp("svc-1", "10.0.0.1", "cursor/1.2.0")).hasSize(128);
+    }
+
+    @Test
+    @DisplayName("the remembered version is trimmed and capped at the column width")
+    void versionIsTrimmedAndCapped() {
+        registry.remember("svc-1", "10.0.0.1", "cursor/1.2.0", "Claude Code", "  " + "v".repeat(80) + "  ");
+
+        assertThat(registry.resolve("svc-1", "10.0.0.1", "cursor/1.2.0").version()).isEqualTo("v".repeat(64));
     }
 }

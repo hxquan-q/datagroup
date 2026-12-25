@@ -200,7 +200,7 @@ class AssistantChatServiceTest {
         var resolver = new AssistantToolScope(permissionService, subjectDAO, mock(SubjectTableDAO.class),
             mock(TableInfoDAO.class), bindings);
         var governed = new AssistantGovernedQuery(services, snapshots, dispatcher, permissionService,
-            new com.dati.mcp.audit.McpAuditTrail(null, 30));
+            new com.dati.mcp.audit.McpAuditTrail(null, new com.dati.mcp.audit.LogSpool("target/test-spool"), 30));
         service = new AssistantChatService(llmClient, subjectDAO, metricDAO, termDAO,
             permissionService, resolver, governed, platformTools);
     }

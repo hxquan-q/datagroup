@@ -49,12 +49,12 @@ public class RequestContext {
 
     /**
      * Identity of the caller of one request: its resolved client address, its {@code User-Agent} header, the
-     * application name recognized for it, the published snapshot version serving the call, and the direct
-     * connection peer address. Tools that record the turn or an audit entry read it from here; each value is
-     * optional.
+     * application name and version recognized for it, the published snapshot version serving the call, and the
+     * direct connection peer address. Tools that record the turn or an audit entry read it from here; each
+     * value is optional.
      */
     public record ClientCall(String clientIp, String userAgent, String clientApp, Integer snapshotVersion,
-                             String peerIp) {
+                             String peerIp, String clientVersion) {
     }
 
     public static void setClientCall(ClientCall clientCall) {

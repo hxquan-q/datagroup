@@ -3,6 +3,7 @@ package com.dati.mcp.domain.service;
 import com.dati.mcp.domain.model.McpToolType;
 import com.dati.mcp.domain.model.McpServiceSnapshot.SnapshotContent;
 import com.dati.mcp.server.resolver.SnapshotToolResolver;
+import com.dati.mcp.audit.LogSpool;
 import com.dati.mcp.audit.McpAuditTrail;
 import com.dati.mcp.domain.model.ToolConfig.ExecuteSqlConfig;
 import com.dati.mcp.domain.model.ToolError;
@@ -21,6 +22,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -28,6 +30,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -69,13 +72,18 @@ class McpToolTestServiceTest {
     private OntologyGraphService ontology;
 
     private McpToolTestService service;
+    private LogSpool spool;
+
+    @TempDir
+    Path spoolDir;
 
     @BeforeEach
     void setUp() {
+        spool = new LogSpool(spoolDir.toString());
         when(toolExecutor.getToolType()).thenReturn(McpToolType.EXECUTE_SQL);
         when(scopeResolver.resolve(any())).thenAnswer(inv -> inv.getArgument(0));
         service = new McpToolTestService(toolResolver, scopeDAO, List.of(toolExecutor),
-            new ToolParameterBinder(), permissionService, scopeResolver, metricService, relationSnapshotService, ontology, new McpAuditTrail(null, 30));
+            new ToolParameterBinder(), permissionService, scopeResolver, metricService, relationSnapshotService, ontology, new McpAuditTrail(null, spool, 30));
     }
 
     @Test
@@ -160,7 +168,7 @@ class McpToolTestServiceTest {
         ToolExecutor searchExecutor = mock(ToolExecutor.class);
         when(searchExecutor.getToolType()).thenReturn(McpToolType.SEARCH_METADATA);
         McpToolTestService searchService = new McpToolTestService(toolResolver, scopeDAO, List.of(searchExecutor),
-            new ToolParameterBinder(), permissionService, scopeResolver, metricService, relationSnapshotService, ontology, new McpAuditTrail(null, 30));
+            new ToolParameterBinder(), permissionService, scopeResolver, metricService, relationSnapshotService, ontology, new McpAuditTrail(null, spool, 30));
         ToolResolver.ResolvedTool resolved = new ToolResolver.ResolvedTool(
             McpToolType.SEARCH_METADATA, true, new com.dati.mcp.domain.model.ToolConfig.SearchMetadataConfig(), true);
         when(toolResolver.resolve("svc", "SEARCH_METADATA")).thenReturn(resolved);
@@ -202,7 +210,7 @@ class McpToolTestServiceTest {
         when(executor.execute(any())).thenReturn(new SqlExecution("SELECT 1", List.of(), null));
         var binder = new ToolParameterBinder();
         var preview = new McpToolTestService(toolResolver, scopeDAO, List.of(executor), binder,
-            permissionService, scopeResolver, metricService, relationSnapshotService, ontology, new McpAuditTrail(null, 30));
+            permissionService, scopeResolver, metricService, relationSnapshotService, ontology, new McpAuditTrail(null, spool, 30));
         Map<String, Object> args = type == McpToolType.QUERY_METRIC
             ? Map.of("metric", "m") : Map.of("keywords", List.of("product"));
         preview.test("svc", type.name(), new ToolTestRequest(args));
@@ -243,7 +251,7 @@ class McpToolTestServiceTest {
             call.getArgument(1) == McpToolType.QUERY_METRIC ? Optional.of(query) : Optional.empty());
         var resolver = new ToolResolver(configs, mock(McpCustomToolDAO.class));
         var preview = new McpToolTestService(resolver, scopeDAO, List.of(new InspectMetricExecutor(mock(MetricTrendTime.class))),
-            new ToolParameterBinder(), permissionService, scopeResolver, metricService, relationSnapshotService, ontology, new McpAuditTrail(null, 30));
+            new ToolParameterBinder(), permissionService, scopeResolver, metricService, relationSnapshotService, ontology, new McpAuditTrail(null, spool, 30));
 
         var result = preview.test("svc", "INSPECT_METRIC", new ToolTestRequest(Map.of("metric", "m1")));
 

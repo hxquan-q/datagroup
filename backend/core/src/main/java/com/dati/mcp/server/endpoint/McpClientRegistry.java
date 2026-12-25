@@ -1,5 +1,6 @@
 package com.dati.mcp.server.endpoint;
 
+import com.dati.common.ColumnText;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import org.springframework.stereotype.Component;
@@ -8,60 +9,71 @@ import java.time.Duration;
 
 /**
  * Remembers which application called a published MCP endpoint, so an invocation and a QA log row name it instead of
- * an anonymous user agent. The application name is only known from the {@code clientInfo} an {@code initialize}
- * handshake carries; clients that never send one are identified by their user agent.
+ * an anonymous user agent. The application name and version are only known from the {@code clientInfo} an
+ * {@code initialize} handshake carries; clients that never send one are identified by their user agent.
  */
 @Component
 public class McpClientRegistry {
 
     private static final int MAX_APP_LENGTH = 128;
+    private static final int MAX_VERSION_LENGTH = 64;
     private static final long MAX_ENTRIES = 2_000;
     private static final Duration ENTRY_TTL = Duration.ofHours(12);
+
+    /** The application a call came from and the version its handshake reported; either may be unknown. */
+    public record ClientInfo(String app, String version) {
+    }
 
     private record Key(String serviceId, String clientIp, String userAgent) {
     }
 
-    private final Cache<Key, String> apps = Caffeine.newBuilder()
+    private final Cache<Key, ClientInfo> clients = Caffeine.newBuilder()
         .maximumSize(MAX_ENTRIES)
         .expireAfterAccess(ENTRY_TTL)
         .build();
 
     /**
-     * Stores the application an endpoint call came from, keyed by service, caller address, and user agent. A
-     * blank {@code clientInfo} — or one carrying no name — records nothing, leaving a later call to fall back to
-     * the user agent.
+     * Stores the application and version an {@code initialize} handshake reported for the caller, keyed by
+     * service, caller address, and user agent. A blank application name records nothing, leaving a later call to
+     * fall back to the user agent.
      */
-    public void remember(String serviceId, String clientIp, String userAgent, String clientInfo) {
-        String app = appName(clientInfo);
-        if (app == null) {
+    public void remember(String serviceId, String clientIp, String userAgent, String app, String version) {
+        String name = appName(app);
+        if (name == null) {
             return;
         }
-        apps.put(new Key(serviceId, normalize(clientIp), normalize(userAgent)), app);
+        clients.put(new Key(serviceId, normalize(clientIp), normalize(userAgent)),
+            new ClientInfo(name, version(version)));
     }
 
     /**
-     * The application calling from this address with this user agent: the last name its handshake reported, or the
-     * truncated user agent when no handshake named one. Null when the user agent is blank too.
+     * The application calling from this address with this user agent: the name and version its last handshake
+     * reported, or the truncated user agent when no handshake named one. Both values are null when nothing
+     * identifies the caller.
      */
-    public String resolveApp(String serviceId, String clientIp, String userAgent) {
+    public ClientInfo resolve(String serviceId, String clientIp, String userAgent) {
         Key key = new Key(serviceId, normalize(clientIp), normalize(userAgent));
-        String remembered = apps.getIfPresent(key);
+        ClientInfo remembered = clients.getIfPresent(key);
         if (remembered != null) {
             return remembered;
         }
         String normalized = normalize(userAgent);
-        return normalized == null ? null : normalized.substring(0, Math.min(MAX_APP_LENGTH, normalized.length()));
+        return new ClientInfo(normalized == null ? null : ColumnText.fit(normalized, MAX_APP_LENGTH), null);
     }
 
-    /** {@code "Claude Code 1.2.3"} is the name plus version; only the name is kept. */
-    private static String appName(String clientInfo) {
-        String normalized = normalize(clientInfo);
-        if (normalized == null) {
-            return null;
-        }
-        int space = normalized.indexOf(' ');
-        String name = space < 0 ? normalized : normalized.substring(0, space);
-        return name.isEmpty() ? null : name.substring(0, Math.min(MAX_APP_LENGTH, name.length()));
+    /** The calling application's name, or the user agent when no handshake named one. */
+    public String resolveApp(String serviceId, String clientIp, String userAgent) {
+        return resolve(serviceId, clientIp, userAgent).app();
+    }
+
+    private static String appName(String app) {
+        String normalized = normalize(app);
+        return normalized == null ? null : ColumnText.fit(normalized, MAX_APP_LENGTH);
+    }
+
+    private static String version(String version) {
+        String normalized = normalize(version);
+        return normalized == null ? null : ColumnText.fit(normalized, MAX_VERSION_LENGTH);
     }
 
     private static String normalize(String value) {

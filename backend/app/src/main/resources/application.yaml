@@ -76,6 +76,8 @@ dati:
     # 查询时的分词器类型；留空则回退为 index-analyzer；ik_smart 需要 IK 插件
     search-analyzer: ${XIAOAI_ELASTICSEARCH_SEARCH_ANALYZER:}
   mcp:
+    # 数据库无法写入时的日志落盘目录，每种日志一个 JSON Lines 文件；Docker 下位于 dati_data 卷
+    log-spool-dir: ${MCP_LOG_SPOOL_DIR:db/log-spool}
     audit:
       retention-days: ${MCP_AUDIT_RETENTION_DAYS:30}
     # list_tables 每个数据源最多合并多少张未导入的物理表（已导入表不计入此上限）

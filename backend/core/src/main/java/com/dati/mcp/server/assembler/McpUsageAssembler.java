@@ -19,6 +19,7 @@ public class McpUsageAssembler {
         vo.setSnapshotVersion(po.getSnapshotVersion());
         vo.setClientIp(po.getClientIp());
         vo.setClientApp(po.getClientApp());
+        vo.setClientVersion(po.getClientVersion());
         vo.setUserAgent(po.getUserAgent());
         vo.setQuestion(po.getQuestion());
         vo.setAnswerSummary(po.getAnswerSummary());
@@ -52,6 +53,7 @@ public class McpUsageAssembler {
         vo.setCallerName(po.getCallerName());
         vo.setClientIp(po.getClientIp());
         vo.setClientApp(po.getClientApp());
+        vo.setClientVersion(po.getClientVersion());
         vo.setSuccess(po.getSuccess());
         vo.setDurationMs(po.getDurationMs());
         vo.setErrorMessage(po.getErrorMessage());

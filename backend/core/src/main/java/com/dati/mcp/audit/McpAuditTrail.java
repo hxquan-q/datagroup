@@ -20,6 +20,7 @@ import org.springframework.stereotype.Component;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentLinkedQueue;
@@ -39,16 +40,19 @@ public class McpAuditTrail {
     private static final int BATCH_SIZE = 256;
 
     private final McpAuditStore store;
+    private final LogSpool spool;
     private final int retentionDays;
     private final ConcurrentLinkedQueue<McpAuditEvent> queue = new ConcurrentLinkedQueue<>();
     private final Semaphore capacity = new Semaphore(CAPACITY);
-    private final LongAdder dropped = new LongAdder();
+    private final LongAdder overflowed = new LongAdder();
 
-    public McpAuditTrail(McpAuditStore store, @Value("${dati.mcp.audit.retention-days:30}") int retentionDays) {
+    public McpAuditTrail(McpAuditStore store, LogSpool spool,
+                         @Value("${dati.mcp.audit.retention-days:30}") int retentionDays) {
         if (retentionDays < 1) {
             throw new IllegalArgumentException("MCP audit retention must be positive");
         }
         this.store = store;
+        this.spool = spool;
         this.retentionDays = retentionDays;
     }
 
@@ -115,9 +119,9 @@ public class McpAuditTrail {
 
     @Scheduled(fixedDelay = 1000)
     synchronized void flush() {
-        long overflow = dropped.sumThenReset();
+        long overflow = overflowed.sumThenReset();
         if (overflow > 0) {
-            log.warn("Dropped {} MCP audit events because the queue was full", overflow);
+            log.warn("Spooled {} MCP audit events because the queue was full", overflow);
         }
         flushBatch();
     }
@@ -151,7 +155,9 @@ public class McpAuditTrail {
 
     @Scheduled(cron = "0 30 3 * * *", zone = "UTC")
     void cleanup() {
-        store.deleteBefore(Instant.now().minus(retentionDays, ChronoUnit.DAYS));
+        Instant cutoff = Instant.now().minus(retentionDays, ChronoUnit.DAYS);
+        store.deleteBefore(cutoff);
+        spool.deleteRejectedBefore(LogSpool.AUDIT, cutoff);
     }
 
     private static String limit(String text, int max) {
@@ -309,15 +315,22 @@ public class McpAuditTrail {
             } else {
                 CURRENT.set(previous);
             }
+            String id = UUID.randomUUID().toString();
+            McpAuditEvent event = new McpAuditEvent(id, id, serviceId, subjectId, principalType, principalId,
+                clientIp, peerIp, channel, version, name, arguments, sql,
+                TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start),
+                null, returned, truncated, cache, guardrail, reason, error == null ? "SUCCESS" : "ERROR", error,
+                message, startedAt);
             if (!capacity.tryAcquire()) {
-                dropped.increment();
+                overflowed.increment();
+                try {
+                    spool.append(LogSpool.AUDIT, List.of(event));
+                } catch (RuntimeException e) {
+                    log.error("Could not spool MCP audit event {} because the queue was full: {}", id, e.getMessage());
+                }
                 return;
             }
-            String id = UUID.randomUUID().toString();
-            queue.add(new McpAuditEvent(id, id, serviceId, subjectId, principalType, principalId, clientIp, peerIp,
-                channel, version, name, arguments, sql, TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start),
-                null, returned, truncated, cache, guardrail, reason, error == null ? "SUCCESS" : "ERROR", error,
-                message, startedAt));
+            queue.add(event);
         }
     }
 }

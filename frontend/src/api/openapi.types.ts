@@ -3685,6 +3685,7 @@ export interface components {
             snapshot_version?: number;
             client_ip?: string;
             client_app?: string;
+            client_version?: string;
             user_agent?: string;
             question?: string;
             answer_summary?: string;
@@ -4238,6 +4239,7 @@ export interface components {
             caller_name?: string;
             client_ip?: string;
             client_app?: string;
+            client_version?: string;
             success?: boolean;
             /** Format: int64 */
             duration_ms?: number;

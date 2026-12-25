@@ -1,11 +1,19 @@
 package com.dati.mcp.audit;
 
+import com.dati.common.JsonUtils;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.SimpleTransactionStatus;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
 
@@ -15,16 +23,29 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+@DisplayName("McpAuditStore tests")
 class McpAuditStoreTest {
+
+    @TempDir
+    Path spoolDir;
+
+    private LogSpool spool;
+
+    @BeforeEach
+    void setUp() {
+        spool = new LogSpool(spoolDir.toString());
+    }
+
     @Test
-    void retriesEachRowAfterRollingBackARejectedBatch() {
+    void retriesEachRowAfterRollingBackARejectedBatch() throws Exception {
         var jdbc = mock(JdbcTemplate.class);
         var transactions = mock(PlatformTransactionManager.class);
         when(transactions.getTransaction(any())).thenAnswer(invocation -> new SimpleTransactionStatus());
-        var store = new McpAuditStore(jdbc, transactions);
+        var store = new McpAuditStore(jdbc, transactions, spool);
         var good = event("good");
         var bad = event("bad");
         when(jdbc.batchUpdate(anyString(), eq(List.of(bad, good)), anyInt(), any()))
@@ -36,6 +57,70 @@ class McpAuditStoreTest {
 
         verify(jdbc).batchUpdate(anyString(), eq(List.of(good)), eq(1), any());
         verify(transactions).commit(any());
+        List<String> rejected = Files.readAllLines(spoolDir.resolve("audit.rejected.jsonl"));
+        assertThat(rejected).hasSize(1);
+        assertThat(JsonUtils.fromJson(rejected.getFirst(), McpAuditEvent.class).id()).isEqualTo("bad");
+    }
+
+    @Test
+    void spoolsWholeBatchWhenDatabaseIsUnavailableAndReplaysAfterRecovery() throws Exception {
+        var jdbc = mock(JdbcTemplate.class);
+        var transactions = mock(PlatformTransactionManager.class);
+        when(transactions.getTransaction(any())).thenAnswer(invocation -> new SimpleTransactionStatus());
+        var store = new McpAuditStore(jdbc, transactions, spool);
+        var first = event("first");
+        var second = event("second");
+        when(jdbc.batchUpdate(anyString(), eq(List.of(first, second)), eq(2), any()))
+            .thenThrow(new CannotCreateTransactionException("database unavailable"))
+            .thenReturn(new int[0][]);
+
+        store.insert(List.of(first, second));
+
+        List<String> spooled = Files.readAllLines(spoolDir.resolve("audit.jsonl"));
+        assertThat(spooled).hasSize(2);
+        assertThat(spooled).extracting(line -> JsonUtils.fromJson(line, McpAuditEvent.class).id())
+            .containsExactly("first", "second");
+
+        store.insert(List.of());
+
+        verify(jdbc, times(2)).batchUpdate(anyString(), eq(List.of(first, second)), eq(2), any());
+        assertThat(spoolDir.resolve("audit.jsonl")).doesNotExist();
+        assertThat(spoolDir.resolve("audit.replaying")).doesNotExist();
+    }
+
+    @Test
+    void treatsDuplicateRowsAsAlreadyWrittenWhenReplaying() throws Exception {
+        var jdbc = mock(JdbcTemplate.class);
+        var transactions = mock(PlatformTransactionManager.class);
+        when(transactions.getTransaction(any())).thenAnswer(invocation -> new SimpleTransactionStatus());
+        var store = new McpAuditStore(jdbc, transactions, spool);
+        var duplicate = event("duplicate");
+        when(jdbc.batchUpdate(anyString(), eq(List.of(duplicate)), anyInt(), any()))
+            .thenThrow(new DuplicateKeyException("duplicate key"));
+
+        spool.append(LogSpool.AUDIT, List.of(duplicate));
+        store.insert(List.of());
+
+        verify(jdbc, times(2)).batchUpdate(anyString(), eq(List.of(duplicate)), eq(1), any());
+        assertThat(spoolDir.resolve("audit.jsonl")).doesNotExist();
+        assertThat(spoolDir.resolve("audit.rejected.jsonl")).doesNotExist();
+    }
+
+    @Test
+    void replaysPendingFileAfterSuccessfulWrite() throws Exception {
+        var jdbc = mock(JdbcTemplate.class);
+        var transactions = mock(PlatformTransactionManager.class);
+        when(transactions.getTransaction(any())).thenAnswer(invocation -> new SimpleTransactionStatus());
+        var store = new McpAuditStore(jdbc, transactions, spool);
+        var pending = event("pending");
+        var fresh = event("fresh");
+        spool.append(LogSpool.AUDIT, List.of(pending));
+
+        store.insert(List.of(fresh));
+
+        verify(jdbc).batchUpdate(anyString(), eq(List.of(fresh)), eq(1), any());
+        verify(jdbc).batchUpdate(anyString(), eq(List.of(pending)), eq(1), any());
+        assertThat(spoolDir.resolve("audit.jsonl")).doesNotExist();
     }
 
     @Test

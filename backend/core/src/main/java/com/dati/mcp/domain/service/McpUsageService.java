@@ -1,5 +1,6 @@
 package com.dati.mcp.domain.service;
 
+import com.dati.mcp.audit.LogSpool;
 import com.dati.mcp.repository.dao.McpInvocationLogDAO;
 import com.dati.mcp.repository.dao.McpUsageDailyStatDAO;
 import com.dati.mcp.repository.po.McpInvocationLogPO;
@@ -30,15 +31,18 @@ public class McpUsageService {
 
     private final McpInvocationLogDAO logDAO;
     private final McpUsageDailyStatDAO dailyStatDAO;
+    private final LogSpool spool;
     private final int retentionDays;
     private final PermissionService permissionService;
 
     public McpUsageService(McpInvocationLogDAO logDAO,
                            McpUsageDailyStatDAO dailyStatDAO,
+                           LogSpool spool,
                            @Value("${dati.mcp.stats.retention-days:15}") int retentionDays,
                            PermissionService permissionService) {
         this.logDAO = logDAO;
         this.dailyStatDAO = dailyStatDAO;
+        this.spool = spool;
         this.retentionDays = retentionDays > 0 ? retentionDays : 15;
         this.permissionService = permissionService;
     }
@@ -151,6 +155,7 @@ public class McpUsageService {
         try {
             int logDeleted = logDAO.deleteByCreatedAtBefore(logCutoff);
             int statDeleted = dailyStatDAO.deleteByStatDateBefore(statCutoff);
+            spool.deleteRejectedBefore(LogSpool.INVOCATION, logCutoff);
             log.info("Cleaned up {} expired MCP invocation logs and {} daily stat rows", logDeleted, statDeleted);
             return logDeleted + statDeleted;
         } catch (Exception e) {

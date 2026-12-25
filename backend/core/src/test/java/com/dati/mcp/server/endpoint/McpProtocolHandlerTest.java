@@ -71,7 +71,7 @@ class McpProtocolHandlerTest {
             cache,
             org.mockito.Mockito.mock(com.dati.permission.domain.service.PermissionService.class),
             org.mockito.Mockito.mock(com.dati.permission.repository.dao.UserDataGrantDAO.class),
-            new com.dati.mcp.audit.McpAuditTrail(null, 30), new McpServiceInstructions(dataSources));
+            new com.dati.mcp.audit.McpAuditTrail(null, new com.dati.mcp.audit.LogSpool("target/test-spool"), 30), new McpServiceInstructions(dataSources));
         service = TestFixtures.createTestMcpServicePO();
         service.setStatus(com.dati.mcp.domain.model.McpServiceStatus.PUBLISHED);
         service.setActiveVersionId("snapshot-001");

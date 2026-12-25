@@ -41,6 +41,7 @@ public class ReportQuerySessionExecutor implements ToolExecutor {
             call == null ? null : call.clientIp(),
             call == null ? null : call.peerIp(),
             clientApp,
+            call == null ? null : call.clientVersion(),
             call == null ? null : call.userAgent(),
             args);
         return new SessionReportData(saved.getId(), true, saved.getCreatedAt());

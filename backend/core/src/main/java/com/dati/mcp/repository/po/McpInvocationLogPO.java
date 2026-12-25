@@ -2,8 +2,6 @@ package com.dati.mcp.repository.po;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Index;
 import jakarta.persistence.Table;
@@ -32,8 +30,8 @@ public class McpInvocationLogPO implements Serializable {
     @Serial
     private static final long serialVersionUID = 1L;
 
+    /** Assigned when the invocation is queued, so replaying a spooled row targets the same row. */
     @Id
-    @GeneratedValue(strategy = GenerationType.UUID)
     @Column(length = 36)
     private String id;
 

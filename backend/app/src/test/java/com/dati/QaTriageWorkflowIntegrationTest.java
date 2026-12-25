@@ -158,7 +158,7 @@ class QaTriageWorkflowIntegrationTest {
     @Test
     @DisplayName("live column_value_upsert via assistant resolves QA log with LIVE_METADATA and null version")
     void liveColumnValueFixResolvesQaLog() {
-        McpQaLogPO log = qaLogService.record(serviceId, 1, "10.0.0.1", "10.0.0.1", "Cursor", "Cursor/1.0",
+        McpQaLogPO log = qaLogService.record(serviceId, 1, "10.0.0.1", "10.0.0.1", "Cursor", null, "Cursor/1.0",
                 new ReportQuerySessionArgs("What is status 3?", "Unknown status 3", "Cursor", "partial", "status=3 undefined"));
         assertThat(log.getTriageStatus()).isEqualTo(McpQaTriageStatus.OPEN);
 
@@ -192,7 +192,7 @@ class QaTriageWorkflowIntegrationTest {
     @Test
     @DisplayName("re-editing fixed object between qa_log_triage draft and user confirmation rejects stale closure")
     void staleFixEditedBeforeConfirmationIsRejected() {
-        McpQaLogPO log = qaLogService.record(serviceId, 1, "10.0.0.1", "10.0.0.1", "Cursor", "Cursor/1.0",
+        McpQaLogPO log = qaLogService.record(serviceId, 1, "10.0.0.1", "10.0.0.1", "Cursor", null, "Cursor/1.0",
                 new ReportQuerySessionArgs("What is status 9?", "Unknown status 9", "Cursor", "partial", "status=9 undefined"));
 
         // Fix #1 applied and verified -> assistant drafts qa_log_triage bound to fix #1's after_ref
@@ -229,7 +229,7 @@ class QaTriageWorkflowIntegrationTest {
     @Test
     @DisplayName("metric fixed in v2 and verified on v3 after an unrelated publish records fixed v2 and verified v3")
     void dualSnapshotMetricFixAndLaterPromptPublish() {
-        McpQaLogPO log = qaLogService.record(serviceId, 1, "10.0.0.1", "10.0.0.1", "Cursor", "Cursor/1.0",
+        McpQaLogPO log = qaLogService.record(serviceId, 1, "10.0.0.1", "10.0.0.1", "Cursor", null, "Cursor/1.0",
                 new ReportQuerySessionArgs("Order count?", "Wrong desc", "Cursor", "partial", "order count description wrong"));
 
         // Stage 1: update metric -> publish v2 via assistant mcp_publish
@@ -281,7 +281,7 @@ class QaTriageWorkflowIntegrationTest {
     @Test
     @DisplayName("concurrent disable committed before the service lock rejects live metadata closure and keeps QA log OPEN")
     void concurrentDisableBeforeServiceLockIsRejected() {
-        McpQaLogPO log = qaLogService.record(serviceId, 1, "10.0.0.1", "10.0.0.1", "Cursor", "Cursor/1.0",
+        McpQaLogPO log = qaLogService.record(serviceId, 1, "10.0.0.1", "10.0.0.1", "Cursor", null, "Cursor/1.0",
                 new ReportQuerySessionArgs("What is status 3?", "Unknown status 3", "Cursor", "partial", "status=3 undefined"));
 
         var upsertDraft = registry.propose("column_value_upsert", columnId,
@@ -326,7 +326,7 @@ class QaTriageWorkflowIntegrationTest {
     @Test
     @DisplayName("concurrent publish committed before the service lock rejects a stale verified_snapshot_id and keeps QA log OPEN")
     void concurrentPublishBeforeServiceLockIsRejected() {
-        McpQaLogPO log = qaLogService.record(serviceId, 1, "10.0.0.1", "10.0.0.1", "Cursor", "Cursor/1.0",
+        McpQaLogPO log = qaLogService.record(serviceId, 1, "10.0.0.1", "10.0.0.1", "Cursor", null, "Cursor/1.0",
                 new ReportQuerySessionArgs("Order count?", "Wrong desc", "Cursor", "partial", "order count description wrong"));
 
         var metricDraft = registry.propose("metric", metricId,

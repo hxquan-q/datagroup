@@ -39,6 +39,8 @@ export interface McpInvocationLogVO {
   client_ip?: string;
   /** Client application name reported by the caller, e.g. an assistant integration. */
   client_app?: string;
+  /** Version the client application reported during the initialize handshake. */
+  client_version?: string;
   success: boolean;
   duration_ms: number;
   error_message?: string;

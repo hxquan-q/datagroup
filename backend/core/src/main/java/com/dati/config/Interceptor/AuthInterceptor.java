@@ -44,7 +44,7 @@ public class AuthInterceptor implements AsyncHandlerInterceptor {
             RequestContext.setUser(user.get());
             ClientAddressResolver.ClientAddress address = clientAddressResolver.resolve(request);
             RequestContext.setClientCall(new RequestContext.ClientCall(address.clientIp(),
-                request.getHeader(HttpHeaders.USER_AGENT), null, null, address.peerIp()));
+                request.getHeader(HttpHeaders.USER_AGENT), null, null, address.peerIp(), null));
             return true;
         }
         response.setHeader(HttpHeaders.WWW_AUTHENTICATE, BEARER_CHALLENGE);

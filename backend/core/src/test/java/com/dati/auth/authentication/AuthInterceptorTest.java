@@ -59,7 +59,7 @@ class AuthInterceptorTest {
         verify(response, never()).setStatus(anyInt());
         assertThat(RequestContext.getUser()).isEqualTo(user);
         assertThat(RequestContext.clientCall()).isEqualTo(
-            new RequestContext.ClientCall("10.20.30.40", "TestClient/1.0", null, null, "10.20.30.40"));
+            new RequestContext.ClientCall("10.20.30.40", "TestClient/1.0", null, null, "10.20.30.40", null));
     }
 
     @Test

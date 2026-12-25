@@ -426,6 +426,7 @@ class McpEndpointControllerTest {
             eq("192.168.1.100"),
             eq("192.168.1.100"),
             eq("claude-cli/1.4.2"),
+            isNull(),
             eq(true),
             anyLong(),
             isNull(),
@@ -459,6 +460,7 @@ class McpEndpointControllerTest {
             eq("192.168.1.100"),
             eq("192.168.1.100"),
             isNull(),
+            isNull(),
             eq(true),
             anyLong(),
             isNull(),
@@ -470,7 +472,7 @@ class McpEndpointControllerTest {
     }
 
     @Test
-    @DisplayName("the application an initialize handshake names identifies the service's later calls")
+    @DisplayName("the application name and version an initialize handshake reports identify the service's later calls")
     void initializeClientInfoIdentifiesLaterCalls() throws Exception {
         when(protocolHandler.handle(any(), any(), any())).thenReturn(
             McpSchema.JSONRPCResponse.result(1, java.util.Map.of("content", java.util.List.of())));
@@ -480,7 +482,7 @@ class McpEndpointControllerTest {
                 .header("User-Agent", "curl/8.5.0")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
-                    {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"clientInfo":{"name":"WorkBuddy","version":"2.0"}}}
+                    {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"clientInfo":{"name":"Claude Code","version":"2.1.7"}}}
                     """),
             "192.168.1.100"))
             .andExpect(status().isOk());
@@ -502,7 +504,8 @@ class McpEndpointControllerTest {
             isNull(),
             eq("192.168.1.100"),
             eq("192.168.1.100"),
-            eq("WorkBuddy"),
+            eq("Claude Code"),
+            eq("2.1.7"),
             eq(true),
             anyLong(),
             isNull(),
@@ -538,6 +541,7 @@ class McpEndpointControllerTest {
             eq("198.51.100.7"),
             eq("192.0.2.10"),
             eq("claude-cli/1.4.2"),
+            isNull(),
             eq(true),
             anyLong(),
             isNull(),

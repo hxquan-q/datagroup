@@ -139,6 +139,7 @@ const executionItems = computed<InfoListItem[]>(() => {
     },
     { key: "clientIp", label: t("mcpService.stats.clientIp"), value: log.client_ip, mono: true },
     { key: "clientApp", label: t("mcpService.stats.clientApp"), value: log.client_app, wrap: true },
+    { key: "clientVersion", label: t("mcpService.stats.clientVersion"), value: log.client_version },
     { key: "statDate", label: t("mcpService.stats.statDate"), value: log.stat_date },
     { key: "logId", label: t("mcpService.stats.logId"), value: log.id, mono: true, copyable: true },
   ];
@@ -630,6 +631,14 @@ watch(
               <template #default="{ row }">
                 <span class="text-xs text-[var(--ep-text-color-secondary)]">
                   {{ row.client_app || "-" }}
+                </span>
+              </template>
+            </el-table-column>
+
+            <el-table-column :label="t('mcpService.stats.clientVersion')" min-width="100">
+              <template #default="{ row }">
+                <span class="font-mono text-xs text-[var(--ep-text-color-secondary)]">
+                  {{ row.client_version || "-" }}
                 </span>
               </template>
             </el-table-column>

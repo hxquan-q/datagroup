@@ -1,5 +1,6 @@
 package com.dati.mcp.domain.service;
 
+import com.dati.common.ColumnText;
 import com.dati.mcp.domain.model.McpQaSourceType;
 import com.dati.mcp.domain.model.McpQaTriageStatus;
 import com.dati.mcp.domain.model.param.ReportQuerySessionArgs;
@@ -39,6 +40,7 @@ public class McpQaLogService {
     private static final int QUESTION_LIMIT = 4000;
     private static final int ANSWER_LIMIT = 16000;
     private static final int CLIENT_APP_LIMIT = 128;
+    private static final int CLIENT_VERSION_LIMIT = 64;
     private static final int USER_AGENT_LIMIT = 512;
     private static final int GAPS_LIMIT = 8000;
     private static final char LIKE_ESCAPE = '!';
@@ -60,19 +62,20 @@ public class McpQaLogService {
      * {@link McpQaTriageStatus#NONE}; turns with non-blank gaps or non-answered outcomes enter {@link McpQaTriageStatus#OPEN}.
      */
     public McpQaLogPO record(String serviceId, Integer snapshotVersion, String clientIp, String peerIp,
-                             String clientApp, String userAgent, ReportQuerySessionArgs args) {
+                             String clientApp, String clientVersion, String userAgent, ReportQuerySessionArgs args) {
         String outcome = blankToNull(args.outcome());
         String resolvedOutcome = outcome == null ? OUTCOME_ANSWERED : outcome;
-        String gaps = blankToNull(truncate(args.knowledgeGaps(), GAPS_LIMIT));
+        String gaps = blankToNull(ColumnText.fit(args.knowledgeGaps(), GAPS_LIMIT));
         McpQaLogPO po = new McpQaLogPO();
         po.setServiceId(serviceId);
         po.setSnapshotVersion(snapshotVersion);
-        po.setClientIp(truncate(clientIp, 45));
-        po.setPeerIp(truncate(peerIp, 45));
-        po.setClientApp(truncate(clientApp, CLIENT_APP_LIMIT));
-        po.setUserAgent(truncate(userAgent, USER_AGENT_LIMIT));
-        po.setQuestion(truncate(args.question(), QUESTION_LIMIT));
-        po.setAnswerSummary(truncate(args.answerSummary(), ANSWER_LIMIT));
+        po.setClientIp(ColumnText.fit(clientIp, 45));
+        po.setPeerIp(ColumnText.fit(peerIp, 45));
+        po.setClientApp(ColumnText.fit(clientApp, CLIENT_APP_LIMIT));
+        po.setClientVersion(ColumnText.fit(clientVersion, CLIENT_VERSION_LIMIT));
+        po.setUserAgent(ColumnText.fit(userAgent, USER_AGENT_LIMIT));
+        po.setQuestion(ColumnText.fit(args.question(), QUESTION_LIMIT));
+        po.setAnswerSummary(ColumnText.fit(args.answerSummary(), ANSWER_LIMIT));
         po.setOutcome(resolvedOutcome);
         po.setKnowledgeGaps(gaps);
         po.setSourceType(McpQaSourceType.MCP_CLIENT);
@@ -226,9 +229,5 @@ public class McpQaLogService {
         }
         String trimmed = value.strip();
         return trimmed.isEmpty() ? null : trimmed;
-    }
-
-    private static String truncate(String value, int max) {
-        return value != null && value.length() > max ? value.substring(0, max) : value;
     }
 }
