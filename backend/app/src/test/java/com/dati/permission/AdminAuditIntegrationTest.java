@@ -424,7 +424,7 @@ class AdminAuditIntegrationTest {
         User operator = operator();
         RequestContext.setUser(operator);
         RequestContext.setClientCall(new RequestContext.ClientCall(
-            "203.0.113.41", "JUnit", null, null, PROXY_PEER));
+            "203.0.113.41", "JUnit", null, null, PROXY_PEER, null));
         DataSource request = probeRequest("jdbc:mysql://unreachable.example:3306/app",
             "probe-reader-9", "probe-secret-9");
 
@@ -519,7 +519,7 @@ class AdminAuditIntegrationTest {
         User operator = operator();
         RequestContext.setUser(operator);
         RequestContext.setClientCall(new RequestContext.ClientCall(
-            PROXIED_CLIENT, "JUnit", null, null, PROXY_PEER));
+            PROXIED_CLIENT, "JUnit", null, null, PROXY_PEER, null));
 
         rowPermissionAuditService.record(AuditTargetType.ROW_POLICY, "policy-audit-1", "orders",
             AuditAction.UPDATE, Map.of("enabled", true), Map.of("enabled", false));
