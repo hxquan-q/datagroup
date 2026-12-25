@@ -1,5 +1,6 @@
 package com.dati;
 
+import com.dati.auth.domain.model.UserRole;
 import com.dati.auth.authentication.User;
 import com.dati.auth.domain.service.ApiKeyService;
 import com.dati.auth.repository.dao.UserRepository;
@@ -48,9 +49,9 @@ class PublishValidationEvidenceHttpTest {
 
     @Test
     void preflightIdentifiesRealCasesWithoutLosingAuthorizedIssuesOrExposingRestrictedResults() throws Exception {
-        String owner = user("publish-evidence-owner");
-        String viewer = user("publish-evidence-viewer");
-        String unscoped = key(user("publish-evidence-unscoped"));
+        String owner = user("publish-evidence-owner", UserRole.ADMIN);
+        String viewer = user("publish-evidence-viewer", UserRole.USER);
+        String unscoped = key(user("publish-evidence-unscoped", UserRole.USER));
         String ownerKey = key(owner);
         String viewerKey = key(viewer);
         prepareFixture(owner, viewer);
@@ -88,14 +89,8 @@ class PublishValidationEvidenceHttpTest {
         http.perform(get("/v1/validation-cases/" + legacy).header(HttpHeaders.AUTHORIZATION, ownerKey))
             .andExpect(status().isOk()).andExpect(jsonPath("$.stale").value(true));
 
-        var viewerReport = report(viewerKey);
-        assertThat(issueIds(viewerReport.path("blockers"), "VALIDATION_FAILED")).isEmpty();
-        assertThat(issueIds(viewerReport.path("blockers"), "VALIDATION_STALE")).containsExactlyInAnyOrder(stale, legacy);
-        assertThat(issueIds(viewerReport.path("blockers"), "VALIDATION_NOT_RUN")).containsExactly(pending);
-        assertThat(issueIds(viewerReport.path("warnings"), "VALIDATION_STALE")).isEmpty();
-        assertThat(issueIds(viewerReport.path("blockers"), "VALIDATION_ACCESS_REQUIRED")).containsExactly("");
-        assertThat(viewerReport.toString()).doesNotContain(restricted, "Restricted acceptance", "9876",
-            "the latest run did not pass");
+        http.perform(get(SUBJECT_PATH + "/publish-check").header(HttpHeaders.AUTHORIZATION, viewerKey))
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("PM001"));
         http.perform(get("/v1/validation-cases/" + stale).header(HttpHeaders.AUTHORIZATION, viewerKey))
             .andExpect(status().isOk()).andExpect(jsonPath("$.id").value(stale));
         http.perform(get("/v1/validation-cases/" + restricted).header(HttpHeaders.AUTHORIZATION, viewerKey))
@@ -118,9 +113,8 @@ class PublishValidationEvidenceHttpTest {
         assertThat(issueIds(fresh.path("warnings"), "VALIDATION_STALE")).isEmpty();
         assertThat(staleById(viewerKey)).containsExactlyInAnyOrderEntriesOf(Map.of(
             restricted, false, stale, false, legacy, false, disabled, false, pending, false));
-        var freshViewer = report(viewerKey);
-        assertThat(issueIds(freshViewer.path("blockers"), "VALIDATION_ACCESS_REQUIRED")).containsExactly("");
-        assertThat(freshViewer.toString()).doesNotContain(restricted);
+        http.perform(get(SUBJECT_PATH + "/publish-check").header(HttpHeaders.AUTHORIZATION, viewerKey))
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("PM001"));
         String released = id(write(ownerKey, SERVICE_PATH + "/publish", Map.of("release_note", "Validated draft")));
         assertThat(released).isEqualTo(activeVersionId()).isNotEqualTo(original);
         assertThat(history()).containsExactly(2, 1);
@@ -200,10 +194,11 @@ class PublishValidationEvidenceHttpTest {
             .getResponse().getContentAsString()).path("id").asText();
     }
 
-    private String user(String login) {
+    private String user(String login, UserRole role) {
         var user = new User();
         user.setName(login);
         user.setDisplayName(login);
+        user.setRole(role);
         return users.save(UserMapper.toUserPO(user, "unused")).getId();
     }
 

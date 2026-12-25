@@ -567,7 +567,7 @@ class SemanticPackageHttpTest {
     }
 
     @Test
-    void exportAndImportIntoAnExistingDataSourceRequireEditOnIt() throws Exception {
+    void semanticPackageEndpointsRequireAdministratorRegardlessOfDataSourceGrants() throws Exception {
         Fixture source = source("acl");
         JsonNode exported = export(source.dataSourceId());
         String outsider = key(user("package-outsider").getId());
@@ -589,7 +589,11 @@ class SemanticPackageHttpTest {
         jdbc.update("update resource_acl set permission = 'EDIT' where resource_id = ? and principal_id = ?",
             source.dataSourceId(), outsiderId);
         http.perform(get("/v1/data-sources/" + source.dataSourceId() + "/semantic-package")
-            .header(HttpHeaders.AUTHORIZATION, outsider)).andExpect(status().isOk());
+            .header(HttpHeaders.AUTHORIZATION, outsider)).andExpect(status().isForbidden())
+            .andExpect(jsonPath("$.code").value("PM001"));
+        post(outsider, "/v1/semantic-packages/preview", body(exported, newTarget("MES outsider edit"), null), null)
+            .andExpect(status().isForbidden())
+            .andExpect(jsonPath("$.code").value("PM001"));
     }
 
     @Test

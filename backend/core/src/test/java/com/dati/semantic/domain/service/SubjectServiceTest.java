@@ -50,6 +50,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -112,13 +113,6 @@ class SubjectServiceTest {
         lenient().when(permissionService.isAdmin(any(User.class))).thenReturn(false);
         lenient().when(userGroupService.groupIdsOf(TestFixtures.TEST_USER_ID))
                 .thenReturn(Set.of(PrincipalType.ALL_USERS));
-        lenient().doAnswer(inv -> {
-            String ownerId = inv.getArgument(3);
-            if (!TestFixtures.TEST_USER_ID.equals(ownerId)) {
-                throw new DatiException(ErrorCode.PERMISSION_DENIED);
-            }
-            return null;
-        }).when(permissionService).requireCurrentUser(any(), anyString(), any(), anyString());
         lenient().when(dataSourceDAO.existsById(anyString())).thenReturn(true);
         sampleSubjectPO = new SubjectPO();
         sampleSubjectPO.setId("subject-001");
@@ -280,6 +274,8 @@ class SubjectServiceTest {
         other.setId("subject-002");
         other.setCreatedBy("other-user");
         when(subjectDAO.findById("subject-002")).thenReturn(Optional.of(other));
+        doThrow(new DatiException(ErrorCode.PERMISSION_DENIED))
+                .when(permissionService).requireSubject(other, com.dati.permission.domain.model.Permission.VIEW);
 
         DatiException ex = assertThrows(DatiException.class,
                 () -> subjectService.getSubjectById("subject-002"));
@@ -293,6 +289,8 @@ class SubjectServiceTest {
         other.setId("subject-002");
         other.setCreatedBy("other-user");
         when(subjectDAO.findById("subject-002")).thenReturn(Optional.of(other));
+        doThrow(new DatiException(ErrorCode.PERMISSION_DENIED))
+                .when(permissionService).requireSubject(other, com.dati.permission.domain.model.Permission.EDIT);
 
         DatiException ex = assertThrows(DatiException.class,
                 () -> subjectService.updateSubject("subject-002", new Subject()));
@@ -306,6 +304,8 @@ class SubjectServiceTest {
         other.setId("subject-002");
         other.setCreatedBy("other-user");
         when(subjectDAO.findById("subject-002")).thenReturn(Optional.of(other));
+        doThrow(new DatiException(ErrorCode.PERMISSION_DENIED))
+                .when(permissionService).requireSubject(other, com.dati.permission.domain.model.Permission.EDIT);
 
         DatiException ex = assertThrows(DatiException.class,
                 () -> subjectService.deleteSubject("subject-002"));
@@ -319,6 +319,8 @@ class SubjectServiceTest {
         other.setId("subject-002");
         other.setCreatedBy("other-user");
         when(subjectDAO.findById("subject-002")).thenReturn(Optional.of(other));
+        doThrow(new DatiException(ErrorCode.PERMISSION_DENIED))
+                .when(permissionService).requireSubject(other, com.dati.permission.domain.model.Permission.EDIT);
 
         DatiException ex = assertThrows(DatiException.class,
                 () -> subjectService.addTableToSubject("subject-002", "table-001"));

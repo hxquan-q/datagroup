@@ -1,5 +1,6 @@
 package com.dati;
 
+import com.dati.auth.domain.model.UserRole;
 import com.dati.auth.authentication.User;
 import com.dati.auth.domain.service.ApiKeyService;
 import com.dati.auth.repository.dao.UserRepository;
@@ -55,6 +56,7 @@ class DbtPreviewRetryHttpTest {
         var user = new User();
         user.setName("retry-fixture");
         user.setDisplayName("Retry fixture");
+        user.setRole(UserRole.ADMIN);
         String owner = users.save(UserMapper.toUserPO(user, "unused")).getId();
         String auth = "Bearer " + keys.create(owner, "test", null).plaintext();
         jdbc.update("""

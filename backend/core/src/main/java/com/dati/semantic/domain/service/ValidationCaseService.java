@@ -95,7 +95,7 @@ public class ValidationCaseService {
     @Transactional
     public ValidationCase createCase(String subjectId, ValidationCase item) {
         SubjectPO subject = requireSubject(subjectId);
-        permissionService.requireCurrentUser(ResourceType.SUBJECT, subjectId, Permission.EDIT, subject.getCreatedBy());
+        permissionService.requireSubject(subject, Permission.EDIT);
         validate(item);
         MetricPO metric = requireMetricInSubject(subjectId, item.getMetricId());
         if (usesTolerance(item.getAssertionType())) {
@@ -121,7 +121,7 @@ public class ValidationCaseService {
     public ValidationCase updateCase(String id, ValidationCase patch) {
         ValidationCasePO po = requireCase(id);
         SubjectPO subject = requireSubject(po.getSubjectId());
-        permissionService.requireCurrentUser(ResourceType.SUBJECT, po.getSubjectId(), Permission.EDIT, subject.getCreatedBy());
+        permissionService.requireSubject(subject, Permission.EDIT);
         boolean executableInputChanged = false;
         String assertionBefore = po.getAssertionType() == null ? "EXECUTION_SUCCESS" : po.getAssertionType();
         String assertionAfter = patch.getAssertionType() != null ? patch.getAssertionType() : assertionBefore;
@@ -175,7 +175,7 @@ public class ValidationCaseService {
     @Transactional
     public BatchRunSummary runCasesBySubject(String subjectId) {
         SubjectPO subject = requireSubject(subjectId);
-        permissionService.requireCurrentUser(ResourceType.SUBJECT, subjectId, Permission.EDIT, subject.getCreatedBy());
+        permissionService.requireSubject(subject, Permission.EDIT);
         List<ValidationCasePO> cases = validationCaseDAO.findBySubjectId(subjectId).stream()
             .filter(po -> Boolean.TRUE.equals(po.getEnabled()))
             .toList();
@@ -222,7 +222,7 @@ public class ValidationCaseService {
     public void deleteCase(String id) {
         ValidationCasePO po = requireCase(id);
         SubjectPO subject = requireSubject(po.getSubjectId());
-        permissionService.requireCurrentUser(ResourceType.SUBJECT, po.getSubjectId(), Permission.EDIT, subject.getCreatedBy());
+        permissionService.requireSubject(subject, Permission.EDIT);
         validationCaseDAO.delete(po);
     }
 
@@ -230,7 +230,7 @@ public class ValidationCaseService {
     public ValidationCase getCase(String id) {
         ValidationCasePO po = requireCase(id);
         SubjectPO subject = requireSubject(po.getSubjectId());
-        permissionService.requireCurrentUser(ResourceType.SUBJECT, po.getSubjectId(), Permission.VIEW, subject.getCreatedBy());
+        permissionService.requireSubject(subject, Permission.VIEW);
         var item = prepareForView(ValidationCaseMapper.toModel(po), subject);
         markStale(List.of(item));
         return item;
@@ -239,7 +239,7 @@ public class ValidationCaseService {
     @Transactional(readOnly = true)
     public Page<ValidationCase> getCases(String subjectId, Pageable pageable) {
         SubjectPO subject = requireSubject(subjectId);
-        permissionService.requireCurrentUser(ResourceType.SUBJECT, subjectId, Permission.VIEW, subject.getCreatedBy());
+        permissionService.requireSubject(subject, Permission.VIEW);
         var page = validationCaseDAO.findBySubjectId(subjectId, pageable)
             .map(ValidationCaseMapper::toModel)
             .map(item -> prepareForView(item, subject));
@@ -252,7 +252,7 @@ public class ValidationCaseService {
     public ValidationCase runCase(String id) {
         ValidationCasePO po = requireCase(id);
         SubjectPO subject = requireSubject(po.getSubjectId());
-        permissionService.requireCurrentUser(ResourceType.SUBJECT, po.getSubjectId(), Permission.EDIT, subject.getCreatedBy());
+        permissionService.requireSubject(subject, Permission.EDIT);
         if (!Boolean.TRUE.equals(po.getEnabled())) {
             throw new DatiException(ErrorCode.INVALID_PARAMETER, "validation case is disabled");
         }
@@ -401,7 +401,7 @@ public class ValidationCaseService {
     private boolean canViewDataSource(DataSourcePO dataSource) {
         User user = RequestContext.getUser();
         return permissionService.can(user, ResourceType.DATA_SOURCE,
-            dataSource.getId(), Permission.VIEW, dataSource.getCreatedBy());
+            dataSource.getId(), Permission.VIEW);
     }
 
     private void validateDimensions(ValidationCasePO po, MetricPO metric) {

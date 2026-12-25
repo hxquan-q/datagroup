@@ -1,6 +1,5 @@
 package com.dati;
 
-import com.dati.auth.authentication.User;
 import com.dati.base.RequestContext;
 import com.dati.datasource.domain.service.ColumnValueService;
 import com.dati.db.HikariPoolManager;
@@ -34,10 +33,7 @@ class ColumnValueSchemaTest {
     @Test
     void refreshesOnlyValuesFromTheGovernedSchema() throws Exception {
         String url = "jdbc:h2:mem:column-value-source;DATABASE_TO_LOWER=TRUE";
-        var user = new User();
-        user.setId("owner");
-        user.setName("owner");
-        RequestContext.setUser(user);
+        RequestContext.setUser(TestActors.admin("owner"));
         try (var connection = DriverManager.getConnection(url, "sa", ""); var sql = connection.createStatement()) {
             sql.execute("create schema factory");
             sql.execute("create table public.orders (\"Order Status\" varchar(64))");

@@ -3,6 +3,8 @@ package com.dati;
 import com.dati.auth.authentication.User;
 import com.dati.auth.domain.model.UserRole;
 import com.dati.base.RequestContext;
+import com.dati.base.exception.DatiException;
+import com.dati.base.exception.ErrorCode;
 import com.dati.common.JsonUtils;
 import com.dati.datasource.repository.dao.DataSourceDAO;
 import com.dati.datasource.repository.po.DataSourcePO;
@@ -35,7 +37,6 @@ import com.dati.semantic.domain.service.PlatformAssistantTools;
 import com.dati.semantic.domain.service.SubjectService;
 import com.dati.semantic.repository.dao.AssistantMessageDAO;
 import com.dati.semantic.repository.po.AssistantMessagePO;
-import com.dati.semantic.repository.po.AssistantProposalPO;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -45,13 +46,13 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
 
 import java.time.Duration;
-import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @SpringBootTest(properties = {
         "spring.datasource.url=jdbc:h2:mem:chat-feedback-scope;MODE=MySQL;DB_CLOSE_DELAY=-1;LOCK_TIMEOUT=10000"
@@ -76,13 +77,15 @@ class ChatFeedbackScopeWorkflowIntegrationTest {
 
     private String suffix;
     private String serviceId;
+    private User admin;
     private User editor;
     private User viewer;
 
     @BeforeEach
     void setUp() {
         suffix = UUID.randomUUID().toString().replace("-", "").substring(0, 8);
-        RequestContext.setUser(user(OWNER_ID, "admin"));
+        admin = user(OWNER_ID, "admin");
+        RequestContext.setUser(admin);
 
         var dataSource = new DataSourcePO();
         dataSource.setName("Feedback Scope DS " + suffix);
@@ -121,122 +124,75 @@ class ChatFeedbackScopeWorkflowIntegrationTest {
     }
 
     @Test
-    @DisplayName("revoking EDIT hides the feedback answer and pending proposal in read and start")
-    void revokingEditHidesAnswerProposalAndOutcomes() {
+    @DisplayName("platform conversations and QA log reads are administrators only")
+    void platformAssistantRequiresAdministrator() {
         var feedback = feedbackLog("SECRET_QUESTION_ONE");
+        grant(editor.getId(), Permission.EDIT);
+
         as(editor);
-        var conversation = conversations.create(editor.getId(), AssistantMode.platform);
-
-        var baselineTurn = start(editor, conversation.id(), "Baseline question", null);
-        finish(editor, baselineTurn, "BASELINE_VISIBLE_ANSWER", List.of(), Set.of());
-
-        var feedbackTurn = start(editor, conversation.id(), "Triage the feedback", null);
-        var editServices = new LinkedHashSet<String>();
-        String listed = platformTools.listQaLogs(serviceId, List.of(feedback.getId()), null, null, null, 10,
-            editServices::add);
-        assertThat(listed).contains(feedback.getId());
-        assertThat(editServices).containsExactly(serviceId);
-
-        var proposals = new ArrayList<Proposal>();
-        String drafted = platformTools.proposePlatformAction(JsonUtils.parseJson("""
-            {"kind":"qa_log_triage","target_id":"%s","reason":"hold for review",
-             "payload":{"target_status":"IGNORED","reason":"needs later verification"}}
-            """.formatted(feedback.getId())), proposals, editServices::add);
-        assertThat(drafted).contains("proposal_created");
-        assertThat(proposals).singleElement().satisfies(proposal ->
-            assertThat(proposal.kind()).isEqualTo("qa_log_triage"));
-        assertThat(editServices).containsExactly(serviceId);
-        finish(editor, feedbackTurn, "FEEDBACK_ANSWER_SECRET_ONE", proposals, editServices);
-
-        var visible = turn(editor, conversation.id(), feedbackTurn.turnId());
-        assertThat(visible.reply()).isEqualTo("FEEDBACK_ANSWER_SECRET_ONE");
-        assertThat(visible.proposals()).singleElement().satisfies(saved ->
-            assertThat(saved.status()).isEqualTo(AssistantProposalPO.Status.PENDING));
-
-        grant(editor.getId(), Permission.VIEW);
-
-        var hidden = turn(editor, conversation.id(), feedbackTurn.turnId());
-        assertThat(hidden.reply()).isNotBlank().doesNotContain("FEEDBACK_ANSWER_SECRET_ONE");
-        assertThat(hidden.proposals()).isEmpty();
-        assertThat(turn(editor, conversation.id(), baselineTurn.turnId()).reply())
-            .isEqualTo("BASELINE_VISIBLE_ANSWER");
-
-        var next = start(editor, conversation.id(), "Continue", null);
-        List<String> contents = historyContents(next);
-        assertThat(contents).contains("BASELINE_VISIBLE_ANSWER", "Continue");
-        assertThat(contents).noneMatch(content -> content.contains("FEEDBACK_ANSWER_SECRET_ONE"));
-        String historyText = String.join("\n", contents);
-        assertThat(historyText).doesNotContain("qa_log_triage");
-        assertThat(historyText).doesNotContain(proposals.getFirst().targetName());
-        assertThat(historyText).doesNotContain("\"status\":\"pending\"");
-        assertThat(next.historyScope().editServiceIds()).isEmpty();
+        assertDenied(() -> conversations.create(editor.getId(), AssistantMode.platform));
+        assertDenied(() -> platformTools.listQaLogs(serviceId, List.of(feedback.getId()), null, null, null, 10,
+            ignored -> { }));
+        assertThat(conversations.create(editor.getId(), AssistantMode.chat).mode()).isEqualTo(AssistantMode.chat);
     }
 
     @Test
-    @DisplayName("feedback edit scope persists on the turn and carries into the next permission-retaining turn")
+    @DisplayName("feedback edit scope persists on administrator turns and carries into the next turn")
     void editScopeCarriesAcrossTurnsAndStaysStored() {
         var feedback = feedbackLog("SECRET_QUESTION_TWO");
-        as(editor);
-        var conversation = conversations.create(editor.getId(), AssistantMode.platform);
+        as(admin);
+        var conversation = conversations.create(admin.getId(), AssistantMode.platform);
 
-        var first = start(editor, conversation.id(), "Read the feedback", null);
+        var first = start(admin, conversation.id(), "Read the feedback", null);
         var editServices = new LinkedHashSet<String>();
         String listed = platformTools.listQaLogs(serviceId, List.of(feedback.getId()), null, null, null, 10,
             editServices::add);
         assertThat(listed).contains(feedback.getId());
         assertThat(editServices).containsExactly(serviceId);
-        finish(editor, first, "FEEDBACK_ANSWER_SECRET_TWO", List.of(), editServices);
+        finish(admin, first, "FEEDBACK_ANSWER_SECRET_TWO", List.of(), editServices);
 
-        var second = start(editor, conversation.id(), "Follow up", null);
+        var second = start(admin, conversation.id(), "Follow up", null);
         assertThat(historyContents(second)).contains("FEEDBACK_ANSWER_SECRET_TWO", "Follow up");
         assertThat(second.historyScope().editServiceIds()).containsExactly(serviceId);
-        finish(editor, second, "DOWNSTREAM_ANSWER_SECRET_TWO", List.of(), Set.of());
+        finish(admin, second, "DOWNSTREAM_ANSWER_SECRET_TWO", List.of(), Set.of());
 
         var assistantMessages = messageDAO.findBySessionIdOrderByCreatedAtAsc(conversation.id()).stream()
             .filter(message -> "assistant".equals(message.getRole())).toList();
         assertThat(assistantMessages).hasSize(2);
         assertThat(assistantMessages).allSatisfy(message ->
             assertThat(message.getArtifacts().readScope().editServiceIds()).contains(serviceId));
-        assertThat(turn(editor, conversation.id(), second.turnId()).reply()).isEqualTo("DOWNSTREAM_ANSWER_SECRET_TWO");
+        assertThat(turn(admin, conversation.id(), second.turnId()).reply()).isEqualTo("DOWNSTREAM_ANSWER_SECRET_TWO");
+        assertThat(turn(admin, conversation.id(), first.turnId()).reply()).isEqualTo("FEEDBACK_ANSWER_SECRET_TWO");
 
-        grant(editor.getId(), Permission.VIEW);
-
-        assertThat(turn(editor, conversation.id(), first.turnId()).reply())
-            .doesNotContain("FEEDBACK_ANSWER_SECRET_TWO");
-        assertThat(turn(editor, conversation.id(), second.turnId()).reply())
-            .doesNotContain("DOWNSTREAM_ANSWER_SECRET_TWO");
-        var third = start(editor, conversation.id(), "After revoke", null);
-        List<String> contents = historyContents(third);
-        assertThat(contents).noneMatch(content -> content.contains("FEEDBACK_ANSWER_SECRET_TWO"));
-        assertThat(contents).noneMatch(content -> content.contains("DOWNSTREAM_ANSWER_SECRET_TWO"));
-        assertThat(third.historyScope().editServiceIds()).isEmpty();
+        var third = start(admin, conversation.id(), "Continue", null);
+        assertThat(historyContents(third)).contains("FEEDBACK_ANSWER_SECRET_TWO", "Follow up",
+            "DOWNSTREAM_ANSWER_SECRET_TWO", "Continue");
+        assertThat(third.historyScope().editServiceIds()).containsExactly(serviceId);
     }
 
     @Test
-    @DisplayName("VIEW-only users still read ordinary external QA logs without an edit scope")
-    void viewOnlyExternalLogIsNotRestricted() {
+    @DisplayName("service VIEW grants do not open platform log reads, while ordinary users keep chat conversations")
+    void serviceViewGrantDoesNotOpenPlatformLogs() {
         grant(viewer.getId(), Permission.VIEW);
+        as(admin);
         var external = qaLogService.record(serviceId, 1, "10.0.0.1", "10.0.0.1", "Cursor", null, "Cursor/1.0",
             new ReportQuerySessionArgs("External question", "External answer", "Cursor", "answered",
                 "missing metric definition"));
         var feedback = feedbackLog("SECRET_QUESTION_THREE");
 
         as(viewer);
-        var conversation = conversations.create(viewer.getId(), AssistantMode.platform);
-        var context = new AssistantPageContext(null, serviceId, null, null, null);
-        var first = start(viewer, conversation.id(), "Read external log", context);
-        var editServices = new LinkedHashSet<String>();
-        String listed = platformTools.listQaLogs(serviceId, List.of(external.getId(), feedback.getId()),
-            null, null, null, 10, editServices::add);
-        assertThat(listed).contains(external.getId()).doesNotContain(feedback.getId());
-        assertThat(editServices).isEmpty();
-        finish(viewer, first, "EXTERNAL_ANSWER_VISIBLE_THREE", List.of(), editServices);
-
+        var conversation = conversations.create(viewer.getId(), AssistantMode.chat);
+        assertDenied(() -> platformTools.listQaLogs(serviceId, List.of(external.getId(), feedback.getId()),
+            null, null, null, 10, ignored -> { }));
+        var first = start(viewer, conversation.id(), "Read external log", null);
+        finish(viewer, first, "EXTERNAL_ANSWER_VISIBLE_THREE", List.of(), Set.of());
         assertThat(turn(viewer, conversation.id(), first.turnId()).reply())
             .isEqualTo("EXTERNAL_ANSWER_VISIBLE_THREE");
-        var next = start(viewer, conversation.id(), "Follow up external", null);
-        assertThat(historyContents(next)).contains("EXTERNAL_ANSWER_VISIBLE_THREE", "Follow up external");
-        assertThat(next.historyScope().editServiceIds()).isEmpty();
+    }
+
+    private static void assertDenied(org.assertj.core.api.ThrowableAssert.ThrowingCallable call) {
+        assertThatThrownBy(call).isInstanceOfSatisfying(DatiException.class,
+            error -> assertThat(error.getCode()).isEqualTo(ErrorCode.PERMISSION_DENIED));
     }
 
     private McpQaLogPO feedbackLog(String question) {

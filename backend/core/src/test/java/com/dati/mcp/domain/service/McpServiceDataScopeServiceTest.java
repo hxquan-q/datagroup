@@ -15,6 +15,7 @@ import com.dati.mcp.repository.dao.McpServiceDataScopeDAO;
 import com.dati.mcp.repository.mapper.McpServiceDataScopeMapper;
 import com.dati.mcp.repository.po.McpServiceDataScopePO;
 import com.dati.mcp.repository.po.McpServicePO;
+import com.dati.permission.domain.model.Permission;
 import com.dati.permission.domain.service.PermissionService;
 import com.dati.semantic.domain.model.Subject;
 import com.dati.semantic.domain.service.SubjectService;
@@ -83,20 +84,6 @@ class McpServiceDataScopeServiceTest {
         user.setId(TestFixtures.TEST_USER_ID);
         user.setName("qa-user");
         RequestContext.setUser(user);
-        lenient().doAnswer(inv -> {
-            String ownerId = inv.getArgument(3);
-            if (!TestFixtures.TEST_USER_ID.equals(ownerId)) {
-                throw new DatiException(ErrorCode.PERMISSION_DENIED);
-            }
-            return null;
-        }).when(permissionService).requireCurrentUser(any(), anyString(), any(), anyString());
-        lenient().doAnswer(inv -> {
-            String ownerId = inv.getArgument(4);
-            if (!TestFixtures.TEST_USER_ID.equals(ownerId)) {
-                throw new DatiException(ErrorCode.PERMISSION_DENIED);
-            }
-            return null;
-        }).when(permissionService).require(any(User.class), any(), anyString(), any(), anyString());
         McpServicePO sampleService = TestFixtures.createTestMcpServicePO();
         sampleService.setId(TestFixtures.TEST_MCP_SERVICE_ID);
         sampleService.setCreatedBy(TestFixtures.TEST_USER_ID);
@@ -346,6 +333,8 @@ class McpServiceDataScopeServiceTest {
         McpServicePO other = TestFixtures.createTestMcpServicePO();
         other.setCreatedBy("other-user");
         when(mcpServiceDAO.findById(TestFixtures.TEST_MCP_SERVICE_ID)).thenReturn(Optional.of(other));
+        org.mockito.Mockito.doThrow(new DatiException(ErrorCode.PERMISSION_DENIED))
+                .when(permissionService).requireMcpService(other, Permission.EDIT);
 
         DatiException ex = assertThrows(DatiException.class,
                 () -> dataScopeService.saveDataScope(TestFixtures.TEST_MCP_SERVICE_ID, List.of(testDataSourceScope)));
@@ -353,24 +342,21 @@ class McpServiceDataScopeServiceTest {
     }
 
     @Test
-    @DisplayName("Validate scope - rejects data source without VIEW")
-    void validateScopePermission_rejectsDataSourceWithoutView() {
-        DataSourcePO ds = new DataSourcePO();
-        ds.setId(TestFixtures.TEST_DATASOURCE_ID);
-        ds.setCreatedBy("other-user");
-        when(dataSourceDAO.findById(TestFixtures.TEST_DATASOURCE_ID)).thenReturn(Optional.of(ds));
+    @DisplayName("Validate scope - rejects a missing data source")
+    void validateScopePermission_rejectsMissingDataSource() {
+        when(dataSourceDAO.findById(TestFixtures.TEST_DATASOURCE_ID)).thenReturn(Optional.empty());
 
         DatiException ex = assertThrows(DatiException.class,
                 () -> dataScopeService.validateScopePermission(List.of(testDataSourceScope)));
-        assertThat(ex.getCode()).isEqualTo(ErrorCode.PERMISSION_DENIED);
+        assertThat(ex.getCode()).isEqualTo(ErrorCode.DS_NOT_FOUND);
     }
 
     @Test
-    @DisplayName("Validate scope - accepts owned data source")
-    void validateScopePermission_acceptsOwnedDataSource() {
+    @DisplayName("Validate scope - accepts any existing data source regardless of creator")
+    void validateScopePermission_acceptsExistingDataSource() {
         DataSourcePO ds = new DataSourcePO();
         ds.setId(TestFixtures.TEST_DATASOURCE_ID);
-        ds.setCreatedBy(TestFixtures.TEST_USER_ID);
+        ds.setCreatedBy("other-user");
         when(dataSourceDAO.findById(TestFixtures.TEST_DATASOURCE_ID)).thenReturn(Optional.of(ds));
 
         assertThatCode(() -> dataScopeService.validateScopePermission(List.of(testDataSourceScope)))
@@ -378,16 +364,13 @@ class McpServiceDataScopeServiceTest {
     }
 
     @Test
-    @DisplayName("Validate scope - rejects subject without VIEW")
-    void validateScopePermission_rejectsSubjectWithoutView() {
-        SubjectPO subject = new SubjectPO();
-        subject.setId("subject-001");
-        subject.setCreatedBy("other-user");
-        when(subjectDAO.findById("subject-001")).thenReturn(Optional.of(subject));
+    @DisplayName("Validate scope - rejects a missing subject")
+    void validateScopePermission_rejectsMissingSubject() {
+        when(subjectDAO.findById("subject-001")).thenReturn(Optional.empty());
 
         DatiException ex = assertThrows(DatiException.class,
                 () -> dataScopeService.validateScopePermission(List.of(testSubjectScope)));
-        assertThat(ex.getCode()).isEqualTo(ErrorCode.PERMISSION_DENIED);
+        assertThat(ex.getCode()).isEqualTo(ErrorCode.SM_SUBJECT_NOT_FOUND);
     }
 }
 

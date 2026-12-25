@@ -1,5 +1,6 @@
 package com.dati.mcp;
 
+import com.dati.auth.domain.model.UserRole;
 import com.dati.auth.authentication.User;
 import com.dati.auth.domain.service.ApiKeyService;
 import com.dati.auth.repository.dao.UserRepository;
@@ -81,6 +82,7 @@ class McpFrozenValidationPublicationTest {
     void rejectedPublicationDoesNotExposeUnvalidatedDraftAndCanBeRetriedAfterFreshEvidence() throws Exception {
         var owner = new User();
         owner.setName("publication-evidence-owner");
+        owner.setRole(UserRole.ADMIN);
         owner.setDisplayName("Synthetic release operator");
         owner.setId(users.save(UserMapper.toUserPO(owner, "unused")).getId());
         String auth = "Bearer " + keys.create(owner.getId(), "local release test", null).plaintext();

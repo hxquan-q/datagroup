@@ -1,6 +1,5 @@
 package com.dati;
 
-import com.dati.auth.authentication.User;
 import com.dati.base.RequestContext;
 import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
@@ -75,10 +74,7 @@ class DbtMetricIndexTransactionTest {
             values ('import-link', 'import-subject', 'import-table', current_timestamp, current_timestamp)
             """);
 
-        var user = new User();
-        user.setId("import-user");
-        user.setName("import-user");
-        RequestContext.setUser(user);
+        RequestContext.setUser(TestActors.admin("import-user"));
         try {
             var transaction = new TransactionTemplate(transactions);
             transaction.executeWithoutResult(status -> {

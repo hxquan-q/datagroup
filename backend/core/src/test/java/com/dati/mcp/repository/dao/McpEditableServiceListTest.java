@@ -27,28 +27,41 @@ class McpEditableServiceListTest {
     private ResourceAclDAO acl;
 
     @Test
-    void filtersEditGrantsBeforeCountingAndPagingAndIncludesOwners() {
+    void adminSearchIgnoresOwnershipAndEditGrants() {
         var owned = service("yield-owner", "alice");
         var userEdit = service("yield-user-edit", "bob");
         var groupEdit = service("yield-group-edit", "bob");
         grant(userEdit, PrincipalType.USER, "alice", Permission.EDIT);
         grant(groupEdit, PrincipalType.GROUP, "team", Permission.EDIT);
-        grant(service("yield-view-only", "bob"), PrincipalType.USER, "alice", Permission.VIEW);
-        grant(service("yield-other-team", "bob"), PrincipalType.GROUP, "other", Permission.EDIT);
-        service("yield-private", "bob");
+        var viewOnly = service("yield-view-only", "bob");
+        grant(viewOnly, PrincipalType.USER, "alice", Permission.VIEW);
+        var privateService = service("yield-private", "bob");
         service("unrelated", "alice");
-        var page = services.findEditable("YIELD", McpServiceStatus.DRAFT, "alice", List.of("team"),
+        var page = services.searchByKeywordAndStatus("YIELD", McpServiceStatus.DRAFT,
             PageRequest.of(0, 2, Sort.by("name")));
 
-        assertThat(page.getTotalElements()).isEqualTo(3);
-        assertThat(page.getContent()).extracting(McpServicePO::getId).containsExactly(groupEdit, owned);
-        assertThat(services.findEditable("yield", null, "alice", List.of(), PageRequest.of(0, 10)).getContent())
-            .extracting(McpServicePO::getId).containsExactlyInAnyOrder(owned, userEdit);
+        assertThat(page.getTotalElements()).isEqualTo(5);
+        assertThat(page.getContent()).hasSize(2);
+        assertThat(services.searchByKeywordAndStatus("yield", McpServiceStatus.DRAFT,
+            PageRequest.of(0, 10)).getContent()).extracting(McpServicePO::getId)
+            .containsExactlyInAnyOrder(owned, userEdit, groupEdit, viewOnly, privateService);
+    }
+
+    @Test
+    void serviceListQueriesNoLongerFilterByAcl() {
+        var first = service("first", "alice");
+        var second = service("second", "bob");
+        grant(second, PrincipalType.USER, "alice", Permission.EDIT);
+
+        assertThat(services.findAllByNameContainingOrId("second", PageRequest.of(0, 10)).getContent())
+            .extracting(McpServicePO::getId).containsExactly(second);
+        assertThat(services.findAllByStatus(McpServiceStatus.DRAFT, PageRequest.of(0, 10)).getContent())
+            .extracting(McpServicePO::getId).containsExactlyInAnyOrder(first, second);
     }
 
     private String service(String code, String owner) {
         var service = new McpServicePO();
-        service.setCode(code);
+        service.setCode(code + "-" + System.nanoTime());
         service.setName(code);
         service.setStatus(McpServiceStatus.DRAFT);
         service.setCreatedBy(owner);
@@ -62,6 +75,6 @@ class McpEditableServiceListTest {
         grant.setPrincipalType(type);
         grant.setPrincipalId(principal);
         grant.setPermission(permission);
-        acl.save(grant);
+        acl.saveAndFlush(grant);
     }
 }

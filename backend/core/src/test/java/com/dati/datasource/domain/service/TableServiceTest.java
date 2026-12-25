@@ -414,7 +414,7 @@ class TableServiceTest {
     }
 
     @Test
-    @DisplayName("Get table detail - requires view permission and returns table")
+    @DisplayName("Get table detail - requires table access and returns table")
     void getTable_shouldReturnTableWhenDatasourceMatches() {
         // given
         when(tableInfoDAO.findById(TestFixtures.TEST_TABLE_ID)).thenReturn(Optional.of(testTableInfoPO));
@@ -425,7 +425,7 @@ class TableServiceTest {
         // then
         assertThat(result.getId()).isEqualTo(TestFixtures.TEST_TABLE_ID);
         assertThat(result.getDatasourceId()).isEqualTo(TestFixtures.TEST_DATASOURCE_ID);
-        verify(permissionService).requireDataSource(TestFixtures.TEST_DATASOURCE_ID, Permission.VIEW);
+        verify(permissionService).requireTable(TestFixtures.TEST_TABLE_ID);
     }
 
     @Test

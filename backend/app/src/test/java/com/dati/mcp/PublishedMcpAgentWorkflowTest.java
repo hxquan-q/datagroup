@@ -1,5 +1,6 @@
 package com.dati.mcp;
 
+import com.dati.auth.domain.model.UserRole;
 import com.dati.auth.authentication.User;
 import com.dati.auth.repository.dao.UserRepository;
 import com.dati.auth.repository.mapper.UserMapper;
@@ -59,6 +60,7 @@ class PublishedMcpAgentWorkflowTest {
     void sdkDiscoversPublishedSemanticsAndIsRefusedAPerUserMetricWithTheServiceKey() throws Exception {
         var actor = new User();
         actor.setName("agent-quality-owner");
+        actor.setRole(UserRole.ADMIN);
         actor.setDisplayName("Local quality fixture");
         actor.setId(users.save(UserMapper.toUserPO(actor, "unused")).getId());
         prepareMetadata(actor.getId());

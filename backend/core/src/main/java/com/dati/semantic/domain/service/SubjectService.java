@@ -87,6 +87,7 @@ public class SubjectService {
 
     @Transactional
     public Subject createSubject(Subject subject) {
+        permissionService.requireAdmin();
         if (subject.getDatasourceId() != null) {
             permissionService.requireDataSource(subject.getDatasourceId(), Permission.VIEW);
         }
@@ -103,7 +104,7 @@ public class SubjectService {
     public Subject updateSubject(String id, Subject subject) {
         SubjectPO subjectPO = subjectDAO.findById(id)
                 .orElseThrow(() -> new DatiException(ErrorCode.SM_SUBJECT_NOT_FOUND, id));
-        permissionService.requireCurrentUser(ResourceType.SUBJECT, id, Permission.EDIT, subjectPO.getCreatedBy());
+        permissionService.requireSubject(subjectPO, Permission.EDIT);
 
         if (subject.getName() != null) {
             subjectPO.setName(subject.getName());
@@ -129,7 +130,7 @@ public class SubjectService {
     public void deleteSubject(String id) {
         SubjectPO subjectPO = subjectDAO.findById(id)
                 .orElseThrow(() -> new DatiException(ErrorCode.SM_SUBJECT_NOT_FOUND, id));
-        permissionService.requireCurrentUser(ResourceType.SUBJECT, id, Permission.EDIT, subjectPO.getCreatedBy());
+        permissionService.requireSubject(subjectPO, Permission.EDIT);
 
         List<String> termIds = termDAO.findBySubjectId(id).stream()
                 .map(TermPO::getId)
@@ -153,7 +154,7 @@ public class SubjectService {
     public void addTableToSubject(String subjectId, String tableId) {
         SubjectPO subjectPO = subjectDAO.findById(subjectId)
                 .orElseThrow(() -> new DatiException(ErrorCode.SM_SUBJECT_NOT_FOUND, subjectId));
-        permissionService.requireCurrentUser(ResourceType.SUBJECT, subjectId, Permission.EDIT, subjectPO.getCreatedBy());
+        permissionService.requireSubject(subjectPO, Permission.EDIT);
 
         TableInfoPO tableInfoPO = tableInfoDAO.findById(tableId)
                 .orElseThrow(() -> new DatiException(ErrorCode.DS_TABLE_NOT_FOUND, tableId));
@@ -176,7 +177,7 @@ public class SubjectService {
     public void removeTableFromSubject(String subjectId, String tableId) {
         SubjectPO subjectPO = subjectDAO.findById(subjectId)
                 .orElseThrow(() -> new DatiException(ErrorCode.SM_SUBJECT_NOT_FOUND, subjectId));
-        permissionService.requireCurrentUser(ResourceType.SUBJECT, subjectId, Permission.EDIT, subjectPO.getCreatedBy());
+        permissionService.requireSubject(subjectPO, Permission.EDIT);
         subjectTableDAO.findBySubjectIdAndTableId(subjectId, tableId)
                 .orElseThrow(() -> new DatiException(ErrorCode.SM_ASSOCIATION_NOT_FOUND, subjectId, tableId));
 
@@ -274,9 +275,9 @@ public class SubjectService {
 
     @Transactional(readOnly = true)
     public List<SubjectAvailableTableVO> getAvailableTables(String subjectId, String schema) {
+        permissionService.requireAdmin();
         SubjectPO subjectPO = subjectDAO.findById(subjectId)
                 .orElseThrow(() -> new DatiException(ErrorCode.SM_SUBJECT_NOT_FOUND, subjectId));
-        permissionService.requireCurrentUser(ResourceType.SUBJECT, subjectId, Permission.VIEW, subjectPO.getCreatedBy());
 
         List<SubjectTablePO> linkedTables = subjectTableDAO.findBySubjectId(subjectId);
         List<String> linkedTableIds = linkedTables.stream()
@@ -303,7 +304,7 @@ public class SubjectService {
             String subjectId, @Nullable String keyword, Pageable pageable) {
         SubjectPO subjectPO = subjectDAO.findById(subjectId)
                 .orElseThrow(() -> new DatiException(ErrorCode.SM_SUBJECT_NOT_FOUND, subjectId));
-        permissionService.requireCurrentUser(ResourceType.SUBJECT, subjectId, Permission.VIEW, subjectPO.getCreatedBy());
+        permissionService.requireSubject(subjectPO, Permission.VIEW);
 
         return (StringUtils.isEmpty(keyword)
                 ? subjectTableDAO.findTablesBySubjectId(subjectId, pageable)
@@ -325,7 +326,7 @@ public class SubjectService {
     public Subject getSubjectById(String id) {
         SubjectPO subjectPO = subjectDAO.findById(id)
                 .orElseThrow(() -> new DatiException(ErrorCode.SM_SUBJECT_NOT_FOUND, id));
-        permissionService.requireCurrentUser(ResourceType.SUBJECT, id, Permission.VIEW, subjectPO.getCreatedBy());
+        permissionService.requireSubject(subjectPO, Permission.VIEW);
         return SubjectMapper.toSubject(subjectPO);
     }
 

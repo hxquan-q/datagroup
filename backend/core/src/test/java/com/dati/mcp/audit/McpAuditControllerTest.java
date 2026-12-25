@@ -1,6 +1,7 @@
 package com.dati.mcp.audit;
 
 import com.dati.auth.authentication.User;
+import com.dati.auth.domain.model.UserRole;
 import com.dati.base.RequestContext;
 import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
@@ -16,6 +17,7 @@ import java.time.Instant;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -28,7 +30,7 @@ class McpAuditControllerTest {
     }
 
     @Test
-    void restrictsReadsToServiceOwnerOrAdminAndPassesEveryFilter() {
+    void restrictsReadsToAdministratorsAndPassesEveryFilter() {
         var services = mock(McpServiceDAO.class);
         var permissions = mock(PermissionService.class);
         var store = mock(McpAuditStore.class);
@@ -37,26 +39,24 @@ class McpAuditControllerTest {
         service.setCreatedBy("owner");
         when(services.findById("service")).thenReturn(Optional.of(service));
         var user = new User();
-        user.setId("not-owner");
+        user.setId("owner");
         user.setName("principal");
         RequestContext.setUser(user);
         var page = new PageReq();
         page.setPage(2);
         var from = Instant.parse("2026-01-01T00:00:00Z");
         var to = from.plusSeconds(60);
+        doThrow(new DatiException(ErrorCode.PERMISSION_DENIED)).when(permissions).requireAdmin();
         assertThatThrownBy(() -> controller.listMcpAuditLogs("service", "query_metric",
                 McpAuditController.Status.ERROR, from, to, page))
             .isInstanceOfSatisfying(DatiException.class,
                 e -> org.assertj.core.api.Assertions.assertThat(e.getCode()).isEqualTo(ErrorCode.PERMISSION_DENIED));
-        verifyNoInteractions(store);
+        verifyNoInteractions(services, store);
 
+        org.mockito.Mockito.reset(permissions);
+        user.setRole(UserRole.ADMIN);
         when(store.list("service", "query_metric", "ERROR", from, to, page.toPageRequest())).thenReturn(Page.empty());
-        user.setId("owner");
         controller.listMcpAuditLogs("service", "query_metric", McpAuditController.Status.ERROR, from, to, page);
         verify(store).list("service", "query_metric", "ERROR", from, to, page.toPageRequest());
-
-        user.setId("not-owner");
-        when(permissions.isAdmin(user)).thenReturn(true);
-        controller.listMcpAuditLogs("service", "query_metric", McpAuditController.Status.ERROR, from, to, page);
     }
 }

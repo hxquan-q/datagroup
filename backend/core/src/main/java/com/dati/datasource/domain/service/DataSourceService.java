@@ -1,9 +1,6 @@
 package com.dati.datasource.domain.service;
 
-import com.dati.auth.authentication.User;
-import com.dati.auth.domain.service.UserGroupService;
 import com.dati.base.EncryptionUtils;
-import com.dati.base.RequestContext;
 import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
 import com.dati.common.StringUtils;
@@ -51,7 +48,6 @@ public class DataSourceService {
     private final TableInfoDAO tableInfoDAO;
     private final JdbcMetaService jdbcMetaService;
     private final PermissionService permissionService;
-    private final UserGroupService userGroupService;
     private final TableService tableService;
     private final RowPolicyService rowPolicyService;
     private final ApplicationEventPublisher events;
@@ -60,14 +56,13 @@ public class DataSourceService {
 
     public DataSourceService(DataSourceDAO dataSourceDAO, TableInfoDAO tableInfoDAO,
                              JdbcMetaService jdbcMetaService, PermissionService permissionService,
-                             UserGroupService userGroupService, TableService tableService,
+                             TableService tableService,
                              RowPolicyService rowPolicyService, ApplicationEventPublisher events,
                              AdminAuditService adminAuditService, PlatformTransactionManager transactionManager) {
         this.dataSourceDAO = dataSourceDAO;
         this.tableInfoDAO = tableInfoDAO;
         this.jdbcMetaService = jdbcMetaService;
         this.permissionService = permissionService;
-        this.userGroupService = userGroupService;
         this.tableService = tableService;
         this.rowPolicyService = rowPolicyService;
         this.events = events;
@@ -164,7 +159,7 @@ public class DataSourceService {
         permissionService.requireAdmin();
         DataSourcePO po = dataSourceDAO.findById(id)
                 .orElseThrow(() -> new DatiException(ErrorCode.DS_NOT_FOUND, id));
-        permissionService.requireCurrentUser(ResourceType.DATA_SOURCE, id, Permission.EDIT, po.getCreatedBy());
+        permissionService.requireDataSource(po, Permission.EDIT);
 
         DataSource current = DSMapper.toDataSource(po);
         JdbcConnector oldConnector = new JdbcConnector(current);
@@ -261,7 +256,7 @@ public class DataSourceService {
             throw new DatiException(ErrorCode.DS_NOT_FOUND, id);
         }
         DataSourcePO po = dataSourcePOOptional.get();
-        permissionService.requireCurrentUser(ResourceType.DATA_SOURCE, id, Permission.EDIT, po.getCreatedBy());
+        permissionService.requireDataSource(po, Permission.EDIT);
         Map<String, Object> oldValue = dataSourceSnapshot(po);
         JdbcConnector jdbcConnector = new JdbcConnector(DSMapper.toDataSource(po));
         HikariPoolManager.close(jdbcConnector);
@@ -287,28 +282,18 @@ public class DataSourceService {
     }
 
     public Page<DataSource> listDataSources(String keyword, Pageable pageable) {
-        User user = RequestContext.getUser();
-        if (permissionService.isAdmin(user)) {
-            if (StringUtils.isEmpty(keyword)) {
-                return dataSourceDAO.findAll(pageable).map(DSMapper::toDataSource);
-            }
-            return dataSourceDAO.findAllByNameContainingOrId(keyword, pageable)
-                    .map(DSMapper::toDataSource);
-        }
+        permissionService.requireAdmin();
         if (StringUtils.isEmpty(keyword)) {
-            return dataSourceDAO.findAllAccessible(user.getId(),
-                            userGroupService.groupIdsOf(user.getId()), pageable)
-                    .map(DSMapper::toDataSource);
+            return dataSourceDAO.findAll(pageable).map(DSMapper::toDataSource);
         }
-        return dataSourceDAO.findByNameContainingOrIdAndAccessible(keyword, user.getId(),
-                        userGroupService.groupIdsOf(user.getId()), pageable)
+        return dataSourceDAO.findAllByNameContainingOrId(keyword, pageable)
                 .map(DSMapper::toDataSource);
     }
 
     public Optional<DataSource> getDataSource(String id) {
         return dataSourceDAO.findById(id)
                 .map(po -> {
-                    permissionService.requireCurrentUser(ResourceType.DATA_SOURCE, id, Permission.VIEW, po.getCreatedBy());
+                    permissionService.requireDataSource(po, Permission.VIEW);
                     return DSMapper.toDataSource(po);
                 });
     }

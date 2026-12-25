@@ -37,12 +37,11 @@ public interface SubjectDAO extends JpaRepository<SubjectPO, String> {
             WHERE (locate(lower(:keyword), lower(s.id)) = 1
                    OR locate(lower(:keyword), lower(s.name)) > 0
                    OR locate(lower(:keyword), lower(cast(s.aliases as String))) > 0)
-              AND (s.createdBy = :userId
-                   OR EXISTS (SELECT 1 FROM ResourceAclPO a
-                              WHERE a.resourceType = 'SUBJECT'
-                                AND a.resourceId = s.id
-                                AND ((a.principalType = 'USER' AND a.principalId = :userId)
-                                     OR (a.principalType = 'GROUP' AND a.principalId IN :groupIds))))
+              AND EXISTS (SELECT 1 FROM ResourceAclPO a
+                          WHERE a.resourceType = 'SUBJECT'
+                            AND a.resourceId = s.id
+                            AND ((a.principalType = 'USER' AND a.principalId = :userId)
+                                 OR (a.principalType = 'GROUP' AND a.principalId IN :groupIds)))
             """)
     Page<SubjectPO> findByKeywordAndAccessible(@Param("keyword") String keyword,
                                                @Param("userId") String userId,
@@ -54,8 +53,7 @@ public interface SubjectDAO extends JpaRepository<SubjectPO, String> {
 
     @Query("""
             SELECT s.createdAt FROM SubjectPO s
-            WHERE s.createdBy = :userId
-               OR EXISTS (SELECT 1 FROM ResourceAclPO a
+            WHERE EXISTS (SELECT 1 FROM ResourceAclPO a
                           WHERE a.resourceType = 'SUBJECT'
                             AND a.resourceId = s.id
                             AND ((a.principalType = 'USER' AND a.principalId = :userId)
@@ -66,8 +64,7 @@ public interface SubjectDAO extends JpaRepository<SubjectPO, String> {
 
     @Query("""
             SELECT s FROM SubjectPO s
-            WHERE s.createdBy = :userId
-               OR EXISTS (SELECT 1 FROM ResourceAclPO a
+            WHERE EXISTS (SELECT 1 FROM ResourceAclPO a
                           WHERE a.resourceType = 'SUBJECT'
                             AND a.resourceId = s.id
                             AND ((a.principalType = 'USER' AND a.principalId = :userId)

@@ -112,7 +112,7 @@ public class PlatformAssistantTools {
         List<Map<String, Object>> rows = new ArrayList<>();
         for (DataSourcePO po : dataSourceDAO.findAll()) {
             if (user != null && permissionService.can(
-                    user, ResourceType.DATA_SOURCE, po.getId(), Permission.VIEW, po.getCreatedBy())) {
+                    user, ResourceType.DATA_SOURCE, po.getId(), Permission.VIEW)) {
                 Map<String, Object> row = new LinkedHashMap<>();
                 row.put("id", po.getId());
                 row.put("name", nullSafe(po.getName()));

@@ -194,26 +194,33 @@ customToolDAO.delete(po);
 
 ## Permission Control Standards
 
-### Cascading Permission Checks
-The platform manages access control via three root resources: `DATA_SOURCE`, `SUBJECT`, and `MCP_SERVICE`. Sub-resources must inherit and assert permissions of their corresponding root resource:
-- **Data Source Sub-resources** (Tables, Columns, Column Values) → check parent `DATA_SOURCE` (`VIEW` for read/query, `EDIT` for mutations/sync/extract/save).
-- **Semantic Sub-resources** (Terms, Term Relations, Subject Tables) → check parent `SUBJECT` (`VIEW` for queries, `EDIT` for mutations).
-- **MCP Service Sub-resources** (Tools, Prompts, Snapshots, Data Scope) → check parent `MCP_SERVICE` (`VIEW` for read/list, `EDIT` for mutations/testing/publishing).
+### The Rule
+`PermissionService` is the single place where access is decided:
+- **Administrators** (the `ADMIN` role on the request's `User`) pass every check.
+- **Regular users** can read a `SUBJECT` only with a `VIEW` grant on it, shown in the UI as "可问数". A legacy `EDIT` grant row still covers `VIEW` (`Permission.covers`); in permission checks `Permission.EDIT` means administrators only.
+- Everything else is denied: data sources, every mutation, service management, logs, and any other resource.
 
-Use semantic assertion methods on `PermissionService`:
+Creation grants no permission: `createdBy` never appears in an access rule or a list query. Data source grants in `resource_acl` are not consulted in the first phase. Service visibility comes only from the active published snapshot, never the draft: a regular user can view an MCP service when its active snapshot contains at least one subject they can query. Service status is not part of the view check, so a disabled service stays readable; it only filters lists, where regular users see `PUBLISHED` services only.
+
+Use the semantic assertions on `PermissionService`:
 ```java
 // Root resource assertions (supports both String ID and PO entity overloads):
 permissionService.requireDataSource(datasourceId, Permission.EDIT);
-permissionService.requireSubject(subjectId, Permission.VIEW);
+permissionService.requireSubject(subjectPo, Permission.VIEW);
 permissionService.requireMcpService(servicePO, Permission.EDIT); // PO overload avoids redundant DB lookup
+// Table detail, columns and column values: the table must belong to a queryable subject.
+permissionService.requireTable(tableId);
 ```
 
-### Key Security & Consistency Rules
-1. **Cross-Resource Consistency**: Always verify that sub-resources actually belong to the parent resource specified in the request (e.g. In `ColumnValueService.extractValues`, verify that the column's table actually belongs to the given `datasourceId`).
-2. **Eliminate Redundant Lookups**: If the service has already loaded the root resource's PO, prefer passing the PO entity to `permissionService.requireXxx(po, permission)` or calling `requireCurrentUser(type, id, perm, po.getCreatedBy())`.
-3. **Dual-Channel Data Source Access**:
-   - **User Channel** (`DataSourceService.getDataSource(id)`): For console REST APIs. Strictly verifies current user's `DATA_SOURCE (VIEW)` permission.
-   - **Internal Channel** (`DataSourceService.getDataSourceInternal(id)`): For MCP tool execution engines (e.g., `ExecuteSqlExecutor`, `ParameterizedSqlExecutor`). Authorization is governed at the `MCP_SERVICE` layer with DataScope table-level constraints; direct data source permission checks on the invoking user are bypassed.
+### Where Checks Belong
+- **New endpoints and actions default to administrators only.** Until the interceptor enforces the default, put `permissionService.requireAdmin()` as the first line of every new controller action or service entry that regular users do not need; management reads such as available tables, metric YAML export, publish checks, usage statistics, audit logs and QA logs are administrators only.
+- **Keep service-layer checks.** Assistant proposals, scheduled jobs, MCP endpoints and internal callers do not pass through the HTTP interceptor. Platform assistant mode (`AssistantMode.platform`, used to draft platform changes) is administrators only when creating a session and when starting a chat turn.
+- **Lists filter in SQL by ACL, never by creator.** Subject lists use `SubjectDAO.findAllAccessible`; service lists load published services and filter them by the active snapshot's subjects in memory.
+- **Cross-Resource Consistency**: Always verify that sub-resources actually belong to the parent resource specified in the request (e.g. In `ColumnValueService.extractValues`, verify that the column's table actually belongs to the given `datasourceId`).
+- **Eliminate Redundant Lookups**: If the service has already loaded the root resource's PO, pass the PO entity to `permissionService.requireSubject(po, permission)` or `permissionService.requireMcpService(po, permission)`.
+- **Dual-Channel Data Source Access**:
+  - **User Channel** (`DataSourceService.getDataSource(id)`): For console REST APIs. Requires the `DATA_SOURCE` permission, which is administrators only.
+  - **Internal Channel** (`DataSourceService.getDataSourceInternal(id)`): For MCP tool execution engines (e.g., `ExecuteSqlExecutor`, `ParameterizedSqlExecutor`). Authorization is governed at the `MCP_SERVICE` layer with DataScope table-level constraints; direct data source permission checks on the invoking user are bypassed.
 
 ## Key Rules
 

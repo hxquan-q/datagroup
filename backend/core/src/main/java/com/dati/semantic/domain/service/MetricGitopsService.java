@@ -59,6 +59,7 @@ public class MetricGitopsService {
     }
 
     public String exportYaml(String subjectId) {
+        permissionService.requireAdmin();
         List<Metric> metrics = metricService.getMetrics(subjectId, null, Pageable.unpaged()).getContent();
         Map<String, Object> doc = new LinkedHashMap<>();
         doc.put("version", 1);
@@ -101,8 +102,7 @@ public class MetricGitopsService {
     public ImportResult importYaml(String subjectId, String yaml) {
         SubjectPO importSubject = subjectDAO.findById(subjectId)
             .orElseThrow(() -> new DatiException(ErrorCode.SM_SUBJECT_NOT_FOUND, subjectId));
-        permissionService.requireCurrentUser(com.dati.permission.domain.model.ResourceType.SUBJECT,
-            subjectId, com.dati.permission.domain.model.Permission.EDIT, importSubject.getCreatedBy());
+        permissionService.requireSubject(importSubject, com.dati.permission.domain.model.Permission.EDIT);
         Object parsed;
         try {
             parsed = YAMLMapper.shared().readValue(yaml, Object.class);

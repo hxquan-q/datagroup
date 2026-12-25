@@ -15,13 +15,11 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.test.context.ActiveProfiles;
 
-import java.util.Set;
-
 import static org.assertj.core.api.Assertions.assertThat;
 
 @DataJpaTest
 @ActiveProfiles("test")
-@DisplayName("McpService accessible query tests")
+@DisplayName("McpService list query tests")
 class McpServiceAccessibleTest {
 
     @Autowired
@@ -51,47 +49,35 @@ class McpServiceAccessibleTest {
     }
 
     @Test
-    void returnsOwnedAndGrantedOnly() {
-        String mine = mcpServiceDAO.save(svc("u1", "mine", McpServiceStatus.DRAFT)).getId();
+    void findAllByStatus_returnsOnlyMatchingStatus() {
+        String published = mcpServiceDAO.save(svc("u1", "mine", McpServiceStatus.PUBLISHED)).getId();
         mcpServiceDAO.save(svc("u2", "theirs", McpServiceStatus.DRAFT));
-        String granted = mcpServiceDAO.save(svc("u3", "granted", McpServiceStatus.DRAFT)).getId();
-        acl(granted, Permission.VIEW);
 
-        Page<McpServicePO> page = mcpServiceDAO.findAllAccessible(
-                "u1", Set.of(PrincipalType.ALL_USERS), PageRequest.of(0, 10));
-        assertThat(page.getContent()).extracting(McpServicePO::getId)
-                .containsExactlyInAnyOrder(mine, granted);
+        Page<McpServicePO> page = mcpServiceDAO.findAllByStatus(
+                McpServiceStatus.PUBLISHED, PageRequest.of(0, 10));
+        assertThat(page.getContent()).extracting(McpServicePO::getId).containsExactly(published);
     }
 
     @Test
-    void keywordAndStatusSearchRespectsAccessibleFilter() {
-        String mine = mcpServiceDAO.save(svc("u1", "sales", McpServiceStatus.PUBLISHED)).getId();
-        String granted = mcpServiceDAO.save(svc("u2", "sales", McpServiceStatus.PUBLISHED)).getId();
+    void searchByKeywordAndStatus_filtersByKeywordAndStatus() {
+        String published = mcpServiceDAO.save(svc("u2", "sales", McpServiceStatus.PUBLISHED)).getId();
         mcpServiceDAO.save(svc("u3", "sales", McpServiceStatus.DRAFT));
+        mcpServiceDAO.save(svc("u3", "other", McpServiceStatus.PUBLISHED));
+
+        Page<McpServicePO> page = mcpServiceDAO.searchByKeywordAndStatus(
+                "sales", McpServiceStatus.PUBLISHED, PageRequest.of(0, 10));
+        assertThat(page.getContent()).extracting(McpServicePO::getId).containsExactly(published);
+    }
+
+    @Test
+    void findAllByStatus_includesServicesRegardlessOfCreatorOrAcl() {
+        String granted = mcpServiceDAO.save(svc("u3", "another", McpServiceStatus.PUBLISHED)).getId();
+        mcpServiceDAO.save(svc("u2", "public-svc", McpServiceStatus.PUBLISHED));
         acl(granted, Permission.EDIT);
 
-        Page<McpServicePO> page = mcpServiceDAO.searchByKeywordAndStatusAndAccessible(
-                "sales", McpServiceStatus.PUBLISHED, "u1", Set.of(PrincipalType.ALL_USERS), PageRequest.of(0, 10));
-        assertThat(page.getContent()).extracting(McpServicePO::getId)
-                .containsExactlyInAnyOrder(mine, granted);
-    }
-
-    @Test
-    void publicResourceVisibleToAnyone() {
-        mcpServiceDAO.save(svc("u2", "public-svc", McpServiceStatus.DRAFT));
-        String granted = mcpServiceDAO.save(svc("u3", "another", McpServiceStatus.DRAFT)).getId();
-        ResourceAclPO po = new ResourceAclPO();
-        po.setResourceType(ResourceType.MCP_SERVICE);
-        po.setResourceId(granted);
-        po.setPrincipalType(PrincipalType.GROUP);
-        po.setPrincipalId(PrincipalType.ALL_USERS);
-        po.setPermission(Permission.VIEW);
-        aclDAO.save(po);
-
-        Page<McpServicePO> page = mcpServiceDAO.findAllAccessible(
-                "stranger", Set.of(PrincipalType.ALL_USERS), PageRequest.of(0, 10));
-        assertThat(page.getContent()).extracting(McpServicePO::getId)
-                .containsExactlyInAnyOrder(granted);
+        Page<McpServicePO> page = mcpServiceDAO.findAllByStatus(
+                McpServiceStatus.PUBLISHED, PageRequest.of(0, 10));
+        assertThat(page.getContent()).hasSize(2);
     }
 
     @Test
@@ -99,36 +85,21 @@ class McpServiceAccessibleTest {
         String underscore = mcpServiceDAO.save(svc("u1", "sales_data", McpServiceStatus.DRAFT)).getId();
         mcpServiceDAO.save(svc("u1", "salesdata", McpServiceStatus.DRAFT));
 
-        Page<McpServicePO> adminPercent = mcpServiceDAO.findAllByNameContainingOrId(
-                "%", PageRequest.of(0, 10));
-        Page<McpServicePO> adminUnderscore = mcpServiceDAO.findAllByNameContainingOrId(
-                "_", PageRequest.of(0, 10));
-        Page<McpServicePO> accessiblePercent = mcpServiceDAO.searchByKeywordAndStatusAndAccessible(
-                "%", McpServiceStatus.DRAFT, "u1", Set.of(PrincipalType.ALL_USERS), PageRequest.of(0, 10));
-        Page<McpServicePO> accessibleUnderscore = mcpServiceDAO.searchByKeywordAndStatusAndAccessible(
-                "_", McpServiceStatus.DRAFT, "u1", Set.of(PrincipalType.ALL_USERS), PageRequest.of(0, 10));
+        Page<McpServicePO> percent = mcpServiceDAO.searchByKeywordAndStatus(
+                "%", McpServiceStatus.DRAFT, PageRequest.of(0, 10));
+        Page<McpServicePO> underscorePage = mcpServiceDAO.searchByKeywordAndStatus(
+                "_", McpServiceStatus.DRAFT, PageRequest.of(0, 10));
 
-        assertThat(adminPercent.getContent()).isEmpty();
-        assertThat(adminUnderscore.getContent()).extracting(McpServicePO::getId)
-                .containsExactly(underscore);
-        assertThat(accessiblePercent.getContent()).isEmpty();
-        assertThat(accessibleUnderscore.getContent()).extracting(McpServicePO::getId)
+        assertThat(percent.getContent()).isEmpty();
+        assertThat(underscorePage.getContent()).extracting(McpServicePO::getId)
                 .containsExactly(underscore);
     }
 
     @Test
-    void groupOutsideMembershipDoesNotGrantAccess() {
-        String granted = mcpServiceDAO.save(svc("u3", "team-svc", McpServiceStatus.DRAFT)).getId();
-        ResourceAclPO po = new ResourceAclPO();
-        po.setResourceType(ResourceType.MCP_SERVICE);
-        po.setResourceId(granted);
-        po.setPrincipalType(PrincipalType.GROUP);
-        po.setPrincipalId("team-x");
-        po.setPermission(Permission.VIEW);
-        aclDAO.save(po);
+    void findAllCreatedAt_returnsAllRows() {
+        mcpServiceDAO.save(svc("u3", "team-svc", McpServiceStatus.DRAFT));
+        mcpServiceDAO.save(svc("u2", "other-svc", McpServiceStatus.PUBLISHED));
 
-        Page<McpServicePO> page = mcpServiceDAO.findAllAccessible(
-                "stranger", Set.of(PrincipalType.ALL_USERS), PageRequest.of(0, 10));
-        assertThat(page.getContent()).extracting(McpServicePO::getId).isEmpty();
+        assertThat(mcpServiceDAO.findAllCreatedAt()).hasSize(2);
     }
 }

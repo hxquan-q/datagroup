@@ -1,5 +1,6 @@
 package com.dati;
 
+import com.dati.auth.domain.model.UserRole;
 import com.dati.auth.authentication.User;
 import com.dati.auth.domain.service.ApiKeyService;
 import com.dati.auth.repository.dao.UserRepository;
@@ -138,7 +139,7 @@ class SemanticWorkbookHttpIntegrationTest {
     @BeforeEach
     void setUp() {
         suffix = UUID.randomUUID().toString().replace("-", "").substring(0, 8);
-        owner = user("workbook-http-owner-" + suffix);
+        owner = user("workbook-http-owner-" + suffix, UserRole.ADMIN);
         ownerKey = "Bearer " + keys.create(owner.getId(), "semantic workbook http test", null).plaintext();
         when(signingKey.get()).thenReturn(SIGNING_KEY);
         RequestContext.setUser(owner);
@@ -406,18 +407,19 @@ class SemanticWorkbookHttpIntegrationTest {
     }
 
     @Test
-    @DisplayName("keeps invalid requests at 400 and unauthorized previews and applies at 403")
+    @DisplayName("keeps invalid requests at 400 and unauthorized reads, previews and applies at 403")
     void enforcesErrorStatusesAndPermissions() throws Exception {
         byte[] exported = download(ownerKey);
 
-        User viewer = user("workbook-http-viewer-" + suffix);
+        User viewer = user("workbook-http-viewer-" + suffix, UserRole.USER);
         String viewerKey = "Bearer " + keys.create(viewer.getId(), "semantic workbook viewer", null).plaintext();
         saveAcl(ResourceType.SUBJECT, subjectId, viewer.getId(), Permission.VIEW);
         saveAcl(ResourceType.DATA_SOURCE, datasourceId, viewer.getId(), Permission.VIEW);
 
         http.perform(get("/v1/subjects/{id}/semantic-workbook", subjectId)
                 .header(HttpHeaders.AUTHORIZATION, viewerKey))
-            .andExpect(status().isOk());
+            .andExpect(status().isForbidden())
+            .andExpect(jsonPath("$.code").value("PM001"));
         previewRequest(exported, viewerKey)
             .andExpect(status().isForbidden())
             .andExpect(jsonPath("$.code").value("PM001"));
@@ -542,10 +544,11 @@ class SemanticWorkbookHttpIntegrationTest {
         resourceAclDAO.saveAndFlush(acl);
     }
 
-    private User user(String login) {
+    private User user(String login, UserRole role) {
         User user = new User();
         user.setName(login);
         user.setDisplayName(login);
+        user.setRole(role);
         var saved = users.save(UserMapper.toUserPO(user, "unused"));
         user.setId(saved.getId());
         return user;

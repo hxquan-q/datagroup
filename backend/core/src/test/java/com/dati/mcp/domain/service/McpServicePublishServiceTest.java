@@ -367,13 +367,6 @@ class McpServicePublishServiceTest {
         lenient().when(publishGate.inspectDraft(anyString()))
             .thenReturn(new com.dati.semantic.domain.service.SubjectPublishGate.Report(List.of(), List.of()));
         lenient().when(relationSnapshotService.buildRelationDrafts(any(), any())).thenReturn(List.of());
-        lenient().doAnswer(inv -> {
-            String ownerId = inv.getArgument(3);
-            if (!TestFixtures.TEST_USER_ID.equals(ownerId)) {
-                throw new DatiException(ErrorCode.PERMISSION_DENIED);
-            }
-            return null;
-        }).when(permissionService).requireCurrentUser(any(), anyString(), any(), anyString());
     }
 
     @AfterEach
@@ -1198,6 +1191,8 @@ class McpServicePublishServiceTest {
         McpServicePO other = TestFixtures.createTestMcpServicePO();
         other.setCreatedBy("other-user");
         when(mcpServiceDAO.findById(TestFixtures.TEST_MCP_SERVICE_ID)).thenReturn(Optional.of(other));
+        org.mockito.Mockito.doThrow(new DatiException(ErrorCode.PERMISSION_DENIED))
+                .when(permissionService).requireMcpService(other, Permission.EDIT);
 
         DatiException ex = org.junit.jupiter.api.Assertions.assertThrows(DatiException.class,
                 () -> publishService.publish(TestFixtures.TEST_MCP_SERVICE_ID, "note"));

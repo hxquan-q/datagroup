@@ -1,9 +1,10 @@
 package com.dati.system.domain.service;
 
-import com.dati.TestFixtures;
 import com.dati.auth.authentication.User;
-import com.dati.auth.domain.service.UserGroupService;
+import com.dati.auth.domain.model.UserRole;
 import com.dati.base.RequestContext;
+import com.dati.base.exception.DatiException;
+import com.dati.base.exception.ErrorCode;
 import com.dati.datasource.repository.dao.DataSourceDAO;
 import com.dati.mcp.repository.dao.McpServiceDAO;
 import com.dati.permission.domain.service.PermissionService;
@@ -23,14 +24,13 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
-import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.lenient;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -49,20 +49,18 @@ class DashboardServiceTest {
     @Mock
     private PermissionService permissionService;
 
-    @Mock
-    private UserGroupService userGroupService;
-
     @InjectMocks
     private DashboardService dashboardService;
 
+    private User admin;
+
     @BeforeEach
     void setUp() {
-        User user = new User();
-        user.setId(TestFixtures.TEST_USER_ID);
-        user.setName("test-user");
-        RequestContext.setUser(user);
-        lenient().when(permissionService.isAdmin(any(User.class))).thenReturn(false);
-        lenient().when(userGroupService.groupIdsOf(TestFixtures.TEST_USER_ID)).thenReturn(Set.of("ALL_USERS"));
+        admin = new User();
+        admin.setId("test-user-001");
+        admin.setName("admin");
+        admin.setRole(UserRole.ADMIN);
+        RequestContext.setUser(admin);
     }
 
     @AfterEach
@@ -71,14 +69,14 @@ class DashboardServiceTest {
     }
 
     @Test
-    @DisplayName("Overview totals count all accessible resources and trends count creations by day")
-    void getOverview_shouldSummarizeAccessibleCreationTrends() {
+    @DisplayName("Overview totals count all resources and trends count creations by day")
+    void getOverview_shouldSummarizeCreationTrends() {
         Instant now = Instant.now();
         Instant yesterday = now.minus(1, ChronoUnit.DAYS);
         Instant outsideWindow = now.minus(30, ChronoUnit.DAYS);
-        when(dataSourceDAO.findAccessibleCreatedAt(anyString(), any())).thenReturn(List.of(now, now, outsideWindow));
-        when(subjectDAO.findAccessibleCreatedAt(anyString(), any())).thenReturn(List.of(yesterday));
-        when(mcpServiceDAO.findAccessibleCreatedAt(anyString(), any())).thenReturn(List.of());
+        when(dataSourceDAO.findAllCreatedAt()).thenReturn(List.of(now, now, outsideWindow));
+        when(subjectDAO.findAllCreatedAt()).thenReturn(List.of(yesterday));
+        when(mcpServiceDAO.findAllCreatedAt()).thenReturn(List.of());
 
         DashboardOverviewVO overview = dashboardService.getOverview(15);
 
@@ -99,9 +97,8 @@ class DashboardServiceTest {
     }
 
     @Test
-    @DisplayName("Overview uses unrestricted queries for admins")
+    @DisplayName("Overview uses unrestricted queries for administrators")
     void getOverview_shouldUseUnrestrictedQueriesForAdmin() {
-        when(permissionService.isAdmin(any(User.class))).thenReturn(true);
         when(dataSourceDAO.findAllCreatedAt()).thenReturn(List.of());
         when(subjectDAO.findAllCreatedAt()).thenReturn(List.of());
         when(mcpServiceDAO.findAllCreatedAt()).thenReturn(List.of());
@@ -111,18 +108,29 @@ class DashboardServiceTest {
         verify(dataSourceDAO).findAllCreatedAt();
         verify(subjectDAO).findAllCreatedAt();
         verify(mcpServiceDAO).findAllCreatedAt();
-        verify(dataSourceDAO, never()).findAccessibleCreatedAt(anyString(), any());
     }
 
     @Test
     @DisplayName("Overview honors requested day windows")
     void getOverview_shouldHonorRequestedDayWindow() {
-        when(dataSourceDAO.findAccessibleCreatedAt(anyString(), any())).thenReturn(List.of());
-        when(subjectDAO.findAccessibleCreatedAt(anyString(), any())).thenReturn(List.of());
-        when(mcpServiceDAO.findAccessibleCreatedAt(anyString(), any())).thenReturn(List.of());
+        when(dataSourceDAO.findAllCreatedAt()).thenReturn(List.of());
+        when(subjectDAO.findAllCreatedAt()).thenReturn(List.of());
+        when(mcpServiceDAO.findAllCreatedAt()).thenReturn(List.of());
 
         DashboardOverviewVO overview = dashboardService.getOverview(7);
 
         assertThat(overview.getDataSources().getDailyCreated()).hasSize(7);
+    }
+
+    @Test
+    @DisplayName("Overview rejects regular users before querying")
+    void getOverview_shouldRejectRegularUsers() {
+        RequestContext.getUser().setRole(UserRole.USER);
+        doThrow(new DatiException(ErrorCode.PERMISSION_DENIED)).when(permissionService).requireAdmin();
+
+        DatiException ex = assertThrows(DatiException.class, () -> dashboardService.getOverview(15));
+
+        assertThat(ex.getCode()).isEqualTo(ErrorCode.PERMISSION_DENIED);
+        verifyNoInteractions(dataSourceDAO, subjectDAO, mcpServiceDAO);
     }
 }

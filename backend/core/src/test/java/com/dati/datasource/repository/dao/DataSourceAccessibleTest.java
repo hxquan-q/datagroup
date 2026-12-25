@@ -14,13 +14,11 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.test.context.ActiveProfiles;
 
-import java.util.Set;
-
 import static org.assertj.core.api.Assertions.assertThat;
 
 @DataJpaTest
 @ActiveProfiles("test")
-@DisplayName("DataSource accessible query tests")
+@DisplayName("DataSource admin query tests")
 class DataSourceAccessibleTest {
 
     @Autowired
@@ -48,85 +46,56 @@ class DataSourceAccessibleTest {
     }
 
     @Test
-    void returnsOwnedAndGrantedOnly() {
-        String mine = dataSourceDAO.save(ds("u1", "mine")).getId();
-        dataSourceDAO.save(ds("u2", "theirs"));
-        String granted = dataSourceDAO.save(ds("u3", "granted")).getId();
-        acl(granted, Permission.VIEW);
-
-        Page<DataSourcePO> page = dataSourceDAO.findAllAccessible(
-                "u1", Set.of(PrincipalType.ALL_USERS), PageRequest.of(0, 10));
-        assertThat(page.getContent()).extracting(DataSourcePO::getId)
-                .containsExactlyInAnyOrder(mine, granted);
-    }
-
-    @Test
-    void searchRespectsAccessibleFilter() {
-        String mine = dataSourceDAO.save(ds("u1", "sales")).getId();
-        String granted = dataSourceDAO.save(ds("u2", "sales")).getId();
+    void findAllByNameContainingOrId_matchesNameCaseInsensitively() {
+        String sales = dataSourceDAO.save(ds("u1", "Sales")).getId();
         dataSourceDAO.save(ds("u2", "other"));
-        acl(granted, Permission.EDIT);
 
-        Page<DataSourcePO> page = dataSourceDAO.findByNameContainingOrIdAndAccessible(
-                "sales", "u1", Set.of(PrincipalType.ALL_USERS), PageRequest.of(0, 10));
-        assertThat(page.getContent()).extracting(DataSourcePO::getId)
-                .containsExactlyInAnyOrder(mine, granted);
+        Page<DataSourcePO> page = dataSourceDAO.findAllByNameContainingOrId(
+                "sales", PageRequest.of(0, 10));
+        assertThat(page.getContent()).extracting(DataSourcePO::getId).containsExactly(sales);
     }
 
     @Test
-    void publicResourceVisibleToAnyone() {
-        dataSourceDAO.save(ds("u2", "public-ds"));
-        String granted = dataSourceDAO.save(ds("u3", "another")).getId();
-        ResourceAclPO po = new ResourceAclPO();
-        po.setResourceType(ResourceType.DATA_SOURCE);
-        po.setResourceId(granted);
-        po.setPrincipalType(PrincipalType.GROUP);
-        po.setPrincipalId(PrincipalType.ALL_USERS);
-        po.setPermission(Permission.VIEW);
-        aclDAO.save(po);
+    void findAllByNameContainingOrId_matchesExactId() {
+        String first = dataSourceDAO.save(ds("u1", "alpha")).getId();
+        dataSourceDAO.save(ds("u1", "beta"));
 
-        Page<DataSourcePO> page = dataSourceDAO.findAllAccessible(
-                "stranger", Set.of(PrincipalType.ALL_USERS), PageRequest.of(0, 10));
-        assertThat(page.getContent()).extracting(DataSourcePO::getId)
-                .containsExactlyInAnyOrder(granted);
+        Page<DataSourcePO> page = dataSourceDAO.findAllByNameContainingOrId(
+                first, PageRequest.of(0, 10));
+        assertThat(page.getContent()).extracting(DataSourcePO::getId).containsExactly(first);
     }
 
     @Test
-    void keywordSearchTreatsWildcardsLiterally() {
+    void findAllByNameContainingOrId_treatsWildcardsLiterally() {
         String underscore = dataSourceDAO.save(ds("u1", "sales_data")).getId();
         dataSourceDAO.save(ds("u1", "salesdata"));
 
-        Page<DataSourcePO> adminPercent = dataSourceDAO.findAllByNameContainingOrId(
+        Page<DataSourcePO> percent = dataSourceDAO.findAllByNameContainingOrId(
                 "%", PageRequest.of(0, 10));
-        Page<DataSourcePO> adminUnderscore = dataSourceDAO.findAllByNameContainingOrId(
+        Page<DataSourcePO> underscorePage = dataSourceDAO.findAllByNameContainingOrId(
                 "_", PageRequest.of(0, 10));
-        Page<DataSourcePO> accessiblePercent = dataSourceDAO.findByNameContainingOrIdAndAccessible(
-                "%", "u1", Set.of(PrincipalType.ALL_USERS), PageRequest.of(0, 10));
-        Page<DataSourcePO> accessibleUnderscore = dataSourceDAO.findByNameContainingOrIdAndAccessible(
-                "_", "u1", Set.of(PrincipalType.ALL_USERS), PageRequest.of(0, 10));
 
-        assertThat(adminPercent.getContent()).isEmpty();
-        assertThat(adminUnderscore.getContent()).extracting(DataSourcePO::getId)
-                .containsExactly(underscore);
-        assertThat(accessiblePercent.getContent()).isEmpty();
-        assertThat(accessibleUnderscore.getContent()).extracting(DataSourcePO::getId)
+        assertThat(percent.getContent()).isEmpty();
+        assertThat(underscorePage.getContent()).extracting(DataSourcePO::getId)
                 .containsExactly(underscore);
     }
 
     @Test
-    void groupOutsideMembershipDoesNotGrantAccess() {
-        String granted = dataSourceDAO.save(ds("u3", "team-ds")).getId();
-        ResourceAclPO po = new ResourceAclPO();
-        po.setResourceType(ResourceType.DATA_SOURCE);
-        po.setResourceId(granted);
-        po.setPrincipalType(PrincipalType.GROUP);
-        po.setPrincipalId("team-x");
-        po.setPermission(Permission.VIEW);
-        aclDAO.save(po);
+    void findAllCreatedAt_returnsAllRows() {
+        dataSourceDAO.save(ds("u2", "public-ds"));
+        dataSourceDAO.save(ds("u3", "another"));
 
-        // 用户不在 team-x，仅隐式属于 ALL_USERS → 不可见
-        Page<DataSourcePO> page = dataSourceDAO.findAllAccessible(
-                "stranger", Set.of(PrincipalType.ALL_USERS), PageRequest.of(0, 10));
-        assertThat(page.getContent()).extracting(DataSourcePO::getId).isEmpty();
+        assertThat(dataSourceDAO.findAllCreatedAt()).hasSize(2);
+    }
+
+    @Test
+    void findAllByNameContainingOrId_ignoresAclRows() {
+        String granted = dataSourceDAO.save(ds("u3", "team-ds")).getId();
+        dataSourceDAO.save(ds("u4", "other-ds"));
+        acl(granted, Permission.VIEW);
+
+        Page<DataSourcePO> page = dataSourceDAO.findAllByNameContainingOrId(
+                "ds", PageRequest.of(0, 10));
+        assertThat(page.getContent()).hasSize(2);
     }
 }

@@ -247,7 +247,7 @@ public class ColumnValueService {
     public Page<ValueItem> getValues(String datasourceId, String tableId, String columnId,
                                      PageReq pageReq, String keyword) {
         ColumnPath path = requireColumnInPath(datasourceId, tableId, columnId);
-        permissionService.requireDataSource(path.table().getDataSourceId(), Permission.VIEW);
+        permissionService.requireTable(tableId);
         if (rowPolicyService.hasEnabledPolicy(datasourceId, path.table().getSchema(),
                 path.table().getName()) && !canEdit(datasourceId)) {
             return Page.empty(pageReq.toPageRequest());

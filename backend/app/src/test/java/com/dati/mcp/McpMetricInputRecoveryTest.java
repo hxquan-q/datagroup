@@ -1,5 +1,6 @@
 package com.dati.mcp;
 
+import com.dati.auth.domain.model.UserRole;
 import com.dati.auth.authentication.User;
 import com.dati.auth.domain.service.ApiKeyService;
 import com.dati.auth.repository.dao.UserRepository;
@@ -99,6 +100,7 @@ class McpMetricInputRecoveryTest {
     void publishMetricFixture() throws Exception {
         actor = new User();
         actor.setName("metric-input-owner");
+        actor.setRole(UserRole.ADMIN);
         actor.setDisplayName("Local metric operator");
         actor.setId(users.save(UserMapper.toUserPO(actor, "unused")).getId());
         apiKey = keys.create(actor.getId(), "loopback metric input", null).plaintext();

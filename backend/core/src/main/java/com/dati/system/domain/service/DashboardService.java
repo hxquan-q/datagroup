@@ -1,8 +1,5 @@
 package com.dati.system.domain.service;
 
-import com.dati.auth.authentication.User;
-import com.dati.auth.domain.service.UserGroupService;
-import com.dati.base.RequestContext;
 import com.dati.datasource.repository.dao.DataSourceDAO;
 import com.dati.mcp.repository.dao.McpServiceDAO;
 import com.dati.permission.domain.service.PermissionService;
@@ -13,7 +10,6 @@ import org.springframework.stereotype.Service;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
-import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -30,35 +26,23 @@ public class DashboardService {
     private final SubjectDAO subjectDAO;
     private final McpServiceDAO mcpServiceDAO;
     private final PermissionService permissionService;
-    private final UserGroupService userGroupService;
 
     public DashboardService(DataSourceDAO dataSourceDAO,
                             SubjectDAO subjectDAO,
                             McpServiceDAO mcpServiceDAO,
-                            PermissionService permissionService,
-                            UserGroupService userGroupService) {
+                            PermissionService permissionService) {
         this.dataSourceDAO = dataSourceDAO;
         this.subjectDAO = subjectDAO;
         this.mcpServiceDAO = mcpServiceDAO;
         this.permissionService = permissionService;
-        this.userGroupService = userGroupService;
     }
 
     public DashboardOverviewVO getOverview(int days) {
+        permissionService.requireAdmin();
         int queryDays = normalizeDays(days);
-        User user = RequestContext.getUser();
-        boolean admin = permissionService.isAdmin(user);
-        Collection<String> groupIds = userGroupService.groupIdsOf(user.getId());
-
-        List<Instant> dataSources = admin
-                ? dataSourceDAO.findAllCreatedAt()
-                : dataSourceDAO.findAccessibleCreatedAt(user.getId(), groupIds);
-        List<Instant> subjects = admin
-                ? subjectDAO.findAllCreatedAt()
-                : subjectDAO.findAccessibleCreatedAt(user.getId(), groupIds);
-        List<Instant> mcpServices = admin
-                ? mcpServiceDAO.findAllCreatedAt()
-                : mcpServiceDAO.findAccessibleCreatedAt(user.getId(), groupIds);
+        List<Instant> dataSources = dataSourceDAO.findAllCreatedAt();
+        List<Instant> subjects = subjectDAO.findAllCreatedAt();
+        List<Instant> mcpServices = mcpServiceDAO.findAllCreatedAt();
 
         return DashboardOverviewVO.builder()
                 .dataSources(summarize(dataSources, queryDays))

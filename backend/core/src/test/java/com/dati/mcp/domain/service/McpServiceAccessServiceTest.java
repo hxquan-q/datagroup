@@ -11,7 +11,6 @@ import com.dati.mcp.repository.po.McpServicePO;
 import com.dati.permission.domain.model.AuditAction;
 import com.dati.permission.domain.model.AuditTargetType;
 import com.dati.permission.domain.model.Permission;
-import com.dati.permission.domain.model.ResourceType;
 import com.dati.permission.domain.service.AdminAuditService;
 import com.dati.permission.domain.service.PermissionService;
 import org.junit.jupiter.api.BeforeEach;
@@ -79,15 +78,14 @@ class McpServiceAccessServiceTest {
         assertThat(access.callTimeoutSeconds()).isEqualTo(45);
         assertThat(access.lastInvokedAt()).isEqualTo(log.getCreatedAt());
         assertThat(access.lastInvokedIp()).isEqualTo("10.1.2.3");
-        verify(permissionService).requireCurrentUser(ResourceType.MCP_SERVICE, service.getId(), Permission.EDIT,
-            service.getCreatedBy());
+        verify(permissionService).requireMcpService(service, Permission.EDIT);
     }
 
     @Test
     @DisplayName("every operation stops when the caller cannot edit the service")
     void requiresEdit() {
         doThrow(new DatiException(ErrorCode.PERMISSION_DENIED)).when(permissionService)
-            .requireCurrentUser(ResourceType.MCP_SERVICE, service.getId(), Permission.EDIT, service.getCreatedBy());
+            .requireMcpService(service, Permission.EDIT);
         String key = service.getAccessKey();
 
         assertDenied(() -> accessService.getAccess(service.getId()));

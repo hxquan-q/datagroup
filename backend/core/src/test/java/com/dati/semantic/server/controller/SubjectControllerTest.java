@@ -4,6 +4,9 @@ import com.dati.base.pojo.PageResponse;
 import com.dati.datasource.domain.model.TableInfo;
 import com.dati.datasource.server.assembler.TableAssembler;
 import com.dati.datasource.server.pojo.TableInfoVO;
+import com.dati.mcp.domain.service.McpServiceService;
+import com.dati.mcp.server.assembler.McpServiceAssembler;
+import com.dati.permission.domain.service.PermissionService;
 import com.dati.semantic.domain.model.Subject;
 import com.dati.semantic.domain.service.SubjectService;
 import com.dati.semantic.server.assembler.SubjectAssembler;
@@ -62,6 +65,15 @@ class SubjectControllerTest {
 
     @MockitoBean
     private TableAssembler tableAssembler;
+
+    @MockitoBean
+    private McpServiceService mcpServiceService;
+
+    @MockitoBean
+    private McpServiceAssembler mcpServiceAssembler;
+
+    @MockitoBean
+    private PermissionService permissionService;
 
     @Test
     @DisplayName("Create Subject - validation failure returns 400")

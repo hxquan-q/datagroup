@@ -1788,6 +1788,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/subjects/{id}/published-services": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getPublishedServices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/subjects/{id}/available-tables": {
         parameters: {
             query?: never;
@@ -4352,16 +4368,6 @@ export interface components {
             max_range_days?: number;
             sql_blocked?: boolean;
         };
-        SubjectAvailableTableVO: {
-            table_id?: string;
-            table_name?: string;
-            schema?: string;
-            description?: string;
-        };
-        JoinPlan: {
-            join_paths?: components["schemas"]["JoinPath"][];
-            join_rejections?: components["schemas"]["JoinRejection"][];
-        };
         McpServiceVO: {
             id?: string;
             name?: string;
@@ -4382,6 +4388,16 @@ export interface components {
             /** Format: int32 */
             active_version_number?: number;
             active_version_id?: string;
+        };
+        SubjectAvailableTableVO: {
+            table_id?: string;
+            table_name?: string;
+            schema?: string;
+            description?: string;
+        };
+        JoinPlan: {
+            join_paths?: components["schemas"]["JoinPath"][];
+            join_rejections?: components["schemas"]["JoinRejection"][];
         };
         PageResponseMcpServiceVO: {
             data?: components["schemas"]["McpServiceVO"][];
@@ -7362,7 +7378,6 @@ export interface operations {
                 pageReq: components["schemas"]["PageReq"];
                 keyword?: string;
                 status?: "DRAFT" | "PUBLISHED" | "DISABLED";
-                editable?: boolean;
             };
             header?: never;
             path?: never;
@@ -8942,6 +8957,28 @@ export interface operations {
                 };
                 content: {
                     "*/*": string;
+                };
+            };
+        };
+    };
+    getPublishedServices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["McpServiceVO"][];
                 };
             };
         };

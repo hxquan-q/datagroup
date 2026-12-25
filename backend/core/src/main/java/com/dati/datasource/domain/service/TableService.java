@@ -99,7 +99,7 @@ public class TableService {
     }
 
     public TableInfo getTable(String datasourceId, String tableId) {
-        permissionService.requireDataSource(datasourceId, Permission.VIEW);
+        permissionService.requireTable(tableId);
         return TableMapper.toTableInfo(requireTableInDatasource(datasourceId, tableId));
     }
 

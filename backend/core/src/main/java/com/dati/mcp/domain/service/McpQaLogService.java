@@ -6,7 +6,6 @@ import com.dati.mcp.domain.model.McpQaTriageStatus;
 import com.dati.mcp.domain.model.param.ReportQuerySessionArgs;
 import com.dati.mcp.repository.dao.McpQaLogDAO;
 import com.dati.mcp.repository.po.McpQaLogPO;
-import com.dati.permission.domain.model.Permission;
 import com.dati.permission.domain.service.PermissionService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -90,30 +89,23 @@ public class McpQaLogService {
         return hasGaps || nonAnswered;
     }
 
-    /**
-     * One page of the service's log, newest first. Users with VIEW-only access cannot see {@link McpQaSourceType#CHAT_FEEDBACK}
-     * rows; only service editors can read internal chat feedback.
-     */
+    /** One page of the service's log, newest first; administrators only. */
     public Page<McpQaLogPO> list(String serviceId, String keyword, String clientApp, String outcome,
                                  Boolean hasGaps, McpQaTriageStatus triageStatus, Instant from, Instant to,
                                  Pageable pageable) {
-        permissionService.requireMcpService(serviceId, Permission.VIEW);
-        boolean includeChatFeedback = permissionService.canMcpService(serviceId, Permission.EDIT);
+        permissionService.requireAdmin();
         return qaLogDAO.findAll(
-                where(serviceId, keyword, clientApp, outcome, hasGaps, triageStatus, from, to, includeChatFeedback),
+                where(serviceId, keyword, clientApp, outcome, hasGaps, triageStatus, from, to),
                 pageable);
     }
 
-    /** Reads specific logs belonging to one service, enforcing VIEW and hiding CHAT_FEEDBACK from non-editors. */
+    /** Reads specific logs belonging to one service; administrators only. */
     public List<McpQaLogPO> listByIds(String serviceId, Collection<String> ids) {
-        permissionService.requireMcpService(serviceId, Permission.VIEW);
+        permissionService.requireAdmin();
         if (ids == null || ids.isEmpty()) {
             return List.of();
         }
-        boolean includeChatFeedback = permissionService.canMcpService(serviceId, Permission.EDIT);
-        return qaLogDAO.findByServiceIdAndIdIn(serviceId, ids).stream()
-                .filter(row -> includeChatFeedback || row.getSourceType() != McpQaSourceType.CHAT_FEEDBACK)
-                .toList();
+        return qaLogDAO.findByServiceIdAndIdIn(serviceId, ids);
     }
 
     /**
@@ -172,13 +164,10 @@ public class McpQaLogService {
 
     private static Specification<McpQaLogPO> where(String serviceId, String keyword, String clientApp,
                                                     String outcome, Boolean hasGaps, McpQaTriageStatus triageStatus,
-                                                    Instant from, Instant to, boolean includeChatFeedback) {
+                                                    Instant from, Instant to) {
         String pattern = like(keyword);
         List<Specification<McpQaLogPO>> conditions = new ArrayList<>();
         conditions.add((root, query, cb) -> cb.equal(root.get(McpQaLogPO.Fields.serviceId), serviceId));
-        if (!includeChatFeedback) {
-            conditions.add((root, query, cb) -> cb.notEqual(root.get(McpQaLogPO.Fields.sourceType), McpQaSourceType.CHAT_FEEDBACK));
-        }
         if (pattern != null) {
             conditions.add((root, query, cb) -> cb.or(
                 cb.like(cb.lower(root.get(McpQaLogPO.Fields.question)), pattern, LIKE_ESCAPE),

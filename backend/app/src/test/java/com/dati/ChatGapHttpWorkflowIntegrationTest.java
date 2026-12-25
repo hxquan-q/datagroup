@@ -1,6 +1,7 @@
 package com.dati;
 
 import com.dati.auth.authentication.User;
+import com.dati.auth.domain.model.UserRole;
 import com.dati.auth.domain.service.ApiKeyService;
 import com.dati.auth.repository.dao.UserRepository;
 import com.dati.auth.repository.mapper.UserMapper;
@@ -14,6 +15,7 @@ import com.dati.mcp.domain.model.McpQaSourceType;
 import com.dati.mcp.domain.model.McpQaTriageStatus;
 import com.dati.mcp.domain.model.McpService;
 import com.dati.mcp.domain.model.McpServiceDataScope;
+import com.dati.mcp.domain.service.McpServicePublishService;
 import com.dati.mcp.domain.service.McpServiceService;
 import com.dati.mcp.repository.dao.McpQaLogDAO;
 import com.dati.mcp.repository.po.McpQaLogPO;
@@ -79,6 +81,7 @@ class ChatGapHttpWorkflowIntegrationTest {
     @Autowired private DataSourceDAO dataSourceDAO;
     @Autowired private SubjectService subjectService;
     @Autowired private McpServiceService mcpServiceService;
+    @Autowired private McpServicePublishService publishService;
     @Autowired private ResourceAclDAO resourceAclDAO;
     @Autowired private AssistantConversationService conversations;
     @Autowired private McpQaLogDAO qaLogDAO;
@@ -96,9 +99,9 @@ class ChatGapHttpWorkflowIntegrationTest {
     @BeforeEach
     void setUp() {
         suffix = UUID.randomUUID().toString().replace("-", "").substring(0, 8);
-        owner = createUser("chat-gap-owner-" + suffix);
-        reporter = createUser("chat-gap-reporter-" + suffix);
-        peer = createUser("chat-gap-peer-" + suffix);
+        owner = createUser("chat-gap-owner-" + suffix, UserRole.ADMIN);
+        reporter = createUser("chat-gap-reporter-" + suffix, UserRole.USER);
+        peer = createUser("chat-gap-peer-" + suffix, UserRole.USER);
         reporterToken = bearer(reporter.getId());
         peerToken = bearer(peer.getId());
 
@@ -121,11 +124,10 @@ class ChatGapHttpWorkflowIntegrationTest {
 
         serviceId = createService("chat-gap-svc-" + suffix, "Chat Gap Service " + suffix);
         otherServiceId = createService("chat-gap-other-" + suffix, "Other Service " + suffix);
+        publishService.publish(serviceId, "Initial release");
+        publishService.publish(otherServiceId, "Initial release");
 
         grantSubject(reporter.getId(), Permission.VIEW);
-        grantService(serviceId, reporter.getId(), Permission.VIEW);
-        grantService(serviceId, peer.getId(), Permission.VIEW);
-        grantService(otherServiceId, reporter.getId(), Permission.VIEW);
         RequestContext.clear();
     }
 
@@ -301,14 +303,14 @@ class ChatGapHttpWorkflowIntegrationTest {
     }
 
     @Test
-    @DisplayName("revoking service VIEW flips gap_reportable off and rejects active reporting for both answered and FAILED turns")
-    void revokingServiceViewRejectsReporting() throws Exception {
+    @DisplayName("revoking subject VIEW flips gap_reportable off and rejects active reporting for both answered and FAILED turns")
+    void revokingSubjectViewRejectsReporting() throws Exception {
         String answeredSession = createChatSession(reporter);
         var answer = finishAnsweredTurn(reporter, answeredSession, "Check after revoke", 16);
         String failedSession = createChatSession(reporter);
         String failedTurnId = createFailedTurn(reporter, failedSession, "Failed before revoke");
 
-        revokeService(serviceId, reporter.getId());
+        revokeSubject(reporter.getId());
 
         assertTurn(reporterToken, answeredSession, answer.turnId())
                 .andExpect(status().isOk())
@@ -411,10 +413,11 @@ class ChatGapHttpWorkflowIntegrationTest {
         return mcpServiceService.createMcpService(service, List.of(scope));
     }
 
-    private User createUser(String login) {
+    private User createUser(String login, UserRole role) {
         var user = new User();
         user.setName(login);
         user.setDisplayName(login);
+        user.setRole(role);
         var saved = users.save(UserMapper.toUserPO(user, "unused"));
         user.setId(saved.getId());
         return user;
@@ -422,10 +425,6 @@ class ChatGapHttpWorkflowIntegrationTest {
 
     private String bearer(String userId) {
         return "Bearer " + keys.create(userId, "chat-gap-http-test", null).plaintext();
-    }
-
-    private void grantService(String targetServiceId, String userId, Permission permission) {
-        grant(ResourceType.MCP_SERVICE, targetServiceId, userId, permission);
     }
 
     private void grantSubject(String userId, Permission permission) {
@@ -448,9 +447,9 @@ class ChatGapHttpWorkflowIntegrationTest {
         resourceAclDAO.saveAndFlush(acl);
     }
 
-    private void revokeService(String targetServiceId, String userId) {
+    private void revokeSubject(String userId) {
         resourceAclDAO.findByResourceTypeAndResourceIdAndPrincipalTypeAndPrincipalId(
-                ResourceType.MCP_SERVICE, targetServiceId, PrincipalType.USER, userId)
+                ResourceType.SUBJECT, subjectId, PrincipalType.USER, userId)
                 .ifPresent(acl -> {
                     resourceAclDAO.delete(acl);
                     resourceAclDAO.flush();

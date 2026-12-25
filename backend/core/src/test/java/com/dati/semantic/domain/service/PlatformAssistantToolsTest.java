@@ -1,7 +1,6 @@
 package com.dati.semantic.domain.service;
 
 import com.dati.auth.authentication.User;
-import com.dati.auth.domain.service.UserGroupService;
 import com.dati.base.RequestContext;
 import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
@@ -79,7 +78,6 @@ class PlatformAssistantToolsTest {
     @Mock OntologyService ontology;
     @Mock OntologyGraphService graph;
     @Mock JdbcMetaService jdbcMetaService;
-    @Mock UserGroupService userGroupService;
     @Mock TableService tableService;
     @Mock RowPolicyService rowPolicyService;
     @Mock ApplicationEventPublisher events;
@@ -94,7 +92,7 @@ class PlatformAssistantToolsTest {
     @BeforeEach
     void setUp() {
         var datasources = new DatasourceAssistantProposals(dataSourceDAO, tableInfoDAO,
-            new DataSourceService(dataSourceDAO, tableInfoDAO, jdbcMetaService, permissionService, userGroupService,
+            new DataSourceService(dataSourceDAO, tableInfoDAO, jdbcMetaService, permissionService,
                 tableService, rowPolicyService, events, adminAuditService, transactionManager),
             tableService, metadataSyncService, permissionService, Validation.buildDefaultValidatorFactory().getValidator());
         var registry = new AssistantProposalRegistry(List.of(
@@ -164,9 +162,9 @@ class PlatformAssistantToolsTest {
         ds2.setCreatedBy("u2");
 
         when(dataSourceDAO.findAll()).thenReturn(List.of(ds1, ds2));
-        when(permissionService.can(user, ResourceType.DATA_SOURCE, "ds-1", Permission.VIEW, "u1"))
+        when(permissionService.can(user, ResourceType.DATA_SOURCE, "ds-1", Permission.VIEW))
             .thenReturn(true);
-        when(permissionService.can(user, ResourceType.DATA_SOURCE, "ds-2", Permission.VIEW, "u2"))
+        when(permissionService.can(user, ResourceType.DATA_SOURCE, "ds-2", Permission.VIEW))
             .thenReturn(false);
 
         var result = JsonUtils.parseJson(tools.listDatasources());

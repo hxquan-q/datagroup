@@ -378,7 +378,7 @@ public class SemanticWorkbookImportService {
                     }
                     sharedSubjectIds.add(other.getId());
                     boolean canView = user != null && permissions.can(user,
-                        ResourceType.SUBJECT, other.getId(), Permission.VIEW, other.getCreatedBy());
+                        ResourceType.SUBJECT, other.getId(), Permission.VIEW);
                     if (canView) {
                         visibleSharedSubjectIds.add(other.getId());
                         if (other.getName() != null && !other.getName().isBlank()) {

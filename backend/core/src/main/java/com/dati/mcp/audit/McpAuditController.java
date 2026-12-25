@@ -1,6 +1,5 @@
 package com.dati.mcp.audit;
 
-import com.dati.base.RequestContext;
 import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
 import com.dati.base.pojo.PageReq;
@@ -37,11 +36,8 @@ public class McpAuditController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to,
             @Valid PageReq page) {
-        var service = services.findById(id).orElseThrow(() -> new DatiException(ErrorCode.MS_SERVICE_NOT_FOUND, id));
-        var user = RequestContext.getUser();
-        if (user == null || (!permissions.isAdmin(user) && !user.getId().equals(service.getCreatedBy()))) {
-            throw new DatiException(ErrorCode.PERMISSION_DENIED);
-        }
+        permissions.requireAdmin();
+        services.findById(id).orElseThrow(() -> new DatiException(ErrorCode.MS_SERVICE_NOT_FOUND, id));
         if (from != null && to != null && !from.isBefore(to)) {
             throw new DatiException(ErrorCode.INVALID_PARAMETER, "from must be earlier than to");
         }

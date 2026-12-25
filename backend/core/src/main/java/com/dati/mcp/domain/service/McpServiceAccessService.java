@@ -11,7 +11,6 @@ import com.dati.mcp.repository.po.McpServicePO;
 import com.dati.permission.domain.model.AuditAction;
 import com.dati.permission.domain.model.AuditTargetType;
 import com.dati.permission.domain.model.Permission;
-import com.dati.permission.domain.model.ResourceType;
 import com.dati.permission.domain.service.AdminAuditService;
 import com.dati.permission.domain.service.PermissionService;
 import org.springframework.stereotype.Service;
@@ -75,7 +74,7 @@ public class McpServiceAccessService {
     private McpServicePO editable(String serviceId) {
         McpServicePO po = serviceDAO.findById(serviceId)
             .orElseThrow(() -> new DatiException(ErrorCode.MS_SERVICE_NOT_FOUND, serviceId));
-        permissionService.requireCurrentUser(ResourceType.MCP_SERVICE, serviceId, Permission.EDIT, po.getCreatedBy());
+        permissionService.requireMcpService(po, Permission.EDIT);
         return po;
     }
 

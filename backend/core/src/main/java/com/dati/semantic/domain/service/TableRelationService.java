@@ -91,7 +91,7 @@ public class TableRelationService {
     @Transactional(readOnly = true)
     public void validateNewRelation(String subjectId, TableRelation item) {
         SubjectPO subject = requireSubject(subjectId);
-        permissionService.requireCurrentUser(ResourceType.SUBJECT, subjectId, Permission.EDIT, subject.getCreatedBy());
+        permissionService.requireSubject(subject, Permission.EDIT);
         validate(item);
         requireTableInSubject(subjectId, item.getFactTableId());
         requireTableInSubject(subjectId, item.getDimensionTableId());
@@ -104,7 +104,7 @@ public class TableRelationService {
     public TableRelation updateRelation(String id, TableRelation patch) {
         TableRelationPO po = requireRelation(id);
         SubjectPO subject = requireSubject(po.getSubjectId());
-        permissionService.requireCurrentUser(ResourceType.SUBJECT, po.getSubjectId(), Permission.EDIT, subject.getCreatedBy());
+        permissionService.requireSubject(subject, Permission.EDIT);
         String nextFactColumn = patch.getFactColumn() != null ? patch.getFactColumn() : po.getFactColumn();
         String nextDimensionColumn = patch.getDimensionColumn() != null ? patch.getDimensionColumn() : po.getDimensionColumn();
         if (nextFactColumn.isBlank()) throw new DatiException(ErrorCode.INVALID_PARAMETER, "factColumn must not be blank");
@@ -182,14 +182,14 @@ public class TableRelationService {
     @Transactional(readOnly = true)
     public Page<TableRelation> getRelations(String subjectId, Pageable pageable) {
         SubjectPO subject = requireSubject(subjectId);
-        permissionService.requireCurrentUser(ResourceType.SUBJECT, subjectId, Permission.VIEW, subject.getCreatedBy());
+        permissionService.requireSubject(subject, Permission.VIEW);
         return tableRelationDAO.findBySubjectId(subjectId, pageable).map(TableRelationMapper::toModel);
     }
 
     @Transactional(readOnly = true)
     public List<ColumnInfo> getRelationColumns(String subjectId, String tableId) {
         SubjectPO subject = requireSubject(subjectId);
-        permissionService.requireCurrentUser(ResourceType.SUBJECT, subjectId, Permission.VIEW, subject.getCreatedBy());
+        permissionService.requireSubject(subject, Permission.VIEW);
         requireTableInSubject(subjectId, tableId);
         var foreignKeys = tableForeignKeyDAO.findByTableId(tableId);
         boolean caseInsensitive = !foreignKeys.isEmpty() && usesCaseInsensitiveColumns(subject);
@@ -207,7 +207,7 @@ public class TableRelationService {
     public void deleteRelation(String id) {
         TableRelationPO po = requireRelation(id);
         SubjectPO subject = requireSubject(po.getSubjectId());
-        permissionService.requireCurrentUser(ResourceType.SUBJECT, po.getSubjectId(), Permission.EDIT, subject.getCreatedBy());
+        permissionService.requireSubject(subject, Permission.EDIT);
         var references = conceptRelationDAO.findByTableRelationIdOrderByNameAscIdAsc(id);
         if (!references.isEmpty()) {
             String names = references.stream().map(relation -> relation.getName()).collect(Collectors.joining(", "));

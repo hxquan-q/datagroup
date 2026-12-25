@@ -6,7 +6,6 @@ import com.dati.mcp.repository.dao.McpUsageDailyStatDAO;
 import com.dati.mcp.repository.po.McpInvocationLogPO;
 import com.dati.mcp.repository.po.McpUsageDailyStatPO;
 import com.dati.mcp.server.pojo.McpUsageStatsVO;
-import com.dati.permission.domain.model.Permission;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -67,10 +66,10 @@ class McpUsageServiceTest {
     }
 
     @Test
-    @DisplayName("Should require service view permission before reading usage statistics")
+    @DisplayName("Should require an administrator before reading usage statistics")
     void shouldCheckPermissionBeforeReadingStats() {
         var denied = new SecurityException("Access denied");
-        doThrow(denied).when(permissionService).requireMcpService("svc-1", Permission.VIEW);
+        doThrow(denied).when(permissionService).requireAdmin();
         assertThatThrownBy(() -> usageService.getUsageStats("svc-1", 15)).isSameAs(denied);
         verifyNoInteractions(dailyStatDAO);
     }

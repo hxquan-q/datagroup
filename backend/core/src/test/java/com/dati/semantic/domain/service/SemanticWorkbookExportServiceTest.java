@@ -462,16 +462,16 @@ class SemanticWorkbookExportServiceTest {
 
     private void stubDatasourcePermissions(boolean canView, boolean canEdit) {
         when(permissionService.can(any(User.class), eq(ResourceType.DATA_SOURCE), eq(DATASOURCE_ID),
-            eq(Permission.VIEW), eq(OWNER_ID))).thenReturn(canView);
+            eq(Permission.VIEW))).thenReturn(canView);
         if (canView) {
             when(permissionService.can(any(User.class), eq(ResourceType.DATA_SOURCE), eq(DATASOURCE_ID),
-                eq(Permission.EDIT), eq(OWNER_ID))).thenReturn(canEdit);
+                eq(Permission.EDIT))).thenReturn(canEdit);
         }
     }
 
     private void stubDatasourceEdit(boolean canEdit) {
         when(permissionService.can(any(User.class), eq(ResourceType.DATA_SOURCE), eq(DATASOURCE_ID),
-            eq(Permission.EDIT), eq(OWNER_ID))).thenReturn(canEdit);
+            eq(Permission.EDIT))).thenReturn(canEdit);
     }
 
     private static void assertPermissionDenied(org.assertj.core.api.ThrowableAssert.ThrowingCallable call) {

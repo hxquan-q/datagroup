@@ -114,7 +114,7 @@ export async function loadSubjectServices(
   }
   if (!found.length) return [];
   const editable = new Set(
-    (await allPages((page) => listMcpServices(page, 100, undefined, undefined, signal, true))).map(
+    (await allPages((page) => listMcpServices(page, 100, undefined, undefined, signal))).map(
       (service) => service.id,
     ),
   );

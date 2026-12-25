@@ -68,7 +68,7 @@ public class TableRelationRecommendationService {
     @Transactional(readOnly = true)
     public List<TableRelationRecommendation> recommendRelations(String subjectId, Integer limit) {
         SubjectPO subject = requireSubject(subjectId);
-        permissionService.requireCurrentUser(ResourceType.SUBJECT, subjectId, Permission.EDIT, subject.getCreatedBy());
+        permissionService.requireSubject(subject, Permission.EDIT);
         boolean canUseDictionaryValues = canUseDictionaryValues(subject);
         boolean caseInsensitiveColumns = usesCaseInsensitiveColumns(subject);
         List<TableInfoPO> tables = subjectTableDAO.findTablesBySubjectId(subjectId, PageRequest.of(0, MAX_TABLES)).getContent();

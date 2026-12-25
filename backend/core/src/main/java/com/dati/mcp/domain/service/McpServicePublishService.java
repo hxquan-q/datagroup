@@ -20,7 +20,6 @@ import com.dati.mcp.repository.po.McpServicePO;
 import com.dati.mcp.repository.po.McpServiceSnapshotPO;
 import com.dati.mcp.server.pojo.McpServiceDiffVO;
 import com.dati.permission.domain.model.Permission;
-import com.dati.permission.domain.model.ResourceType;
 import com.dati.permission.domain.service.PermissionService;
 import com.dati.semantic.domain.service.MetricService;
 import com.dati.semantic.domain.service.OntologyGraphService;
@@ -95,7 +94,7 @@ public class McpServicePublishService {
     public McpServiceSnapshot publish(String serviceId, String releaseNote) {
         McpServicePO servicePO = mcpServiceDAO.findById(serviceId)
                 .orElseThrow(() -> new DatiException(ErrorCode.MS_SERVICE_NOT_FOUND, serviceId));
-        permissionService.requireCurrentUser(ResourceType.MCP_SERVICE, serviceId, Permission.EDIT, servicePO.getCreatedBy());
+        permissionService.requireMcpService(servicePO, Permission.EDIT);
 
         List<McpServiceDataScope> scopes = dataScopeService.getDataScope(serviceId);
         dataScopeService.validateScopePermission(scopes);
@@ -126,7 +125,7 @@ public class McpServicePublishService {
     public PublishPreview previewPublish(String serviceId) {
         McpServicePO servicePO = mcpServiceDAO.findById(serviceId)
                 .orElseThrow(() -> new DatiException(ErrorCode.MS_SERVICE_NOT_FOUND, serviceId));
-        permissionService.requireCurrentUser(ResourceType.MCP_SERVICE, serviceId, Permission.VIEW, servicePO.getCreatedBy());
+        permissionService.requireMcpService(servicePO, Permission.VIEW);
         List<McpServiceDataScope> scopes = dataScopeService.getDataScope(serviceId);
         dataScopeService.validateScopePermission(scopes);
         var candidate = buildCurrentSnapshotContent(servicePO, scopes);
@@ -225,7 +224,7 @@ public class McpServicePublishService {
     public void disable(String serviceId) {
         McpServicePO servicePO = mcpServiceDAO.findById(serviceId)
                 .orElseThrow(() -> new DatiException(ErrorCode.MS_SERVICE_NOT_FOUND, serviceId));
-        permissionService.requireCurrentUser(ResourceType.MCP_SERVICE, serviceId, Permission.EDIT, servicePO.getCreatedBy());
+        permissionService.requireMcpService(servicePO, Permission.EDIT);
         if (servicePO.getStatus() != McpServiceStatus.PUBLISHED) {
             throw new DatiException(ErrorCode.MS_SERVICE_STATUS_INVALID,
                     "Only PUBLISHED service can be disabled, current: " + servicePO.getStatus());
@@ -238,7 +237,7 @@ public class McpServicePublishService {
     public void enable(String serviceId) {
         McpServicePO servicePO = mcpServiceDAO.findById(serviceId)
                 .orElseThrow(() -> new DatiException(ErrorCode.MS_SERVICE_NOT_FOUND, serviceId));
-        permissionService.requireCurrentUser(ResourceType.MCP_SERVICE, serviceId, Permission.EDIT, servicePO.getCreatedBy());
+        permissionService.requireMcpService(servicePO, Permission.EDIT);
         if (servicePO.getStatus() != McpServiceStatus.DISABLED) {
             throw new DatiException(ErrorCode.MS_SERVICE_STATUS_INVALID,
                     "Only DISABLED service can be enabled, current: " + servicePO.getStatus());
@@ -250,7 +249,7 @@ public class McpServicePublishService {
     public List<McpServiceSnapshot> getSnapshots(String serviceId) {
         McpServicePO servicePO = mcpServiceDAO.findById(serviceId)
                 .orElseThrow(() -> new DatiException(ErrorCode.MS_SERVICE_NOT_FOUND, serviceId));
-        permissionService.requireCurrentUser(ResourceType.MCP_SERVICE, serviceId, Permission.VIEW, servicePO.getCreatedBy());
+        permissionService.requireMcpService(servicePO, Permission.VIEW);
         return snapshotDAO.findAllByServiceIdOrderByVersionNumberDesc(serviceId).stream()
                 .map(McpServiceSnapshotMapper::toModel)
                 .collect(Collectors.toList());
@@ -259,7 +258,7 @@ public class McpServicePublishService {
     public McpServiceDiffVO getDiff(String serviceId) {
         McpServicePO servicePO = mcpServiceDAO.findById(serviceId)
                 .orElseThrow(() -> new DatiException(ErrorCode.MS_SERVICE_NOT_FOUND, serviceId));
-        permissionService.requireCurrentUser(ResourceType.MCP_SERVICE, serviceId, Permission.VIEW, servicePO.getCreatedBy());
+        permissionService.requireMcpService(servicePO, Permission.VIEW);
 
         McpServiceDiffVO diff = new McpServiceDiffVO();
         diff.setActiveVersionNumber(servicePO.getActiveVersionNumber());
@@ -438,7 +437,7 @@ public class McpServicePublishService {
                                        String targetSnapshotId, String releaseNote) {
         McpServicePO servicePO = mcpServiceDAO.findById(serviceId)
                 .orElseThrow(() -> new DatiException(ErrorCode.MS_SERVICE_NOT_FOUND, serviceId));
-        permissionService.requireCurrentUser(ResourceType.MCP_SERVICE, serviceId, Permission.EDIT, servicePO.getCreatedBy());
+        permissionService.requireMcpService(servicePO, Permission.EDIT);
 
         McpServiceSnapshotPO targetSnapshotPO = findRollbackSnapshot(serviceId, targetVersionNumber, targetSnapshotId);
 

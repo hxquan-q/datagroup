@@ -19,8 +19,6 @@ import com.dati.mcp.domain.model.McpServiceSnapshot;
 import com.dati.mcp.domain.service.InspectMetricExecutor;
 import com.dati.mcp.domain.service.QueryMetricExecutor;
 import com.dati.mcp.repository.mapper.McpServiceSnapshotMapper;
-import com.dati.permission.domain.model.Permission;
-import com.dati.permission.domain.model.ResourceType;
 import com.dati.permission.domain.service.PermissionService;
 import com.dati.semantic.domain.model.FirstPassDedup;
 import com.dati.semantic.domain.model.ConceptRelation.Cardinality;
@@ -79,9 +77,9 @@ public class SubjectPublishGate {
 
     @Transactional(readOnly = true)
     public Report preflight(String subjectId) {
-        var subject = subjects.findById(subjectId)
+        permissions.requireAdmin();
+        subjects.findById(subjectId)
             .orElseThrow(() -> new DatiException(ErrorCode.SM_SUBJECT_NOT_FOUND, subjectId));
-        permissions.requireCurrentUser(ResourceType.SUBJECT, subjectId, Permission.VIEW, subject.getCreatedBy());
         return inspectDraft(subjectId);
     }
 

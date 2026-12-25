@@ -43,7 +43,6 @@ import com.dati.semantic.domain.service.SemanticWorkbookImportService.Applied;
 import com.dati.semantic.domain.service.SemanticWorkbookImportService.Preview;
 import com.dati.semantic.domain.service.SemanticWorkbookWriter;
 import com.dati.semantic.domain.service.SemanticWorkbookPlanner.ChangeKind;
-import com.dati.semantic.domain.service.SemanticWorkbookPlanner.Reason;
 import com.dati.semantic.domain.service.SubjectService;
 import com.dati.semantic.domain.service.TermService;
 import com.dati.semantic.repository.dao.MetricDAO;
@@ -389,8 +388,8 @@ class SemanticWorkbookWorkflowIntegrationTest {
     }
 
     @Test
-    @DisplayName("Subject editor without datasource edit skips shared writes and still applies terms and metrics")
-    void subjectEditorWithoutDatasourceEditSkipsSharedWritesButAppliesTermsAndMetrics() {
+    @DisplayName("Subject and datasource ACL grants do not open workbook reads or imports to non-administrators")
+    void nonAdministratorGrantsDoNotOpenTheWorkbook() {
         String editorId = "editor-" + suffix;
         saveAcl(ResourceType.SUBJECT, subjectId, editorId, Permission.EDIT);
         saveAcl(ResourceType.DATA_SOURCE, datasourceId, editorId, Permission.VIEW);
@@ -398,52 +397,23 @@ class SemanticWorkbookWorkflowIntegrationTest {
 
         Projection projection = exporter.current(subjectId);
         assertThat(projection.canEditDatasource()).isFalse();
+        assertThat(projection.rows()).extracting(Row::sheet).containsOnly(Sheet.TERM, Sheet.METRIC);
+        assertForbidden(() -> exporter.export(subjectId, KEY));
 
+        RequestContext.setUser(user(OWNER_ID, "admin"));
+        Projection adminProjection = exporter.current(subjectId);
+        assertThat(adminProjection.canEditDatasource()).isTrue();
+        assertThat(adminProjection.rows()).extracting(Row::sheet).contains(Sheet.TABLE, Sheet.COLUMN, Sheet.VALUE);
         byte[] exported = exporter.export(subjectId, KEY);
         SemanticWorkbook baseline = codec.read(exported);
-        Map<String, Map<String, String>> edits = new LinkedHashMap<>();
-        edits.put(identity(Sheet.TABLE, tableId), cells("description", "表修改应跳过"));
-        edits.put(identity(Sheet.COLUMN, columnId), cells("description", "列修改应跳过"));
-        edits.put(identity(Sheet.VALUE, value003Id), cells("synonyms", "码值修改应跳过"));
-        edits.put(identity(Sheet.TERM, termId), cells("description", "允许的术语修改"));
-        edits.put(identity(Sheet.METRIC, metricId), cells("name", "允许的指标名称", "description", "允许的指标口径"));
-        List<Row> uploaded = edited(baseline.rows(), edits);
-        uploaded.add(newValueRow(nextRowNumber(uploaded, Sheet.VALUE), "007", "新码值"));
+        List<Row> uploaded = edited(baseline.rows(), Map.of(
+            identity(Sheet.TABLE, tableId), cells("description", "表修改应跳过")));
         byte[] editedBytes = codec.write(new SemanticWorkbook(uploaded, baseline.metadata()));
 
-        Preview preview = importer.preview(subjectId, editedBytes, KEY);
-
-        assertThat(preview.plan().changes()).hasSize(3);
-        assertThat(preview.plan().changes()).allSatisfy(change -> {
-            assertThat(change.kind()).isEqualTo(ChangeKind.FIELD);
-            assertThat(change.sheet()).isIn(Sheet.TERM, Sheet.METRIC);
-        });
-        assertThat(preview.plan().skips()).hasSize(4);
-        assertThat(preview.plan().skips()).allSatisfy(skip -> {
-            assertThat(skip.reason()).isEqualTo(Reason.NOT_PERMITTED);
-            assertThat(skip.sheet()).isIn(Sheet.TABLE, Sheet.COLUMN, Sheet.VALUE);
-        });
-
-        Applied applied = importer.apply(subjectId, editedBytes, preview.previewToken(), KEY, editorId);
-
-        assertThat(applied.created()).isZero();
-        assertThat(applied.updated()).isEqualTo(3);
-        assertThat(applied.skipped()).isEqualTo(4);
+        RequestContext.setUser(user(editorId, "editor-" + suffix));
+        assertForbidden(() -> importer.preview(subjectId, editedBytes, KEY));
+        assertForbidden(() -> importer.apply(subjectId, editedBytes, "token", KEY, editorId));
         assertThat(tableInfoDAO.findById(tableId).orElseThrow().getDescription()).isEqualTo("旧订单描述");
-        assertThat(tableInfoDAO.findById(tableId).orElseThrow().getTimeColumn()).isEqualTo("created_at");
-        assertThat(columnInfoDAO.findById(columnId).orElseThrow().getDescription()).isEqualTo("旧状态描述");
-        assertThat(columnInfoDAO.findById(columnId).orElseThrow().isExtractValueEnabled()).isTrue();
-        assertThat(columnValueDAO.findByColumnId(columnId)).singleElement().satisfies(value -> {
-            assertThat(value.getId()).isEqualTo(value003Id);
-            assertThat(value.getSynonyms()).containsExactly("已支付");
-        });
-        assertThat(termDAO.findById(termId).orElseThrow().getDescription()).isEqualTo("允许的术语修改");
-        MetricPO metric = metricDAO.findById(metricId).orElseThrow();
-        assertThat(metric.getName()).isEqualTo("允许的指标名称");
-        assertThat(metric.getDescription()).isEqualTo("允许的指标口径");
-        assertThat(metric.getRevision()).isEqualTo(2);
-        assertThat(metric.getOwner()).isEqualTo("old-owner");
-        assertTechnicalMetricPreserved(metric);
     }
 
     @Test
@@ -731,6 +701,11 @@ class SemanticWorkbookWorkflowIntegrationTest {
         DatiException failure = workbook.succeeded() ? manual.error() : workbook.error();
         assertThat(failure).isNotNull();
         assertThat(failure.getCode()).isIn(ErrorCode.INVALID_PARAMETER, ErrorCode.SM_PACKAGE_PREVIEW_STALE);
+    }
+
+    private static void assertForbidden(org.assertj.core.api.ThrowableAssert.ThrowingCallable call) {
+        assertThatThrownBy(call).isInstanceOfSatisfying(DatiException.class,
+            error -> assertThat(error.getCode()).isEqualTo(ErrorCode.PERMISSION_DENIED));
     }
 
     private static void assertDuplicate(org.assertj.core.api.ThrowableAssert.ThrowingCallable call) {

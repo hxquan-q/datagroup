@@ -49,8 +49,9 @@ class SubjectAccessibleTest {
     }
 
     @Test
-    void returnsOwnedAndGrantedOnly() {
-        String mine = subjectDAO.save(subject("u1", "mine")).getId();
+    @DisplayName("lists granted subjects only; creating a subject grants no visibility")
+    void returnsGrantedOnly() {
+        subjectDAO.save(subject("u1", "mine"));
         subjectDAO.save(subject("u2", "theirs"));
         String granted = subjectDAO.save(subject("u3", "granted")).getId();
         acl(granted, Permission.VIEW);
@@ -58,19 +59,20 @@ class SubjectAccessibleTest {
         Page<SubjectPO> page = subjectDAO.findAllAccessible(
                 "u1", Set.of(PrincipalType.ALL_USERS), PageRequest.of(0, 10));
         assertThat(page.getContent()).extracting(SubjectPO::getId)
-                .containsExactlyInAnyOrder(mine, granted);
+                .containsExactlyInAnyOrder(granted);
     }
 
     @Test
+    @DisplayName("keyword search applies the ACL filter and legacy EDIT rows still grant query access")
     void keywordSearchRespectsAccessibleFilter() {
-        String mine = subjectDAO.save(subject("u1", "sales")).getId();
+        subjectDAO.save(subject("u1", "sales"));
         String granted = subjectDAO.save(subject("u2", "sales")).getId();
         acl(granted, Permission.EDIT);
 
         Page<SubjectPO> page = subjectDAO.findByKeywordAndAccessible(
                 "sales", "u1", Set.of(PrincipalType.ALL_USERS), PageRequest.of(0, 10));
         assertThat(page.getContent()).extracting(SubjectPO::getId)
-                .containsExactlyInAnyOrder(mine, granted);
+                .containsExactlyInAnyOrder(granted);
     }
 
     @Test

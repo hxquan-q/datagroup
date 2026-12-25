@@ -81,8 +81,8 @@ public class ColumnService {
     }
 
     public Page<ColumnInfo> getColumns(PageReq pageReq, String datasourceId, String tableId, String keyword) {
-        TableInfoPO tablePO = requireTableInPath(datasourceId, tableId);
-        permissionService.requireDataSource(tablePO.getDataSourceId(), Permission.VIEW);
+        requireTableInPath(datasourceId, tableId);
+        permissionService.requireTable(tableId);
 
         Sort sortBy = Sort.by(Sort.Direction.ASC, BasePO.Fields.createdAt);
         if (StringUtils.isEmpty(keyword)) {

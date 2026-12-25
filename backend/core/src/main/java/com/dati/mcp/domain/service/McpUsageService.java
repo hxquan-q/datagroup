@@ -7,7 +7,6 @@ import com.dati.mcp.repository.po.McpInvocationLogPO;
 import com.dati.mcp.repository.po.McpUsageDailyStatPO;
 import com.dati.mcp.server.pojo.McpUsageStatsVO;
 import com.dati.permission.domain.service.PermissionService;
-import com.dati.permission.domain.model.Permission;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
@@ -51,7 +50,7 @@ public class McpUsageService {
      * Get usage statistics for a service over the last N days (default 15).
      */
     public McpUsageStatsVO getUsageStats(String serviceId, int days) {
-        permissionService.requireMcpService(serviceId, Permission.VIEW);
+        permissionService.requireAdmin();
         int queryDays = days > 0 ? days : retentionDays;
         String sinceDate = LocalDate.now().minusDays(queryDays - 1L).toString();
         List<McpUsageDailyStatPO> dailyList = dailyStatDAO
@@ -137,7 +136,7 @@ public class McpUsageService {
      * List invocation logs with pagination and optional filtering.
      */
     public Page<McpInvocationLogPO> listLogs(String serviceId, String toolName, Boolean success, Pageable pageable) {
-        permissionService.requireMcpService(serviceId, Permission.VIEW);
+        permissionService.requireAdmin();
         return logDAO.findLogs(serviceId, toolName, success, pageable);
     }
 

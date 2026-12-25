@@ -1,6 +1,5 @@
 package com.dati;
 
-import com.dati.auth.authentication.User;
 import com.dati.base.RequestContext;
 import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
@@ -57,10 +56,7 @@ class AssistantProposalApplyTransactionTest {
 
     @BeforeEach
     void signIn() {
-        var user = new User();
-        user.setId(OWNER);
-        user.setName(OWNER);
-        RequestContext.setUser(user);
+        RequestContext.setUser(TestActors.admin(OWNER));
     }
 
     @AfterEach

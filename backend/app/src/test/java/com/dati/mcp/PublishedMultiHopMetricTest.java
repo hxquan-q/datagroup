@@ -1,5 +1,6 @@
 package com.dati.mcp;
 
+import com.dati.auth.domain.model.UserRole;
 import com.dati.auth.authentication.User;
 import com.dati.semantic.domain.service.AssistantGovernedQuery;
 import com.dati.auth.repository.dao.UserRepository;
@@ -67,6 +68,7 @@ class PublishedMultiHopMetricTest {
     void discoversAndExecutesTheFrozenThreeStepPathAfterTheDraftChanges() throws Exception {
         var owner = new User();
         owner.setName("join-owner");
+        owner.setRole(UserRole.ADMIN);
         owner.setDisplayName("Sales owner");
         owner.setId(users.save(UserMapper.toUserPO(owner, "unused")).getId());
         prepareSource(owner.getId());
@@ -92,10 +94,18 @@ class PublishedMultiHopMetricTest {
             metric.setName("Restricted revenue");
             metric.setPermissionDimension("category");
             var restricted = metrics.createMetric(SUBJECT, metric);
+            var reader = new User();
+            reader.setName("join-reader");
+            reader.setRole(UserRole.USER);
+            reader.setId(users.save(UserMapper.toUserPO(reader, "unused")).getId());
+            jdbc.update("""
+                insert into resource_acl (id, resource_id, principal_id, principal_type, resource_type, permission, created_at, updated_at)
+                values ('join-reader-acl', ?, ?, 'USER', 'SUBJECT', 'VIEW', current_timestamp, current_timestamp)
+                """, SUBJECT, reader.getId());
             jdbc.update("""
                 insert into user_data_grant (id, user_id, grant_key, grant_value, data_source_id, created_at, updated_at)
                 values ('bikes', ?, 'category', 'Bikes', 'sales-ds', current_timestamp, current_timestamp)
-                """, owner.getId());
+                """, reader.getId());
             var validation = new ValidationCase();
             validation.setName("Bikes sales");
             validation.setMetricId(metricId);
@@ -127,14 +137,20 @@ class PublishedMultiHopMetricTest {
             assertThat(gate.inspectFrozenPermissionBindings(active.getContent())).isEmpty();
 
             var args = Map.<String, Object>of("metric", restricted.getId(), "dimensions", List.of("category"));
-            assertBikesOnly(id, args);
-            jdbc.update("""
-                insert into row_policy (id, data_source_id, schema_name, table_name, predicate, enabled, created_at, updated_at)
-                values ('exclude-product', 'sales-ds', 'dw', 'dimproduct', 'id <> 1', true, current_timestamp, current_timestamp)
-                """);
-            assertThat(assistant.query(id, args)).singleElement().satisfies(result -> assertThat(result.rows()).isEmpty());
-            jdbc.update("delete from row_policy where id = 'exclude-product'");
-            assertBikesOnly(id, args);
+            var ownerContext = RequestContext.snapshot();
+            RequestContext.setUser(reader);
+            try {
+                assertBikesOnly(id, args);
+                jdbc.update("""
+                    insert into row_policy (id, data_source_id, schema_name, table_name, predicate, enabled, created_at, updated_at)
+                    values ('exclude-product', 'sales-ds', 'dw', 'dimproduct', 'id <> 1', true, current_timestamp, current_timestamp)
+                    """);
+                assertThat(assistant.query(id, args)).singleElement().satisfies(result -> assertThat(result.rows()).isEmpty());
+                jdbc.update("delete from row_policy where id = 'exclude-product'");
+                assertBikesOnly(id, args);
+            } finally {
+                RequestContext.restore(ownerContext);
+            }
 
             jdbc.update("delete from semantic_concept_relation where id = 'e-r2'");
             assertThat(metrics.getMetricJoinPlan(metricId).joinPaths()).isEmpty();

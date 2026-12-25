@@ -204,9 +204,9 @@ class SemanticWorkbookImportServiceTest {
             subjectTable("other-unrelated", "t-other")));
         when(subjects.findAllById(any())).thenReturn(List.of(visible, hidden));
         when(permissions.can(user, ResourceType.SUBJECT, "other-visible",
-            Permission.VIEW, "owner-v")).thenReturn(true);
+            Permission.VIEW)).thenReturn(true);
         when(permissions.can(user, ResourceType.SUBJECT, "other-hidden",
-            Permission.VIEW, "owner-h")).thenReturn(false);
+            Permission.VIEW)).thenReturn(false);
         when(validationCases.findBySubjectId(SUBJECT_ID)).thenReturn(List.of(
             validationCase("case-1", "metric-gmv", null),
             validationCase("case-2", "metric-other", "metric-gmv", true,
@@ -796,7 +796,7 @@ class SemanticWorkbookImportServiceTest {
         boolean[] hiddenVisible = {false};
         when(subjectTables.findAll()).thenAnswer(invocation -> List.copyOf(links));
         when(subjects.findAllById(any())).thenAnswer(invocation -> List.copyOf(others));
-        when(permissions.can(any(), any(), any(), any(), any())).thenAnswer(invocation -> {
+        when(permissions.can(any(), any(), any(), any())).thenAnswer(invocation -> {
             Object subjectId = invocation.getArgument(2);
             return "other-visible".equals(subjectId)
                 || ("other-hidden".equals(subjectId) && hiddenVisible[0]);

@@ -1,6 +1,5 @@
 package com.dati;
 
-import com.dati.auth.authentication.User;
 import com.dati.base.RequestContext;
 import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
@@ -59,10 +58,7 @@ class FrozenPermissionCatalogTest {
         String source = "catalog-source-" + key;
         String table = "catalog-table-" + key;
         createFixture(subject, service, source, table);
-        var user = new User();
-        user.setId(OWNER);
-        user.setName(OWNER);
-        RequestContext.setUser(user);
+        RequestContext.setUser(TestActors.admin(OWNER));
         try {
             var dimension = new MetricDimension();
             dimension.setName("plant");

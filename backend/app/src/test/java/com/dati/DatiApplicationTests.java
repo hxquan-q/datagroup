@@ -1,6 +1,5 @@
 package com.dati;
 
-import com.dati.auth.authentication.User;
 import com.dati.base.RequestContext;
 import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
@@ -133,10 +132,7 @@ class DatiApplicationTests {
             insert into mcp_service_data_scope (id, service_id, scope_type, reference_id, created_at, updated_at)
             values ('release-scope', 'release-service', 'SUBJECT', 'release-subject', current_timestamp, current_timestamp)
             """);
-        var user = new User();
-        user.setId("release-user");
-        user.setName("release-user");
-        RequestContext.setUser(user);
+        RequestContext.setUser(TestActors.admin("release-user"));
         try {
             var publisher = context.getBean(McpServicePublishService.class);
             var report = context.getBean(SubjectPublishGate.class);
@@ -197,10 +193,7 @@ class DatiApplicationTests {
             insert into mcp_service_data_scope (id, service_id, scope_type, reference_id, created_at, updated_at)
             values ('perm-scope', 'perm-service', 'SUBJECT', 'perm-subject', current_timestamp, current_timestamp)
             """);
-        var user = new User();
-        user.setId("perm-user");
-        user.setName("perm-user");
-        RequestContext.setUser(user);
+        RequestContext.setUser(TestActors.admin("perm-user"));
         try {
             var permission = new MetricDimension();
             permission.setName("plant");

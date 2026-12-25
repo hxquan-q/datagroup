@@ -137,6 +137,9 @@ public class AssistantConversationService {
 
     @Transactional
     public Conversation create(String userId, AssistantMode mode) {
+        if (mode == AssistantMode.platform) {
+            permissions.requireAdmin();
+        }
         var session = new AssistantSessionPO();
         session.setCreatedBy(userId);
         session.setMode(mode);
@@ -253,6 +256,9 @@ public class AssistantConversationService {
     public StartedTurn start(String userId, String id, String message, boolean retry, String turnId,
                              AssistantPageContext context, Duration timeout) {
         var session = lock(userId, id);
+        if (session.getMode() == AssistantMode.platform) {
+            permissions.requireAdmin();
+        }
         var stored = turns(id);
         if (!stored.isEmpty() && stored.getLast().status() == RUNNING) {
             throw conflict();

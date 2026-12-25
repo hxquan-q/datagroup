@@ -1,7 +1,6 @@
 package com.dati.semantic.domain.service;
 
 import com.dati.auth.authentication.User;
-import com.dati.auth.domain.service.UserGroupService;
 import com.dati.base.EncryptionUtils;
 import com.dati.base.RequestContext;
 import com.dati.base.exception.DatiException;
@@ -70,7 +69,6 @@ class DatasourceAssistantProposalsTest {
     @Mock TableInfoDAO tableInfoDAO;
     @Mock JdbcMetaService jdbcMetaService;
     @Mock PermissionService permissionService;
-    @Mock UserGroupService userGroupService;
     @Mock TableService tableService;
     @Mock RowPolicyService rowPolicyService;
     @Mock ApplicationEventPublisher events;
@@ -84,7 +82,7 @@ class DatasourceAssistantProposalsTest {
     @BeforeEach
     void setUp() throws SQLException {
         var dataSourceService = new DataSourceService(dataSourceDAO, tableInfoDAO, jdbcMetaService, permissionService,
-            userGroupService, tableService, rowPolicyService, events, adminAuditService, transactionManager);
+            tableService, rowPolicyService, events, adminAuditService, transactionManager);
         registry = new AssistantProposalRegistry(List.of(new DatasourceAssistantProposals(dataSourceDAO,
             tableInfoDAO, dataSourceService, tableService, metadataSyncService, permissionService,
             Validation.buildDefaultValidatorFactory().getValidator())));

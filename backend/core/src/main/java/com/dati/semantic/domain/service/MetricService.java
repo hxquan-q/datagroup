@@ -107,7 +107,7 @@ public class MetricService {
     @Transactional(readOnly = true)
     public void validateNewMetric(String subjectId, Metric metric) {
         SubjectPO subject = requireSubject(subjectId);
-        permissionService.requireCurrentUser(ResourceType.SUBJECT, subjectId, Permission.EDIT, subject.getCreatedBy());
+        permissionService.requireSubject(subject, Permission.EDIT);
         validateForCreate(metric, subject.getDatasourceId());
         metric.setConceptId(validateConcept(subjectId, metric.getConceptId()));
         metricDAO.findBySubjectIdAndCode(subjectId, metric.getCode()).ifPresent(existing -> {
@@ -120,7 +120,7 @@ public class MetricService {
         MetricPO po = metricDAO.findById(id)
             .orElseThrow(() -> new DatiException(ErrorCode.SM_METRIC_NOT_FOUND, id));
         SubjectPO subject = requireSubject(po.getSubjectId());
-        permissionService.requireCurrentUser(ResourceType.SUBJECT, po.getSubjectId(), Permission.EDIT, subject.getCreatedBy());
+        permissionService.requireSubject(subject, Permission.EDIT);
 
         if (patch.getName() != null) po.setName(patch.getName());
         if (patch.getDescription() != null) po.setDescription(patch.getDescription());
@@ -175,7 +175,7 @@ public class MetricService {
         MetricPO po = metricDAO.findById(id)
             .orElseThrow(() -> new DatiException(ErrorCode.SM_METRIC_NOT_FOUND, id));
         SubjectPO subject = requireSubject(po.getSubjectId());
-        permissionService.requireCurrentUser(ResourceType.SUBJECT, po.getSubjectId(), Permission.EDIT, subject.getCreatedBy());
+        permissionService.requireSubject(subject, Permission.EDIT);
         validationCaseDAO.deleteByMetricId(id);
         metricDAO.delete(po);
         metricDAO.flush();
@@ -213,7 +213,7 @@ public class MetricService {
         MetricPO po = metricDAO.findById(id)
             .orElseThrow(() -> new DatiException(ErrorCode.SM_METRIC_NOT_FOUND, id));
         SubjectPO subject = requireSubject(po.getSubjectId());
-        permissionService.requireCurrentUser(ResourceType.SUBJECT, po.getSubjectId(), Permission.VIEW, subject.getCreatedBy());
+        permissionService.requireSubject(subject, Permission.VIEW);
         return MetricMapper.toMetric(po);
     }
 
@@ -232,7 +232,7 @@ public class MetricService {
     @Transactional(readOnly = true)
     public Page<Metric> getMetrics(String subjectId, String keyword, Pageable pageable) {
         SubjectPO subject = requireSubject(subjectId);
-        permissionService.requireCurrentUser(ResourceType.SUBJECT, subjectId, Permission.VIEW, subject.getCreatedBy());
+        permissionService.requireSubject(subject, Permission.VIEW);
         Page<MetricPO> pos = StringUtils.isEmpty(keyword)
             ? metricDAO.findBySubjectId(subjectId, pageable)
             : metricDAO.findBySubjectIdAndKeyword(subjectId, keyword, pageable);

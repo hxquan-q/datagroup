@@ -11,7 +11,6 @@ import com.dati.mcp.repository.dao.McpServiceDAO;
 import com.dati.mcp.repository.po.McpServicePO;
 import com.dati.mcp.server.converter.ToolDefinitionConverter;
 import com.dati.permission.domain.model.Permission;
-import com.dati.permission.domain.model.ResourceType;
 import com.dati.permission.domain.service.PermissionService;
 import io.modelcontextprotocol.spec.McpSchema;
 import lombok.extern.slf4j.Slf4j;
@@ -81,7 +80,7 @@ public class PlaygroundChatService {
     private McpServicePO requirePublishedService(String serviceId) {
         McpServicePO service = mcpServiceDAO.findById(serviceId)
             .orElseThrow(() -> new DatiException(ErrorCode.MS_SERVICE_NOT_FOUND));
-        permissionService.requireCurrentUser(ResourceType.MCP_SERVICE, serviceId, Permission.EDIT, service.getCreatedBy());
+        permissionService.requireMcpService(service, Permission.EDIT);
         if (service.getStatus() == McpServiceStatus.DISABLED) {
             throw new DatiException(ErrorCode.MS_SERVICE_STATUS_INVALID, service.getStatus());
         }

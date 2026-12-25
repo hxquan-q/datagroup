@@ -1,5 +1,6 @@
 package com.dati;
 
+import com.dati.auth.domain.model.UserRole;
 import com.dati.auth.authentication.User;
 import com.dati.auth.domain.service.ApiKeyService;
 import com.dati.auth.repository.dao.UserRepository;
@@ -47,6 +48,7 @@ class TermBatchAmbiguityHttpTest {
         var user = new User();
         user.setName("term-editor");
         user.setDisplayName("Term editor");
+        user.setRole(UserRole.ADMIN);
         String owner = users.save(UserMapper.toUserPO(user, "unused")).getId();
         String auth = "Bearer " + keys.create(owner, "term test", null).plaintext();
         jdbc.update("insert into subject(id,datasource_id,name,created_by,created_at,updated_at) values('glossary','src','Glossary',?,current_timestamp,current_timestamp)", owner);

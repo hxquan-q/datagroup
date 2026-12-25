@@ -8,7 +8,6 @@ import com.dati.mcp.domain.model.McpServiceStatus;
 import com.dati.mcp.domain.service.McpServicePublishService;
 import com.dati.mcp.domain.service.McpServiceService;
 import com.dati.permission.domain.model.Permission;
-import com.dati.permission.domain.model.ResourceType;
 import com.dati.permission.domain.service.PermissionService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -24,6 +23,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 
 @SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:mcp-edit-publish;MODE=MySQL;DB_CLOSE_DELAY=-1")
@@ -46,6 +47,7 @@ class McpDraftEditPublicationTest {
         var user = new User();
         user.setId(OWNER);
         user.setName(OWNER);
+        user.setRole(com.dati.auth.domain.model.UserRole.ADMIN);
         RequestContext.setUser(user);
         try {
             var otherTransaction = new TransactionTemplate(transactions);
@@ -58,7 +60,7 @@ class McpDraftEditPublicationTest {
                     release.set(otherTransaction.execute(tx -> publisher.publish(SERVICE, "First published release")));
                 }
                 return null;
-            }).when(permissions).requireCurrentUser(ResourceType.MCP_SERVICE, SERVICE, Permission.EDIT, OWNER);
+            }).when(permissions).requireMcpService(any(com.dati.mcp.repository.po.McpServicePO.class), eq(Permission.EDIT));
 
             var changes = new McpService();
             changes.setName(RENAME);

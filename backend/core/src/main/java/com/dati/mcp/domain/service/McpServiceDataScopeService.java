@@ -1,7 +1,5 @@
 package com.dati.mcp.domain.service;
 
-import com.dati.auth.authentication.User;
-import com.dati.base.RequestContext;
 import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
 import com.dati.datasource.repository.dao.DataSourceDAO;
@@ -14,7 +12,6 @@ import com.dati.mcp.repository.mapper.McpServiceDataScopeMapper;
 import com.dati.mcp.repository.po.McpServiceDataScopePO;
 import com.dati.mcp.repository.po.McpServicePO;
 import com.dati.permission.domain.model.Permission;
-import com.dati.permission.domain.model.ResourceType;
 import com.dati.permission.domain.service.PermissionService;
 import com.dati.semantic.domain.model.Subject;
 import com.dati.semantic.domain.service.SubjectService;
@@ -57,7 +54,7 @@ public class McpServiceDataScopeService {
     public void saveDataScope(String serviceId, List<McpServiceDataScope> scopes) {
         McpServicePO servicePO = mcpServiceDAO.findById(serviceId)
                 .orElseThrow(() -> new DatiException(ErrorCode.MS_SERVICE_NOT_FOUND, serviceId));
-        permissionService.requireCurrentUser(ResourceType.MCP_SERVICE, serviceId, Permission.EDIT, servicePO.getCreatedBy());
+        permissionService.requireMcpService(servicePO, Permission.EDIT);
         validateScopePermission(scopes);
         normalizeAndValidateScopes(scopes);
         dataScopeDAO.deleteAllByServiceId(serviceId);
@@ -72,34 +69,24 @@ public class McpServiceDataScopeService {
     public List<McpServiceDataScope> getDataScope(String serviceId) {
         McpServicePO servicePO = mcpServiceDAO.findById(serviceId)
                 .orElseThrow(() -> new DatiException(ErrorCode.MS_SERVICE_NOT_FOUND, serviceId));
-        permissionService.requireCurrentUser(ResourceType.MCP_SERVICE, serviceId, Permission.VIEW, servicePO.getCreatedBy());
+        permissionService.requireMcpService(servicePO, Permission.VIEW);
         return dataScopeDAO.findAllByServiceId(serviceId).stream()
                 .map(McpServiceDataScopeMapper::toModel)
                 .toList();
     }
 
-    /**
-     * 传播校验：当前用户对被绑定的每个数据源/主题至少 VIEW。
-     * 创建/更新/发布 MCP 服务时调用，防止把无权访问的数据源打包进服务。
-     */
+    /** Checks that every data source or subject a scope references exists. */
     public void validateScopePermission(List<McpServiceDataScope> scopes) {
         if (scopes == null) {
             return;
         }
-        User user = RequestContext.getUser();
         for (McpServiceDataScope scope : scopes) {
             if (scope.getScopeType() == McpDataScopeType.DATA_SOURCE) {
-                String ownerId = dataSourceDAO.findById(scope.getReferenceId())
-                        .orElseThrow(() -> new DatiException(ErrorCode.DS_NOT_FOUND, scope.getReferenceId()))
-                        .getCreatedBy();
-                permissionService.require(user, ResourceType.DATA_SOURCE,
-                        scope.getReferenceId(), Permission.VIEW, ownerId);
+                dataSourceDAO.findById(scope.getReferenceId())
+                        .orElseThrow(() -> new DatiException(ErrorCode.DS_NOT_FOUND, scope.getReferenceId()));
             } else if (scope.getScopeType() == McpDataScopeType.SUBJECT) {
-                String ownerId = subjectDAO.findById(scope.getReferenceId())
-                        .orElseThrow(() -> new DatiException(ErrorCode.SM_SUBJECT_NOT_FOUND, scope.getReferenceId()))
-                        .getCreatedBy();
-                permissionService.require(user, ResourceType.SUBJECT,
-                        scope.getReferenceId(), Permission.VIEW, ownerId);
+                subjectDAO.findById(scope.getReferenceId())
+                        .orElseThrow(() -> new DatiException(ErrorCode.SM_SUBJECT_NOT_FOUND, scope.getReferenceId()));
             }
         }
     }

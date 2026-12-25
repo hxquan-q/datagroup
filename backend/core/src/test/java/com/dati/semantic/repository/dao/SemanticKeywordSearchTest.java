@@ -41,6 +41,19 @@ class SemanticKeywordSearchTest {
     @Autowired
     private TableInfoDAO tableInfoDAO;
 
+    @Autowired
+    private com.dati.permission.repository.dao.ResourceAclDAO resourceAclDAO;
+
+    private void grantAllUsers(String subjectId) {
+        var acl = new com.dati.permission.repository.po.ResourceAclPO();
+        acl.setResourceType(com.dati.permission.domain.model.ResourceType.SUBJECT);
+        acl.setResourceId(subjectId);
+        acl.setPrincipalType(com.dati.permission.domain.model.PrincipalType.GROUP);
+        acl.setPrincipalId(ALL_USERS);
+        acl.setPermission(com.dati.permission.domain.model.Permission.VIEW);
+        resourceAclDAO.saveAndFlush(acl);
+    }
+
     private SubjectPO subject(String name, List<String> aliases) {
         SubjectPO po = new SubjectPO();
         po.setDatasourceId("ds-1");
@@ -63,6 +76,7 @@ class SemanticKeywordSearchTest {
     @DisplayName("subject keyword matches aliases")
     void subjectKeyword_matchesAliases() {
         SubjectPO saved = subjectDAO.save(subject("销售主题", List.of("sales-domain", "revenue")));
+        grantAllUsers(saved.getId());
         subjectDAO.save(subject("其他主题", List.of()));
 
         assertThat(subjectDAO.findByKeyword("sales-domain", PAGE).getContent())
@@ -76,6 +90,7 @@ class SemanticKeywordSearchTest {
     @DisplayName("subject keyword treats % and _ literally")
     void subjectKeyword_treatsWildcardsLiterally() {
         SubjectPO underscore = subjectDAO.save(subject("sales_report", List.of()));
+        grantAllUsers(underscore.getId());
         subjectDAO.save(subject("salesreport", List.of()));
 
         assertThat(subjectDAO.findByKeyword("%", PAGE).getContent()).isEmpty();

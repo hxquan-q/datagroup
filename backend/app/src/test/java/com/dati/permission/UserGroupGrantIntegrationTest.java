@@ -672,7 +672,7 @@ class UserGroupGrantIntegrationTest {
         user.setId(session.userId());
         user.setName(session.login());
         user.setRole(session.role());
-        return permissions.can(user, ResourceType.SUBJECT, subjectId, Permission.VIEW, null);
+        return permissions.can(user, ResourceType.SUBJECT, subjectId, Permission.VIEW);
     }
 
     private List<String> subjectIds(Session session) throws Exception {

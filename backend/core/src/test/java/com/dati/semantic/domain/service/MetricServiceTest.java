@@ -104,8 +104,6 @@ class MetricServiceTest {
         subject.setCreatedBy(TestFixtures.TEST_USER_ID);
         subject.setDatasourceId("ds-1");
         lenient().when(subjectDAO.findById("subject-1")).thenReturn(Optional.of(subject));
-        lenient().doAnswer(inv -> null).when(permissionService)
-            .requireCurrentUser(any(), anyString(), any(), anyString());
         lenient().when(metricDAO.saveAndFlush(any(MetricPO.class))).thenAnswer(inv -> inv.getArgument(0));
     }
 

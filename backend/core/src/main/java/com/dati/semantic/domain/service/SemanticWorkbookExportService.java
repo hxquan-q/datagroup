@@ -250,7 +250,7 @@ public class SemanticWorkbookExportService {
     private boolean canDataSource(DataSourcePO dataSource, Permission permission) {
         User user = RequestContext.getUser();
         return user != null && permissions.can(user, ResourceType.DATA_SOURCE,
-            dataSource.getId(), permission, dataSource.getCreatedBy());
+            dataSource.getId(), permission);
     }
 
     private static Map<String, String> tableCells(TableInfoPO table) {

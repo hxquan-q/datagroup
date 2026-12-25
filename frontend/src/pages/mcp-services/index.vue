@@ -70,8 +70,8 @@ function openQuery(next: McpDirectoryQuery, replace = false) {
 
 const { data, isFetching, isPending, isError, refetch } = useQuery({
   queryKey: computed(() => mcpDirectoryKeys.list(filters.value)),
-  queryFn: ({ queryKey: [, { page, size, q, status, manage }], signal }) =>
-    listMcpServices(page, size, q || undefined, status || undefined, signal, manage || undefined),
+  queryFn: ({ queryKey: [, { page, size, q, status }], signal }) =>
+    listMcpServices(page, size, q || undefined, status || undefined, signal),
   staleTime: 0,
   meta: { inlineError: true },
 });

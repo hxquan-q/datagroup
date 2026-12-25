@@ -1,6 +1,5 @@
 package com.dati;
 
-import com.dati.auth.authentication.User;
 import com.dati.base.RequestContext;
 import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
@@ -45,10 +44,7 @@ class FrozenPermissionBindingTest {
     @Test
     void rejectsTheCandidateWhenARequiredPermissionJoinDisappearsAfterPreflight() {
         createFixture();
-        var user = new User();
-        user.setId("freeze-user");
-        user.setName("freeze-user");
-        RequestContext.setUser(user);
+        RequestContext.setUser(TestActors.admin("freeze-user"));
         try {
             var dimension = new MetricDimension();
             dimension.setName("plant");

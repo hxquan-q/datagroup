@@ -1,5 +1,6 @@
 package com.dati.mcp;
 
+import com.dati.auth.domain.model.UserRole;
 import com.dati.auth.authentication.User;
 import com.dati.auth.domain.service.ApiKeyService;
 import com.dati.auth.repository.dao.UserRepository;
@@ -67,6 +68,7 @@ class McpRestoredSnapshotCacheWorkflowTest {
     void exactRestoreUsesTheChosenToolSetAndFreshMetricResultsAfterWarmingTheOldRelease() throws Exception {
         var actor = new User();
         actor.setName("cache-recovery-owner");
+        actor.setRole(UserRole.ADMIN);
         actor.setDisplayName("Local recovery fixture");
         actor.setId(users.save(UserMapper.toUserPO(actor, "unused")).getId());
         String auth = "Bearer " + keys.create(actor.getId(), "loopback restore test", null).plaintext();

@@ -13,7 +13,6 @@ import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.test.context.ActiveProfiles;
 
 import java.time.Instant;
-import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -32,14 +31,13 @@ class DashboardRepositoryTest {
     private McpServiceDAO mcpServiceDAO;
 
     @Test
-    @DisplayName("Accessible creation timestamp queries return owned resources")
-    void findAccessibleCreatedAt_shouldReturnOwnedResources() {
-        String userId = "user-a";
+    @DisplayName("Unfiltered creation timestamp queries return every row")
+    void findAllCreatedAt_returnsEveryResource() {
         Instant createdAt = Instant.now();
 
         DataSourcePO dataSource = new DataSourcePO();
         dataSource.setName("owned datasource");
-        dataSource.setCreatedBy(userId);
+        dataSource.setCreatedBy("user-a");
         dataSource.setCreatedAt(createdAt);
         dataSourceDAO.save(dataSource);
 
@@ -52,20 +50,19 @@ class DashboardRepositoryTest {
         SubjectPO subject = new SubjectPO();
         subject.setName("owned subject");
         subject.setDatasourceId(dataSource.getId());
-        subject.setCreatedBy(userId);
+        subject.setCreatedBy("user-a");
         subject.setCreatedAt(createdAt);
         subjectDAO.save(subject);
 
         McpServicePO service = new McpServicePO();
         service.setName("owned service");
         service.setCode("owned-service");
-        service.setCreatedBy(userId);
+        service.setCreatedBy("user-a");
         service.setCreatedAt(createdAt);
         mcpServiceDAO.save(service);
 
-        assertThat(dataSourceDAO.findAccessibleCreatedAt(userId, Set.of())).hasSize(1);
-        assertThat(subjectDAO.findAccessibleCreatedAt(userId, Set.of())).hasSize(1);
-        assertThat(mcpServiceDAO.findAccessibleCreatedAt(userId, Set.of())).hasSize(1);
         assertThat(dataSourceDAO.findAllCreatedAt()).hasSize(2);
+        assertThat(subjectDAO.findAllCreatedAt()).hasSize(1);
+        assertThat(mcpServiceDAO.findAllCreatedAt()).hasSize(1);
     }
 }

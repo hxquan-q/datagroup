@@ -74,6 +74,7 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 @DisplayName("ValidationCaseService unit tests")
 class ValidationCaseServiceTest {
+    private SubjectPO subject;
     @Mock private ValidationCaseDAO validationCaseDAO;
     @Mock private SubjectDAO subjectDAO;
     @Mock private MetricDAO metricDAO;
@@ -92,7 +93,7 @@ class ValidationCaseServiceTest {
         user.setId(TestFixtures.TEST_USER_ID);
         user.setName(TestFixtures.TEST_USER_ID);
         RequestContext.setUser(user);
-        SubjectPO subject = new SubjectPO();
+        subject = new SubjectPO();
         subject.setId("subject-1");
         subject.setCreatedBy(TestFixtures.TEST_USER_ID);
         subject.setDatasourceId("ds-1");
@@ -107,7 +108,7 @@ class ValidationCaseServiceTest {
         metric.setMaxRows(1000);
         lenient().when(subjectDAO.findById("subject-1")).thenReturn(Optional.of(subject));
         lenient().when(metricDAO.findById("metric-1")).thenReturn(Optional.of(metric));
-        lenient().doAnswer(inv -> null).when(permissionService).requireCurrentUser(any(), anyString(), any(), anyString());
+        lenient().doAnswer(inv -> null).when(permissionService).requireSubject(any(SubjectPO.class), any());
         lenient().when(validationCaseDAO.save(any(ValidationCasePO.class))).thenAnswer(inv -> inv.getArgument(0));
         lenient().when(dataSourceDAO.existsById("ds-1")).thenReturn(true);
         lenient().when(relationSnapshotService.buildRelationDrafts(any(), any())).thenReturn(java.util.List.of());
@@ -145,8 +146,7 @@ class ValidationCaseServiceTest {
         assertThat(summary.failures()).extracting(ValidationCaseService.BatchRunFailure::message)
             .containsExactly("expected non-empty result but query returned zero rows", "query unavailable");
         verify(validationCaseDAO, never()).findById("case-4");
-        verify(permissionService, times(4)).requireCurrentUser(eq(ResourceType.SUBJECT), eq("subject-1"),
-            eq(Permission.EDIT), anyString());
+        verify(permissionService, times(4)).requireSubject(eq(subject), eq(Permission.EDIT));
     }
 
     @Test
@@ -633,7 +633,7 @@ class ValidationCaseServiceTest {
         when(validationCaseDAO.findById("case-1")).thenReturn(Optional.of(item));
         when(dataSourceDAO.findById("ds-1")).thenReturn(Optional.of(metricDataSource()));
         when(permissionService.can(any(User.class), eq(ResourceType.DATA_SOURCE),
-            eq("ds-1"), eq(Permission.VIEW), anyString())).thenReturn(true);
+            eq("ds-1"), eq(Permission.VIEW))).thenReturn(true);
 
         var result = service.getCase("case-1");
         assertThat(result.getExpectedValue()).isEqualTo("123.45");

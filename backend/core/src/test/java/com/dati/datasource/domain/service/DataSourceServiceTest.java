@@ -2,7 +2,6 @@ package com.dati.datasource.domain.service;
 
 import com.dati.TestFixtures;
 import com.dati.auth.authentication.User;
-import com.dati.auth.domain.service.UserGroupService;
 import com.dati.base.RequestContext;
 import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
@@ -77,9 +76,6 @@ class DataSourceServiceTest {
     private PermissionService permissionService;
 
     @Mock
-    private UserGroupService userGroupService;
-
-    @Mock
     private RowPolicyService rowPolicyService;
 
     @Mock
@@ -103,16 +99,6 @@ class DataSourceServiceTest {
         user.setName(TestFixtures.TEST_USER_ID);
         RequestContext.setUser(user);
         lenient().when(permissionService.isAdmin(any(User.class))).thenReturn(false);
-        lenient().when(userGroupService.groupIdsOf(TestFixtures.TEST_USER_ID))
-                .thenReturn(Set.of(PrincipalType.ALL_USERS));
-        // requireCurrentUser owner 感知：ownerId == 当前用户（TEST_USER_ID）放行；否则抛 403
-        lenient().doAnswer(inv -> {
-            String ownerId = inv.getArgument(3);
-            if (!TestFixtures.TEST_USER_ID.equals(ownerId)) {
-                throw new DatiException(ErrorCode.PERMISSION_DENIED);
-            }
-            return null;
-        }).when(permissionService).requireCurrentUser(any(), anyString(), any(), anyString());
     }
 
     @AfterEach
@@ -307,8 +293,7 @@ class DataSourceServiceTest {
         // given
         Pageable pageable = PageRequest.of(0, 10);
         Page<DataSourcePO> page = new PageImpl<>(List.of(testDataSourcePO));
-        when(dataSourceDAO.findAllAccessible(TestFixtures.TEST_USER_ID,
-                Set.of(PrincipalType.ALL_USERS), pageable)).thenReturn(page);
+        when(dataSourceDAO.findAll(pageable)).thenReturn(page);
 
         // when
         Page<DataSource> result = dataSourceService.listDataSources(null, pageable);
@@ -316,8 +301,7 @@ class DataSourceServiceTest {
         // then
         assertThat(result.getContent()).hasSize(1);
         assertThat(result.getContent().getFirst().getId()).isEqualTo(TestFixtures.TEST_DATASOURCE_ID);
-        verify(dataSourceDAO).findAllAccessible(TestFixtures.TEST_USER_ID,
-                Set.of(PrincipalType.ALL_USERS), pageable);
+        verify(dataSourceDAO).findAll(pageable);
     }
 
     @Test
@@ -326,17 +310,14 @@ class DataSourceServiceTest {
         // given
         Pageable pageable = PageRequest.of(0, 10);
         Page<DataSourcePO> page = new PageImpl<>(List.of(testDataSourcePO));
-        when(dataSourceDAO.findByNameContainingOrIdAndAccessible("test", TestFixtures.TEST_USER_ID,
-                Set.of(PrincipalType.ALL_USERS), pageable))
-                .thenReturn(page);
+        when(dataSourceDAO.findAllByNameContainingOrId("test", pageable)).thenReturn(page);
 
         // when
         Page<DataSource> result = dataSourceService.listDataSources("test", pageable);
 
         // then
         assertThat(result.getContent()).hasSize(1);
-        verify(dataSourceDAO).findByNameContainingOrIdAndAccessible("test", TestFixtures.TEST_USER_ID,
-                Set.of(PrincipalType.ALL_USERS), pageable);
+        verify(dataSourceDAO).findAllByNameContainingOrId("test", pageable);
     }
 
     @Test
@@ -365,6 +346,9 @@ class DataSourceServiceTest {
         DataSourcePO other = TestFixtures.createTestDataSourcePO();
         other.setCreatedBy("other-user");
         when(dataSourceDAO.findById(TestFixtures.TEST_DATASOURCE_ID)).thenReturn(Optional.of(other));
+
+        doThrow(new DatiException(ErrorCode.PERMISSION_DENIED))
+                .when(permissionService).requireDataSource(other, Permission.VIEW);
 
         DatiException ex = assertThrows(DatiException.class,
                 () -> dataSourceService.getDataSource(TestFixtures.TEST_DATASOURCE_ID));
@@ -410,6 +394,8 @@ class DataSourceServiceTest {
         DataSourcePO other = TestFixtures.createTestDataSourcePO();
         other.setCreatedBy("other-user");
         when(dataSourceDAO.findById(TestFixtures.TEST_DATASOURCE_ID)).thenReturn(Optional.of(other));
+        doThrow(new DatiException(ErrorCode.PERMISSION_DENIED))
+                .when(permissionService).requireDataSource(other, Permission.EDIT);
 
         DatiException ex = assertThrows(DatiException.class,
                 () -> dataSourceService.updateDataSource(TestFixtures.TEST_DATASOURCE_ID, testDataSource));
@@ -422,6 +408,8 @@ class DataSourceServiceTest {
         DataSourcePO other = TestFixtures.createTestDataSourcePO();
         other.setCreatedBy("other-user");
         when(dataSourceDAO.findById(TestFixtures.TEST_DATASOURCE_ID)).thenReturn(Optional.of(other));
+        doThrow(new DatiException(ErrorCode.PERMISSION_DENIED))
+                .when(permissionService).requireDataSource(other, Permission.EDIT);
 
         DatiException ex = assertThrows(DatiException.class,
                 () -> dataSourceService.deleteDataSource(TestFixtures.TEST_DATASOURCE_ID));

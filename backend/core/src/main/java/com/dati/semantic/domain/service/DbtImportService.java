@@ -143,7 +143,7 @@ public class DbtImportService {
     private Plan plan(String subjectId, String yaml) {
         var subject = subjects.findById(subjectId)
             .orElseThrow(() -> new DatiException(ErrorCode.SM_SUBJECT_NOT_FOUND, subjectId));
-        permissions.requireCurrentUser(ResourceType.SUBJECT, subjectId, Permission.EDIT, subject.getCreatedBy());
+        permissions.requireSubject(subject, Permission.EDIT);
         if (yaml == null || yaml.isBlank() || yaml.length() > MAX_YAML_LENGTH) throw invalid("DBT_INVALID_YAML");
         var tableList = tables.findTablesBySubjectId(subjectId, Pageable.unpaged()).stream()
             .filter(table -> Objects.equals(table.getDataSourceId(), subject.getDatasourceId())).toList();

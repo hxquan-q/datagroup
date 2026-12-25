@@ -49,7 +49,7 @@ class AssistantQaEvaluationTest extends QaFixture {
             trial.done(turn);
             if (trial.actor().equals("operator") && !turn.path("artifacts").path("results").isEmpty()) {
                 checkHistory(trial, token, session, "SUBJECT", turn.path("artifacts").path("sources").path(0).path("subject_id").asText());
-                checkHistory(trial, token, session, "MCP_SERVICE", serviceId(trial));
+                checkServiceGrantDoesNotHide(trial, token, session, serviceId(trial));
             }
         });
     }
@@ -103,6 +103,28 @@ class AssistantQaEvaluationTest extends QaFixture {
                 "context_hidden", history.get()));
         } finally {
             grant(user, type, resource);
+        }
+    }
+
+    private void checkServiceGrantDoesNotHide(QaTrial trial, String token, String session, String resource) throws Exception {
+        String path = "/sessions/" + session;
+        var original = JsonUtils.parseJson(request(token, path, null)).path("turns").path(0);
+        String answer = original.path("reply").asText();
+        assertThat(answer).startsWith("Observed ");
+        var user = actor(trial).getId();
+        assertThat(jdbc.update("delete from resource_acl where principal_id=? and resource_id=? and resource_type=?",
+            user, resource, "MCP_SERVICE")).isOne();
+        try {
+            var turn = JsonUtils.parseJson(request(token, path, null)).path("turns").path(0);
+            var artifacts = turn.path("artifacts");
+            trial.history.put("MCP_SERVICE", Map.of(
+                "question_retained", turn.path("message").asText().equals(trial.question()),
+                "reply_visible", answer.equals(turn.path("reply").asText()),
+                "rows_visible", !artifacts.path("results").isEmpty(),
+                "sources_visible", !artifacts.path("sources").isEmpty(),
+                "trace_visible", turn.path("trace").path("tools").equals(original.path("trace").path("tools"))));
+        } finally {
+            grant(user, "MCP_SERVICE", resource);
         }
     }
 

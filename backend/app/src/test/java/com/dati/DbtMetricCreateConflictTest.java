@@ -1,6 +1,5 @@
 package com.dati;
 
-import com.dati.auth.authentication.User;
 import com.dati.base.RequestContext;
 import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
@@ -62,10 +61,7 @@ class DbtMetricCreateConflictTest {
             values ('fixture-link', 'fixture-subject', 'fixture-table', current_timestamp, current_timestamp)
             """);
 
-        var user = new User();
-        user.setId("fixture-user");
-        user.setName("fixture-user");
-        RequestContext.setUser(user);
+        RequestContext.setUser(TestActors.admin("fixture-user"));
         try {
             var preview = imports.preview(SUBJECT, YAML);
             assertThat(preview.items()).filteredOn(item -> item.status() == DbtImportService.Status.NEW).hasSize(2);

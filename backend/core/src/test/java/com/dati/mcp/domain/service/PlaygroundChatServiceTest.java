@@ -214,8 +214,7 @@ class PlaygroundChatServiceTest {
     @DisplayName("Playground requires service EDIT before reading the active snapshot")
     void chat_requiresEdit() {
         doThrow(new DatiException(ErrorCode.PERMISSION_DENIED)).when(permissionService)
-            .requireCurrentUser(ResourceType.MCP_SERVICE, TestFixtures.TEST_MCP_SERVICE_ID,
-                Permission.EDIT, servicePO.getCreatedBy());
+            .requireMcpService(servicePO, Permission.EDIT);
 
         assertThatThrownBy(() -> service.requireAccess(TestFixtures.TEST_MCP_SERVICE_ID))
             .isInstanceOfSatisfying(DatiException.class,

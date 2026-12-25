@@ -21,6 +21,8 @@ public interface SubjectTableDAO extends JpaRepository<SubjectTablePO, String> {
 
     Optional<SubjectTablePO> findBySubjectIdAndTableId(String subjectId, String tableId);
 
+    List<SubjectTablePO> findByTableId(String tableId);
+
     void deleteBySubjectIdAndTableId(String subjectId, String tableId);
 
     void deleteBySubjectId(String subjectId);

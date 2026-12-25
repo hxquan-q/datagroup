@@ -9,6 +9,7 @@ import com.dati.base.exception.ErrorCode;
 import com.dati.mcp.domain.model.McpDataScopeType;
 import com.dati.mcp.domain.model.McpService;
 import com.dati.mcp.domain.model.McpServiceDataScope;
+import com.dati.mcp.domain.model.McpServiceSnapshot;
 import com.dati.mcp.domain.model.McpServiceStatus;
 import com.dati.mcp.domain.model.McpToolType;
 import com.dati.mcp.repository.dao.McpCustomToolDAO;
@@ -19,9 +20,12 @@ import com.dati.mcp.repository.dao.McpServiceDataScopeDAO;
 import com.dati.mcp.repository.dao.McpServiceSnapshotDAO;
 import com.dati.mcp.repository.po.McpServiceDataScopePO;
 import com.dati.mcp.repository.po.McpServicePO;
+import com.dati.permission.domain.model.Permission;
 import com.dati.permission.domain.model.PrincipalType;
 import com.dati.permission.domain.model.ResourceType;
 import com.dati.permission.domain.service.PermissionService;
+import com.dati.semantic.repository.dao.SubjectDAO;
+import com.dati.semantic.repository.po.SubjectPO;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -48,9 +52,12 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -83,6 +90,12 @@ class McpServiceServiceTest {
 
     @Mock
     private UserGroupService userGroupService;
+
+    @Mock
+    private SubjectDAO subjectDAO;
+
+    @Mock
+    private McpActiveSnapshotCache snapshotCache;
 
     @Captor
     ArgumentCaptor<List<McpServiceDataScopePO>> captor;
@@ -123,13 +136,6 @@ class McpServiceServiceTest {
         lenient().when(permissionService.isAdmin(any(User.class))).thenReturn(false);
         lenient().when(userGroupService.groupIdsOf(TestFixtures.TEST_USER_ID))
                 .thenReturn(Set.of(PrincipalType.ALL_USERS));
-        lenient().doAnswer(inv -> {
-            String ownerId = inv.getArgument(3);
-            if (!TestFixtures.TEST_USER_ID.equals(ownerId)) {
-                throw new DatiException(ErrorCode.PERMISSION_DENIED);
-            }
-            return null;
-        }).when(permissionService).requireCurrentUser(any(), anyString(), any(), anyString());
     }
 
     @AfterEach
@@ -268,6 +274,8 @@ class McpServiceServiceTest {
         McpServicePO other = TestFixtures.createTestMcpServicePO();
         other.setCreatedBy("other-user");
         when(mcpServiceDAO.findById(TestFixtures.TEST_MCP_SERVICE_ID)).thenReturn(Optional.of(other));
+        doThrow(new DatiException(ErrorCode.PERMISSION_DENIED))
+                .when(permissionService).requireMcpService(other, Permission.VIEW);
 
         DatiException ex = assertThrows(DatiException.class,
                 () -> mcpServiceService.getMcpService(TestFixtures.TEST_MCP_SERVICE_ID));
@@ -280,6 +288,8 @@ class McpServiceServiceTest {
         McpServicePO other = TestFixtures.createTestMcpServicePO();
         other.setCreatedBy("other-user");
         when(mcpServiceDAO.findById(TestFixtures.TEST_MCP_SERVICE_ID)).thenReturn(Optional.of(other));
+        doThrow(new DatiException(ErrorCode.PERMISSION_DENIED))
+                .when(permissionService).requireMcpService(other, Permission.EDIT);
 
         DatiException ex = assertThrows(DatiException.class,
                 () -> mcpServiceService.updateMcpService(TestFixtures.TEST_MCP_SERVICE_ID, testService));
@@ -300,76 +310,129 @@ class McpServiceServiceTest {
     }
 
     @Test
-    @DisplayName("Paged query - no filters")
+    @DisplayName("Paged query - user sees published services whose active snapshot includes a readable subject")
     void listMcpServices_withoutFilter() {
-        // given
         Pageable pageable = PageRequest.of(0, 10);
-        Page<McpServicePO> page = new PageImpl<>(List.of(testServicePO));
-        when(mcpServiceDAO.findAllAccessible(TestFixtures.TEST_USER_ID,
-                Set.of(PrincipalType.ALL_USERS), pageable)).thenReturn(page);
+        var visible = publishedService("svc-visible", "Visible service", "visible-subject");
+        var hidden = publishedService("svc-hidden", "Hidden service", "hidden-subject");
+        stubReadableSubjects("visible-subject", pageable);
+        when(mcpServiceDAO.findAllByStatus(eq(McpServiceStatus.PUBLISHED), any(Pageable.class)))
+            .thenReturn(new PageImpl<>(List.of(visible, hidden)));
 
-        // when
         Page<McpService> result = mcpServiceService.listMcpServices(null, null, pageable);
 
-        // then
-        assertThat(result.getContent()).hasSize(1);
-        assertThat(result.getContent().getFirst().getId()).isEqualTo(TestFixtures.TEST_MCP_SERVICE_ID);
-        verify(mcpServiceDAO).findAllAccessible(TestFixtures.TEST_USER_ID,
-                Set.of(PrincipalType.ALL_USERS), pageable);
+        assertThat(result.getContent()).extracting(McpService::getId).containsExactly("svc-visible");
+        assertThat(result.getTotalElements()).isEqualTo(1);
     }
 
     @Test
-    @DisplayName("Paged query - with keyword")
+    @DisplayName("Paged query - keyword matches name, code or exact id after snapshot filtering")
     void listMcpServices_withKeyword() {
-        // given
         Pageable pageable = PageRequest.of(0, 10);
-        Page<McpServicePO> page = new PageImpl<>(List.of(testServicePO));
-        when(mcpServiceDAO.findAllByNameContainingOrIdAndAccessible("test", TestFixtures.TEST_USER_ID,
-                Set.of(PrincipalType.ALL_USERS), pageable)).thenReturn(page);
+        var matching = publishedService("svc-match", "Test MCP Service", "visible-subject");
+        var other = publishedService("svc-other", "Other service", "visible-subject");
+        stubReadableSubjects("visible-subject", pageable);
+        when(mcpServiceDAO.findAllByStatus(eq(McpServiceStatus.PUBLISHED), any(Pageable.class)))
+            .thenReturn(new PageImpl<>(List.of(matching, other)));
 
-        // when
         Page<McpService> result = mcpServiceService.listMcpServices("test", null, pageable);
 
-        // then
-        assertThat(result.getContent()).hasSize(1);
-        verify(mcpServiceDAO).findAllByNameContainingOrIdAndAccessible("test", TestFixtures.TEST_USER_ID,
-                Set.of(PrincipalType.ALL_USERS), pageable);
+        assertThat(result.getContent()).extracting(McpService::getId).containsExactly("svc-match");
     }
 
     @Test
-    @DisplayName("Paged query - with status filter")
+    @DisplayName("Paged query - user lists ignore the requested status and only return published services")
     void listMcpServices_withStatus() {
-        // given
         Pageable pageable = PageRequest.of(0, 10);
-        Page<McpServicePO> page = new PageImpl<>(List.of(testServicePO));
-        when(mcpServiceDAO.findAllByStatusAndAccessible(McpServiceStatus.DRAFT, TestFixtures.TEST_USER_ID,
-                Set.of(PrincipalType.ALL_USERS), pageable)).thenReturn(page);
+        var service = publishedService("svc-1", "Service", "visible-subject");
+        stubReadableSubjects("visible-subject", pageable);
+        when(mcpServiceDAO.findAllByStatus(eq(McpServiceStatus.PUBLISHED), any(Pageable.class)))
+            .thenReturn(new PageImpl<>(List.of(service)));
 
-        // when
         Page<McpService> result = mcpServiceService.listMcpServices(null, McpServiceStatus.DRAFT, pageable);
 
-        // then
-        assertThat(result.getContent()).hasSize(1);
-        verify(mcpServiceDAO).findAllByStatusAndAccessible(McpServiceStatus.DRAFT, TestFixtures.TEST_USER_ID,
-                Set.of(PrincipalType.ALL_USERS), pageable);
+        assertThat(result.getContent()).extracting(McpService::getId).containsExactly("svc-1");
+        verify(mcpServiceDAO).findAllByStatus(eq(McpServiceStatus.PUBLISHED), any(Pageable.class));
     }
 
     @Test
-    @DisplayName("Paged query - with keyword and status")
+    @DisplayName("Paged query - keyword and status combine with snapshot filtering and in-memory paging")
     void listMcpServices_withKeywordAndStatus() {
-        // given
+        Pageable pageable = PageRequest.of(1, 1);
+        var first = publishedService("svc-1", "Test one", "visible-subject");
+        var second = publishedService("svc-2", "Test two", "visible-subject");
+        var third = publishedService("svc-3", "Test three", "visible-subject");
+        stubReadableSubjects("visible-subject", PageRequest.of(0, 10));
+        when(mcpServiceDAO.findAllByStatus(eq(McpServiceStatus.PUBLISHED), any(Pageable.class)))
+            .thenReturn(new PageImpl<>(List.of(first, second, third)));
+
+        Page<McpService> result = mcpServiceService.listMcpServices("test", McpServiceStatus.PUBLISHED,
+            PageRequest.of(1, 1));
+
+        assertThat(result.getTotalElements()).isEqualTo(3);
+        assertThat(result.getContent()).extracting(McpService::getId).containsExactly("svc-2");
+    }
+
+    @Test
+    @DisplayName("Paged query - admins see draft services with the requested status")
+    void listMcpServices_adminUsesUnfilteredQuery() {
         Pageable pageable = PageRequest.of(0, 10);
-        Page<McpServicePO> page = new PageImpl<>(List.of(testServicePO));
-        when(mcpServiceDAO.searchByKeywordAndStatusAndAccessible("test", McpServiceStatus.DRAFT,
-                TestFixtures.TEST_USER_ID, Set.of(PrincipalType.ALL_USERS), pageable)).thenReturn(page);
+        when(permissionService.isAdmin(any(User.class))).thenReturn(true);
+        when(mcpServiceDAO.findAllByStatus(McpServiceStatus.DRAFT, pageable))
+            .thenReturn(new PageImpl<>(List.of(testServicePO)));
 
-        // when
-        Page<McpService> result = mcpServiceService.listMcpServices("test", McpServiceStatus.DRAFT, pageable);
+        Page<McpService> result = mcpServiceService.listMcpServices(null, McpServiceStatus.DRAFT, pageable);
 
-        // then
-        assertThat(result.getContent()).hasSize(1);
-        verify(mcpServiceDAO).searchByKeywordAndStatusAndAccessible("test", McpServiceStatus.DRAFT,
-                TestFixtures.TEST_USER_ID, Set.of(PrincipalType.ALL_USERS), pageable);
+        assertThat(result.getContent()).extracting(McpService::getId)
+            .containsExactly(TestFixtures.TEST_MCP_SERVICE_ID);
+        verifyNoInteractions(subjectDAO, snapshotCache);
+    }
+
+    @Test
+    @DisplayName("Published services of a subject are filtered by active snapshot content")
+    void listPublishedServicesBySubject_filtersByActiveSnapshot() {
+        var included = publishedService("svc-in", "Included", "subject-1");
+        var other = publishedService("svc-out", "Other", "subject-2");
+        when(subjectDAO.existsById("subject-1")).thenReturn(true);
+        when(mcpServiceDAO.findAllByStatus(eq(McpServiceStatus.PUBLISHED), any(Pageable.class)))
+            .thenReturn(new PageImpl<>(List.of(included, other)));
+
+        List<McpService> result = mcpServiceService.listPublishedServicesBySubject("subject-1");
+
+        assertThat(result).extracting(McpService::getId).containsExactly("svc-in");
+    }
+
+    @Test
+    @DisplayName("Published services of an unknown subject fail with SM_SUBJECT_NOT_FOUND")
+    void listPublishedServicesBySubject_unknownSubject() {
+        when(subjectDAO.existsById("missing")).thenReturn(false);
+
+        DatiException ex = assertThrows(DatiException.class,
+            () -> mcpServiceService.listPublishedServicesBySubject("missing"));
+        assertThat(ex.getCode()).isEqualTo(ErrorCode.SM_SUBJECT_NOT_FOUND);
+        verifyNoInteractions(mcpServiceDAO, snapshotCache);
+    }
+
+    private void stubReadableSubjects(String subjectId, Pageable pageable) {
+        SubjectPO subject = new SubjectPO();
+        subject.setId(subjectId);
+        when(subjectDAO.findAllAccessible(eq(TestFixtures.TEST_USER_ID),
+            eq(Set.of(PrincipalType.ALL_USERS)), eq(Pageable.unpaged())))
+            .thenReturn(new PageImpl<>(List.of(subject), pageable, 1));
+    }
+
+    private McpServicePO publishedService(String id, String name, String subjectId) {
+        McpServicePO po = new McpServicePO();
+        po.setId(id);
+        po.setCode(id);
+        po.setName(name);
+        po.setStatus(McpServiceStatus.PUBLISHED);
+        po.setActiveVersionId(id + "-v1");
+        po.setCreatedBy("someone");
+        McpServiceSnapshot.SnapshotContent content = new McpServiceSnapshot.SnapshotContent();
+        content.setDataScopes(List.of(new McpServiceSnapshot.DataScopeDraft(id, McpDataScopeType.SUBJECT, subjectId)));
+        when(snapshotCache.get(id, id + "-v1")).thenReturn(content);
+        return po;
     }
 
     @Nested
@@ -556,15 +619,28 @@ class McpServiceServiceTest {
     }
 
     @Test
-    @DisplayName("Create MCP service - rejects scope without permission (propagation)")
-    void createMcpService_rejectsScopeWithoutPermission() {
+    @DisplayName("Create MCP service - propagates a failed scope existence check")
+    void createMcpService_propagatesScopeValidationFailure() {
         McpService service = TestFixtures.createTestMcpService();
         when(mcpServiceDAO.existsByCode(service.getCode())).thenReturn(false);
-        org.mockito.Mockito.doThrow(new DatiException(ErrorCode.PERMISSION_DENIED))
+        org.mockito.Mockito.doThrow(new DatiException(ErrorCode.DS_NOT_FOUND, TestFixtures.TEST_DATASOURCE_ID))
                 .when(dataScopeService).validateScopePermission(anyList());
 
         DatiException ex = assertThrows(DatiException.class,
                 () -> mcpServiceService.createMcpService(service, List.of(TestFixtures.createTestDataScope())));
+        assertThat(ex.getCode()).isEqualTo(ErrorCode.DS_NOT_FOUND);
+    }
+
+    @Test
+    @DisplayName("Create MCP service - non-admin is rejected before validation")
+    void createMcpService_requiresAdmin() {
+        doThrow(new DatiException(ErrorCode.PERMISSION_DENIED)).when(permissionService).requireAdmin();
+        McpService service = TestFixtures.createTestMcpService();
+
+        DatiException ex = assertThrows(DatiException.class,
+                () -> mcpServiceService.createMcpService(service, List.of(TestFixtures.createTestDataScope())));
+
         assertThat(ex.getCode()).isEqualTo(ErrorCode.PERMISSION_DENIED);
+        verifyNoInteractions(mcpServiceDAO, dataScopeDAO);
     }
 }

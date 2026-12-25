@@ -1,6 +1,7 @@
 package com.dati.mcp;
 
 import com.dati.auth.authentication.User;
+import com.dati.auth.domain.model.UserRole;
 import com.dati.auth.domain.service.ApiKeyService;
 import com.dati.auth.domain.service.JwtTokenHelper;
 import com.dati.auth.repository.dao.UserRepository;
@@ -50,8 +51,8 @@ class McpServiceAccessKeyHttpTest {
 
     @Test
     void publishedEndpointAcceptsOnlyItsServiceKeyAndHonoursTheCallerPolicy() throws Exception {
-        User owner = user("access-key-owner");
-        User stranger = user("access-key-stranger");
+        User owner = user("access-key-owner", UserRole.ADMIN);
+        User stranger = user("access-key-stranger", UserRole.USER);
         String ownerApiKey = "Bearer " + keys.create(owner.getId(), "console", null).plaintext();
         String strangerApiKey = "Bearer " + keys.create(stranger.getId(), "console", null).plaintext();
         prepareFixture(owner.getId());
@@ -91,11 +92,25 @@ class McpServiceAccessKeyHttpTest {
         mcp(CODE, "Bearer " + otherKey).andExpect(status().isUnauthorized());
         mcp("access-key-missing", "Bearer " + key).andExpect(status().isUnauthorized());
 
-        // Viewing the service is not enough to see or change its access.
+        // A service ACL row does not add visibility; only a queryable subject in the active snapshot does.
         jdbc.update("""
             insert into resource_acl (id, resource_id, principal_id, principal_type, resource_type, permission, created_at, updated_at)
             values ('access-key-viewer', ?, ?, 'USER', 'MCP_SERVICE', 'VIEW', current_timestamp, current_timestamp)
             """, id, stranger.getId());
+        http.perform(get("/v1/mcp-services/" + id).header(HttpHeaders.AUTHORIZATION, strangerApiKey))
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("PM001"));
+        http.perform(get(access(id)).header(HttpHeaders.AUTHORIZATION, strangerApiKey))
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("PM001"));
+        http.perform(post(access(id) + "/key/rotate").header(HttpHeaders.AUTHORIZATION, strangerApiKey))
+            .andExpect(status().isForbidden());
+        write(strangerApiKey, put(access(id) + "/policy"), Map.of("ip_allowlist", List.of()))
+            .andExpect(status().isForbidden());
+
+        // A queryable subject in the active snapshot lets the stranger read the service, not its access settings.
+        jdbc.update("""
+            insert into resource_acl (id, resource_id, principal_id, principal_type, resource_type, permission, created_at, updated_at)
+            values ('access-key-subject-viewer', ?, ?, 'USER', 'SUBJECT', 'VIEW', current_timestamp, current_timestamp)
+            """, SUBJECT, stranger.getId());
         http.perform(get("/v1/mcp-services/" + id).header(HttpHeaders.AUTHORIZATION, strangerApiKey))
             .andExpect(status().isOk());
         http.perform(get(access(id)).header(HttpHeaders.AUTHORIZATION, strangerApiKey))
@@ -178,10 +193,11 @@ class McpServiceAccessKeyHttpTest {
         return JsonUtils.parseJson(result.andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
     }
 
-    private User user(String login) {
+    private User user(String login, UserRole role) {
         var user = new User();
         user.setName(login);
         user.setDisplayName(login + " display");
+        user.setRole(role);
         user.setId(users.save(UserMapper.toUserPO(user, "unused")).getId());
         return user;
     }

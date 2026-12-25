@@ -76,7 +76,6 @@ class TableRelationRecommendationServiceTest {
         lenient().when(dataSourceDAO.findById("ds-1")).thenReturn(Optional.of(dataSource));
         lenient().when(tableForeignKeyDAO.findByTableIdIn(org.mockito.ArgumentMatchers.any())).thenReturn(java.util.List.of());
         lenient().when(subjectDAO.findById("subject-1")).thenReturn(Optional.of(subject));
-        lenient().doAnswer(inv -> null).when(permissionService).requireCurrentUser(any(), anyString(), any(), anyString());
         lenient().when(tableRelationDAO.findBySubjectId("subject-1")).thenReturn(List.of());
     }
 

@@ -12,7 +12,6 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.time.Instant;
-import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -46,98 +45,6 @@ public interface McpServiceDAO extends JpaRepository<McpServicePO, String> {
 
     boolean existsByCode(String code);
 
-    @Query("""
-            SELECT m FROM McpServicePO m
-            WHERE (:status is null OR m.status = :status)
-              AND (:keyword is null OR locate(lower(:keyword), lower(m.name)) > 0
-                   OR locate(lower(:keyword), lower(m.code)) > 0 OR m.id = :keyword)
-              AND (m.createdBy = :userId
-                   OR EXISTS (SELECT 1 FROM ResourceAclPO a
-                              WHERE a.resourceType = 'MCP_SERVICE'
-                                AND a.resourceId = m.id
-                                AND a.permission = 'EDIT'
-                                AND ((a.principalType = 'USER' AND a.principalId = :userId)
-                                     OR (a.principalType = 'GROUP' AND a.principalId IN :groupIds))))
-            """)
-    Page<McpServicePO> findEditable(String keyword, McpServiceStatus status, String userId,
-                                    Collection<String> groupIds, Pageable pageable);
-
-    @Query("""
-            SELECT m FROM McpServicePO m
-            WHERE (locate(lower(:keyword), lower(m.name)) > 0
-                   OR locate(lower(:keyword), lower(m.code)) > 0
-                   OR m.id = :keyword)
-              AND (m.createdBy = :userId
-                   OR EXISTS (SELECT 1 FROM ResourceAclPO a
-                              WHERE a.resourceType = 'MCP_SERVICE'
-                                AND a.resourceId = m.id
-                                AND ((a.principalType = 'USER' AND a.principalId = :userId)
-                                     OR (a.principalType = 'GROUP' AND a.principalId IN :groupIds))))
-            """)
-    Page<McpServicePO> findAllByNameContainingOrIdAndAccessible(@Param("keyword") String keyword,
-                                                                @Param("userId") String userId,
-                                                                @Param("groupIds") Collection<String> groupIds,
-                                                                Pageable pageable);
-
-    @Query("""
-            SELECT m FROM McpServicePO m
-            WHERE m.status = :status
-              AND (m.createdBy = :userId
-                   OR EXISTS (SELECT 1 FROM ResourceAclPO a
-                              WHERE a.resourceType = 'MCP_SERVICE'
-                                AND a.resourceId = m.id
-                                AND ((a.principalType = 'USER' AND a.principalId = :userId)
-                                     OR (a.principalType = 'GROUP' AND a.principalId IN :groupIds))))
-            """)
-    Page<McpServicePO> findAllByStatusAndAccessible(@Param("status") McpServiceStatus status,
-                                                    @Param("userId") String userId,
-                                                    @Param("groupIds") Collection<String> groupIds,
-                                                    Pageable pageable);
-
-    @Query("""
-            SELECT m FROM McpServicePO m
-            WHERE ((locate(lower(:keyword), lower(m.name)) > 0
-                   OR locate(lower(:keyword), lower(m.code)) > 0
-                   OR m.id = :keyword)
-                  AND m.status = :status)
-              AND (m.createdBy = :userId
-                   OR EXISTS (SELECT 1 FROM ResourceAclPO a
-                              WHERE a.resourceType = 'MCP_SERVICE'
-                                AND a.resourceId = m.id
-                                AND ((a.principalType = 'USER' AND a.principalId = :userId)
-                                     OR (a.principalType = 'GROUP' AND a.principalId IN :groupIds))))
-            """)
-    Page<McpServicePO> searchByKeywordAndStatusAndAccessible(@Param("keyword") String keyword,
-                                                             @Param("status") McpServiceStatus status,
-                                                             @Param("userId") String userId,
-                                                             @Param("groupIds") Collection<String> groupIds,
-                                                             Pageable pageable);
-
     @Query("SELECT m.createdAt FROM McpServicePO m")
     List<Instant> findAllCreatedAt();
-
-    @Query("""
-            SELECT m.createdAt FROM McpServicePO m
-            WHERE m.createdBy = :userId
-               OR EXISTS (SELECT 1 FROM ResourceAclPO a
-                          WHERE a.resourceType = 'MCP_SERVICE'
-                            AND a.resourceId = m.id
-                            AND ((a.principalType = 'USER' AND a.principalId = :userId)
-                                 OR (a.principalType = 'GROUP' AND a.principalId IN :groupIds)))
-            """)
-    List<Instant> findAccessibleCreatedAt(@Param("userId") String userId,
-                                          @Param("groupIds") Collection<String> groupIds);
-
-    @Query("""
-            SELECT m FROM McpServicePO m
-            WHERE m.createdBy = :userId
-               OR EXISTS (SELECT 1 FROM ResourceAclPO a
-                          WHERE a.resourceType = 'MCP_SERVICE'
-                            AND a.resourceId = m.id
-                            AND ((a.principalType = 'USER' AND a.principalId = :userId)
-                                 OR (a.principalType = 'GROUP' AND a.principalId IN :groupIds)))
-            """)
-    Page<McpServicePO> findAllAccessible(@Param("userId") String userId,
-                                         @Param("groupIds") Collection<String> groupIds,
-                                         Pageable pageable);
 }

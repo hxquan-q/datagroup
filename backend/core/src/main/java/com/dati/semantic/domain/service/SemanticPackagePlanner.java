@@ -377,7 +377,7 @@ class SemanticPackagePlanner {
                 return Optional.empty();
             }
             SubjectPO existing = matches.isEmpty() ? null : matches.getFirst();
-            boolean writable = existing == null || can(ResourceType.SUBJECT, existing.getId(), existing.getCreatedBy(),
+            boolean writable = existing == null || can(ResourceType.SUBJECT, existing.getId(),
                 Permission.EDIT);
             Set<String> members = new HashSet<>();
             Set<String> existingMemberIds = existing == null ? Set.of()
@@ -766,7 +766,7 @@ class SemanticPackagePlanner {
                 McpServicePO existing = services.findByCode(key).orElse(null);
                 List<McpServiceDataScopePO> storedScopes = existing == null ? List.of()
                     : scopes.findAllByServiceId(existing.getId());
-                if (existing != null && (!can(ResourceType.MCP_SERVICE, existing.getId(), existing.getCreatedBy(),
+                if (existing != null && (!can(ResourceType.MCP_SERVICE, existing.getId(),
                     Permission.EDIT) || !storedScopes.stream().allMatch(this::insideTarget))) {
                     skip(Category.MCP_SERVICES, key, Blocker.of(SkipReason.MCP_CODE_TAKEN, key));
                     continue;
@@ -803,7 +803,7 @@ class SemanticPackagePlanner {
                     return Blocker.of(SkipReason.DEPENDS_ON_SKIPPED, scope.subject());
                 }
                 SubjectPO subject = state.existing();
-                if (subject != null && !can(ResourceType.SUBJECT, subject.getId(), subject.getCreatedBy(),
+                if (subject != null && !can(ResourceType.SUBJECT, subject.getId(),
                     Permission.VIEW)) {
                     return Blocker.of(SkipReason.NOT_PERMITTED, scope.subject());
                 }
@@ -811,7 +811,7 @@ class SemanticPackagePlanner {
             for (McpServiceDataScopePO scope : storedScopes) {
                 if (scope.getScopeType() == McpDataScopeType.SUBJECT) {
                     SubjectPO subject = subjects.findById(scope.getReferenceId()).orElse(null);
-                    if (subject != null && !can(ResourceType.SUBJECT, subject.getId(), subject.getCreatedBy(),
+                    if (subject != null && !can(ResourceType.SUBJECT, subject.getId(),
                         Permission.VIEW)) {
                         return Blocker.of(SkipReason.NOT_PERMITTED, subject.getName());
                     }
@@ -932,8 +932,8 @@ class SemanticPackagePlanner {
             decisions.add(new Decision(category, key, Action.SKIP, blocker.reason(), blocker.args()));
         }
 
-        private boolean can(ResourceType type, String id, String ownerId, Permission permission) {
-            return permissions.can(user, type, id, permission, ownerId);
+        private boolean can(ResourceType type, String id, Permission permission) {
+            return permissions.can(user, type, id, permission);
         }
 
         private String joinKey(JoinRef join) {

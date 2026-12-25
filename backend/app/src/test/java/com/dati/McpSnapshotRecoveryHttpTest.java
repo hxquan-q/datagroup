@@ -1,5 +1,6 @@
 package com.dati;
 
+import com.dati.auth.domain.model.UserRole;
 import com.dati.auth.authentication.User;
 import com.dati.auth.domain.service.ApiKeyService;
 import com.dati.auth.repository.dao.UserRepository;
@@ -40,9 +41,9 @@ class McpSnapshotRecoveryHttpTest {
 
     @Test
     void restoresTheExactHistoryEntryWhenOldVersionsShareANumber() throws Exception {
-        String owner = user("restore-fixture-owner");
+        String owner = user("restore-fixture-owner", UserRole.ADMIN);
         String token = key(owner);
-        String observer = key(user("restore-fixture-observer"));
+        String observer = key(user("restore-fixture-observer", UserRole.USER));
         createFixture(owner, SERVICE);
         createFixture(owner, OTHER_SERVICE);
         String first = publish(token, SERVICE, "First release");
@@ -106,10 +107,11 @@ class McpSnapshotRecoveryHttpTest {
         return "/v1/mcp-services/" + service;
     }
 
-    private String user(String login) {
+    private String user(String login, UserRole role) {
         var user = new User();
         user.setName(login);
         user.setDisplayName(login);
+        user.setRole(role);
         return users.save(UserMapper.toUserPO(user, "unused")).getId();
     }
 

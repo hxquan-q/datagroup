@@ -4,7 +4,6 @@ import com.dati.mcp.domain.model.McpQaTriageStatus;
 import com.dati.mcp.domain.model.param.ReportQuerySessionArgs;
 import com.dati.mcp.repository.dao.McpQaLogDAO;
 import com.dati.mcp.repository.po.McpQaLogPO;
-import com.dati.permission.domain.model.Permission;
 import com.dati.permission.domain.service.PermissionService;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
@@ -46,8 +45,6 @@ class McpQaLogServiceTest {
     @BeforeEach
     void setUp() {
         permissionService = mock(PermissionService.class);
-        when(permissionService.canMcpService(SERVICE_A, Permission.EDIT)).thenReturn(true);
-        when(permissionService.canMcpService(SERVICE_B, Permission.EDIT)).thenReturn(true);
         service = new McpQaLogService(qaLogDAO, permissionService, 90);
     }
 
@@ -75,7 +72,7 @@ class McpQaLogServiceTest {
 
         Page<McpQaLogPO> result = service.list(SERVICE_A, "50%_", null, null, null, null, null, null, NEWEST_FIRST);
 
-        verify(permissionService).requireMcpService(SERVICE_A, Permission.VIEW);
+        verify(permissionService).requireAdmin();
         assertThat(result.getContent()).extracting(McpQaLogPO::getQuestion)
             .containsExactly("50%_line yield");
     }
@@ -175,8 +172,8 @@ class McpQaLogServiceTest {
     }
 
     @Test
-    @DisplayName("list hides CHAT_FEEDBACK rows from users who only have VIEW permission on the service")
-    void viewOnlyUsersCannotSeeChatFeedback() {
+    @DisplayName("regular users cannot list QA logs; administrators see CHAT_FEEDBACK rows too")
+    void listIsAdministratorsOnlyAndIncludesChatFeedback() {
         McpQaLogPO mcpRow = saveAt(SERVICE_A, "Cursor", "mcp Q", "mcp A", "partial", "gap",
             Instant.parse("2026-12-10T01:00:00Z"));
         McpQaLogPO chatRow = saveAt(SERVICE_A, "XIAOAI Chat", "chat Q", "Chat feedback: metric", "partial", "gap",
@@ -185,13 +182,16 @@ class McpQaLogServiceTest {
         qaLogDAO.saveAndFlush(chatRow);
         entityManager.clear();
 
-        when(permissionService.canMcpService(SERVICE_A, Permission.EDIT)).thenReturn(false);
-        Page<McpQaLogPO> viewOnly = service.list(SERVICE_A, null, null, null, null, null, null, null, NEWEST_FIRST);
-        assertThat(viewOnly.getContent()).extracting(McpQaLogPO::getId).containsExactly(mcpRow.getId());
+        org.mockito.Mockito.doThrow(new com.dati.base.exception.DatiException(
+                com.dati.base.exception.ErrorCode.PERMISSION_DENIED)).when(permissionService).requireAdmin();
+        org.assertj.core.api.Assertions.assertThatThrownBy(() ->
+                service.list(SERVICE_A, null, null, null, null, null, null, null, NEWEST_FIRST))
+            .isInstanceOfSatisfying(com.dati.base.exception.DatiException.class,
+                error -> assertThat(error.getCode()).isEqualTo(com.dati.base.exception.ErrorCode.PERMISSION_DENIED));
 
-        when(permissionService.canMcpService(SERVICE_A, Permission.EDIT)).thenReturn(true);
-        Page<McpQaLogPO> editor = service.list(SERVICE_A, null, null, null, null, null, null, null, NEWEST_FIRST);
-        assertThat(editor.getContent()).extracting(McpQaLogPO::getId).containsExactly(chatRow.getId(), mcpRow.getId());
+        org.mockito.Mockito.reset(permissionService);
+        Page<McpQaLogPO> admin = service.list(SERVICE_A, null, null, null, null, null, null, null, NEWEST_FIRST);
+        assertThat(admin.getContent()).extracting(McpQaLogPO::getId).containsExactly(chatRow.getId(), mcpRow.getId());
     }
 
     @Test

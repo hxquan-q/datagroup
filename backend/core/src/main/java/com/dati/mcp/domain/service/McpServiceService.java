@@ -5,6 +5,7 @@ import com.dati.auth.domain.service.UserGroupService;
 import com.dati.base.RequestContext;
 import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
+import com.dati.base.pojo.BasePO;
 import com.dati.common.StringUtils;
 import com.dati.mcp.domain.model.McpService;
 import com.dati.mcp.domain.model.McpServiceDataScope;
@@ -24,15 +25,22 @@ import com.dati.mcp.repository.po.McpServicePO;
 import com.dati.permission.domain.model.Permission;
 import com.dati.permission.domain.model.ResourceType;
 import com.dati.permission.domain.service.PermissionService;
+import com.dati.semantic.repository.dao.SubjectDAO;
+import com.dati.semantic.repository.po.SubjectPO;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 @Service
 public class McpServiceService {
@@ -51,6 +59,8 @@ public class McpServiceService {
     private final PermissionService permissionService;
     private final McpServiceDataScopeService dataScopeService;
     private final UserGroupService userGroupService;
+    private final SubjectDAO subjectDAO;
+    private final McpActiveSnapshotCache snapshotCache;
 
     public McpServiceService(McpServiceDAO mcpServiceDAO,
                              McpServiceDataScopeDAO dataScopeDAO,
@@ -60,7 +70,9 @@ public class McpServiceService {
                              McpPromptDAO promptDAO,
                              PermissionService permissionService,
                              McpServiceDataScopeService dataScopeService,
-                             UserGroupService userGroupService) {
+                             UserGroupService userGroupService,
+                             SubjectDAO subjectDAO,
+                             McpActiveSnapshotCache snapshotCache) {
         this.mcpServiceDAO = mcpServiceDAO;
         this.dataScopeDAO = dataScopeDAO;
         this.snapshotDAO = snapshotDAO;
@@ -70,10 +82,13 @@ public class McpServiceService {
         this.permissionService = permissionService;
         this.dataScopeService = dataScopeService;
         this.userGroupService = userGroupService;
+        this.subjectDAO = subjectDAO;
+        this.snapshotCache = snapshotCache;
     }
 
     @Transactional
     public String createMcpService(McpService service, List<McpServiceDataScope> scopes) {
+        permissionService.requireAdmin();
         validateNewService(service, scopes);
         service.setStatus(McpServiceStatus.DRAFT);
         McpServicePO po = McpServiceMapper.toPO(service);
@@ -99,6 +114,7 @@ public class McpServiceService {
 
     /** Runs every check of {@link #createMcpService} without writing anything; normalizes the scopes in place. */
     public void validateNewService(McpService service, List<McpServiceDataScope> scopes) {
+        permissionService.requireAdmin();
         String code = service.getCode();
         if (code == null || code.isBlank()) {
             throw new DatiException(ErrorCode.MS_SERVICE_CODE_REQUIRED);
@@ -114,7 +130,7 @@ public class McpServiceService {
 
     /**
      * Checks the scopes a service is created or re-scoped with and normalizes them in place: there is at least one,
-     * and the current user can view each data source or subject they reference.
+     * and each data source or subject it references exists.
      */
     public void validateScopes(List<McpServiceDataScope> scopes) {
         if (scopes == null || scopes.isEmpty()) {
@@ -128,7 +144,7 @@ public class McpServiceService {
     public void updateMcpService(String id, McpService service) {
         McpServicePO po = mcpServiceDAO.findById(id)
                 .orElseThrow(() -> new DatiException(ErrorCode.MS_SERVICE_NOT_FOUND, id));
-        permissionService.requireCurrentUser(ResourceType.MCP_SERVICE, id, Permission.EDIT, po.getCreatedBy());
+        permissionService.requireMcpService(po, Permission.EDIT);
         if (service.getName() != null) {
             po.setName(service.getName());
         }
@@ -143,38 +159,35 @@ public class McpServiceService {
     public McpService getMcpService(String id) {
         McpServicePO po = mcpServiceDAO.findById(id)
                 .orElseThrow(() -> new DatiException(ErrorCode.MS_SERVICE_NOT_FOUND, id));
-        permissionService.requireCurrentUser(ResourceType.MCP_SERVICE, id, Permission.VIEW, po.getCreatedBy());
+        permissionService.requireMcpService(po, Permission.VIEW);
         return McpServiceMapper.toModel(po);
     }
 
+    /**
+     * Administrators see every service. Other users see published services whose active snapshot contains at least
+     * one subject they can query, matched by keyword and paged in memory.
+     */
     public Page<McpService> listMcpServices(String keyword, McpServiceStatus status, Pageable pageable) {
         User user = RequestContext.getUser();
         if (permissionService.isAdmin(user)) {
             return listMcpServicesUnfiltered(keyword, status, pageable);
         }
-        var groupIds = userGroupService.groupIdsOf(user.getId());
-        if (StringUtils.isEmpty(keyword) && status == null) {
-            return mcpServiceDAO.findAllAccessible(user.getId(), groupIds, pageable).map(McpServiceMapper::toModel);
-        }
-        if (StringUtils.isEmpty(keyword)) {
-            return mcpServiceDAO.findAllByStatusAndAccessible(status, user.getId(), groupIds, pageable)
-                    .map(McpServiceMapper::toModel);
-        }
-        if (status == null) {
-            return mcpServiceDAO.findAllByNameContainingOrIdAndAccessible(keyword, user.getId(), groupIds, pageable)
-                    .map(McpServiceMapper::toModel);
-        }
-        return mcpServiceDAO.searchByKeywordAndStatusAndAccessible(keyword, status, user.getId(), groupIds, pageable)
-                .map(McpServiceMapper::toModel);
-    }
-
-    public Page<McpService> listEditableMcpServices(String keyword, McpServiceStatus status, Pageable pageable) {
-        User user = RequestContext.getUser();
-        if (permissionService.isAdmin(user)) {
-            return listMcpServicesUnfiltered(keyword, status, pageable);
-        }
-        return mcpServiceDAO.findEditable(StringUtils.isEmpty(keyword) ? null : keyword, status, user.getId(),
-                userGroupService.groupIdsOf(user.getId()), pageable).map(McpServiceMapper::toModel);
+        Set<String> readableSubjectIds = subjectDAO.findAllAccessible(user.getId(),
+                        userGroupService.groupIdsOf(user.getId()), Pageable.unpaged())
+                .getContent().stream()
+                .map(SubjectPO::getId)
+                .collect(Collectors.toSet());
+        List<McpService> visible = mcpServiceDAO
+                .findAllByStatus(McpServiceStatus.PUBLISHED, Pageable.unpaged(pageable.getSort()))
+                .getContent().stream()
+                .filter(po -> canQueryInSnapshot(po, readableSubjectIds))
+                .map(McpServiceMapper::toModel)
+                .filter(service -> matchesKeyword(service, keyword))
+                .toList();
+        long offset = pageable.getOffset();
+        int from = offset >= visible.size() ? visible.size() : (int) offset;
+        int to = Math.min(from + pageable.getPageSize(), visible.size());
+        return new PageImpl<>(visible.subList(from, to), pageable, visible.size());
     }
 
     private Page<McpService> listMcpServicesUnfiltered(String keyword, McpServiceStatus status, Pageable pageable) {
@@ -192,6 +205,38 @@ public class McpServiceService {
                 .map(McpServiceMapper::toModel);
     }
 
+    /** Published services whose active snapshot contains the subject, newest first. */
+    public List<McpService> listPublishedServicesBySubject(String subjectId) {
+        if (!subjectDAO.existsById(subjectId)) {
+            throw new DatiException(ErrorCode.SM_SUBJECT_NOT_FOUND, subjectId);
+        }
+        Sort newestFirst = Sort.by(Sort.Direction.DESC, BasePO.Fields.createdAt);
+        return mcpServiceDAO.findAllByStatus(McpServiceStatus.PUBLISHED, Pageable.unpaged(newestFirst))
+                .getContent().stream()
+                .filter(po -> activeSnapshotSubjects(po).contains(subjectId))
+                .map(McpServiceMapper::toModel)
+                .toList();
+    }
+
+    private boolean canQueryInSnapshot(McpServicePO po, Set<String> readableSubjectIds) {
+        return !Collections.disjoint(activeSnapshotSubjects(po), readableSubjectIds);
+    }
+
+    private Set<String> activeSnapshotSubjects(McpServicePO po) {
+        var content = snapshotCache.get(po.getId(), po.getActiveVersionId());
+        return content == null ? Set.of() : SnapshotCacheScope.subjects(content);
+    }
+
+    private static boolean matchesKeyword(McpService service, String keyword) {
+        if (StringUtils.isEmpty(keyword)) {
+            return true;
+        }
+        String lower = keyword.toLowerCase(Locale.ROOT);
+        return service.getId().equals(keyword)
+                || (service.getName() != null && service.getName().toLowerCase(Locale.ROOT).contains(lower))
+                || (service.getCode() != null && service.getCode().toLowerCase(Locale.ROOT).contains(lower));
+    }
+
     /**
      * 级联删除服务及其全部子数据（快照/数据范围/预置工具/自定义工具/Prompt）。
      * 已发布服务同样允许直接删除，无需先停用。
@@ -200,7 +245,7 @@ public class McpServiceService {
     public void deleteMcpService(String serviceId) {
         McpServicePO po = mcpServiceDAO.findById(serviceId)
                 .orElseThrow(() -> new DatiException(ErrorCode.MS_SERVICE_NOT_FOUND, serviceId));
-        permissionService.requireCurrentUser(ResourceType.MCP_SERVICE, serviceId, Permission.EDIT, po.getCreatedBy());
+        permissionService.requireMcpService(po, Permission.EDIT);
         snapshotDAO.deleteAllByServiceId(serviceId);
         dataScopeDAO.deleteAllByServiceId(serviceId);
         prebuiltToolConfigDAO.deleteAllByServiceId(serviceId);

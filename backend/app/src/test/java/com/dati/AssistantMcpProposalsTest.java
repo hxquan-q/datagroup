@@ -1,6 +1,5 @@
 package com.dati;
 
-import com.dati.auth.authentication.User;
 import com.dati.base.RequestContext;
 import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
@@ -345,10 +344,7 @@ class AssistantMcpProposalsTest {
     }
 
     private static void signIn(String userId) {
-        var user = new User();
-        user.setId(userId);
-        user.setName(userId);
-        RequestContext.setUser(user);
+        RequestContext.setUser(OWNER.equals(userId) ? TestActors.admin(userId) : TestActors.user(userId));
     }
 
     private static void assertCode(ThrowingCallable call, ErrorCode code) {

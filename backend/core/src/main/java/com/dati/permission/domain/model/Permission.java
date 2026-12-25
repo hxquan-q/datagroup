@@ -1,9 +1,12 @@
 package com.dati.permission.domain.model;
 
 public enum Permission {
-    VIEW, EDIT;
+    /** Subject query grant ("可问数") stored in resource_acl; the only permission granted to regular users. */
+    VIEW,
+    /** Administrative access; only administrators hold EDIT in permission checks. */
+    EDIT;
 
-    /** 级别制：EDIT 隐含 VIEW。当前权限是否覆盖所需权限。 */
+    /** Hierarchical levels: an EDIT grant also covers VIEW, so legacy EDIT rows still allow querying the subject. */
     public boolean covers(Permission required) {
         return this.ordinal() >= required.ordinal();
     }

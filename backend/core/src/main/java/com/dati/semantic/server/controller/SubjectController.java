@@ -5,6 +5,10 @@ import com.dati.base.pojo.PageReq;
 import com.dati.base.pojo.PageResponse;
 import com.dati.datasource.server.assembler.TableAssembler;
 import com.dati.datasource.server.pojo.TableInfoVO;
+import com.dati.mcp.domain.service.McpServiceService;
+import com.dati.mcp.server.assembler.McpServiceAssembler;
+import com.dati.mcp.server.pojo.McpServiceVO;
+import com.dati.permission.domain.service.PermissionService;
 import com.dati.semantic.domain.model.Subject;
 import com.dati.semantic.domain.service.SubjectService;
 import com.dati.semantic.server.assembler.SubjectAssembler;
@@ -37,6 +41,9 @@ public class SubjectController {
     private final SubjectService subjectService;
     private final SubjectAssembler subjectAssembler;
     private final TableAssembler tableAssembler;
+    private final McpServiceService mcpServiceService;
+    private final McpServiceAssembler mcpServiceAssembler;
+    private final PermissionService permissionService;
 
     @PostMapping
     public IdResponse createSubject(@Valid @RequestBody CreateSubjectRequest request) {
@@ -86,6 +93,14 @@ public class SubjectController {
             @PathVariable String id,
             @RequestParam String schema) {
         return subjectService.getAvailableTables(id, schema);
+    }
+
+    @GetMapping("/{id}/published-services")
+    public List<McpServiceVO> getPublishedServices(@PathVariable String id) {
+        permissionService.requireAdmin();
+        return mcpServiceService.listPublishedServicesBySubject(id).stream()
+                .map(mcpServiceAssembler::toMcpServiceVO)
+                .toList();
     }
 
     @PostMapping("/{id}/tables")

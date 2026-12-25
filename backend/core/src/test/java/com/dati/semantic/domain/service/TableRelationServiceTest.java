@@ -48,6 +48,7 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 @DisplayName("TableRelationService unit tests")
 class TableRelationServiceTest {
+    private SubjectPO subject;
     @Mock private ConceptRelationDAO conceptRelationDAO;
     @Mock private TableRelationDAO tableRelationDAO;
     @Mock private SubjectDAO subjectDAO;
@@ -64,7 +65,7 @@ class TableRelationServiceTest {
         user.setId(TestFixtures.TEST_USER_ID);
         user.setName(TestFixtures.TEST_USER_ID);
         RequestContext.setUser(user);
-        SubjectPO subject = new SubjectPO();
+        subject = new SubjectPO();
         subject.setId("subject-1");
         subject.setDatasourceId("ds-1");
         subject.setCreatedBy(TestFixtures.TEST_USER_ID);
@@ -73,7 +74,6 @@ class TableRelationServiceTest {
         dataSource.setType(DbType.MYSQL);
         lenient().when(dataSourceDAO.findById("ds-1")).thenReturn(Optional.of(dataSource));
         lenient().when(subjectDAO.findById("subject-1")).thenReturn(Optional.of(subject));
-        lenient().doAnswer(inv -> null).when(permissionService).requireCurrentUser(any(), anyString(), any(), anyString());
         lenient().when(tableRelationDAO.save(any(TableRelationPO.class))).thenAnswer(inv -> inv.getArgument(0));
         lenient().when(columnInfoDAO.existsByTableIdAndName(anyString(), anyString())).thenReturn(true);
         lenient().when(subjectTableDAO.findBySubjectIdAndTableId(anyString(), anyString()))
@@ -115,7 +115,7 @@ class TableRelationServiceTest {
     @DisplayName("reading relation columns requires subject view permission")
     void readsRelationColumnsWithViewPermission() {
         service.getRelationColumns("subject-1", "fact-1");
-        verify(permissionService).requireCurrentUser(ResourceType.SUBJECT, "subject-1", Permission.VIEW, TestFixtures.TEST_USER_ID);
+        verify(permissionService).requireSubject(subject, Permission.VIEW);
         verify(columnInfoDAO).findByTableId("fact-1");
     }
 

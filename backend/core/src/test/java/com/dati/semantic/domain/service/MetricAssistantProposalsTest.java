@@ -204,8 +204,12 @@ class MetricAssistantProposalsTest {
     @Test
     @DisplayName("a subject the user cannot edit gets no metric draft")
     void metricProposalsNeedSubjectEdit() {
+        var subject = new com.dati.semantic.repository.po.SubjectPO();
+        subject.setId("s-1");
+        subject.setDatasourceId("ds-1");
+        when(subjectDAO.findById("s-1")).thenReturn(Optional.of(subject));
         doThrow(new DatiException(ErrorCode.PERMISSION_DENIED)).when(permissionService)
-            .requireCurrentUser(any(), eq("s-1"), eq(Permission.EDIT), any());
+            .requireSubject(subject, Permission.EDIT);
         doThrow(new DatiException(ErrorCode.PERMISSION_DENIED)).when(permissionService)
             .requireSubject("s-1", Permission.EDIT);
         when(metricDAO.findById("m-1")).thenReturn(Optional.of(storedMetric()));
