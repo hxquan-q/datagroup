@@ -1,15 +1,33 @@
 # 客户端兼容说明
 
-## v0.14.0 → 下一版（未发布）
+## v0.14.0 → v0.15.0
 
 ### 启动配置与密钥（破坏性变更）
 
-- 打包配置的默认 profile 从 `dev` 改为 `prod`：不带环境变量直接 `java -jar` 或缺少必填配置时启动失败，不再使用仓库内置的登录密钥。`backend/app/pom.xml` 为 `mvn -pl app spring-boot:run` 固定了 `dev` profile，本地启动命令不变；IDE 运行需设置 `SPRING_PROFILES_ACTIVE=dev`。
+- 打包配置的默认 profile 从 `dev` 改为 `prod`：不带环境变量直接 `java -jar` 或缺少必填配置时启动失败，不再使用仓库内置的登录密钥。`backend/app/pom.xml` 为 `mvn -pl app spring-boot:run` 固定了 `dev` profile，并把 `DATI_ENCRYPTION_KEY_FILE` 指向 `backend/app/db/.encryption-key`，本地启动命令不变；IDE 运行需设置 `SPRING_PROFILES_ACTIVE=dev` 和加密密钥来源。
 - `dev` profile 未设置 `JWT_SECRET` 时为每个进程生成随机值，重启后旧登录失效。历史公开过的示例密钥（旧 dev 默认值、旧 `.env.example` 示例值、`seed_demo.py` 示例值）在所有 profile 下都被拒绝。
-- 已保存凭据的加密密钥独立为 `DATI_ENCRYPTION_KEY`，不再回退到 `JWT_SECRET`，也不再使用隐含的相对密钥文件路径。升级前必须在 `.env` 写入 `DATI_ENCRYPTION_KEY`，值为当前 `JWT_SECRET` 原文，否则 Compose 直接报错或启动因无法解密已有凭据而失败。升级稳定后可更换 `JWT_SECRET`；新部署的两个变量应各用独立的随机值。
-- Compose 透传 `DATI_ENCRYPTION_KEY`、`MCP_QA_LOG_RETENTION_DAYS`（默认 90）与 `MCP_STATS_RETENTION_DAYS`（默认 15）；Elasticsearch 宿主机端口改为只绑定 `127.0.0.1`。
+- 已保存凭据的加密密钥独立为 `DATI_ENCRYPTION_KEY`，不再回退到 `JWT_SECRET`，也不再使用隐含的相对密钥文件路径；未设置该变量时只读取显式的 `DATI_ENCRYPTION_KEY_FILE`（文件不存在会在首次使用时生成，升级时保留该文件）。升级前必须在 `.env` 写入 `DATI_ENCRYPTION_KEY`，值为当前 `JWT_SECRET` 原文，否则 Compose 直接报错或启动因无法解密已有凭据而失败。升级稳定后可更换 `JWT_SECRET`；新部署的两个变量应各用独立的随机值。
+- Compose 透传 `DATI_ENCRYPTION_KEY`、`MCP_QA_LOG_RETENTION_DAYS`（默认 90）、`MCP_STATS_RETENTION_DAYS`（默认 15）与 `MCP_LOG_SPOOL_DIR`（默认 `db/log-spool`）；Elasticsearch 宿主机端口改为只绑定 `127.0.0.1`。
 - Flyway 迁移前会先解密 `data_source.encrypted_password`、`mcp_service.access_key`、`assistant_provider.api_key` 中带 `enc:v1:` 的值，任一失败就拒绝启动并报告表名与行编号；空库同样要求配置加密密钥。
-- 曾使用公开示例 `JWT_SECRET` 的环境升级后，即使更换了 `JWT_SECRET`，若把旧的公开值填入 `DATI_ENCRYPTION_KEY`，已有凭据仍由公开值派生；建议升级后重新录入数据源密码和服务密钥。
+- 用过公开示例 `JWT_SECRET` 的旧部署：升级时把该公开值原样填入 `DATI_ENCRYPTION_KEY` 虽能解开已有密文，但凭据仍由公开值派生。应先停应用，把 `DATI_ENCRYPTION_KEY` 换成新的随机值，并清空上述三列中的旧 `enc:v1:` 密文；启动后重新填写数据源密码、轮换 MCP 服务密钥并重填助手提供商 API Key。旧密文仍在时直接换新密钥会在启动核对处报错。
+
+### 数据源连接参数（破坏性变更）
+
+- 测试连接、新建和修改数据源仅管理员可调用，其他账号返回 `403 PM001`；语义包预览和导入到新数据源时的连接探测走同一检查。
+- JDBC URL 只接受受支持的数据库前缀，查询参数必须在对应数据库类型的放行清单内；参数名不区分大小写，按未做 URL 解码的原文比对。主机段写属性（`(`、`)`、`=`、`,`）、多主机和分号选项一律拒绝；不在清单内或不合规的地址返回 `400 DS024`，消息只带参数名或违规字符，不带参数值。`socketFactory` 只接受取值 `com.dati.db.MySqlLoginSocketFactory`。
+- 放行清单：
+  - MySQL、Doris：`useSSL`、`requireSSL`、`verifyServerCertificate`、`sslMode`、`tlsVersions`、`allowPublicKeyRetrieval`、`serverTimezone`、`connectionTimeZone`、`forceConnectionTimeZoneToSession`、`preserveInstants`、`useUnicode`、`characterEncoding`、`connectionCollation`、`zeroDateTimeBehavior`、`tinyInt1isBit`、`yearIsDateType`、`connectTimeout`、`socketTimeout`、`tcpKeepAlive`、`useCompression`、`useInformationSchema`、`nullCatalogMeansCurrent`、`cachePrepStmts`、`prepStmtCacheSize`、`prepStmtCacheSqlLimit`、`useServerPrepStmts`、`rewriteBatchedStatements`、`openTelemetry`、`socketFactory`。
+  - MariaDB：`sslMode`、`useSsl`、`connectTimeout`、`socketTimeout`、`tcpKeepAlive`、`timezone`、`connectionTimeZone`、`forceConnectionTimeZoneToSession`、`preserveInstants`、`useCompression`、`tinyInt1isBit`、`yearIsDateType`、`cachePrepStmts`、`prepStmtCacheSize`、`useServerPrepStmts`、`connectionCollation`、`allowPublicKeyRetrieval`。MariaDB 连接池和连接探测都显式设置 `allowLocalInfile=false`。
+  - PostgreSQL：`ssl`、`sslmode`、`currentSchema`、`connectTimeout`、`socketTimeout`、`loginTimeout`、`tcpKeepAlive`、`ApplicationName`、`stringtype`、`prepareThreshold`、`preparedStatementCacheQueries`、`binaryTransfer`、`reWriteBatchedInserts`。
+  - ClickHouse：`ssl`、`ssl_mode`、`compress`、`connection_timeout`、`socket_timeout`、`max_execution_time`、`use_server_time_zone`、`use_time_zone`。
+- 建连接池前按同一规则复查库中已有的 URL：禁用参数返回 `DS024`，无法识别的 `jdbc:` 前缀返回 `DS005 DS_UNSUPPORTED_TYPE`（`jdbc:h2:` 用于测试，跳过检查）。升级前须确认现有数据源参数都在清单内；8087 三个数据源的参数只有 `openTelemetry` 与 `socketFactory`（取值 `com.dati.db.MySqlLoginSocketFactory`），均在清单内。
+
+### 数据范围完全一致匹配（破坏性变更）
+
+- 服务数据范围按库名和表名完全一致匹配：带库名的引用只匹配范围内同库同名的冻结表；未带库名的引用按数据源默认库精确匹配，不再用空库名记录给任意库的同名表兜底（空库名的冻结表在重新发布前仍会被未带库名的引用匹配并落到默认库，见「升级前必须做的事」）。库名为空或带首尾空白的表不再匹配任何范围。
+- `get_table_schema`：先补全默认库，再按补全后的库名与表名核对范围；范围外或库名无法确定的表按未登记跳过，不返回字段。输出中的 `schema` 为补全后的实际库名（不再为 `null`）。启用行级规则的表仍隐藏样例值，判定使用同一实际库名；`tables[].schema` 长度上限为 64。
+- `search_objects`：可检索的库限于整库范围条目覆盖的库与范围内各表所在的库；请求的库或默认库不在范围内返回 `SCOPE_VIOLATION`。表、视图限于范围内的表，触发器限于属于范围内表的触发器；范围内库的存储过程、函数、事件及完整定义可见，正文引用范围外的表时不解析、不隐藏；系统库不检索。
+- `McpReplayService` 拒绝回放写类与治理类工具（`update_table_metadata`、`update_column_metadata`、`upsert_business_term`、`report_query_session`），返回 `INVALID_PARAMETER`（`CM001`）。
 
 ### MCP 端点鉴权（破坏性变更）
 
@@ -26,21 +44,40 @@
 
 ### 来源地址与反向代理（破坏性变更）
 
-- `server.forward-headers-strategy` 固定为 `none`：通过环境变量设置 `SERVER_FORWARD_HEADERS_STRATEGY`（值为 `native` 或 `framework`）时应用拒绝启动并提示改用新配置。
+- `server.forward-headers-strategy` 固定为 `none`：通过环境变量把 `SERVER_FORWARD_HEADERS_STRATEGY` 设置为 `none` 以外的任何值时，应用拒绝启动并提示改用新配置。
 - 新增 `DATI_TRUSTED_PROXIES`（逗号分隔 IP 或 CIDR，默认空）。只有直连地址在名单内时，应用才从右往左读取 `X-Forwarded-For`（多个同名请求头先合并）中第一个不在名单内的地址作为客户端地址；转发头里的地址非法时回退到直连地址，`DATI_TRUSTED_PROXIES` 配置本身非法时应用启动失败并指出出错的条目。`X-Forwarded-For` 由客户端填写，未登记代理时伪造它不影响日志、审计和 IP 白名单。
 - MCP 来源 IP 白名单改为比对解析后的客户端地址。经反向代理部署且配置了白名单的环境，必须把代理地址（或网段）填入 `DATI_TRUSTED_PROXIES`，否则白名单看到的是代理地址并拒绝全部请求；同时应把应用端口限制为本机可连（例如 `XIAOAI_PORT=127.0.0.1:8085`），并让代理用 `$remote_addr` 覆盖 `X-Forwarded-For`。
 - 调用日志、问答日志和 MCP 审计日志新增连接对端地址 `peer_ip`；`mcp_audit_log` 同时保存解析后的客户端地址 `client_ip`。`GET /v1/mcp-services/{id}/audit-logs` 的响应新增可选字段 `client_ip`、`peer_ip`（`McpAuditEvent`）。问答日志到期脱敏时同时清空 `peer_ip`。
 
+### 日志写入与客户端信息
+
+- 调用日志、问答日志和审计日志的文本字段按列宽截断并去掉空字符；单条记录字段过长不再导致整批写入失败。
+- 数据库不可用或内存队列已满时，日志写入本地 JSON Lines 文件（`dati.mcp.log-spool-dir`，环境变量 `MCP_LOG_SPOOL_DIR`，默认 `db/log-spool`，Compose 部署位于 `dati_data` 卷的 `/app/db/log-spool`），恢复后自动补写；记录编号在入队时生成，重复补写不产生重复行。因行自身问题写入失败的记录单独写入 `<stream>.rejected.jsonl` 并记录错误；保留期清理同时删除过期的 rejected 文件。
+- 客户端名称不再按空格截断（`Claude Code` 等完整记录），客户端版本单独存入 `client_version` 列。调用日志和问答日志的响应新增可选字段 `client_version`，页面增加「版本」列。
+
 ### REST API（/v1）
 
 - 新增 `GET /v1/mcp-services/{id}/access`、`POST /v1/mcp-services/{id}/access/key/rotate`、`PUT /v1/mcp-services/{id}/access/policy`，均要求服务的编辑权限。`McpServiceVO` 不含密钥。
-- 新增语义包：`GET /v1/data-sources/{id}/semantic-package` 下载数据源的语义资产（需要数据源的编辑权限），`POST /v1/semantic-packages/preview` 预览导入，`POST /v1/semantic-packages/apply` 按预览的 `token` 导入到新数据源或已有数据源（已有数据源需要编辑权限）。语义包格式为 `xiaoai.semantic-package` 版本 1，不含数据库地址和用户名、密码、服务密钥和 IP 白名单，启用了行级规则的表不导出字段取值；导入到新数据源时连接信息由管理员填写，见 `docs/architecture/semantic.md`「语义包」。新增错误码 `SM039`（语义包内容不完整）、`SM040`（不是语义包）、`SM041`（版本过新）、`SM042`（预览后目标已变化，409）、`DS023`（已连上目标但读取表结构超时，504）。纯新增，已有接口和 operationId 不变。
+- 新增语义包：`GET /v1/data-sources/{id}/semantic-package` 下载数据源的语义资产（需要数据源的编辑权限），`POST /v1/semantic-packages/preview` 预览导入，`POST /v1/semantic-packages/apply` 按预览的 `token` 导入到新数据源或已有数据源（已有数据源需要编辑权限）。语义包格式为 `xiaoai.semantic-package` 版本 1，不含数据库地址和用户名、密码、服务密钥和 IP 白名单，启用了行级规则的表不导出字段取值；导入到新数据源时连接信息由管理员填写，见 `docs/architecture/semantic.md`「语义包」。新增错误码 `SM039`（语义包内容不完整）、`SM040`（不是语义包）、`SM041`（版本过新）、`SM042`（预览后目标已变化，409）、`DS023`（已连上目标但读取表结构超时，504）。**删除字段**：`SemanticPackageDataSource` 去掉 `jdbc_url`、`username`（语义包不再携带连接信息）。
+- 新增错误码 `DS024`（400，连接参数不允许），见「数据源连接参数」。
+- 日志接口的可选新增字段：`McpInvocationLogVO`、`McpQaLogVO` 新增 `client_version`（`client_app` 已在 0.14.0 之后的本版加入）；`McpAuditEvent` 新增 `client_ip`、`peer_ip`。除上述字段与语义包删除的两个字段外，相对 `8a756d3f`（8087 当前版本）没有路径、HTTP 方法或 operationId 增减，已有字段的必填性不变。
 
 ### 元数据库迁移
 
 - V14：`mcp_service` 加 `access_key`（加密存储）、`access_key_rotated_at`、`access_key_rotated_by`、`ip_allowlist`、`call_timeout_seconds` 五列。
-- V15（Java 迁移）：为已有服务生成并加密写入密钥。
-- V18：`mcp_invocation_log`、`mcp_qa_log` 加 `peer_ip`、`client_version`；`mcp_audit_log` 加 `client_ip`、`peer_ip`；`mcp_invocation_log.tool_name` 与 `mcp_usage_daily_stat.tool_name` 由 `varchar(64)` 加宽到 `varchar(128)`。
+- V15（Java 迁移）：为已有服务生成并加密写入密钥；依赖 `DATI_ENCRYPTION_KEY`（或 `DATI_ENCRYPTION_KEY_FILE`）能解密已有凭据。
+- V16：新增 `mcp_qa_log` 表，`mcp_invocation_log` 加 `client_app`；PostgreSQL 更新工具类型 CHECK 约束以接受 `REPORT_QUERY_SESSION`。
+- V17：`mcp_qa_log` 加分诊与来源相关列，把已有未解决问题的 `triage_status` 设为 `OPEN`；新增 `semantic_change_fact` 表与索引。
+- V18：`mcp_invocation_log`、`mcp_qa_log` 加 `peer_ip`、`client_version`；`mcp_audit_log` 加 `client_ip`、`peer_ip`；`mcp_invocation_log.tool_name` 与 `mcp_usage_daily_stat.tool_name` 由 `varchar(64)` 加宽到 `varchar(128)`。只加可空列和加宽列，不删列、不改名。
+- 8087 元数据库当前在 V17（V17 于 2026-12-22 应用，全部 `success=true`）；本次发布新增 V18，8087 从 V17 升到 V18。从 `v0.14.0` tag（PostgreSQL 编号至 V10）升级会依次经过 V11–V18，V14–V18 见上。
+
+### 升级前必须做的事
+
+- 写入加密密钥：在部署环境本地把 `DATI_ENCRYPTION_KEY` 设为当前 `JWT_SECRET` 的原值，不要同时更换 `JWT_SECRET`，也不要把值打印到日志或终端。缺少它时 Compose 直接校验失败，或应用在 Flyway 迁移前拒绝启动。升级稳定后才可更换 `JWT_SECRET`。Docker Compose 写入 `.env`；Windows 部署包由升级脚本保留或迁移到 `config\.encryption-key`，无需手工填写。
+- 空库名检查：在元数据库执行 `upgrade-rollback-runbook.md`「升级前检查：空库名或带首尾空白的表」中的查询。有结果时先补齐 `table_info.table_schema`（以及指标的 `fact_schema`、`dimension_mappings`），重跑校验用例并重新发布受影响的服务，再升级。8087 当前查询结果为 0 行（2026-12-25 只读核对）。
+- 连接参数核对：确认现有数据源 JDBC URL 的参数都在放行清单内，见「数据源连接参数」。8087 三个数据源的参数均在清单内。
+- 反向代理环境：经反向代理访问且配置了 MCP 来源 IP 白名单的环境，把代理地址或网段写入 `DATI_TRUSTED_PROXIES`，确认 `SERVER_FORWARD_HEADERS_STRATEGY` 未设置或为 `none`，并把应用端口限制为本机可连、由代理用 `$remote_addr` 覆盖 `X-Forwarded-For`。8087 没有使用反向代理。
+- 公开示例密钥：用过公开示例 `JWT_SECRET` 的旧部署，按「启动配置与密钥」最后一条重新填写数据源密码、轮换服务密钥并更换加密密钥；不能只把旧的公开值留在 `DATI_ENCRYPTION_KEY` 里当作完成升级。
 
 ## v0.13.0 → v0.14.0
 
