@@ -209,26 +209,27 @@ function Test-PreUpgradeBackupRequired {
     return (Test-Path -LiteralPath (Join-Path (Join-Path $DataDir 'postgres') 'PG_VERSION'))
 }
 
-function Move-PreviousApplication {
-    param(
-        [Parameter(Mandatory = $true)][string]$InstallDir,
-        $ExistingState,
-        [scriptblock]$OnLog = $null
-    )
-    if ($null -eq $ExistingState) { return $null }
-    if (-not [bool](Get-PropertyValue $ExistingState 'completed' $true)) { return $null }
+function Get-PreviousApplicationJarName {
+    param($ExistingState)
+    if ($null -eq $ExistingState) { return '' }
+    if (-not [bool](Get-PropertyValue $ExistingState 'completed' $true)) { return '' }
     $version = [string](Get-PropertyValue $ExistingState 'version' '')
     $jarName = [string](Get-PropertyValue $ExistingState 'jarName' '')
     if (-not $jarName -and $version) {
         $jarName = "dati-app-$version.jar"
     }
-    if (-not $version -or -not $jarName) { return $null }
-    $appDir = Join-Path $InstallDir 'app'
-    $source = Join-Path $appDir $jarName
-    if (-not (Test-Path -LiteralPath $source)) { return $null }
-    $previousRoot = Join-Path $appDir 'previous'
+    if (-not $version -or -not $jarName) { return '' }
+    return $jarName
+}
+
+function New-PreviousApplicationDirectory {
+    param(
+        [Parameter(Mandatory = $true)][string]$InstallDir,
+        [Parameter(Mandatory = $true)][string]$Version
+    )
+    $previousRoot = Join-Path (Join-Path $InstallDir 'app') 'previous'
     $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
-    $name = "{0}-{1}" -f $version, $stamp
+    $name = "{0}-{1}" -f $Version, $stamp
     $targetDir = Join-Path $previousRoot $name
     $suffix = 2
     while (Test-Path -LiteralPath $targetDir) {
@@ -236,9 +237,70 @@ function Move-PreviousApplication {
         $suffix++
     }
     New-Item -ItemType Directory -Path $targetDir -Force | Out-Null
+    return $targetDir
+}
+
+function Copy-PreviousApplication {
+    param(
+        [Parameter(Mandatory = $true)][string]$InstallDir,
+        $ExistingState,
+        [scriptblock]$OnLog = $null
+    )
+    $version = [string](Get-PropertyValue $ExistingState 'version' '')
+    $jarName = Get-PreviousApplicationJarName -ExistingState $ExistingState
+    if (-not $version -or -not $jarName) { return $null }
+    $source = Join-Path (Join-Path $InstallDir 'app') $jarName
+    if (-not (Test-Path -LiteralPath $source)) { return $null }
+    $targetDir = New-PreviousApplicationDirectory -InstallDir $InstallDir -Version $version
+    Copy-Item -LiteralPath $source -Destination (Join-Path $targetDir $jarName) -Force
+    Write-DeployLog -Message "旧程序已备份到：$targetDir" -OnLog $OnLog
+    return $targetDir
+}
+
+function Move-PreviousApplication {
+    param(
+        [Parameter(Mandatory = $true)][string]$InstallDir,
+        $ExistingState,
+        [scriptblock]$OnLog = $null
+    )
+    $version = [string](Get-PropertyValue $ExistingState 'version' '')
+    $jarName = Get-PreviousApplicationJarName -ExistingState $ExistingState
+    if (-not $version -or -not $jarName) { return $null }
+    $source = Join-Path (Join-Path $InstallDir 'app') $jarName
+    if (-not (Test-Path -LiteralPath $source)) { return $null }
+    $targetDir = New-PreviousApplicationDirectory -InstallDir $InstallDir -Version $version
     Move-Item -LiteralPath $source -Destination (Join-Path $targetDir $jarName)
     Write-DeployLog -Message "旧程序已移到：$targetDir" -OnLog $OnLog
     return $targetDir
+}
+
+function Initialize-PreUpgradeBackup {
+    param(
+        [Parameter(Mandatory = $true)]$State,
+        [Parameter(Mandatory = $true)][string]$DataDir
+    )
+    $pgDump = Join-Path ([string]$State.installDir) 'runtime\postgresql\bin\pg_dump.exe'
+    if (-not (Test-Path -LiteralPath $pgDump)) {
+        throw "升级前备份数据库失败：缺少 $pgDump"
+    }
+    $backupsDir = Join-Path $DataDir 'backups'
+    try {
+        if (-not (Test-Path -LiteralPath $backupsDir -PathType Container)) {
+            if (Test-Path -LiteralPath $backupsDir) {
+                throw '路径不是目录'
+            }
+            New-Item -ItemType Directory -Path $backupsDir -Force -ErrorAction Stop | Out-Null
+        }
+        $probe = Join-Path $backupsDir ('.write-test-' + [Guid]::NewGuid().ToString('N') + '.tmp')
+        [System.IO.File]::WriteAllText($probe, '')
+        Remove-Item -LiteralPath $probe -Force -ErrorAction Stop
+    } catch {
+        throw ("升级前备份数据库失败：备份目录不可写：{0}（{1}）" -f $backupsDir, $_.Exception.Message)
+    }
+    return [pscustomobject]@{
+        PgDump = $pgDump
+        BackupsDir = $backupsDir
+    }
 }
 
 function Backup-DatabaseBeforeUpgrade {
@@ -247,28 +309,29 @@ function Backup-DatabaseBeforeUpgrade {
         [Parameter(Mandatory = $true)][string]$DataDir,
         [scriptblock]$OnLog = $null
     )
-    $pgBin = Join-Path ([string]$State.installDir) 'runtime\postgresql\bin'
-    $pgDump = Join-Path $pgBin 'pg_dump.exe'
-    if (-not (Test-Path -LiteralPath $pgDump)) {
-        throw "升级前备份数据库失败：缺少 $pgDump"
-    }
-    $backupsDir = Join-Path $DataDir 'backups'
-    if (-not (Test-Path -LiteralPath $backupsDir)) {
-        New-Item -ItemType Directory -Path $backupsDir -Force | Out-Null
-    }
+    $paths = Initialize-PreUpgradeBackup -State $State -DataDir $DataDir
+    $pgDump = $paths.PgDump
+    $backupsDir = $paths.BackupsDir
     $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
     $baseName = "dati-pre-{0}-{1}" -f ([string]$State.version), $stamp
     $target = Join-Path $backupsDir ($baseName + '.dump')
     $suffix = 2
-    while (Test-Path -LiteralPath $target) {
+    while ((Test-Path -LiteralPath $target) -or (Test-Path -LiteralPath ($target + '.partial'))) {
         $target = Join-Path $backupsDir ("{0}-{1}.dump" -f $baseName, $suffix)
         $suffix++
     }
+    $partial = $target + '.partial'
     $oldPwd = $env:PGPASSWORD
     $env:PGPASSWORD = [string]$State.dbPassword
     try {
         Write-DeployLog -Message "升级前正在备份数据库到 $target ..." -OnLog $OnLog
-        Invoke-NativeCommand -FilePath $pgDump -Arguments @('-h', '127.0.0.1', '-p', ([string]$State.dbPort), '-U', $script:DbUser, '-Fc', '-f', $target, $script:DbName) -Description '升级前备份数据库' -OnLog $OnLog | Out-Null
+        Invoke-NativeCommand -FilePath $pgDump -Arguments @('-h', '127.0.0.1', '-p', ([string]$State.dbPort), '-U', $script:DbUser, '-Fc', '-f', $partial, $script:DbName) -Description '升级前备份数据库' -OnLog $OnLog | Out-Null
+        Move-Item -LiteralPath $partial -Destination $target -ErrorAction Stop
+    } catch {
+        if (Test-Path -LiteralPath $partial) {
+            Remove-Item -LiteralPath $partial -Force -ErrorAction SilentlyContinue
+        }
+        throw
     } finally {
         if ($null -eq $oldPwd) {
             Remove-Item Env:\PGPASSWORD -ErrorAction SilentlyContinue
@@ -692,11 +755,32 @@ function Invoke-XiaoaiDeploy {
         Write-JsonFile -Path $statePath -Object $state
     }
 
+    $needPreUpgradeBackup = Test-PreUpgradeBackupRequired -ExistingState $existingState -DataDir $dataDir
+    if ($needPreUpgradeBackup) {
+        Initialize-PreUpgradeBackup -State $state -DataDir $dataDir | Out-Null
+    }
     Send-Progress $OnProgress 8 '停止已有服务'
+    $appServiceBeforeStop = Get-ServiceSafe -Name $script:AppServiceName
+    $appWasRunningBeforeStop = ($null -ne $appServiceBeforeStop -and $appServiceBeforeStop.Status.ToString() -eq 'Running')
     Stop-DeployService -Name $script:AppServiceName -Description 'XIAOAI 应用' -OnLog $OnLog -OnPulse $OnPulse
-    if (Test-PreUpgradeBackupRequired -ExistingState $existingState -DataDir $dataDir) {
-        Start-PostgresService -State $state -OnLog $OnLog -OnPulse $OnPulse
-        Backup-DatabaseBeforeUpgrade -State $state -DataDir $dataDir -OnLog $OnLog | Out-Null
+    if ($needPreUpgradeBackup) {
+        try {
+            Start-PostgresService -State $state -OnLog $OnLog -OnPulse $OnPulse
+            Backup-DatabaseBeforeUpgrade -State $state -DataDir $dataDir -OnLog $OnLog | Out-Null
+        } catch {
+            if ($appWasRunningBeforeStop) {
+                $restartSvc = Get-ServiceSafe -Name $script:AppServiceName
+                if ($null -ne $restartSvc -and $restartSvc.Status.ToString() -ne 'Running') {
+                    try {
+                        Start-Service -Name $script:AppServiceName -ErrorAction Stop
+                        Write-DeployLog -Message '升级前备份失败，已重新启动 XIAOAI 服务。' -OnLog $OnLog
+                    } catch {
+                        Write-DeployLog -Message ("升级前备份失败后重新启动 XIAOAI 服务未成功：{0}" -f $_.Exception.Message) -OnLog $OnLog
+                    }
+                }
+            }
+            throw
+        }
     }
     $needJre = -not (Test-RuntimeMarker -Path (Join-Path $runtimeDir 'jre') -Version ([string]$manifest.jre.version))
     $needPg = -not (Test-RuntimeMarker -Path (Join-Path $runtimeDir 'postgresql') -Version ([string]$manifest.postgresql.version))
@@ -714,7 +798,6 @@ function Invoke-XiaoaiDeploy {
 
     Send-Progress $OnProgress 18 '复制程序与脚本'
     $encryptionKeyFile = Resolve-EncryptionKeyFile -InstallDir $installDir -OnLog $OnLog
-    Move-PreviousApplication -InstallDir $installDir -ExistingState $existingState -OnLog $OnLog | Out-Null
     Copy-Item -LiteralPath (Join-Path $packageRoot 'tools\nssm.exe') -Destination (Join-Path $toolsDir 'nssm.exe') -Force
     foreach ($file in @('Common.ps1', 'Manage-Core.ps1', 'Manage-GUI.ps1', 'Start-Silent.ps1')) {
         Copy-Item -LiteralPath (Join-Path (Join-Path $packageRoot 'scripts') $file) -Destination (Join-Path $scriptsDir $file) -Force
@@ -722,13 +805,6 @@ function Invoke-XiaoaiDeploy {
     Copy-Item -LiteralPath (Join-Path (Join-Path $packageRoot 'scripts') 'manage.cmd') -Destination (Join-Path $installDir 'manage.cmd') -Force
     Copy-Item -LiteralPath (Join-Path (Join-Path $packageRoot 'scripts') 'start.cmd') -Destination (Join-Path $installDir 'start.cmd') -Force
     Copy-Item -LiteralPath (Join-Path $packageRoot 'README.txt') -Destination (Join-Path $installDir 'README.txt') -Force
-    $jarDest = Join-Path $appDir $appJarName
-    Copy-Item -LiteralPath $jarSource -Destination $jarDest -Force
-    foreach ($oldJar in @(Get-ChildItem -LiteralPath $appDir -Filter 'dati-app-*.jar' -File)) {
-        if ($oldJar.FullName -ne $jarDest) {
-            Remove-Item -LiteralPath $oldJar.FullName -Force -ErrorAction SilentlyContinue
-        }
-    }
 
     Send-Progress $OnProgress 30 '释放运行时环境'
     if ($needJre) {
@@ -751,7 +827,38 @@ function Invoke-XiaoaiDeploy {
     Initialize-Database -State $state -OnLog $OnLog
 
     Send-Progress $OnProgress 76 '安装应用服务'
-    Install-AppService -State $state -EncryptionKeyFile $encryptionKeyFile -OnLog $OnLog
+    $jarDest = Join-Path $appDir $appJarName
+    $previousJarName = Get-PreviousApplicationJarName -ExistingState $existingState
+    $preservedPreviousDir = $null
+    if ($previousJarName -and $previousJarName -eq $appJarName -and (Test-Path -LiteralPath $jarDest)) {
+        $preservedPreviousDir = Copy-PreviousApplication -InstallDir $installDir -ExistingState $existingState -OnLog $OnLog
+    }
+    try {
+        Copy-Item -LiteralPath $jarSource -Destination $jarDest -Force
+        foreach ($oldJar in @(Get-ChildItem -LiteralPath $appDir -Filter 'dati-app-*.jar' -File)) {
+            if ($oldJar.FullName -eq $jarDest) { continue }
+            if ($previousJarName -and $oldJar.Name -eq $previousJarName) { continue }
+            Remove-Item -LiteralPath $oldJar.FullName -Force -ErrorAction SilentlyContinue
+        }
+        Install-AppService -State $state -EncryptionKeyFile $encryptionKeyFile -OnLog $OnLog
+    } catch {
+        if ($null -ne $preservedPreviousDir) {
+            $restoredOld = $false
+            try {
+                Copy-Item -LiteralPath (Join-Path $preservedPreviousDir $previousJarName) -Destination $jarDest -Force -ErrorAction Stop
+                $restoredOld = $true
+            } catch {
+                Write-DeployLog -Message ("恢复旧程序失败：{0}" -f $_.Exception.Message) -OnLog $OnLog
+            }
+            if ($restoredOld) {
+                Remove-Item -LiteralPath $preservedPreviousDir -Recurse -Force -ErrorAction SilentlyContinue
+            }
+        }
+        throw
+    }
+    if (-not $previousJarName -or $previousJarName -ne $appJarName) {
+        Move-PreviousApplication -InstallDir $installDir -ExistingState $existingState -OnLog $OnLog | Out-Null
+    }
 
     Send-Progress $OnProgress 82 '配置 Windows 防火墙'
     $ruleName = Set-HttpFirewallRule -Port $httpPort -OldRuleName $oldFirewallRule -OnLog $OnLog

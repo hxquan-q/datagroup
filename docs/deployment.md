@@ -29,6 +29,16 @@ XIAOAI runs as three container services via Docker Compose, configured by defaul
 
 A standalone app defaults to `xiaoai.search.engine=embedded` (`XIAOAI_SEARCH_ENGINE=embedded`). It needs no Elasticsearch service or credentials, and rebuilds its process-local index from the metadata database on startup. It is intended for single-instance deployments. The bundled Compose stack explicitly opts into `elasticsearch` to retain its persistent search index.
 
+## Windows Server One-Click Package
+
+For a single Windows Server host (2016 / 2019 / 2022 / 2025, 64-bit desktop experience) with a public IP, the deployment package provides a visual one-click installer that bundles Java 21, PostgreSQL 17, NSSM and the standalone application JAR and uses the built-in search engine `embedded`:
+
+1. Extract the package, double-click `deploy.cmd` and allow it to run as administrator.
+2. Confirm the public IP / domain and access port (default 80) in the window and click "Deploy". The installer generates a JWT secret and database password, initializes PostgreSQL, registers the Windows services, adds the firewall rule and runs the health check.
+3. When finished, the window shows the access URL, administrator account and password. `manage.cmd` in the install directory starts, stops and restarts the services, opens logs and uninstalls; `start.cmd` starts the services silently in the background and writes the result to `logs\start.log`.
+
+Package layout and build instructions are in [deploy/windows/README.md](../deploy/windows/README.md). Running the package again detects the existing deployment and keeps the database and sign-in credentials for version updates or public address/port changes. Before an update it automatically backs up the database and keeps the previous program and the encryption key file.
+
 ## Quick Start
 
 Enter the project root directory:

@@ -27,7 +27,7 @@ XIAOAI Windows Server 一键部署包
 - 一键启动：双击安装目录下的 start.cmd，后台静默运行（无控制台窗口），自动启动 XIAOAIPostgresql 与 XIAOAI 服务并等待健康检查，结果写入 C:\XIAOAI\logs\start.log。
 - 也可在“Windows 服务”中管理 XIAOAI 与 XIAOAIPostgresql。
 - 更新版本或修改公网地址/端口：解压新部署包后双击 deploy.cmd，安装目录保持 C:\XIAOAI，程序会识别已有部署并保留数据库与登录凭据，按提示更新即可。若已在控制台修改过管理员密码，更新后继续使用新密码。
-- 更新时，部署程序先停止应用，在数据库已初始化的情况下用 pg_dump 自动备份到 C:\XIAOAI\data\backups\dati-pre-<新版本>-<时间>.dump，再把上次部署成功的程序移到 C:\XIAOAI\app\previous\<版本>-<时间>\；备份失败会中止更新，不覆盖现有程序和数据。
+- 更新时，部署程序先停止应用，在数据库已初始化的情况下用 pg_dump 自动备份到 C:\XIAOAI\data\backups\dati-pre-<新版本>-<时间>.dump；备份先写入 .partial 临时文件，成功后才改名为正式文件，失败会清理临时文件并中止更新，不覆盖现有程序和数据。若备份失败，部署程序会尝试重新启动更新前正在运行的 XIAOAI 服务。备份成功后才会替换程序，并把上次部署成功的程序保留到 C:\XIAOAI\app\previous\<版本>-<时间>\；服务启动参数指向新程序后旧程序才完成归档，升级中途失败不会让服务指向缺失的 jar。
 - 卸载：运行安装目录的 manage.cmd，点击“卸载服务...”。选择“是”删除整个安装目录和数据，选择“否”保留数据（之后可重新部署继续使用）。
 
 备份建议
@@ -37,6 +37,8 @@ XIAOAI Windows Server 一键部署包
 
 更新失败如何还原
 - 升级失败时，原 deployment.json 不会被改写，上次部署成功的程序在 C:\XIAOAI\app\previous\<旧版本>-<时间>\，升级前的数据库备份在 C:\XIAOAI\data\backups\dati-pre-<新版本>-<时间>.dump。
+- 还原前先校验备份文件完整（能列出对象清单才可用于还原；报错说明备份不完整，请勿使用）：
+  & C:\XIAOAI\runtime\postgresql\bin\pg_restore.exe --list C:\XIAOAI\data\backups\dati-pre-<新版本>-<时间>.dump
 - 只还原程序（数据库保留新版本数据；新版本只增加表、列和数据，旧程序可直接启动）：
   1. 在“Windows 服务”中停止 XIAOAI 服务，XIAOAIPostgresql 保持运行。
   2. 把 C:\XIAOAI\app\previous\<旧版本>-<时间>\dati-app-<旧版本>.jar 复制到 C:\XIAOAI\app\。
