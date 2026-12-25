@@ -140,6 +140,46 @@ class JdbcUrlTest {
     }
 
     @Test
+    @DisplayName("accepts a URL with an empty query string")
+    void shouldAcceptEmptyQueryString() {
+        JdbcUrl url = JdbcUrl.parse("jdbc:mysql://db.internal:3306/shop?", DbType.MYSQL);
+
+        assertThat(url.host()).isEqualTo("db.internal");
+        assertThat(url.database()).isEqualTo("shop");
+    }
+
+    @Test
+    @DisplayName("skips empty parameter segments in the query string")
+    void shouldSkipEmptyParameterSegments() {
+        JdbcUrl url = JdbcUrl.parse("jdbc:mysql://db.internal:3306/shop?useSSL=false&&", DbType.MYSQL);
+
+        assertThat(url.host()).isEqualTo("db.internal");
+        assertThat(url.database()).isEqualTo("shop");
+    }
+
+    @Test
+    @DisplayName("does not echo userinfo when a query mark appears inside it")
+    void shouldNotEchoUserInfoWhenQueryMarkIsInsideIt() {
+        assertThatThrownBy(() -> JdbcUrl.parse(
+                "jdbc:mysql://user:?secret@db.internal:3306/shop?allowLoadLocalInfile=true", DbType.MYSQL))
+                .isInstanceOf(DatiException.class)
+                .satisfies(e -> {
+                    assertThat(((DatiException) e).getCode())
+                            .isEqualTo(ErrorCode.DS_CONNECTION_PARAMETER_NOT_ALLOWED);
+                    assertThat(e.getMessage())
+                            .contains("allowLoadLocalInfile")
+                            .doesNotContain("user", "secret", "db.internal");
+                });
+    }
+
+    @Test
+    @DisplayName("DbType.fromUrl trims surrounding whitespace before matching")
+    void fromUrlShouldTrimInput() {
+        assertThat(DbType.fromUrl("  jdbc:mysql://db.internal:3306/shop  ")).isEqualTo(DbType.MYSQL);
+        assertThat(DbType.fromUrl("  jdbc:h2:mem:test  ")).isNull();
+    }
+
+    @Test
     @DisplayName("strips credentials embedded in the URL and keeps the host")
     void shouldStripUserInfo() {
         JdbcUrl url = JdbcUrl.parse("jdbc:mysql://root:secret@db.internal:3307/shop", DbType.MYSQL);

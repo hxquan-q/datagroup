@@ -105,6 +105,10 @@ public final class JdbcConnections {
 
     private static Connection open(JdbcConnector connector, JdbcUrl url) throws SQLException {
         DriverManager.setLoginTimeout((int) CONNECT_TIMEOUT.toSeconds());
+        return DriverManager.getConnection(connector.jdbcUrl(), connectProperties(connector, url));
+    }
+
+    static Properties connectProperties(JdbcConnector connector, JdbcUrl url) {
         Properties properties = new Properties();
         properties.setProperty("user", connector.username() == null ? "" : connector.username());
         properties.setProperty("password", connector.password() == null ? "" : connector.password());
@@ -112,7 +116,7 @@ public final class JdbcConnections {
         if (url.type() == DbType.MARIADB) {
             properties.setProperty("allowLocalInfile", "false");
         }
-        return DriverManager.getConnection(connector.jdbcUrl(), properties);
+        return properties;
     }
 
     /** Drivers express the connect timeout in different units; a timeout already in the URL wins. */

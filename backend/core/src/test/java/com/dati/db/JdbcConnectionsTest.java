@@ -8,7 +8,9 @@ import java.net.UnknownHostException;
 import java.sql.SQLException;
 import java.sql.SQLTimeoutException;
 import java.time.Duration;
+import java.util.Properties;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @DisplayName("JdbcConnections probe helpers")
@@ -17,6 +19,20 @@ class JdbcConnectionsTest {
     // Port 1 on loopback is never listening, so the TCP pre-check fails immediately.
     private static final JdbcConnector REFUSED =
             new JdbcConnector("jdbc:mysql://127.0.0.1:1/test_db", "root", "wrong-password");
+
+    @Test
+    @DisplayName("MariaDB probe connections disable LOCAL INFILE")
+    void mariaDbProbeConnectionsDisableLocalInfile() {
+        JdbcConnector connector = new JdbcConnector("jdbc:mariadb://localhost:3306/app", "root", "secret");
+        JdbcUrl url = JdbcUrl.parse(connector.jdbcUrl(), DbType.MARIADB);
+
+        Properties properties = JdbcConnections.connectProperties(connector, url);
+
+        assertThat(properties.getProperty("allowLocalInfile")).isEqualTo("false");
+        assertThat(JdbcConnections.connectProperties(
+                REFUSED, JdbcUrl.parse(REFUSED.jdbcUrl(), DbType.MYSQL))
+                .getProperty("allowLocalInfile")).isNull();
+    }
 
     @Test
     @DisplayName("refused TCP connection fails before the driver runs")

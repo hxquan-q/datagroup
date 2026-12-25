@@ -1,5 +1,7 @@
 package com.dati.db;
 
+import com.dati.base.exception.DatiException;
+import com.dati.base.exception.ErrorCode;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import com.github.benmanes.caffeine.cache.Scheduler;
@@ -11,6 +13,7 @@ import lombok.extern.slf4j.Slf4j;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.Duration;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -69,10 +72,27 @@ public class HikariPoolManager {
     }
 
     private static void requireAllowedParameters(JdbcConnector jdbcConnector) {
-        DbType type = DbType.fromUrl(jdbcConnector.jdbcUrl());
-        if (type != null) {
-            JdbcUrl.requireAllowedParameters(jdbcConnector.jdbcUrl(), type);
+        String raw = jdbcConnector.jdbcUrl() == null ? "" : jdbcConnector.jdbcUrl().trim();
+        if (raw.toLowerCase(Locale.ROOT).startsWith("jdbc:h2:")) {
+            return;
         }
+        DbType type = DbType.fromUrl(raw);
+        if (type == null) {
+            throw new DatiException(ErrorCode.DS_UNSUPPORTED_TYPE, unsupportedScheme(raw));
+        }
+        JdbcUrl.requireAllowedParameters(raw, type);
+    }
+
+    private static String unsupportedScheme(String raw) {
+        if (!raw.regionMatches(true, 0, "jdbc:", 0, 5)) {
+            return "unknown";
+        }
+        int end = raw.indexOf(':', 5);
+        int slash = raw.indexOf('/', 5);
+        if (end < 0 || (slash >= 0 && slash < end)) {
+            end = slash;
+        }
+        return end > 5 ? "jdbc:" + raw.substring(5, end) : "unknown";
     }
 
     /**

@@ -46,7 +46,7 @@ class HikariPoolManagerTest {
 
     // Hikari validates the URL/driver before pool initialization and throws a RuntimeException
     private static final JdbcConnector INVALID_URL_CONNECTOR =
-        new JdbcConnector("not-a-url", "root", "wrong-password");
+        new JdbcConnector("jdbc:mysql://[bad", "root", "wrong-password");
 
     @AfterEach
     void cleanup() {
@@ -108,6 +108,41 @@ class HikariPoolManagerTest {
                 new JdbcConnector("jdbc:mariadb://127.0.0.1:3306/test_db", "root", "password"));
 
         assertEquals("false", config.getDataSourceProperties().getProperty("allowLocalInfile"));
+    }
+
+    @Test
+    @DisplayName("pools reject JDBC URLs whose prefix is neither H2 nor a supported type")
+    void poolsRejectUnknownJdbcPrefixes() {
+        for (String jdbcUrl : new String[] {
+            "jdbc:oracle:thin:@localhost:1521:xe",
+            "jdbc:mysql:loadbalance://localhost:3306/test_db"
+        }) {
+            var connector = new JdbcConnector(jdbcUrl, "root", "password");
+            try {
+                assertThatThrownBy(() -> HikariPoolManager.getDataSource(connector))
+                        .isInstanceOfSatisfying(DatiException.class, error ->
+                                assertThat(error.getCode()).isEqualTo(ErrorCode.DS_UNSUPPORTED_TYPE));
+                assertThatThrownBy(() -> HikariPoolManager.getQueryDataSource("unknown-prefix", connector))
+                        .isInstanceOfSatisfying(DatiException.class, error ->
+                                assertThat(error.getCode()).isEqualTo(ErrorCode.DS_UNSUPPORTED_TYPE));
+            } finally {
+                HikariPoolManager.close(connector);
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("pools recognize the type after trimming leading whitespace")
+    void poolsTrimLeadingWhitespaceBeforeDetectingType() {
+        var connector = new JdbcConnector(
+                "  jdbc:mysql://127.0.0.1:1/test_db?allowLoadLocalInfile=true", "root", "password");
+        try {
+            assertThatThrownBy(() -> HikariPoolManager.getDataSource(connector))
+                    .isInstanceOfSatisfying(DatiException.class, error ->
+                            assertThat(error.getCode()).isEqualTo(ErrorCode.DS_CONNECTION_PARAMETER_NOT_ALLOWED));
+        } finally {
+            HikariPoolManager.close(connector);
+        }
     }
 
     @Test

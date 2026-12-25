@@ -49,8 +49,9 @@ public enum DbType {
         if (jdbcUrl == null) {
             return null;
         }
+        String raw = jdbcUrl.trim();
         for (DbType type : values()) {
-            if (type.supported && type.acceptsUrl(jdbcUrl)) {
+            if (type.supported && type.acceptsUrl(raw)) {
                 return type;
             }
         }

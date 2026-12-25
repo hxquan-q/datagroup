@@ -93,7 +93,8 @@ public record JdbcUrl(String raw, DbType type, String host, int port, String dat
      * Rejects a URL whose host section carries connection attributes and whose query string contains
      * a parameter outside the allow list for {@code type}. Host-section checks run on the whole
      * authority, before any {@code user@} prefix is stripped, so attributes cannot hide ahead of
-     * credentials. Error messages name the rejected option or character and never its value.
+     * credentials. The query scan ignores userinfo and empty segments. Error messages name the
+     * rejected option or character and never its value or userinfo.
      */
     public static void requireAllowedParameters(String jdbcUrl, DbType type) {
         String raw = jdbcUrl == null ? "" : jdbcUrl.trim();
@@ -111,25 +112,56 @@ public record JdbcUrl(String raw, DbType type, String host, int port, String dat
                 }
             }
         }
-        int queryStart = raw.indexOf('?');
+        String querySource = stripUserInfo(raw);
+        int queryStart = querySource.indexOf('?');
         if (queryStart < 0) {
             return;
         }
+        String query = querySource.substring(queryStart + 1);
+        if (query.isEmpty()) {
+            return;
+        }
         Set<String> allowed = ALLOWED_PARAMETERS.get(type);
-        for (String segment : raw.substring(queryStart + 1).split("&", -1)) {
+        for (String segment : query.split("&", -1)) {
+            if (segment.isEmpty()) {
+                continue;
+            }
             int equals = segment.indexOf('=');
             String name = equals >= 0 ? segment.substring(0, equals) : segment;
             String key = name.toLowerCase(Locale.ROOT);
             if (allowed == null || !allowed.contains(key)) {
-                throw notAllowed(name.isEmpty() ? "?" : name);
+                throw notAllowed(displayParameterName(name));
             }
             if (SOCKET_FACTORY_PARAMETER.equals(key)) {
                 String value = equals >= 0 ? segment.substring(equals + 1) : "";
                 if (!ALLOWED_SOCKET_FACTORY.equals(value)) {
-                    throw notAllowed(name);
+                    throw notAllowed(displayParameterName(name));
                 }
             }
         }
+    }
+
+    /** Removes the userinfo between {@code ://} and the last {@code @} before the path. */
+    private static String stripUserInfo(String raw) {
+        int scheme = raw.indexOf(SCHEME_SEPARATOR);
+        if (scheme < 0) {
+            return raw;
+        }
+        int authorityStart = scheme + SCHEME_SEPARATOR.length();
+        int slash = raw.indexOf('/', authorityStart);
+        int limit = slash < 0 ? raw.length() : slash;
+        int at = raw.lastIndexOf('@', limit - 1);
+        if (at < authorityStart) {
+            return raw;
+        }
+        return raw.substring(0, authorityStart) + raw.substring(at + 1);
+    }
+
+    private static String displayParameterName(String name) {
+        if (name.isEmpty() || name.indexOf('@') >= 0 || name.indexOf('/') >= 0) {
+            return "?";
+        }
+        return name.length() <= 64 ? name : name.substring(0, 64);
     }
 
     private static DatiException notAllowed(String name) {
