@@ -137,7 +137,7 @@ Check the five document counts in the response and confirm that semantic search 
 | Symptom | Resolution |
 |---------|------------|
 | `must be set in .env` error on startup | Ensure `.env` exists and that required variables (`JWT_SECRET`, `DATI_ENCRYPTION_KEY`, `SPRING_ELASTICSEARCH_PASSWORD`) are populated. |
-| Startup reports `Cannot decrypt ...` or `DATI_ENCRYPTION_KEY does not match` | Set `DATI_ENCRYPTION_KEY` to the key that encrypted the existing data; for an upgrade from a release without the variable, that is the previous `JWT_SECRET` value. |
+| Startup reports `Cannot decrypt ...` or `the configured encryption key (DATI_ENCRYPTION_KEY or the value in DATI_ENCRYPTION_KEY_FILE) does not match the stored credentials` | Set `DATI_ENCRYPTION_KEY` to the key that encrypted the existing data; for an upgrade from a release without the variable, that is the previous `JWT_SECRET` value. |
 | App log reports `ES 401 Unauthorized` | Check if ES password was modified after volume creation. Recreate `datagroup_es_data9` volume as described above. |
 | `/actuator/health` reports `DOWN` | Run `docker compose logs dati-app` to check whether the `db` or `elasticsearch` component failed. |
 | Container exits due to OOM | The default stack has about 3GB in combined memory limits; leave headroom for the host. |

@@ -175,7 +175,7 @@ CI 在 PR 中使用空 PostgreSQL 库检查 Flyway 和 API，并使用同一应�
 | 现象 | 处理方式 |
 |------|----------|
 | 启动报 `must be set in .env` | 检查 `.env` 文件是否存在，且 `JWT_SECRET`、`DATI_ENCRYPTION_KEY`、`SPRING_ELASTICSEARCH_PASSWORD` 均已填入有效值。 |
-| 启动报 `Cannot decrypt ...` 或 `DATI_ENCRYPTION_KEY does not match` | 把 `DATI_ENCRYPTION_KEY` 设为加密现有数据时使用的密钥；从没有该变量的旧版本升级时，就是原来的 `JWT_SECRET` 值。 |
+| 启动报 `Cannot decrypt ...` 或 `the configured encryption key (DATI_ENCRYPTION_KEY or the value in DATI_ENCRYPTION_KEY_FILE) does not match the stored credentials` | 把 `DATI_ENCRYPTION_KEY` 设为加密现有数据时使用的密钥；从没有该变量的旧版本升级时，就是原来的 `JWT_SECRET` 值。 |
 | 应用日志报 ES 401 | 检查是否曾改动过 ES 密码；若在已有卷上改过密码，需按前文说明重建 `datagroup_es_data9` 卷。 |
 | `/actuator/health` 报 DOWN | 执行 `docker compose logs dati-app` 查看具体是 `db` 还是 `elasticsearch` 组件连接异常。 |
 | 容器发生 OOM 异常退出 | 默认容器内存上限合计约 3GB，请为宿主机预留余量。 |

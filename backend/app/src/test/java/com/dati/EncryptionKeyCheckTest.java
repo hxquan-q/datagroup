@@ -59,7 +59,8 @@ class EncryptionKeyCheckTest {
         Path log = tempDir.resolve("wrong-key.log");
 
         assertStartupRejected(url, WRONG_KEY, log,
-            "data_source.encrypted_password", SOURCE_ID, "configured encryption key", "DATI_ENCRYPTION_KEY_FILE");
+            "data_source.encrypted_password", SOURCE_ID, "configured encryption key",
+            "DATI_ENCRYPTION_KEY ", "DATI_ENCRYPTION_KEY_FILE");
 
         assertThat(versions(url)).containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9");
     }
@@ -71,7 +72,8 @@ class EncryptionKeyCheckTest {
         Path log = tempDir.resolve("access-key-mismatch.log");
 
         assertStartupRejected(url, LEGACY_KEY, log,
-            "mcp_service.access_key", SERVICE_ID, "configured encryption key", "DATI_ENCRYPTION_KEY_FILE");
+            "mcp_service.access_key", SERVICE_ID, "configured encryption key",
+            "DATI_ENCRYPTION_KEY ", "DATI_ENCRYPTION_KEY_FILE");
 
         assertThat(versions(url))
             .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "11", "12", "13", "14");
@@ -84,7 +86,8 @@ class EncryptionKeyCheckTest {
         Path log = tempDir.resolve("provider-key-mismatch.log");
 
         assertStartupRejected(url, LEGACY_KEY, log,
-            "assistant_provider.api_key", PROVIDER_ID, "configured encryption key", "DATI_ENCRYPTION_KEY_FILE");
+            "assistant_provider.api_key", PROVIDER_ID, "configured encryption key",
+            "DATI_ENCRYPTION_KEY ", "DATI_ENCRYPTION_KEY_FILE");
 
         assertThat(versions(url))
             .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "11", "12", "13", "14");
