@@ -38,6 +38,25 @@
 
 从尚未设置 `DATI_ENCRYPTION_KEY`（旧 Compose 未透传该变量）的版本升级时，先把升级前生效的 `JWT_SECRET` 原值写入 `DATI_ENCRYPTION_KEY`，再按下面的环境变量表启动候选版本；不要同时更换 `JWT_SECRET`。
 
+### 升级前检查：空库名的表
+
+数据范围按库名与表名完全一致匹配后，`table_info.table_schema` 为空的表不再匹配任何范围。升级前在元数据库执行：
+
+```sql
+select t.id, t.data_source_id, t.name, d.default_schema
+from table_info t
+left join data_source d on d.id = t.data_source_id
+where t.table_schema is null or trim(t.table_schema) = '';
+```
+
+查询结果为空时可直接按下面步骤升级。有结果时先补齐库名再升级（本版本不做自动回填）：
+
+1. 用 `d.default_schema` 补齐 `table_info.table_schema`。同一数据源下若已有同库同名的记录，先核对并合并或删除重复行：重复记录会使范围匹配只取到其中一条。
+2. 指标的 `metric.fact_schema` 为空且 `fact_table_name` 对应这些表时，补上同一库名；`metric.dimension_mappings` JSON 数组中表名（`tableName`）对应这些表且 `schema` 为空或缺失的项，也要补上库名。
+3. 补完后在对应主题重跑校验用例，并重新发布受影响的服务，使快照中的表范围、指标和维度映射带上库名。旧快照里空库名的记录在收紧后不再匹配任何表。
+
+检查完成后执行以下步骤：
+
 1. **停写并停应用**：先停止所有对该实例的写入流量（管理端登录、MCP 服务调用方），然后**停止应用**。平台内置定时任务（元数据同步，默认每晚 02:00，`dati.metadata.sync-cron` 可调）会在应用运行期间写库，"只断外部流量"不足以保证停写；应用停止后再备份，备份才是无写入的最终状态。
 2. **备份元数据库**：`pg_dump -Fc -f dati-pre-upgrade-<timestamp>.dump <db>`，同时记录当前 JAR 的版本、tag 与 commit（manifest）。此备份是回滚点。
 3. **替换 JAR**：将新 `dati-app-<version>.jar` 放入应用目录，保留旧 JAR 为 `dati-app-<old>.jar`。

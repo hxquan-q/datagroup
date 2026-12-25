@@ -3,6 +3,7 @@ package com.dati.mcp.domain.service;
 import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
 import com.dati.mcp.domain.model.McpServiceSnapshot;
+import com.dati.mcp.domain.model.McpToolType;
 import com.dati.mcp.repository.dao.McpInvocationLogDAO;
 import com.dati.mcp.repository.dao.McpServiceDAO;
 import com.dati.mcp.repository.dao.McpServiceSnapshotDAO;
@@ -17,10 +18,13 @@ import com.dati.permission.domain.model.Permission;
 import io.modelcontextprotocol.spec.McpSchema;
 import org.springframework.stereotype.Service;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /** Replays a logged MCP tools/call invocation against the current active snapshot. */
 @Service
@@ -32,8 +36,10 @@ public class McpReplayService {
     private final McpProtocolHandler protocolHandler;
     private final PermissionService permissionService;
 
-    private static final java.util.Set<String> WRITE_TOOLS = java.util.Set.of(
-        "upsert_business_term", "update_table_info", "update_column_info");
+    private static final Set<String> WRITE_TOOLS = Arrays.stream(McpToolType.values())
+        .filter(type -> type.isGovernanceOnly() || type == McpToolType.REPORT_QUERY_SESSION)
+        .map(McpToolType::getToolName)
+        .collect(Collectors.toUnmodifiableSet());
 
     public McpReplayService(McpInvocationLogDAO logDAO,
                             McpServiceDAO serviceDAO,

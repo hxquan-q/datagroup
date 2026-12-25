@@ -17,7 +17,6 @@ import org.springframework.stereotype.Component;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
-import java.util.Set;
 
 @Component
 public class GetTableInfoExecutor implements ToolExecutor {
@@ -50,26 +49,24 @@ public class GetTableInfoExecutor implements ToolExecutor {
         for (GetTableInfoArgs.TableRef ref : args.tables()) {
             scopeValidator.validateDataSource(ctx.scopeItems(), ref.dataSourceId());
 
+            String effectiveSchema = effectiveSchema(ref);
+            if (effectiveSchema == null
+                    || !McpScopeResolution.tableAllowed(ctx.scopeItems(), ref.dataSourceId(),
+                            effectiveSchema, ref.table(), null)) {
+                continue;
+            }
+
             TableMeta meta = tableMetadataService
-                    .getTableMeta(ref.dataSourceId(), ref.schema(), ref.table())
+                    .getTableMeta(ref.dataSourceId(), effectiveSchema, ref.table())
                     .orElse(null);
             boolean physical = false;
 
-            if (meta == null) {
-                Set<String> allowedSchemas = McpDataScopeSchemas.allowedSchemas(
-                        ctx.scopeItems(), ref.dataSourceId());
-                if (!allowedSchemas.isEmpty()) {
-                    String effectiveSchema = McpDataScopeSchemas.effectiveSchema(ref.schema(), null);
-                    if (effectiveSchema == null) {
-                        effectiveSchema = defaultSchema(ref.dataSourceId());
-                    }
-                    if (effectiveSchema != null && allowedSchemas.contains(effectiveSchema)) {
-                        meta = tableMetadataService
-                                .getPhysicalTableMeta(ref.dataSourceId(), effectiveSchema, ref.table())
-                                .orElse(null);
-                        physical = meta != null;
-                    }
-                }
+            if (meta == null && McpDataScopeSchemas.allowedSchemas(ctx.scopeItems(), ref.dataSourceId())
+                    .contains(effectiveSchema)) {
+                meta = tableMetadataService
+                        .getPhysicalTableMeta(ref.dataSourceId(), effectiveSchema, ref.table())
+                        .orElse(null);
+                physical = meta != null;
             }
 
             if (meta != null) {
@@ -119,6 +116,12 @@ public class GetTableInfoExecutor implements ToolExecutor {
                         .toList();
         return new TableDef(definition.table(), definition.schema(), definition.description(),
                 definition.aliases(), columns);
+    }
+
+    private String effectiveSchema(GetTableInfoArgs.TableRef ref) {
+        String schema = McpDataScopeSchemas.effectiveSchema(ref.schema(), null);
+        return schema != null ? schema
+                : McpDataScopeSchemas.effectiveSchema(ref.schema(), defaultSchema(ref.dataSourceId()));
     }
 
     private String defaultSchema(String dsId) {

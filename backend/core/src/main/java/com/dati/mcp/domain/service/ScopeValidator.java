@@ -143,12 +143,9 @@ public class ScopeValidator {
         return McpScopeResolution.frozenTableRefs(scopeItems, dsId);
     }
 
-    /** Try to match tableRef against allowed via schema resolution or stripping. */
+    /** Resolves an unqualified reference to the default schema and checks the allowed tables. */
     private boolean tryResolve(TableRef ref, @Nullable String defaultSchema, Set<TableRef> allowed) {
-        if (ref.schema() == null && defaultSchema != null
-                && allowed.contains(new TableRef(defaultSchema, ref.name()))) {
-            return true;
-        }
-        return ref.schema() != null && allowed.contains(new TableRef(null, ref.name()));
+        return ref.schema() == null && defaultSchema != null
+                && allowed.contains(new TableRef(defaultSchema, ref.name()));
     }
 }

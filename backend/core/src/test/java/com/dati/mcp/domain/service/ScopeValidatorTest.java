@@ -430,4 +430,18 @@ class ScopeValidatorTest {
             .isInstanceOf(ToolExecuteException.class);
     }
 
+    @Test
+    @DisplayName("schema-qualified reference is rejected when the frozen table has no schema")
+    void rejectsSchemaQualifiedReferenceAgainstFrozenTableWithoutSchema() {
+        McpServiceDataScope scope = dataSourceScope(DS_ID);
+        scope.setResolvedTables(List.of(new McpResolvedTable(DS_ID, null, "orders")));
+
+        assertThatThrownBy(() -> validator.validate(List.of(scope), DS_ID,
+            Set.of(new TableRef("other_db", "orders")), Set.of(), "public"))
+            .isInstanceOf(ToolExecuteException.class)
+            .hasMessageContaining("Table other_db.orders is outside this service's data scope")
+            .extracting(e -> ((ToolExecuteException) e).getToolError())
+            .isEqualTo(ToolError.SCOPE_VIOLATION);
+    }
+
 }

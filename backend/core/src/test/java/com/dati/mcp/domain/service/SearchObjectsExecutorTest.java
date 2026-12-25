@@ -4,6 +4,7 @@ import com.dati.datasource.domain.model.DataSource;
 import com.dati.datasource.domain.service.DataSourceService;
 import com.dati.db.DbType;
 import com.dati.mcp.domain.model.McpDataScopeType;
+import com.dati.mcp.domain.model.McpResolvedTable;
 import com.dati.mcp.domain.model.McpServiceDataScope;
 import com.dati.mcp.domain.model.McpToolType;
 import com.dati.mcp.domain.model.ToolConfig;
@@ -80,6 +81,22 @@ class SearchObjectsExecutorTest {
         assertThat(new SearchObjectsArgs("ds-1", "routine", null, null, "full_ddl", null, null).limit()).isEqualTo(5);
     }
 
+    @Test
+    @DisplayName("rejects a schema outside the service data scope")
+    void rejectsSchemaOutsideScope() {
+        when(dataSources.getDataSourceInternal("ds-1")).thenReturn(Optional.of(source(DbType.MYSQL)));
+        var scope = new McpServiceDataScope();
+        scope.setScopeType(McpDataScopeType.DATA_SOURCE);
+        scope.setReferenceId("ds-1");
+        scope.setResolvedTables(List.of(new McpResolvedTable("ds-1", "erp", "orders")));
+
+        assertThatThrownBy(() -> executor.execute(ctx(args("ds-1", "routine", "other"), List.of(scope))))
+            .isInstanceOfSatisfying(ToolExecuteException.class, e -> {
+                assertThat(e.getToolError()).isEqualTo(ToolError.SCOPE_VIOLATION);
+                assertThat(e.getMessage()).contains("other").contains("data scope");
+            });
+    }
+
     private SearchObjectsArgs args(String dataSourceId, String objectType, String schema) {
         return new SearchObjectsArgs(dataSourceId, objectType, null, schema, null, null, null);
     }
@@ -88,8 +105,12 @@ class SearchObjectsExecutorTest {
         var scope = new McpServiceDataScope();
         scope.setScopeType(McpDataScopeType.DATA_SOURCE);
         scope.setReferenceId(scopedDataSourceId);
+        return ctx(args, List.of(scope));
+    }
+
+    private ToolExecutionContext ctx(SearchObjectsArgs args, List<McpServiceDataScope> scopes) {
         return new ToolExecutionContext("svc-1", McpToolType.SEARCH_OBJECTS, new ToolConfig.QueryMetricConfig(),
-            args, List.of(scope));
+            args, scopes);
     }
 
     private DataSource source(DbType type) {

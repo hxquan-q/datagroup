@@ -32,6 +32,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -61,12 +62,24 @@ class GetTableInfoExecutorTest {
     }
 
     private ToolExecutionContext ctx(GetTableInfoArgs args) {
-        return ctx(args, List.of());
+        return ctx(args, List.of(importedScope(resolved("public", "orders"))));
     }
 
     private ToolExecutionContext ctx(GetTableInfoArgs args, List<McpServiceDataScope> scopes) {
         return new ToolExecutionContext("svc-1", McpToolType.GET_TABLE_INFO,
             new ToolConfig.GetTableInfoConfig(), args, scopes);
+    }
+
+    private static McpResolvedTable resolved(String schema, String table) {
+        return new McpResolvedTable("ds-1", schema, table);
+    }
+
+    private static McpServiceDataScope importedScope(McpResolvedTable... tables) {
+        McpServiceDataScope scope = new McpServiceDataScope();
+        scope.setScopeType(McpDataScopeType.DATA_SOURCE);
+        scope.setReferenceId("ds-1");
+        scope.setResolvedTables(List.of(tables));
+        return scope;
     }
 
     private static McpServiceDataScope schemaScope(String... schemas) {
@@ -94,7 +107,8 @@ class GetTableInfoExecutorTest {
     void readsPerItemDataSourceId() {
         TableMeta meta = new TableMeta("t1", "public", "orders", "Orders table",
             List.of("ord"), "ds-1", List.of());
-        when(tableMetadataService.getTableMeta("ds-1", null, "orders")).thenReturn(Optional.of(meta));
+        when(dataSourceService.getDataSourceInternal("ds-1")).thenReturn(Optional.of(dataSource("public")));
+        when(tableMetadataService.getTableMeta("ds-1", "public", "orders")).thenReturn(Optional.of(meta));
 
         GetTableInfoArgs args = new GetTableInfoArgs(List.of(
             new GetTableInfoArgs.TableRef("ds-1", null, "orders", null)));
@@ -143,11 +157,13 @@ class GetTableInfoExecutorTest {
     @Test
     @DisplayName("unregistered table is skipped, not failed")
     void missingTableSkipped() {
-        when(tableMetadataService.getTableMeta("ds-1", null, "ghost")).thenReturn(Optional.empty());
+        when(dataSourceService.getDataSourceInternal("ds-1")).thenReturn(Optional.of(dataSource("public")));
+        when(tableMetadataService.getTableMeta("ds-1", "public", "ghost")).thenReturn(Optional.empty());
 
         GetTableInfoArgs args = new GetTableInfoArgs(List.of(
             new GetTableInfoArgs.TableRef("ds-1", null, "ghost", null)));
-        TableMetadata result = (TableMetadata) executor.execute(ctx(args));
+        TableMetadata result = (TableMetadata) executor.execute(
+            ctx(args, List.of(importedScope(resolved("public", "ghost")))));
 
         assertThat(result.tables()).isEmpty();
     }
@@ -206,7 +222,7 @@ class GetTableInfoExecutorTest {
     @Test
     @DisplayName("unqualified table resolves default schema for physical fallback")
     void unqualifiedTableUsesDefaultSchemaForFallback() {
-        when(tableMetadataService.getTableMeta("ds-1", null, "orders"))
+        when(tableMetadataService.getTableMeta("ds-1", "sandbox", "orders"))
             .thenReturn(Optional.empty());
         when(dataSourceService.getDataSourceInternal("ds-1"))
             .thenReturn(Optional.of(dataSource("sandbox")));
@@ -224,8 +240,6 @@ class GetTableInfoExecutorTest {
     @Test
     @DisplayName("unqualified table outside default schema scope is skipped")
     void unqualifiedTableOutsideScopeIsSkipped() {
-        when(tableMetadataService.getTableMeta("ds-1", null, "orders"))
-            .thenReturn(Optional.empty());
         when(dataSourceService.getDataSourceInternal("ds-1"))
             .thenReturn(Optional.of(dataSource("public")));
 
@@ -234,20 +248,19 @@ class GetTableInfoExecutorTest {
         TableMetadata result = (TableMetadata) executor.execute(ctx(args, List.of(schemaScope("sandbox"))));
 
         assertThat(result.tables()).isEmpty();
+        verify(tableMetadataService, never()).getTableMeta("ds-1", "public", "orders");
         verify(tableMetadataService, never()).getPhysicalTableMeta("ds-1", "public", "orders");
     }
 
     @Test
     @DisplayName("explicit schema outside scope does not use physical fallback")
     void explicitSchemaOutsideScopeDoesNotFallback() {
-        when(tableMetadataService.getTableMeta("ds-1", "public", "orders"))
-            .thenReturn(Optional.empty());
-
         GetTableInfoArgs args = new GetTableInfoArgs(List.of(
             new GetTableInfoArgs.TableRef("ds-1", "public", "orders", null)));
         TableMetadata result = (TableMetadata) executor.execute(ctx(args, List.of(schemaScope("sandbox"))));
 
         assertThat(result.tables()).isEmpty();
+        verify(tableMetadataService, never()).getTableMeta("ds-1", "public", "orders");
         verify(tableMetadataService, never()).getPhysicalTableMeta("ds-1", "public", "orders");
         verify(dataSourceService, never()).getDataSourceInternal("ds-1");
     }
@@ -312,5 +325,38 @@ class GetTableInfoExecutorTest {
         TableMetadata result = (TableMetadata) executor.execute(context);
 
         assertThat(result.relations()).containsExactly(relation);
+    }
+
+    @Test
+    @DisplayName("registered table outside the service scope is skipped")
+    void registeredTableOutsideScopeIsSkipped() {
+        TableMeta meta = new TableMeta("t1", "public", "secret", "Secret table",
+            List.of(), "ds-1", List.of());
+        lenient().when(tableMetadataService.getTableMeta("ds-1", "public", "secret")).thenReturn(Optional.of(meta));
+
+        GetTableInfoArgs args = new GetTableInfoArgs(List.of(
+            new GetTableInfoArgs.TableRef("ds-1", "public", "secret", null)));
+        TableMetadata result = (TableMetadata) executor.execute(ctx(args));
+
+        assertThat(result.tables()).isEmpty();
+        verify(tableMetadataService, never()).getTableMeta("ds-1", "public", "secret");
+    }
+
+    @Test
+    @DisplayName("unqualified table reads metadata from the default schema only")
+    void unqualifiedTableReadsMetadataFromDefaultSchemaOnly() {
+        TableMeta publicOrders = new TableMeta("t1", "public", "orders", "Public orders",
+            List.of(), "ds-1", List.of());
+        when(dataSourceService.getDataSourceInternal("ds-1")).thenReturn(Optional.of(dataSource("public")));
+        when(tableMetadataService.getTableMeta("ds-1", "public", "orders")).thenReturn(Optional.of(publicOrders));
+
+        GetTableInfoArgs args = new GetTableInfoArgs(List.of(
+            new GetTableInfoArgs.TableRef("ds-1", null, "orders", null)));
+        TableMetadata result = (TableMetadata) executor.execute(ctx(args));
+
+        assertThat(result.tables()).singleElement()
+            .extracting(TableDef::description).isEqualTo("Public orders");
+        verify(tableMetadataService).getTableMeta("ds-1", "public", "orders");
+        verify(tableMetadataService, never()).getTableMeta("ds-1", null, "orders");
     }
 }

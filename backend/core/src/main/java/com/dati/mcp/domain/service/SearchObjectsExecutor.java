@@ -5,6 +5,7 @@ import com.dati.datasource.domain.service.DataSourceService;
 import com.dati.db.DbType;
 import com.dati.db.JdbcConnector;
 import com.dati.db.JdbcFailures;
+import com.dati.db.analysis.TableRef;
 import com.dati.db.execution.QueryExecutionPipeline;
 import com.dati.mcp.domain.model.McpServiceDataScope;
 import com.dati.mcp.domain.model.McpToolType;
@@ -21,6 +22,7 @@ import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -28,9 +30,11 @@ import java.util.Set;
 
 /**
  * Searches the tables, views, routines, triggers, and events of one schema of a MySQL data source through
- * INFORMATION_SCHEMA and returns their names, summaries, or SHOW CREATE statements. Tables and views are limited to the
- * service data scope; every routine, trigger, and event of a data source in scope is visible. System schemas are never
- * searched.
+ * INFORMATION_SCHEMA and returns their names, summaries, or SHOW CREATE statements. The schema must be in the service
+ * data scope: either a schema-wide entry or the schema of a scoped table. Tables and views are further limited to the
+ * scoped tables, and triggers to the scoped table they are defined on. Routines and events are visible for every scoped
+ * schema, including definitions that reference tables outside the scope, because their bodies are neither parsed nor
+ * redacted. System schemas are never searched.
  */
 @Component
 public class SearchObjectsExecutor implements ToolExecutor {
@@ -66,6 +70,10 @@ public class SearchObjectsExecutor implements ToolExecutor {
         if (requestedSchema != null) {
             rejectSystemSchema(requestedSchema);
         }
+        Set<String> searchableSchemas = searchableSchemas(ctx.scopeItems(), source.getId());
+        if (requestedSchema != null && !searchableSchemas.contains(requestedSchema)) {
+            throw schemaOutsideScope(requestedSchema);
+        }
         Long deadline = ctx.deadlineNanos();
         try (Connection connection = QueryExecutionPipeline.openReadOnlyConnection(source.getId(), new JdbcConnector(source))) {
             String configuredSchema = blankToNull(source.getDefaultSchema());
@@ -78,11 +86,18 @@ public class SearchObjectsExecutor implements ToolExecutor {
             if (requestedSchema == null) {
                 rejectSystemSchema(schema);
             }
+            if (!searchableSchemas.contains(schema)) {
+                throw schemaOutsideScope(schema);
+            }
 
             List<DbObject> matches = list(connection, args.objectType(), schema, likePattern(args.pattern()), deadline);
             if ("table".equals(args.objectType()) || "view".equals(args.objectType())) {
                 matches = matches.stream()
-                    .filter(object -> inScope(ctx.scopeItems(), source.getId(), defaultSchema, object))
+                    .filter(object -> inScope(ctx.scopeItems(), source.getId(), object))
+                    .toList();
+            } else if ("trigger".equals(args.objectType())) {
+                matches = matches.stream()
+                    .filter(object -> triggerInScope(ctx.scopeItems(), source.getId(), object))
                     .toList();
             }
             boolean fullDdl = "full_ddl".equals(args.detailLevel());
@@ -246,11 +261,28 @@ public class SearchObjectsExecutor implements ToolExecutor {
         }
     }
 
-    private static boolean inScope(List<McpServiceDataScope> scopeItems, String dataSourceId, String defaultSchema,
-                                   DbObject object) {
-        return McpScopeResolution.tableAllowed(scopeItems, dataSourceId, object.schema(), object.name(), defaultSchema)
-            || (object.schema().equals(defaultSchema)
-                && McpScopeResolution.tableAllowed(scopeItems, dataSourceId, null, object.name(), defaultSchema));
+    /** Schemas the service may search: schema-wide entries plus the schemas of scoped tables. */
+    private static Set<String> searchableSchemas(List<McpServiceDataScope> scopeItems, String dataSourceId) {
+        Set<String> schemas = new LinkedHashSet<>(McpDataScopeSchemas.allowedSchemas(scopeItems, dataSourceId));
+        for (TableRef table : McpScopeResolution.frozenTableRefs(scopeItems, dataSourceId)) {
+            if (table.schema() != null && !table.schema().isBlank()) {
+                schemas.add(table.schema());
+            }
+        }
+        return schemas;
+    }
+
+    private static ToolExecuteException schemaOutsideScope(String schema) {
+        return new ToolExecuteException(ToolError.SCOPE_VIOLATION,
+            "Schema " + schema + " is not in this service's data scope");
+    }
+
+    private static boolean inScope(List<McpServiceDataScope> scopeItems, String dataSourceId, DbObject object) {
+        return McpScopeResolution.tableAllowed(scopeItems, dataSourceId, object.schema(), object.name(), null);
+    }
+
+    private static boolean triggerInScope(List<McpServiceDataScope> scopeItems, String dataSourceId, DbObject object) {
+        return McpScopeResolution.tableAllowed(scopeItems, dataSourceId, object.schema(), object.table(), null);
     }
 
     /** Seconds the next statement may run: the tool limit, or less when the call deadline is closer. */

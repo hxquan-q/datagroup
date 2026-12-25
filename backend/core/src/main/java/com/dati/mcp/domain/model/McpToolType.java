@@ -86,8 +86,11 @@ public enum McpToolType {
         "Search the tables, views, stored procedures and functions, triggers, and events of a MySQL data source by name "
             + "or comment, and read their summaries or full CREATE statements (detail_level full_ddl), including stored "
             + "procedure bodies. Use it to read how a report procedure or view computes a figure before reproducing the "
-            + "logic in SQL. Tables and views are limited to the service data scope; system schemas are never searched. "
-            + "Results are paged: total counts every match, and offset fetches the next page.",
+            + "logic in SQL. Only schemas in the service data scope can be searched: schema-wide scope entries and the "
+            + "schemas of scoped tables. Tables and views are limited to the scoped tables, and triggers to the scoped "
+            + "tables they belong to. Routines and events are visible for every scoped schema, including definitions "
+            + "that reference tables outside the scope, because their bodies are not parsed or redacted. System "
+            + "schemas are never searched. Results are paged: total counts every match, and offset fetches the next page.",
         SearchObjectsArgs.class,
         "{\"readOnlyHint\":true}",
         false
