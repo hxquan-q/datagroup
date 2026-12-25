@@ -141,15 +141,18 @@ public record JdbcUrl(String raw, DbType type, String host, int port, String dat
         }
     }
 
-    /** Removes the userinfo between {@code ://} and the last {@code @} before the path. */
+    /**
+     * Removes the userinfo between {@code ://} and the last {@code @} before the authority ends at
+     * the first {@code /} or {@code ?}.
+     */
     private static String stripUserInfo(String raw) {
         int scheme = raw.indexOf(SCHEME_SEPARATOR);
         if (scheme < 0) {
             return raw;
         }
         int authorityStart = scheme + SCHEME_SEPARATOR.length();
-        int slash = raw.indexOf('/', authorityStart);
-        int limit = slash < 0 ? raw.length() : slash;
+        int authorityEnd = indexOfAny(raw.substring(authorityStart), '/', '?');
+        int limit = authorityEnd < 0 ? raw.length() : authorityStart + authorityEnd;
         int at = raw.lastIndexOf('@', limit - 1);
         if (at < authorityStart) {
             return raw;

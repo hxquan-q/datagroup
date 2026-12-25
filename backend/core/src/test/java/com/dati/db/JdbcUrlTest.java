@@ -158,8 +158,8 @@ class JdbcUrlTest {
     }
 
     @Test
-    @DisplayName("does not echo userinfo when a query mark appears inside it")
-    void shouldNotEchoUserInfoWhenQueryMarkIsInsideIt() {
+    @DisplayName("does not echo userinfo when a query mark precedes the at-sign")
+    void shouldNotEchoUserInfoWhenQueryMarkPrecedesAtSign() {
         assertThatThrownBy(() -> JdbcUrl.parse(
                 "jdbc:mysql://user:?secret@db.internal:3306/shop?allowLoadLocalInfile=true", DbType.MYSQL))
                 .isInstanceOf(DatiException.class)
@@ -167,8 +167,23 @@ class JdbcUrlTest {
                     assertThat(((DatiException) e).getCode())
                             .isEqualTo(ErrorCode.DS_CONNECTION_PARAMETER_NOT_ALLOWED);
                     assertThat(e.getMessage())
-                            .contains("allowLoadLocalInfile")
+                            .contains("disallowed connection parameter: ?")
                             .doesNotContain("user", "secret", "db.internal");
+                });
+    }
+
+    @Test
+    @DisplayName("rejects a disallowed parameter when the query mark precedes the path")
+    void shouldRejectDisallowedParameterWhenQueryPrecedesPath() {
+        assertThatThrownBy(() -> JdbcUrl.parse(
+                "jdbc:mysql://127.0.0.1:1?allowLoadLocalInfile=true&x=@/db", DbType.MYSQL))
+                .isInstanceOf(DatiException.class)
+                .satisfies(e -> {
+                    assertThat(((DatiException) e).getCode())
+                            .isEqualTo(ErrorCode.DS_CONNECTION_PARAMETER_NOT_ALLOWED);
+                    assertThat(e.getMessage())
+                            .contains("allowLoadLocalInfile")
+                            .doesNotContain("true", "x=@", "/db", "127.0.0.1");
                 });
     }
 

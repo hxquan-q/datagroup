@@ -98,8 +98,9 @@ public class HikariPoolManager {
     /**
      * Hikari config validation/driver loading failures (e.g. unparseable jdbcUrl, missing driver)
      * and pool initialization failures (auth/network) are converted to SQLException so callers can
-     * uniformly map them to 4xx business errors. A URL carrying a disallowed connection parameter
-     * fails with {@code DS_CONNECTION_PARAMETER_NOT_ALLOWED} before the pool is created.
+     * uniformly map them to 4xx business errors. A URL with an unknown scheme fails with
+     * {@code DS_UNSUPPORTED_TYPE} and a URL carrying a disallowed connection parameter fails with
+     * {@code DS_CONNECTION_PARAMETER_NOT_ALLOWED}, both before the pool is created.
      */
     public static HikariDataSource getDataSource(JdbcConnector jdbcConnector) throws SQLException {
         requireAllowedParameters(jdbcConnector);
