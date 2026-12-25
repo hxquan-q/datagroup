@@ -70,9 +70,9 @@ public class GetTableInfoExecutor implements ToolExecutor {
             }
 
             if (meta != null) {
-                entries.add(toTableDef(ref, meta, physical));
-                requestedTables.add(new TableKey(ref.dataSourceId(),
-                    meta.schema() != null ? meta.schema() : ref.schema(), meta.tableName() != null ? meta.tableName() : ref.table()));
+                entries.add(toTableDef(ref, effectiveSchema, meta, physical));
+                requestedTables.add(new TableKey(ref.dataSourceId(), effectiveSchema,
+                    meta.tableName() != null ? meta.tableName() : ref.table()));
             }
         }
         List<McpServiceSnapshot.TableRelationDraft> relations = ctx.relations().stream()
@@ -96,13 +96,11 @@ public class GetTableInfoExecutor implements ToolExecutor {
     private record TableKey(String dataSourceId, String schema, String tableName) {
     }
 
-    private TableDef toTableDef(GetTableInfoArgs.TableRef ref, TableMeta meta, boolean physical) {
+    private TableDef toTableDef(GetTableInfoArgs.TableRef ref, String effectiveSchema, TableMeta meta, boolean physical) {
         String table = physical ? meta.tableName() : ref.table();
-        String schema = physical ? meta.schema() : ref.schema();
-        String policySchema = schema != null ? schema : meta.schema();
-        TableDef definition = new TableDef(table, schema, meta.description(),
+        TableDef definition = new TableDef(table, effectiveSchema, meta.description(),
                 meta.aliases(), meta.columns());
-        return hideSamples(ref.dataSourceId(), policySchema, definition);
+        return hideSamples(ref.dataSourceId(), effectiveSchema, definition);
     }
 
     private TableDef hideSamples(String dataSourceId, String schema, TableDef definition) {

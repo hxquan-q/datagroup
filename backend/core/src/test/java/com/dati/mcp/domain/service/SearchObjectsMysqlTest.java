@@ -220,6 +220,20 @@ class SearchObjectsMysqlTest {
             });
     }
 
+    @Test
+    @DisplayName("rejects the default schema when it is outside the service data scope")
+    void rejectsDefaultSchemaOutsideScope() {
+        SearchObjectsExecutor executor = executor();
+        McpServiceDataScope scope = importedScope(
+            new McpResolvedTable(source.getId(), schema + "_other", prefix + "_orders"));
+
+        assertThatThrownBy(() -> search(executor, scope, "routine", prefix, "summary", null, null))
+            .isInstanceOfSatisfying(ToolExecuteException.class, e -> {
+                assertThat(e.getToolError()).isEqualTo(ToolError.SCOPE_VIOLATION);
+                assertThat(e.getMessage()).contains(schema).contains("data scope");
+            });
+    }
+
     private SearchObjectsExecutor executor() {
         DataSourceService sources = mock(DataSourceService.class);
         when(sources.getDataSourceInternal(source.getId())).thenReturn(Optional.of(source));

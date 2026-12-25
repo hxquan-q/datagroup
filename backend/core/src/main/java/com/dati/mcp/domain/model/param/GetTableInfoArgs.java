@@ -19,6 +19,7 @@ public record GetTableInfoArgs(
         @JsonPropertyDescription("Data source ID")
         String dataSourceId,
 
+        @Size(max = 64, message = "must be at most 64 characters")
         @JsonPropertyDescription("Table schema (optional)")
         String schema,
 

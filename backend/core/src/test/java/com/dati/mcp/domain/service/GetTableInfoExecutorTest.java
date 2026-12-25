@@ -32,7 +32,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -117,7 +116,7 @@ class GetTableInfoExecutorTest {
         assertThat(result.tables()).hasSize(1);
         TableDef def = result.tables().getFirst();
         assertThat(def.table()).isEqualTo("orders");
-        assertThat(def.schema()).isNull();
+        assertThat(def.schema()).isEqualTo("public");
         assertThat(def.description()).isEqualTo("Orders table");
         verify(scopeValidator).validateDataSource(anyList(), eq("ds-1"));
     }
@@ -136,6 +135,45 @@ class GetTableInfoExecutorTest {
         TableMetadata result = (TableMetadata) executor.execute(ctx(args));
 
         assertThat(result.tables().getFirst().columns().getFirst().sampleValues()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("hides sample values when the schema has leading or trailing whitespace")
+    void hidesSampleValuesForSchemaWithSurroundingWhitespace() {
+        TableMeta meta = new TableMeta("t1", "public", "orders", "Orders table", List.of(), "ds-1",
+                List.of(new ColumnDef("id", "integer", "primary key", List.of(), List.of("1", "2"))));
+        when(tableMetadataService.getTableMeta("ds-1", "public", "orders"))
+                .thenReturn(Optional.of(meta));
+        when(rowPolicyService.hasEnabledPolicy("ds-1", "public", "orders")).thenReturn(true);
+
+        GetTableInfoArgs args = new GetTableInfoArgs(List.of(
+                new GetTableInfoArgs.TableRef("ds-1", " public ", "orders", null)));
+        TableMetadata result = (TableMetadata) executor.execute(ctx(args));
+
+        TableDef table = result.tables().getFirst();
+        assertThat(table.schema()).isEqualTo("public");
+        assertThat(table.columns().getFirst().sampleValues()).isEmpty();
+        verify(rowPolicyService).hasEnabledPolicy("ds-1", "public", "orders");
+    }
+
+    @Test
+    @DisplayName("hides sample values when a blank schema falls back to the default schema")
+    void hidesSampleValuesForBlankSchemaUsingDefaultSchema() {
+        TableMeta meta = new TableMeta("t1", "public", "orders", "Orders table", List.of(), "ds-1",
+                List.of(new ColumnDef("id", "integer", "primary key", List.of(), List.of("1", "2"))));
+        when(dataSourceService.getDataSourceInternal("ds-1")).thenReturn(Optional.of(dataSource("public")));
+        when(tableMetadataService.getTableMeta("ds-1", "public", "orders"))
+                .thenReturn(Optional.of(meta));
+        when(rowPolicyService.hasEnabledPolicy("ds-1", "public", "orders")).thenReturn(true);
+
+        GetTableInfoArgs args = new GetTableInfoArgs(List.of(
+                new GetTableInfoArgs.TableRef("ds-1", "   ", "orders", null)));
+        TableMetadata result = (TableMetadata) executor.execute(ctx(args));
+
+        TableDef table = result.tables().getFirst();
+        assertThat(table.schema()).isEqualTo("public");
+        assertThat(table.columns().getFirst().sampleValues()).isEmpty();
+        verify(rowPolicyService).hasEnabledPolicy("ds-1", "public", "orders");
     }
 
     @Test
@@ -330,16 +368,30 @@ class GetTableInfoExecutorTest {
     @Test
     @DisplayName("registered table outside the service scope is skipped")
     void registeredTableOutsideScopeIsSkipped() {
-        TableMeta meta = new TableMeta("t1", "public", "secret", "Secret table",
-            List.of(), "ds-1", List.of());
-        lenient().when(tableMetadataService.getTableMeta("ds-1", "public", "secret")).thenReturn(Optional.of(meta));
-
         GetTableInfoArgs args = new GetTableInfoArgs(List.of(
             new GetTableInfoArgs.TableRef("ds-1", "public", "secret", null)));
         TableMetadata result = (TableMetadata) executor.execute(ctx(args));
 
         assertThat(result.tables()).isEmpty();
         verify(tableMetadataService, never()).getTableMeta("ds-1", "public", "secret");
+    }
+
+    @Test
+    @DisplayName("same table name in another schema is not returned")
+    void sameTableNameInAnotherSchemaIsNotReturned() {
+        TableMeta ordersInA = new TableMeta("t1", "a", "orders", "Orders in a",
+            List.of(), "ds-1", List.of());
+        when(tableMetadataService.getTableMeta("ds-1", "a", "orders")).thenReturn(Optional.of(ordersInA));
+
+        GetTableInfoArgs args = new GetTableInfoArgs(List.of(
+            new GetTableInfoArgs.TableRef("ds-1", "b", "orders", null),
+            new GetTableInfoArgs.TableRef("ds-1", "a", "orders", null)));
+        TableMetadata result = (TableMetadata) executor.execute(
+            ctx(args, List.of(importedScope(resolved("a", "orders")))));
+
+        assertThat(result.tables()).singleElement()
+            .extracting(TableDef::schema).isEqualTo("a");
+        verify(tableMetadataService, never()).getTableMeta("ds-1", "b", "orders");
     }
 
     @Test
@@ -358,5 +410,20 @@ class GetTableInfoExecutorTest {
             .extracting(TableDef::description).isEqualTo("Public orders");
         verify(tableMetadataService).getTableMeta("ds-1", "public", "orders");
         verify(tableMetadataService, never()).getTableMeta("ds-1", null, "orders");
+    }
+
+    @Test
+    @DisplayName("unqualified table is skipped when the default schema is outside the scope")
+    void unqualifiedTableWithDefaultSchemaOutsideScopeIsSkipped() {
+        when(dataSourceService.getDataSourceInternal("ds-1")).thenReturn(Optional.of(dataSource("b")));
+
+        GetTableInfoArgs args = new GetTableInfoArgs(List.of(
+            new GetTableInfoArgs.TableRef("ds-1", null, "orders", null)));
+        TableMetadata result = (TableMetadata) executor.execute(
+            ctx(args, List.of(importedScope(resolved("a", "orders")))));
+
+        assertThat(result.tables()).isEmpty();
+        verify(tableMetadataService, never()).getTableMeta("ds-1", "b", "orders");
+        verify(tableMetadataService, never()).getPhysicalTableMeta("ds-1", "b", "orders");
     }
 }

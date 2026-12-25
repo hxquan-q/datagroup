@@ -265,8 +265,12 @@ public class SearchObjectsExecutor implements ToolExecutor {
     private static Set<String> searchableSchemas(List<McpServiceDataScope> scopeItems, String dataSourceId) {
         Set<String> schemas = new LinkedHashSet<>(McpDataScopeSchemas.allowedSchemas(scopeItems, dataSourceId));
         for (TableRef table : McpScopeResolution.frozenTableRefs(scopeItems, dataSourceId)) {
-            if (table.schema() != null && !table.schema().isBlank()) {
-                schemas.add(table.schema());
+            if (table.schema() == null) {
+                continue;
+            }
+            String frozenSchema = table.schema().trim();
+            if (!frozenSchema.isEmpty()) {
+                schemas.add(frozenSchema);
             }
         }
         return schemas;
