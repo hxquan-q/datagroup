@@ -33,7 +33,7 @@ public class McpUsageDailyStatPO extends BasePO {
     @Column(name = "service_id", length = 64, nullable = false)
     private String serviceId;
 
-    @Column(name = "tool_name", length = 64, nullable = false)
+    @Column(name = "tool_name", length = 128, nullable = false)
     private String toolName = "";
 
     @Column(name = "stat_date", length = 10, nullable = false)

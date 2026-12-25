@@ -39,6 +39,7 @@ public class ReportQuerySessionExecutor implements ToolExecutor {
         McpQaLogPO saved = qaLogService.record(ctx.serviceId(),
             call == null ? null : call.snapshotVersion(),
             call == null ? null : call.clientIp(),
+            call == null ? null : call.peerIp(),
             clientApp,
             call == null ? null : call.userAgent(),
             args);

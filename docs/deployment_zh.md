@@ -96,7 +96,7 @@ docker compose up -d --build
 
    在 `.env` 设置 `MCP_ENDPOINT_BASE_URL=https://mcp.example.com`。如果 MCP 客户端会发送 `Origin`，在 `MCP_ALLOWED_ORIGINS` 中填入实际可信来源（完整 origin，逗号分隔）。管理员在「设置 → 网络访问」保存的对外基础地址优先；预期访问范围不更改监听、端口或防火墙。
 
-   下例假定 nginx 与 Docker 宿主机在同一台机器。用防火墙或端口绑定限制 `8085` 端口，不直接暴露到公网；Elasticsearch 的宿主机端口默认只监听 `127.0.0.1`。配置 DNS 和有效证书后，仅代理 MCP 路由：
+   下例假定 nginx 与 Docker 宿主机在同一台机器。用 `.env` 的 `XIAOAI_PORT=127.0.0.1:8085`（或防火墙）只让本机访问应用端口，不直接暴露到公网；Elasticsearch 的宿主机端口默认只监听 `127.0.0.1`。配置 DNS 和有效证书后，仅代理 MCP 路由：
 
    ```nginx
    server {
@@ -117,7 +117,7 @@ docker compose up -d --build
    }
    ```
 
-   MCP 端点只接受服务密钥（`Authorization: Bearer mcp_...`，在服务详情页查看或重置），用户 JWT 和个人 API Key 会被拒绝（401）。服务可以配置来源 IP 白名单，白名单比对的是应用看到的连接对端地址，不读客户端可伪造的 `X-Forwarded-For`。经反向代理访问时，对端地址是代理自己的地址，需在 `.env` 设置 `SERVER_FORWARD_HEADERS_STRATEGY=native`（对应 `server.forward-headers-strategy`），让应用从受信代理（回环和私有网段）传来的 `X-Forwarded-For` 取真实客户端地址。此时代理必须像上例一样用 `$remote_addr` 覆盖 `X-Forwarded-For`，而且 `8085` 不能被其他客户端直接访问，否则请求方可以自行填写该头。
+   MCP 端点只接受服务密钥（`Authorization: Bearer mcp_...`，在服务详情页查看或重置），用户 JWT 和个人 API Key 会被拒绝（401）。服务可以配置来源 IP 白名单，白名单比对解析后的客户端地址。应用只在连接来自 `DATI_TRUSTED_PROXIES` 登记的代理时采信 `X-Forwarded-For`（逗号分隔 IP 或 CIDR，默认空）：从右往左取第一个不在名单内的地址作为客户端地址，同时保留连接对端地址；未登记代理时一律使用连接对端地址，伪造的转发头不起作用。经反向代理访问时，在 `.env` 设置 `DATI_TRUSTED_PROXIES=<代理地址或网段>`（应用在 Docker 中经宿主机端口映射转发时，通常要填应用看到的 Docker 网桥网关地址，可在调用日志的 `peer_ip` 核对）。代理必须像上例一样用 `$remote_addr` 覆盖 `X-Forwarded-For`，并且 `8085` 不能被其他客户端直接访问，否则请求方可以直连并自行填写该头。不要设置 `SERVER_FORWARD_HEADERS_STRATEGY`（必须为 `none`），设为其他值时应用拒绝启动。
 
    服务端自检只探测管理员已保存的对外地址，支持回环和局域网地址，但会拦截链路本地地址、云元数据地址及其他受限地址。自检不发送凭据、不跟随跳转；收到 `401` 只表示 HTTP 路径可达。正式验收应从部署目标网络使用服务密钥调用 MCP。
 

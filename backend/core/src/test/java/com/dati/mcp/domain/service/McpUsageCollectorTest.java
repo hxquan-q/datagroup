@@ -52,7 +52,7 @@ class McpUsageCollectorTest {
     @Test
     @DisplayName("Should buffer record in memory and update counters")
     void shouldBufferRecordInMemory() {
-        collector.record("svc-1", "tools/call", "execute_sql", "user-1", "Admin", "127.0.0.1", true, 45L, null);
+        collector.record("svc-1", "tools/call", "execute_sql", "user-1", "Admin", "127.0.0.1", "127.0.0.1", true, 45L, null);
 
         assertThat(collector.getBufferedLogCount()).isEqualTo(1);
     }
@@ -61,7 +61,7 @@ class McpUsageCollectorTest {
     @DisplayName("Should do nothing when collector is disabled")
     void shouldDoNothingWhenDisabled() {
         McpUsageCollector disabledCollector = new McpUsageCollector(logDAO, dailyStatDAO, false, 100);
-        disabledCollector.record("svc-1", "tools/call", "execute_sql", "user-1", "Admin", "127.0.0.1", true, 45L, null);
+        disabledCollector.record("svc-1", "tools/call", "execute_sql", "user-1", "Admin", "127.0.0.1", "127.0.0.1", true, 45L, null);
 
         assertThat(disabledCollector.getBufferedLogCount()).isEqualTo(0);
         disabledCollector.flush();
@@ -73,7 +73,7 @@ class McpUsageCollectorTest {
     @Test
     @DisplayName("Should record the caller address and the calling application together")
     void shouldRecordClientIpAndClientApp() {
-        collector.record("svc-1", "tools/call", "execute_sql", null, null, "10.1.2.3", "WorkBuddy",
+        collector.record("svc-1", "tools/call", "execute_sql", null, null, "10.1.2.3", "10.0.0.5", "WorkBuddy",
             true, 45L, null, null, null, null, null);
 
         collector.flush();
@@ -81,6 +81,7 @@ class McpUsageCollectorTest {
         verify(logDAO).saveAll(logsCaptor.capture());
         assertThat(logsCaptor.getValue()).singleElement().satisfies(log -> {
             assertThat(log.getClientIp()).isEqualTo("10.1.2.3");
+            assertThat(log.getPeerIp()).isEqualTo("10.0.0.5");
             assertThat(log.getClientApp()).isEqualTo("WorkBuddy");
         });
     }
@@ -88,13 +89,14 @@ class McpUsageCollectorTest {
     @Test
     @DisplayName("Should record no calling application when the shorter overload is used")
     void shouldRecordNoClientAppWithoutOne() {
-        collector.record("svc-1", "tools/call", "execute_sql", "user-1", "Admin", "127.0.0.1", true, 45L, null);
+        collector.record("svc-1", "tools/call", "execute_sql", "user-1", "Admin", "127.0.0.1", "127.0.0.1", true, 45L, null);
 
         collector.flush();
 
         verify(logDAO).saveAll(logsCaptor.capture());
         assertThat(logsCaptor.getValue()).singleElement().satisfies(log -> {
             assertThat(log.getClientIp()).isEqualTo("127.0.0.1");
+            assertThat(log.getPeerIp()).isEqualTo("127.0.0.1");
             assertThat(log.getClientApp()).isNull();
         });
     }
@@ -103,8 +105,8 @@ class McpUsageCollectorTest {
     @DisplayName("Should flush buffered logs and increment daily stat when row exists")
     void shouldFlushAndIncrementDailyStatWhenRowExists() {
         Instant before = Instant.now();
-        collector.record("svc-1", "tools/call", "execute_sql", "user-1", "Admin", "127.0.0.1", true, 45L, null);
-        collector.record("svc-1", "tools/call", "execute_sql", "user-1", "Admin", "127.0.0.1", false, 120L, "SQL error");
+        collector.record("svc-1", "tools/call", "execute_sql", "user-1", "Admin", "127.0.0.1", "127.0.0.1", true, 45L, null);
+        collector.record("svc-1", "tools/call", "execute_sql", "user-1", "Admin", "127.0.0.1", "127.0.0.1", false, 120L, "SQL error");
         Instant recorded = Instant.now();
 
         when(dailyStatDAO.incrementStat(eq("svc-1"), eq("execute_sql"), eq(LocalDate.now().toString()), eq(2L), eq(1L), eq(1L), eq(165L), eq(120L)))
@@ -121,7 +123,7 @@ class McpUsageCollectorTest {
     @Test
     @DisplayName("Should retry an unpersisted daily total without duplicating the invocation log")
     void shouldRetryUnwrittenDailyTotal() {
-        collector.record("svc-1", "tools/call", "execute_sql", null, null, null, false, 50L, "Failed");
+        collector.record("svc-1", "tools/call", "execute_sql", null, null, null, null, false, 50L, "Failed");
         when(dailyStatDAO.save(any(McpUsageDailyStatPO.class)))
             .thenThrow(new DataIntegrityViolationException("Insert rejected"))
             .thenAnswer(invocation -> invocation.getArgument(0));
@@ -143,7 +145,7 @@ class McpUsageCollectorTest {
     @Test
     @DisplayName("Should apply a retained delta to the row inserted by another collector")
     void shouldUpdateCompetingInsertOnRetry() {
-        collector.record("svc-1", "tools/call", "execute_sql", null, null, null, true, 45L, null);
+        collector.record("svc-1", "tools/call", "execute_sql", null, null, null, null, true, 45L, null);
         when(dailyStatDAO.incrementStat(eq("svc-1"), eq("execute_sql"), anyString(),
             eq(1L), eq(1L), eq(0L), eq(45L), eq(45L))).thenReturn(0, 1);
         when(dailyStatDAO.save(any(McpUsageDailyStatPO.class)))
@@ -162,7 +164,7 @@ class McpUsageCollectorTest {
     @Test
     @DisplayName("Should insert new daily stat row when increment returns 0 rows updated")
     void shouldInsertDailyStatWhenRowDoesNotExist() {
-        collector.record("svc-1", "tools/call", "execute_sql", "user-1", "Admin", "127.0.0.1", true, 50L, null);
+        collector.record("svc-1", "tools/call", "execute_sql", "user-1", "Admin", "127.0.0.1", "127.0.0.1", true, 50L, null);
 
         when(dailyStatDAO.incrementStat(anyString(), anyString(), anyString(), anyLong(), anyLong(), anyLong(), anyLong(), anyLong()))
             .thenReturn(0);
@@ -184,7 +186,7 @@ class McpUsageCollectorTest {
     @Test
     @DisplayName("Should keep today's accumulator after flush and remove it once stale")
     void shouldRemoveStaleAccumulatorAfterDayRollover() {
-        collector.record("svc-1", "tools/call", "execute_sql", "user-1", "Admin", "127.0.0.1", true, 45L, null);
+        collector.record("svc-1", "tools/call", "execute_sql", "user-1", "Admin", "127.0.0.1", "127.0.0.1", true, 45L, null);
 
         when(dailyStatDAO.incrementStat(anyString(), anyString(), anyString(), anyLong(), anyLong(), anyLong(), anyLong(), anyLong()))
             .thenReturn(1);

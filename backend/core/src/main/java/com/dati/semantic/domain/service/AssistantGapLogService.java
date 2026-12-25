@@ -178,6 +178,7 @@ public class AssistantGapLogService {
         row.setAnswerSummary(McpQaLogService.REDACTED_PLACEHOLDER);
         row.setKnowledgeGaps(null);
         row.setClientIp(null);
+        row.setPeerIp(null);
         row.setUserAgent(null);
     }
 

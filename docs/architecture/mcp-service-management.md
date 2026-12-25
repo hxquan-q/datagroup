@@ -352,7 +352,7 @@ Controller → HTTP 200 + ToolTestResponse JSON
 
 | 类 | 职责 |
 |---|---|
-| `McpEndpointController` | `POST /{code}/mcp` HTTP 适配层：路由、取 `Authorization` 头与连接对端地址（`getRemoteAddr()`）、响应状态码映射，401 时加 `WWW-Authenticate: Bearer`。不含协议逻辑。该路径不经过全局 `AuthInterceptor` |
+| `McpEndpointController` | `POST /{code}/mcp` HTTP 适配层：路由、取 `Authorization` 头，经 `ClientAddressResolver` 解析客户端地址与连接对端地址，响应状态码映射，401 时加 `WWW-Authenticate: Bearer`。不含协议逻辑。该路径不经过全局 `AuthInterceptor` |
 | `McpEndpointService` | 端点编排：① 服务密钥认证（缺失 / 错误 / 未知 code → 401 + JSON-RPC error）② 服务状态语义（DRAFT → 404；DISABLED → 503 + JSON-RPC error）③ 来源 IP 白名单（→ 403 + JSON-RPC error）④ 传输层校验（Origin DNS-rebinding 防护 + `MCP-Protocol-Version`，initialize 豁免）⑤ 加载激活快照 ⑥ JSON-RPC 反序列化与分发委托，服务设了单次调用超时时把截止时间传给工具执行。无状态：不签发 `Mcp-Session-Id` |
 | `McpProtocolHandler` | JSON-RPC 方法分发：`initialize`（按快照内容声明 capabilities.tools/prompts）、`ping`、`tools/list`、`tools/call`、`prompts/list`、`prompts/get`；未知方法 → `METHOD_NOT_FOUND`。`tools/call` 与测试链路一致，参数经 `ToolParameterBinder` 绑定校验。`ToolExecuteException` → `isError=true` 的 `CallToolResult`（LLM 可自纠正）；其余异常 → `INTERNAL_ERROR` |
 | `ToolDefinitionConverter` | 快照 tool drafts → `McpSchema.Tool`。确定性顺序：预置固定顺序 → 自定义按名称排序。与预置/先前自定义重名的自定义工具跳过（WARN 日志）。预置 inputSchema 由 `McpParameterSchemaGenerator` 从参数 record 生成，定义含 `title` 与 `annotations`（枚举 `annotationsJson` 解析，`ToolAnnotations` builder）；PARAMETERIZED_SQL 从 `ToolParameter` 列表生成（类型映射 String/DateTime→string、Number→number、Boolean→boolean、Array→array；required 列表；default 值） |
@@ -382,7 +382,7 @@ Controller → HTTP 200 + ToolTestResponse JSON
 
 - **存储**：`mcp_service` 新增 `access_key`（`EncryptionUtils` 加密）、`access_key_rotated_at`、`access_key_rotated_by`、`ip_allowlist`（每行一个条目）、`call_timeout_seconds`（V14）。V15 Java 迁移为已有服务补发密钥，操作人记为服务创建者。
 - **生成与重置**：创建服务时生成密钥，操作人为创建者；重置后旧密钥立即失效。`McpServiceVO` 不包含密钥。
-- **IP 白名单**：与连接对端地址 `request.getRemoteAddr()` 比对，不读 `X-Forwarded-For`（客户端可伪造）。`X-Forwarded-For` 只用于调用日志的 `client_ip`。部署在反向代理之后时，需配置 `server.forward-headers-strategy`，让 `getRemoteAddr()` 返回真实客户端地址，否则白名单看到的是代理地址。
+- **IP 白名单**：与解析后的客户端地址比对。应用只在连接对端属于 `dati.network.trusted-proxies`（环境变量 `DATI_TRUSTED_PROXIES`，逗号分隔 IP 或 CIDR，默认空）时采信 `X-Forwarded-For`：多个同名请求头先合并，从右往左取第一个不在名单内的地址作为客户端地址，非法值回退到连接对端地址；未登记代理时一律使用 `request.getRemoteAddr()`。因此反向代理部署需要登记代理地址并把应用端口限制为本机可连，`server.forward-headers-strategy` 必须保持 `none`（设为其他值时应用拒绝启动）。
 - **单次调用超时**：`call_timeout_seconds`（1–600，为空表示不设）转成 `System.nanoTime()` 截止时间，经 `McpProtocolHandler` 传给 `PublishedToolDispatcher`；SQL 执行取 `min(工具超时, 剩余时间)`，到期返回工具错误。
 - **数据权限**：请求上下文没有用户，工具按服务数据范围执行。`McpEndpointService` 在分发期间给 `RequestContext` 打上服务密钥调用标记，结束后在 `finally` 中清除；`ToolResultCache` 后台刷新时把整个请求上下文（用户或该标记）带到刷新线程。带标记时，凡是依赖调用人身份的限制都报工具错误 `USER_IDENTITY_REQUIRED`（类别 `PERMISSION_DENIED`），不放开、也不按空值执行：
   - 设置了权限维度的指标：`QueryMetricExecutor` 拒绝执行，消息写明指标代码和权限维度；
@@ -390,7 +390,7 @@ Controller → HTTP 200 + ToolTestResponse JSON
   - 模板引用 `{{_user.*}}` 的自定义 SQL 工具（`McpProtocolHandler`，在缓存和执行之前）、SQL 模板指标（`QueryMetricExecutor`）和提示词（`PromptDefinitionConverter`，以 JSON-RPC 错误 `-32600` 返回，`data` 带错误码）：执行前拒绝，消息写明名称。`{{_now}}`、`{{_date}}` 不受影响。
 
   没有用户也没有标记的系统上下文保持原行为。
-- **审计**：`McpAuditTrail` 对无用户的调用记录主体 `SERVICE_KEY`，主体 ID 为服务 ID；调用日志的 `caller_id`、`caller_name` 为空。
+- **审计**：`McpAuditTrail` 对无用户的调用记录主体 `SERVICE_KEY`，主体 ID 为服务 ID；调用日志的 `caller_id`、`caller_name` 为空。审计事件同时记录 `client_ip`（解析后的客户端地址）和 `peer_ip`（连接对端地址），取自 `RequestContext.clientCall()`；`AuthInterceptor` 登录成功后为普通请求写入同一上下文。
 
 #### 用量统计与调用日志（Usage Statistics & Collector）
 
@@ -398,7 +398,7 @@ Controller → HTTP 200 + ToolTestResponse JSON
 |---|---|
 | `McpUsageCollector` | `@Component` 高性能无锁内存微批收集器。在 MCP Endpoint 请求路径上执行纳秒级无锁原子累加（`StatAccumulator` 内基于 `LongAdder` 与 `AtomicLong`）与日志入队（有界 `ConcurrentLinkedQueue`，容量上限 10,000，超限丢弃明细保留聚合统计），耗时 <0.1ms。支持双阈值批刷入库（队列达 `batchSize=100` 触发虚拟线程即时 flush，或每 10s 定时任务兜底）；跨天日切自动淘汰历史累加器（`accumulators.remove(key, val)`）；DB 写入失败通过 `mergeBack` 补偿重试；`@PreDestroy` 优雅停机前同步批刷。 |
 | `McpUsageService` | `@Service` 用量统计业务服务。`getUsageStats(serviceId, days)` 聚合计算指定天数（默认 15 天）内的总调用量、今日调用量、整体成功率、平均耗时、每日调用趋势（`DailyStatItem`）以及工具调用分布占比与成功率（`ToolStatItem`）；`listLogs()` 多条件分页查询调用明细；`cleanupExpiredData()`（`@Scheduled(cron = "0 0 3 * * ?")`）每日凌晨 03:00 自动清理 15 天前的过期日志与聚合数据。 |
-| `McpInvocationLogPO` | 原始调用日志实体，表名 `mcp_invocation_log`。字段：`serviceId`、`method`、`toolName`、`callerId`、`callerName`、`clientIp`、`success`、`durationMs`、`errorMessage`（截断至 500 字符）、`statDate`。复合索引：`(service_id, created_at)`、单列索引：`(created_at)`。 |
+| `McpInvocationLogPO` | 原始调用日志实体，表名 `mcp_invocation_log`。字段：`serviceId`、`method`、`toolName`（最长 128 字符）、`callerId`、`callerName`、`clientIp`、`peerIp`、`success`、`durationMs`、`errorMessage`（截断至 500 字符）、`statDate`。复合索引：`(service_id, created_at)`、单列索引：`(created_at)`。 |
 | `McpUsageDailyStatPO` | 按日聚合统计实体，表名 `mcp_usage_daily_stat`。字段：`serviceId`、`toolName`、`statDate`、`totalCalls`、`successCalls`、`failedCalls`、`totalDurationMs`、`maxDurationMs`。复合唯一索引：`uk_mcp_stat_svc_tool_date(service_id, tool_name, stat_date)`、普通索引：`idx_mcp_stat_svc_date(service_id, stat_date)`。 |
 | `McpInvocationLogDAO` | JPA Repository。定义分页过滤查询 `findLogs(serviceId, toolName, success, pageable)` 及批量删除 `deleteByCreatedAtBefore(Instant cutoff)`。 |
 | `McpUsageDailyStatDAO` | JPA Repository。提供 Native SQL 原生原子增量更新 `incrementStat(...)`、范围查询 `findByServiceIdAndStatDateGreaterThanEqualOrderByStatDateAsc(...)` 及批量清理 `deleteByStatDateBefore(String cutoffDate)`。 |
@@ -408,7 +408,7 @@ Controller → HTTP 200 + ToolTestResponse JSON
 
 **MCP Endpoint 拦截接入：**
 - `McpEndpointService` 在处理完所有 JSON-RPC 请求后（无论是正常返回或是协议/执行异常），统一调用 `usageCollector.record(...)`，完全非阻塞，不影响主调用响应性能。
-- 提取字段：`method`（如 `tools/call`, `tools/list`）、`toolName`（当 method 为 `tools/call` 时提取 `params.name`）、`callerId` / `callerName`（服务密钥调用没有用户，记为空）、`clientIp`（`X-Forwarded-For` 首个地址，没有时取连接对端地址）、`success`（以是否有错误判定）、`durationMs`（请求处理耗时）、`errorMessage`（错误描述）。
+- 提取字段：`method`（如 `tools/call`, `tools/list`）、`toolName`（当 method 为 `tools/call` 时提取 `params.name`）、`callerId` / `callerName`（服务密钥调用没有用户，记为空）、`clientIp`（解析后的客户端地址，未登记代理时即连接对端地址）、`peerIp`（连接对端地址）、`success`（以是否有错误判定）、`durationMs`（请求处理耗时）、`errorMessage`（错误描述）。
 
 ### 2.3 ToolError 枚举
 

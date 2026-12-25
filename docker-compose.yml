@@ -46,7 +46,9 @@ services:
       - DATI_ENCRYPTION_KEY=${DATI_ENCRYPTION_KEY:?DATI_ENCRYPTION_KEY must be set in .env}
       - MCP_ENDPOINT_BASE_URL=${MCP_ENDPOINT_BASE_URL:-}
       - MCP_ALLOWED_ORIGINS=${MCP_ALLOWED_ORIGINS:-}
-      # Behind a reverse proxy set "native" so the MCP IP allowlist sees the real client address.
+      # Addresses or CIDRs of reverse proxies whose X-Forwarded-For is honored (comma-separated).
+      - DATI_TRUSTED_PROXIES=${DATI_TRUSTED_PROXIES:-}
+      # Must stay "none"; kept in the environment so an old value still reaches startup validation.
       - SERVER_FORWARD_HEADERS_STRATEGY=${SERVER_FORWARD_HEADERS_STRATEGY:-none}
       # Playground LLM (OpenAI-compatible); playground stays disabled until LLM_API_KEY is set.
       - LLM_BASE_URL=${LLM_BASE_URL:-https://api.openai.com/v1}

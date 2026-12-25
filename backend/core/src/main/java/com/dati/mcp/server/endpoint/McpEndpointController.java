@@ -1,5 +1,6 @@
 package com.dati.mcp.server.endpoint;
 
+import com.dati.base.ClientAddressResolver;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -27,17 +28,21 @@ public class McpEndpointController {
     private static final String BEARER_CHALLENGE = "Bearer";
 
     private final McpEndpointService endpointService;
+    private final ClientAddressResolver clientAddressResolver;
 
-    public McpEndpointController(McpEndpointService endpointService) {
+    public McpEndpointController(McpEndpointService endpointService,
+                                 ClientAddressResolver clientAddressResolver) {
         this.endpointService = endpointService;
+        this.clientAddressResolver = clientAddressResolver;
     }
 
     @PostMapping("/{code}/mcp")
     public ResponseEntity<Object> handle(@PathVariable String code, HttpServletRequest request,
                                          @RequestBody(required = false) String body) {
+        ClientAddressResolver.ClientAddress address = clientAddressResolver.resolve(request);
         McpEndpointService.McpEndpointResult result = endpointService.handle(new McpEndpointService.McpHttpRequest(
             code, body, request.getHeader(HttpHeaders.AUTHORIZATION), request.getHeader("Origin"),
-            request.getHeader("MCP-Protocol-Version"), request.getRemoteAddr(), extractClientIp(request),
+            request.getHeader("MCP-Protocol-Version"), address.clientIp(), address.peerIp(),
             request.getHeader(HttpHeaders.USER_AGENT)));
         ResponseEntity.BodyBuilder response = ResponseEntity.status(result.status())
             .contentType(MediaType.APPLICATION_JSON);
@@ -45,14 +50,5 @@ public class McpEndpointController {
             response.header(HttpHeaders.WWW_AUTHENTICATE, BEARER_CHALLENGE);
         }
         return response.body(result.body());
-    }
-
-    /** The caller address recorded in the invocation log; X-Forwarded-For is client-supplied and never authorizes. */
-    private String extractClientIp(HttpServletRequest request) {
-        String xff = request.getHeader("X-Forwarded-For");
-        if (xff != null && !xff.isBlank()) {
-            return xff.split(",")[0].trim();
-        }
-        return request.getRemoteAddr();
     }
 }

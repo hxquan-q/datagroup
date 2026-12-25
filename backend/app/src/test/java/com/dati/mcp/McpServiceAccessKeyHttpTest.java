@@ -114,7 +114,7 @@ class McpServiceAccessKeyHttpTest {
         mcp(CODE, "Bearer " + key).andExpect(status().isUnauthorized());
         mcp(CODE, "Bearer " + rotatedKey).andExpect(status().isOk());
 
-        // The allowlist is matched against the connection peer, never X-Forwarded-For.
+        // The allowlist matches the resolved client address; with no trusted proxy, X-Forwarded-For is ignored.
         JsonNode policy = json(write(ownerApiKey, put(access(id) + "/policy"), Map.of(
             "ip_allowlist", List.of(" 10.0.0.0/8 ", "", "192.168.1.7"), "call_timeout_seconds", 30)));
         assertThat(policy.path("ip_allowlist").toString()).isEqualTo("[\"10.0.0.0/8\",\"192.168.1.7\"]");

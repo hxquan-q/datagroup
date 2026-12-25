@@ -73,12 +73,12 @@ public class McpEndpointService {
     /**
      * One HTTP call to a published endpoint.
      *
-     * @param remoteAddress the connection's peer address, checked against the allowlist
-     * @param clientIp      the caller address recorded in the invocation log
-     * @param userAgent     the {@code User-Agent} header, which identifies the caller's application
+     * @param clientIp  the caller address resolved by {@code ClientAddressResolver}, checked against the allowlist
+     * @param peerIp    the direct connection peer address, recorded next to the client address
+     * @param userAgent the {@code User-Agent} header, which identifies the caller's application
      */
     public record McpHttpRequest(String code, String body, String authorization, String origin,
-                                 String protocolVersion, String remoteAddress, String clientIp,
+                                 String protocolVersion, String clientIp, String peerIp,
                                  String userAgent) {
     }
 
@@ -99,8 +99,8 @@ public class McpEndpointService {
             return new McpEndpointResult(HttpStatus.SERVICE_UNAVAILABLE,
                 errorEnvelope(body, McpSchema.ErrorCodes.INTERNAL_ERROR, "Service is disabled"));
         }
-        // 3. Source-address allowlist, matched against the connection's peer address
-        if (!McpIpAllowlist.allows(McpIpAllowlist.entries(service.getIpAllowlist()), request.remoteAddress())) {
+        // 3. Source-address allowlist, matched against the resolved client address
+        if (!McpIpAllowlist.allows(McpIpAllowlist.entries(service.getIpAllowlist()), request.clientIp())) {
             return new McpEndpointResult(HttpStatus.FORBIDDEN,
                 errorEnvelope(body, McpSchema.ErrorCodes.INTERNAL_ERROR, "Client address is not allowed"));
         }
@@ -134,14 +134,14 @@ public class McpEndpointService {
                 RequestContext.markServiceKeyCall();
                 RequestContext.setClientCall(
                     new RequestContext.ClientCall(request.clientIp(), request.userAgent(), clientApp,
-                        service.getActiveVersionNumber()));
+                        service.getActiveVersionNumber(), request.peerIp()));
                 try {
                     resp = protocolHandler.handle(service, content, req);
                 } finally {
                     RequestContext.clear();
                 }
                 long duration = System.currentTimeMillis() - startTime;
-                recordUsage(service.getId(), req, resp, duration, request.clientIp(), clientApp);
+                recordUsage(service.getId(), req, resp, duration, request.clientIp(), request.peerIp(), clientApp);
                 return new McpEndpointResult(HttpStatus.OK, resp);
             }
             // notifications: accept without response (2025-11-25 allows; we have none to handle)
@@ -185,7 +185,7 @@ public class McpEndpointService {
     }
 
     private void recordUsage(String serviceId, McpSchema.JSONRPCRequest req, McpSchema.JSONRPCResponse resp,
-                             long durationMs, String clientIp, String clientApp) {
+                             long durationMs, String clientIp, String peerIp, String clientApp) {
         if (usageCollector == null || serviceId == null || req == null) {
             return;
         }
@@ -228,7 +228,7 @@ public class McpEndpointService {
             rowCount = extractEvidenceRowCount((Map<String, Object>) structuredMap);
         }
 
-        usageCollector.record(serviceId, method, toolName, null, null, clientIp, clientApp,
+        usageCollector.record(serviceId, method, toolName, null, null, clientIp, peerIp, clientApp,
             success, durationMs, errorMessage, requestParams, executedSql, metricCode, rowCount);
     }
 

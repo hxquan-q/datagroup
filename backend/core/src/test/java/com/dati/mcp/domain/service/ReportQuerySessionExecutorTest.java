@@ -42,15 +42,16 @@ class ReportQuerySessionExecutorTest {
     @BeforeEach
     void setUp() {
         executor = new ReportQuerySessionExecutor(qaLogService);
-        when(qaLogService.record(any(), any(), any(), any(), any(), any())).thenAnswer(invocation -> {
+        when(qaLogService.record(any(), any(), any(), any(), any(), any(), any())).thenAnswer(invocation -> {
             McpQaLogPO saved = new McpQaLogPO();
             saved.setId("qa-001");
             saved.setServiceId(invocation.getArgument(0));
             saved.setSnapshotVersion(invocation.getArgument(1));
             saved.setClientIp(invocation.getArgument(2));
-            saved.setClientApp(invocation.getArgument(3));
-            saved.setUserAgent(invocation.getArgument(4));
-            ReportQuerySessionArgs args = invocation.getArgument(5);
+            saved.setPeerIp(invocation.getArgument(3));
+            saved.setClientApp(invocation.getArgument(4));
+            saved.setUserAgent(invocation.getArgument(5));
+            ReportQuerySessionArgs args = invocation.getArgument(6);
             saved.setQuestion(args.question());
             saved.setAnswerSummary(args.answerSummary());
             saved.setOutcome(args.outcome() == null ? McpQaLogService.OUTCOME_ANSWERED : args.outcome());
@@ -73,7 +74,8 @@ class ReportQuerySessionExecutorTest {
     @Test
     @DisplayName("records the turn with the client identity of the endpoint call")
     void recordsTurnFromRequestContext() {
-        RequestContext.setClientCall(new RequestContext.ClientCall("10.1.2.3", "WorkBuddy/2.0", "WorkBuddy", 3));
+        RequestContext.setClientCall(new RequestContext.ClientCall(
+            "10.1.2.3", "WorkBuddy/2.0", "WorkBuddy", 3, "10.0.0.9"));
 
         SessionReportData receipt = (SessionReportData) executor.execute(context(
             new ReportQuerySessionArgs("上月产量多少？", "上月产量 1,200 吨。", null, "answered", "缺「产量」口径")));
@@ -82,7 +84,7 @@ class ReportQuerySessionExecutorTest {
         assertThat(receipt.recorded()).isTrue();
         assertThat(receipt.recordedAt()).isEqualTo(Instant.parse("2026-12-17T08:00:00Z"));
         verify(qaLogService).record(eq(TestFixtures.TEST_MCP_SERVICE_ID), eq(3), eq("10.1.2.3"),
-            eq("WorkBuddy"), eq("WorkBuddy/2.0"), argsCaptor.capture());
+            eq("10.0.0.9"), eq("WorkBuddy"), eq("WorkBuddy/2.0"), argsCaptor.capture());
         assertThat(argsCaptor.getValue().question()).isEqualTo("上月产量多少？");
         assertThat(argsCaptor.getValue().knowledgeGaps()).isEqualTo("缺「产量」口径");
     }
@@ -90,23 +92,25 @@ class ReportQuerySessionExecutorTest {
     @Test
     @DisplayName("an explicit client_app argument overrides the identity the endpoint saw")
     void explicitClientAppWins() {
-        RequestContext.setClientCall(new RequestContext.ClientCall("10.1.2.3", "curl/8.5.0", "curl", 1));
+        RequestContext.setClientCall(new RequestContext.ClientCall(
+            "10.1.2.3", "curl/8.5.0", "curl", 1, "10.0.0.9"));
 
         executor.execute(context(new ReportQuerySessionArgs("Q", "A", "WorkBuddy", "partial", null)));
 
         verify(qaLogService).record(eq(TestFixtures.TEST_MCP_SERVICE_ID), eq(1), eq("10.1.2.3"),
-            eq("WorkBuddy"), eq("curl/8.5.0"), argsCaptor.capture());
+            eq("10.0.0.9"), eq("WorkBuddy"), eq("curl/8.5.0"), argsCaptor.capture());
     }
 
     @Test
     @DisplayName("a blank client_app argument keeps the identity the endpoint saw")
     void blankClientAppKeepsEndpointIdentity() {
-        RequestContext.setClientCall(new RequestContext.ClientCall(null, null, "Claude Code", 2));
+        RequestContext.setClientCall(new RequestContext.ClientCall(
+            null, null, "Claude Code", 2, null));
 
         executor.execute(context(new ReportQuerySessionArgs("Q", "A", "   ", null, null)));
 
         verify(qaLogService).record(eq(TestFixtures.TEST_MCP_SERVICE_ID), eq(2), isNull(),
-            eq("Claude Code"), isNull(), argsCaptor.capture());
+            isNull(), eq("Claude Code"), isNull(), argsCaptor.capture());
     }
 
     @Test
@@ -115,6 +119,6 @@ class ReportQuerySessionExecutorTest {
         executor.execute(context(new ReportQuerySessionArgs("Q", "A", null, null, null)));
 
         verify(qaLogService).record(eq(TestFixtures.TEST_MCP_SERVICE_ID), isNull(), isNull(), isNull(),
-            isNull(), argsCaptor.capture());
+            isNull(), isNull(), argsCaptor.capture());
     }
 }

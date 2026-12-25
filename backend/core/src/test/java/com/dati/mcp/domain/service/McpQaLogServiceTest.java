@@ -53,7 +53,7 @@ class McpQaLogServiceTest {
 
     private McpQaLogPO saveAt(String serviceId, String clientApp, String question, String answer,
                               String outcome, String gaps, Instant createdAt) {
-        McpQaLogPO saved = service.record(serviceId, 1, "10.0.0.1", clientApp, "Agent/1.0",
+        McpQaLogPO saved = service.record(serviceId, 1, "10.0.0.1", "10.0.0.2", clientApp, "Agent/1.0",
             new ReportQuerySessionArgs(question, answer, clientApp, outcome, gaps));
         entityManager.createQuery("update McpQaLogPO l set l.createdAt = :ts where l.id = :id")
             .setParameter("ts", createdAt)
@@ -153,6 +153,7 @@ class McpQaLogServiceTest {
         expiredWithdrawn.setTriageStatus(McpQaTriageStatus.WITHDRAWN);
         qaLogDAO.saveAndFlush(expiredWithdrawn);
         McpQaLogPO recentOpen = saveAt(SERVICE_A, "Cursor", "fresh gap", "ans", "partial", "gap", recent);
+        assertThat(expiredOpen.getPeerIp()).isEqualTo("10.0.0.2");
         entityManager.clear();
 
         int deleted = service.cleanupExpiredData();
@@ -168,6 +169,7 @@ class McpQaLogServiceTest {
         assertThat(redacted.getQuestion()).isEqualTo(McpQaLogService.REDACTED_PLACEHOLDER);
         assertThat(redacted.getAnswerSummary()).isEqualTo(McpQaLogService.REDACTED_PLACEHOLDER);
         assertThat(redacted.getClientIp()).isNull();
+        assertThat(redacted.getPeerIp()).isNull();
         assertThat(redacted.getUserAgent()).isNull();
         assertThat(redacted.getKnowledgeGaps()).isNull();
     }

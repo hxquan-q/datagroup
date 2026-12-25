@@ -1,14 +1,17 @@
 package com.dati.config;
 
+import com.dati.base.ClientAddressResolver;
 import com.dati.config.Interceptor.AuthInterceptor;
 import com.dati.config.converter.McpProtocolMessageConverter;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.converter.HttpMessageConverter;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
 import java.util.List;
 
 @Configuration
+@Import(ClientAddressResolver.class)
 public class WebMvcConfig implements WebMvcConfigurer {
 
     private final AuthInterceptor authInterceptor;

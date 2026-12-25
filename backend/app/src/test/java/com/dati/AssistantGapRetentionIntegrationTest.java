@@ -73,6 +73,9 @@ class AssistantGapRetentionIntegrationTest {
         assertThat(redacted.getQuestion()).isEqualTo(McpQaLogService.REDACTED_PLACEHOLDER);
         assertThat(redacted.getAnswerSummary()).isEqualTo(McpQaLogService.REDACTED_PLACEHOLDER);
         assertThat(redacted.getKnowledgeGaps()).isNull();
+        assertThat(redacted.getClientIp()).isNull();
+        assertThat(redacted.getPeerIp()).isNull();
+        assertThat(redacted.getUserAgent()).isNull();
         assertThat(redacted.getTriageStatus()).isEqualTo(McpQaTriageStatus.OPEN);
         assertThat(redacted.getSourceCategory()).isEqualTo("QUERY_FAILED");
 

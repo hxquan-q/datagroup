@@ -51,8 +51,8 @@ public class McpAuditStore {
             insert into mcp_audit_log (id, trace_id, service_id, subject_id, principal_type, principal_id,
                 channel, snapshot_version, tool_name, generated_sql, duration_ms, scanned_rows, returned_rows,
                 truncated, cache_level, guardrail_status, guardrail_reason, status, error_code, created_at,
-                arguments, error_message)
-            values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                arguments, error_message, client_ip, peer_ip)
+            values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """, rows, rows.size(), (ps, row) -> {
                 ps.setString(1, normalize(row.id(), 36));
                 ps.setString(2, normalize(row.traceId(), 64));
@@ -76,6 +76,8 @@ public class McpAuditStore {
                 ps.setTimestamp(20, Timestamp.from(row.createdAt()));
                 ps.setString(21, normalize(row.arguments(), 8192));
                 ps.setString(22, normalize(row.errorMessage(), 1024));
+                ps.setString(23, normalize(row.clientIp(), 45));
+                ps.setString(24, normalize(row.peerIp(), 45));
             });
     }
 
@@ -126,7 +128,8 @@ public class McpAuditStore {
         var rows = jdbc.query("select *" + where + " order by created_at desc, id desc limit ? offset ?",
             (rs, n) -> new McpAuditEvent(rs.getString("id"), rs.getString("trace_id"), rs.getString("service_id"),
                 rs.getString("subject_id"), rs.getString("principal_type"), rs.getString("principal_id"),
-                rs.getString("channel"), rs.getObject("snapshot_version", Integer.class), rs.getString("tool_name"),
+                rs.getString("client_ip"), rs.getString("peer_ip"), rs.getString("channel"),
+                rs.getObject("snapshot_version", Integer.class), rs.getString("tool_name"),
                 rs.getString("arguments"), rs.getString("generated_sql"), rs.getLong("duration_ms"),
                 rs.getObject("scanned_rows", Long.class), rs.getObject("returned_rows", Long.class),
                 rs.getBoolean("truncated"), rs.getString("cache_level"), rs.getString("guardrail_status"),

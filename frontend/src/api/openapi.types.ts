@@ -4297,6 +4297,8 @@ export interface components {
             subject_id?: string;
             principal_type?: string;
             principal_id?: string;
+            client_ip?: string;
+            peer_ip?: string;
             channel?: string;
             /** Format: int32 */
             snapshot_version?: number;

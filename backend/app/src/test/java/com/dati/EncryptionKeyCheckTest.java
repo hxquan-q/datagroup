@@ -106,7 +106,7 @@ class EncryptionKeyCheckTest {
             stop(process);
         }
 
-        assertThat(versions(url)).contains("11", "14", "15", "16", "17").endsWith("17");
+        assertThat(versions(url)).contains("11", "14", "15", "16", "17", "18").endsWith("18");
     }
 
     @Test
@@ -123,7 +123,7 @@ class EncryptionKeyCheckTest {
         }
 
         assertThat(versions(url)).containsExactly(
-            "1", "2", "3", "4", "5", "6", "7", "8", "9", "11", "12", "13", "14", "15", "16", "17");
+            "1", "2", "3", "4", "5", "6", "7", "8", "9", "11", "12", "13", "14", "15", "16", "17", "18");
     }
 
     @Test

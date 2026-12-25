@@ -53,7 +53,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @Import({McpEndpointService.class, McpActiveSnapshotCache.class, McpClientRegistry.class})
 @ActiveProfiles("test")
 @AutoConfigureMockMvc(addFilters = false)
-@TestPropertySource(properties = "dati.mcp.allowed-origins=https://trusted.example.com")
+@TestPropertySource(properties = {
+    "dati.mcp.allowed-origins=https://trusted.example.com",
+    "dati.network.trusted-proxies=192.0.2.10"
+})
 @DisplayName("McpEndpointController integration tests")
 class McpEndpointControllerTest {
 
@@ -405,13 +408,13 @@ class McpEndpointControllerTest {
         when(protocolHandler.handle(any(), any(), any())).thenReturn(
             McpSchema.JSONRPCResponse.result(1, java.util.Map.of("content", java.util.List.of())));
 
-        mockMvc.perform(post("/test-mcp-service/mcp")
+        mockMvc.perform(from(post("/test-mcp-service/mcp")
                 .header("MCP-Protocol-Version", "2025-11-25")
                 .header("Authorization", SERVICE_AUTH)
-                .header("X-Forwarded-For", "192.168.1.100")
                 .header("User-Agent", "claude-cli/1.4.2")
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"execute_sql\",\"arguments\":{}}}"))
+                .content("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"execute_sql\",\"arguments\":{}}}"),
+            "192.168.1.100"))
             .andExpect(status().isOk());
 
         verify(usageCollector).record(
@@ -420,6 +423,7 @@ class McpEndpointControllerTest {
             eq("execute_sql"),
             isNull(),
             isNull(),
+            eq("192.168.1.100"),
             eq("192.168.1.100"),
             eq("claude-cli/1.4.2"),
             eq(true),
@@ -438,12 +442,12 @@ class McpEndpointControllerTest {
         when(protocolHandler.handle(any(), any(), any())).thenReturn(
             McpSchema.JSONRPCResponse.result(1, java.util.Map.of("content", java.util.List.of())));
 
-        mockMvc.perform(post("/test-mcp-service/mcp")
+        mockMvc.perform(from(post("/test-mcp-service/mcp")
                 .header("MCP-Protocol-Version", "2025-11-25")
                 .header("Authorization", SERVICE_AUTH)
-                .header("X-Forwarded-For", "192.168.1.100")
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"execute_sql\",\"arguments\":{}}}"))
+                .content("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"execute_sql\",\"arguments\":{}}}"),
+            "192.168.1.100"))
             .andExpect(status().isOk());
 
         verify(usageCollector).record(
@@ -452,6 +456,7 @@ class McpEndpointControllerTest {
             eq("execute_sql"),
             isNull(),
             isNull(),
+            eq("192.168.1.100"),
             eq("192.168.1.100"),
             isNull(),
             eq(true),
@@ -470,23 +475,23 @@ class McpEndpointControllerTest {
         when(protocolHandler.handle(any(), any(), any())).thenReturn(
             McpSchema.JSONRPCResponse.result(1, java.util.Map.of("content", java.util.List.of())));
 
-        mockMvc.perform(post("/test-mcp-service/mcp")
+        mockMvc.perform(from(post("/test-mcp-service/mcp")
                 .header("Authorization", SERVICE_AUTH)
-                .header("X-Forwarded-For", "192.168.1.100")
                 .header("User-Agent", "curl/8.5.0")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
                     {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"clientInfo":{"name":"WorkBuddy","version":"2.0"}}}
-                    """))
+                    """),
+            "192.168.1.100"))
             .andExpect(status().isOk());
 
-        mockMvc.perform(post("/test-mcp-service/mcp")
+        mockMvc.perform(from(post("/test-mcp-service/mcp")
                 .header("MCP-Protocol-Version", "2025-11-25")
                 .header("Authorization", SERVICE_AUTH)
-                .header("X-Forwarded-For", "192.168.1.100")
                 .header("User-Agent", "curl/8.5.0")
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"execute_sql\",\"arguments\":{}}}"))
+                .content("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"execute_sql\",\"arguments\":{}}}"),
+            "192.168.1.100"))
             .andExpect(status().isOk());
 
         verify(usageCollector).record(
@@ -495,6 +500,7 @@ class McpEndpointControllerTest {
             eq("execute_sql"),
             isNull(),
             isNull(),
+            eq("192.168.1.100"),
             eq("192.168.1.100"),
             eq("WorkBuddy"),
             eq(true),
@@ -505,5 +511,53 @@ class McpEndpointControllerTest {
             isNull(),
             isNull()
         );
+    }
+
+    @Test
+    @DisplayName("a registered proxy's forwarded client address is recorded next to the proxy address")
+    void trustedProxyRecordsClientAndPeerAddresses() throws Exception {
+        when(protocolHandler.handle(any(), any(), any())).thenReturn(
+            McpSchema.JSONRPCResponse.result(1, java.util.Map.of("content", java.util.List.of())));
+
+        mockMvc.perform(from(post("/test-mcp-service/mcp")
+                .header("MCP-Protocol-Version", "2025-11-25")
+                .header("Authorization", SERVICE_AUTH)
+                .header("X-Forwarded-For", "198.51.100.7")
+                .header("User-Agent", "claude-cli/1.4.2")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"execute_sql\",\"arguments\":{}}}"),
+            "192.0.2.10"))
+            .andExpect(status().isOk());
+
+        verify(usageCollector).record(
+            eq(service.getId()),
+            eq("tools/call"),
+            eq("execute_sql"),
+            isNull(),
+            isNull(),
+            eq("198.51.100.7"),
+            eq("192.0.2.10"),
+            eq("claude-cli/1.4.2"),
+            eq(true),
+            anyLong(),
+            isNull(),
+            isNull(),
+            isNull(),
+            isNull(),
+            isNull()
+        );
+    }
+
+    @Test
+    @DisplayName("IP allowlist matches the client address resolved through a registered proxy")
+    void allowlistUsesResolvedClientAddressBehindTrustedProxy() throws Exception {
+        service.setIpAllowlist("198.51.100.0/24");
+
+        mockMvc.perform(from(toolsList("test-mcp-service").header("Authorization", SERVICE_AUTH)
+                .header("X-Forwarded-For", "198.51.100.7"), "192.0.2.10"))
+            .andExpect(status().isOk());
+        mockMvc.perform(from(toolsList("test-mcp-service").header("Authorization", SERVICE_AUTH)
+                .header("X-Forwarded-For", "203.0.113.7"), "192.0.2.10"))
+            .andExpect(status().isForbidden());
     }
 }

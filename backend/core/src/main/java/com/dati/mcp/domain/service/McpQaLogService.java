@@ -59,8 +59,8 @@ public class McpQaLogService {
      * Writes one turn reported by report_query_session. Normal answered turns without semantic gaps start as
      * {@link McpQaTriageStatus#NONE}; turns with non-blank gaps or non-answered outcomes enter {@link McpQaTriageStatus#OPEN}.
      */
-    public McpQaLogPO record(String serviceId, Integer snapshotVersion, String clientIp, String clientApp,
-                             String userAgent, ReportQuerySessionArgs args) {
+    public McpQaLogPO record(String serviceId, Integer snapshotVersion, String clientIp, String peerIp,
+                             String clientApp, String userAgent, ReportQuerySessionArgs args) {
         String outcome = blankToNull(args.outcome());
         String resolvedOutcome = outcome == null ? OUTCOME_ANSWERED : outcome;
         String gaps = blankToNull(truncate(args.knowledgeGaps(), GAPS_LIMIT));
@@ -68,6 +68,7 @@ public class McpQaLogService {
         po.setServiceId(serviceId);
         po.setSnapshotVersion(snapshotVersion);
         po.setClientIp(truncate(clientIp, 45));
+        po.setPeerIp(truncate(peerIp, 45));
         po.setClientApp(truncate(clientApp, CLIENT_APP_LIMIT));
         po.setUserAgent(truncate(userAgent, USER_AGENT_LIMIT));
         po.setQuestion(truncate(args.question(), QUESTION_LIMIT));
@@ -137,6 +138,10 @@ public class McpQaLogService {
                 }
                 if (row.getClientIp() != null) {
                     row.setClientIp(null);
+                    changed = true;
+                }
+                if (row.getPeerIp() != null) {
+                    row.setPeerIp(null);
                     changed = true;
                 }
                 if (row.getUserAgent() != null) {

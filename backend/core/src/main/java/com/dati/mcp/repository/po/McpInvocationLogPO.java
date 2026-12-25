@@ -51,7 +51,7 @@ public class McpInvocationLogPO implements Serializable {
     @Column(name = "method", length = 32, nullable = false)
     private String method;
 
-    @Column(name = "tool_name", length = 64)
+    @Column(name = "tool_name", length = 128)
     private String toolName;
 
     @Column(name = "caller_id", length = 64)
@@ -63,9 +63,17 @@ public class McpInvocationLogPO implements Serializable {
     @Column(name = "client_ip", length = 45)
     private String clientIp;
 
+    /** Address of the connection peer; differs from clientIp when a registered proxy forwarded the call. */
+    @Column(name = "peer_ip", length = 45)
+    private String peerIp;
+
     /** Application the caller identified itself as, when the endpoint could tell. */
     @Column(name = "client_app", length = 128)
     private String clientApp;
+
+    /** Version the calling application reported during the initialize handshake; null when unknown. */
+    @Column(name = "client_version", length = 64)
+    private String clientVersion;
 
     @Column(name = "success", nullable = false)
     private Boolean success;

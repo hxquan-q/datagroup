@@ -24,6 +24,13 @@
 - 需要按人区分数据时，改由登录后的入口（问数、调试台、工具测试）调用，或把「谁」做成工具的必填参数，见 `examples/family-finance`、`examples/couple-journal`。
 - 审计日志中 MCP 端点调用的 `principal_type` 为 `SERVICE_KEY`，`principal_id` 为服务 id。
 
+### 来源地址与反向代理（破坏性变更）
+
+- `server.forward-headers-strategy` 固定为 `none`：通过环境变量设置 `SERVER_FORWARD_HEADERS_STRATEGY`（值为 `native` 或 `framework`）时应用拒绝启动并提示改用新配置。
+- 新增 `DATI_TRUSTED_PROXIES`（逗号分隔 IP 或 CIDR，默认空）。只有直连地址在名单内时，应用才从右往左读取 `X-Forwarded-For`（多个同名请求头先合并）中第一个不在名单内的地址作为客户端地址；未登记代理或名单值非法时按直连地址处理。`X-Forwarded-For` 由客户端填写，未登记代理时伪造它不影响日志、审计和 IP 白名单。
+- MCP 来源 IP 白名单改为比对解析后的客户端地址。经反向代理部署且配置了白名单的环境，必须把代理地址（或网段）填入 `DATI_TRUSTED_PROXIES`，否则白名单看到的是代理地址并拒绝全部请求；同时应把应用端口限制为本机可连（例如 `XIAOAI_PORT=127.0.0.1:8085`），并让代理用 `$remote_addr` 覆盖 `X-Forwarded-For`。
+- 调用日志、问答日志和 MCP 审计日志新增连接对端地址 `peer_ip`；`mcp_audit_log` 同时保存解析后的客户端地址 `client_ip`。`GET /v1/mcp-services/{id}/audit-logs` 的响应新增可选字段 `client_ip`、`peer_ip`（`McpAuditEvent`）。问答日志到期脱敏时同时清空 `peer_ip`。
+
 ### REST API（/v1）
 
 - 新增 `GET /v1/mcp-services/{id}/access`、`POST /v1/mcp-services/{id}/access/key/rotate`、`PUT /v1/mcp-services/{id}/access/policy`，均要求服务的编辑权限。`McpServiceVO` 不含密钥。
@@ -33,7 +40,7 @@
 
 - V14：`mcp_service` 加 `access_key`（加密存储）、`access_key_rotated_at`、`access_key_rotated_by`、`ip_allowlist`、`call_timeout_seconds` 五列。
 - V15（Java 迁移）：为已有服务生成并加密写入密钥。
-- 经反向代理访问时，IP 白名单需要设置 `SERVER_FORWARD_HEADERS_STRATEGY=native` 才能拿到真实客户端地址。
+- V18：`mcp_invocation_log`、`mcp_qa_log` 加 `peer_ip`、`client_version`；`mcp_audit_log` 加 `client_ip`、`peer_ip`；`mcp_invocation_log.tool_name` 与 `mcp_usage_daily_stat.tool_name` 由 `varchar(64)` 加宽到 `varchar(128)`。
 
 ## v0.13.0 → v0.14.0
 

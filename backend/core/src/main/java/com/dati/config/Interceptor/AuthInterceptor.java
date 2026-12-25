@@ -2,6 +2,7 @@ package com.dati.config.Interceptor;
 
 import com.dati.auth.authentication.User;
 import com.dati.auth.domain.service.AuthenticationService;
+import com.dati.base.ClientAddressResolver;
 import com.dati.base.RequestContext;
 import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
@@ -21,9 +22,12 @@ public class AuthInterceptor implements AsyncHandlerInterceptor {
     private static final String BEARER_CHALLENGE = "Bearer";
 
     private final AuthenticationService authenticationService;
+    private final ClientAddressResolver clientAddressResolver;
 
-    public AuthInterceptor(@Autowired(required = false) AuthenticationService authenticationService) {
+    public AuthInterceptor(@Autowired(required = false) AuthenticationService authenticationService,
+                           ClientAddressResolver clientAddressResolver) {
         this.authenticationService = authenticationService;
+        this.clientAddressResolver = clientAddressResolver;
     }
 
     /**
@@ -38,6 +42,9 @@ public class AuthInterceptor implements AsyncHandlerInterceptor {
         Optional<User> user = authenticationService.authenticate(request);
         if (user.isPresent()) {
             RequestContext.setUser(user.get());
+            ClientAddressResolver.ClientAddress address = clientAddressResolver.resolve(request);
+            RequestContext.setClientCall(new RequestContext.ClientCall(address.clientIp(),
+                request.getHeader(HttpHeaders.USER_AGENT), null, null, address.peerIp()));
             return true;
         }
         response.setHeader(HttpHeaders.WWW_AUTHENTICATE, BEARER_CHALLENGE);

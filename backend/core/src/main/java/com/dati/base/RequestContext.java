@@ -48,11 +48,13 @@ public class RequestContext {
     }
 
     /**
-     * Identity of the caller of one MCP endpoint call: its address, its {@code User-Agent} header, the application
-     * name recognized for it, and the published snapshot version serving the call. Tools that record the turn read it
-     * from here; each value is optional.
+     * Identity of the caller of one request: its resolved client address, its {@code User-Agent} header, the
+     * application name recognized for it, the published snapshot version serving the call, and the direct
+     * connection peer address. Tools that record the turn or an audit entry read it from here; each value is
+     * optional.
      */
-    public record ClientCall(String clientIp, String userAgent, String clientApp, Integer snapshotVersion) {
+    public record ClientCall(String clientIp, String userAgent, String clientApp, Integer snapshotVersion,
+                             String peerIp) {
     }
 
     public static void setClientCall(ClientCall clientCall) {

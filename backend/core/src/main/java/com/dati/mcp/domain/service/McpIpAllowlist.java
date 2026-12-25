@@ -46,6 +46,11 @@ public final class McpIpAllowlist {
         return Arrays.stream(stored.split("\n")).map(String::strip).filter(line -> !line.isEmpty()).toList();
     }
 
+    /** Whether {@code address} is an IPv4 or IPv6 literal. Host names are never resolved. */
+    public static boolean isAddress(String address) {
+        return address != null && literal(address) != null;
+    }
+
     /** Whether {@code address} falls in any entry. An empty allowlist allows every address. */
     public static boolean allows(List<String> entries, String address) {
         if (entries.isEmpty()) {

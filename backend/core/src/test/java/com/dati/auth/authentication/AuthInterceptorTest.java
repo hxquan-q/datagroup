@@ -1,6 +1,7 @@
 package com.dati.auth.authentication;
 
 import com.dati.auth.domain.service.AuthenticationService;
+import com.dati.base.ClientAddressResolver;
 import com.dati.base.RequestContext;
 import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
@@ -12,6 +13,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpHeaders;
+import org.springframework.mock.env.MockEnvironment;
 
 import java.util.Optional;
 
@@ -25,12 +27,14 @@ class AuthInterceptorTest {
     private HttpServletRequest request;
     private HttpServletResponse response;
     private AuthenticationService authenticationService;
+    private ClientAddressResolver clientAddressResolver;
 
     @BeforeEach
     void setUp() {
         request = mock(HttpServletRequest.class);
         response = mock(HttpServletResponse.class);
         authenticationService = mock(AuthenticationService.class);
+        clientAddressResolver = new ClientAddressResolver(new MockEnvironment());
     }
 
     @AfterEach
@@ -45,13 +49,17 @@ class AuthInterceptorTest {
         user.setId("1");
         user.setName("alice");
         when(authenticationService.authenticate(request)).thenReturn(Optional.of(user));
+        when(request.getRemoteAddr()).thenReturn("10.20.30.40");
+        when(request.getHeader(HttpHeaders.USER_AGENT)).thenReturn("TestClient/1.0");
 
-        AuthInterceptor interceptor = new AuthInterceptor(authenticationService);
+        AuthInterceptor interceptor = new AuthInterceptor(authenticationService, clientAddressResolver);
         boolean result = interceptor.preHandle(request, response, new Object());
 
         assertThat(result).isTrue();
         verify(response, never()).setStatus(anyInt());
         assertThat(RequestContext.getUser()).isEqualTo(user);
+        assertThat(RequestContext.clientCall()).isEqualTo(
+            new RequestContext.ClientCall("10.20.30.40", "TestClient/1.0", null, null, "10.20.30.40"));
     }
 
     @Test
@@ -60,7 +68,7 @@ class AuthInterceptorTest {
         when(request.getHeader(HttpHeaders.AUTHORIZATION)).thenReturn("Bearer not.a.jwt");
         when(authenticationService.authenticate(request)).thenReturn(Optional.empty());
 
-        AuthInterceptor interceptor = new AuthInterceptor(authenticationService);
+        AuthInterceptor interceptor = new AuthInterceptor(authenticationService, clientAddressResolver);
 
         assertThatThrownBy(() -> interceptor.preHandle(request, response, new Object()))
                 .isInstanceOf(DatiException.class)
@@ -75,7 +83,7 @@ class AuthInterceptorTest {
         when(request.getHeader(HttpHeaders.AUTHORIZATION)).thenReturn(null);
         when(authenticationService.authenticate(request)).thenReturn(Optional.empty());
 
-        AuthInterceptor interceptor = new AuthInterceptor(authenticationService);
+        AuthInterceptor interceptor = new AuthInterceptor(authenticationService, clientAddressResolver);
 
         assertThatThrownBy(() -> interceptor.preHandle(request, response, new Object()))
                 .isInstanceOf(DatiException.class)
@@ -86,7 +94,7 @@ class AuthInterceptorTest {
     @Test
     @DisplayName("Should bypass all checks when authenticationService is null (e.g. @WebMvcTest)")
     void serviceIsNull_shouldBypass() {
-        AuthInterceptor interceptor = new AuthInterceptor(null);
+        AuthInterceptor interceptor = new AuthInterceptor(null, clientAddressResolver);
         boolean result = interceptor.preHandle(request, response, new Object());
 
         assertThat(result).isTrue();

@@ -170,6 +170,8 @@ public class McpAuditTrail {
         private final String channel;
         private final String principalType;
         private final String principalId;
+        private final String clientIp;
+        private final String peerIp;
         private String subjectId;
         private String name;
         private String sql;
@@ -193,6 +195,9 @@ public class McpAuditTrail {
             // Without a user the call came through the published endpoint with the service's access key.
             principalType = user == null ? "SERVICE_KEY" : user.getApiKeyId() == null ? "USER_JWT" : "API_KEY";
             principalId = user == null ? serviceId : user.getApiKeyId() == null ? user.getId() : user.getApiKeyId();
+            var clientCall = RequestContext.clientCall();
+            clientIp = clientCall == null ? null : clientCall.clientIp();
+            peerIp = clientCall == null ? null : clientCall.peerIp();
         }
 
         public void tool(String name) {
@@ -309,9 +314,10 @@ public class McpAuditTrail {
                 return;
             }
             String id = UUID.randomUUID().toString();
-            queue.add(new McpAuditEvent(id, id, serviceId, subjectId, principalType, principalId, channel, version,
-                name, arguments, sql, TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start), null, returned,
-                truncated, cache, guardrail, reason, error == null ? "SUCCESS" : "ERROR", error, message, startedAt));
+            queue.add(new McpAuditEvent(id, id, serviceId, subjectId, principalType, principalId, clientIp, peerIp,
+                channel, version, name, arguments, sql, TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start),
+                null, returned, truncated, cache, guardrail, reason, error == null ? "SUCCESS" : "ERROR", error,
+                message, startedAt));
         }
     }
 }

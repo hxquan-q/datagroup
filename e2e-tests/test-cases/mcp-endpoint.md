@@ -301,7 +301,7 @@
 3. **重置**：`POST /v1/mcp-services/{id}/access/key/rotate` → 返回新 `access_key`；旧密钥调用端点立即 **401**，新密钥 **200**
 4. **IP 白名单**：`PUT /v1/mcp-services/{id}/access/policy`，body `{"ip_allowlist":[" 10.0.0.0/8 ","","192.168.1.7"],"call_timeout_seconds":30}` → 返回 `ip_allowlist`=`["10.0.0.0/8","192.168.1.7"]`
    - 从不在白名单的地址调用端点 → **403** + JSON-RPC error `Client address is not allowed`
-   - 伪造 `X-Forwarded-For: 10.0.0.1` 不能绕过（白名单比对连接对端地址；反向代理部署需设置 `SERVER_FORWARD_HEADERS_STRATEGY=native`，见 `docs/deployment_zh.md`）
+   - 伪造 `X-Forwarded-For: 10.0.0.1` 不能绕过（未登记代理时白名单比对连接对端地址；反向代理部署需设置 `DATI_TRUSTED_PROXIES`，见 `docs/deployment_zh.md`）
    - 从白名单内地址调用 → **200**
 5. **校验**：条目 `10.0.0.0/33` 或主机名 → **400** `MS028`；`call_timeout_seconds` 为 0 或 601 → **400** `MS029`；缺 `ip_allowlist` → **400**
 6. **清空**：`{"ip_allowlist":[],"call_timeout_seconds":null}` → 任意地址恢复 **200**
