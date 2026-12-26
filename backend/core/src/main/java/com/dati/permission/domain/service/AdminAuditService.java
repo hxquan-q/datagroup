@@ -2,6 +2,7 @@ package com.dati.permission.domain.service;
 
 import com.dati.auth.authentication.User;
 import com.dati.base.RequestContext;
+import com.dati.common.ColumnText;
 import com.dati.common.JsonUtils;
 import com.dati.permission.domain.model.AdminAuditLog;
 import com.dati.permission.domain.model.AuditAction;
@@ -68,15 +69,15 @@ public class AdminAuditService {
                       AuditAction action, Object oldValue, Object newValue) {
         AdminAuditLog log = new AdminAuditLog();
         log.setTargetType(targetType);
-        log.setTargetId(fit(targetId, TARGET_ID_WIDTH));
-        log.setTargetKey(fit(targetKey, TARGET_KEY_WIDTH));
+        log.setTargetId(ColumnText.fit(targetId, TARGET_ID_WIDTH));
+        log.setTargetKey(ColumnText.fit(targetKey, TARGET_KEY_WIDTH));
         log.setAction(action);
         log.setOldValue(oldValue == null ? null : JsonUtils.toJson(oldValue));
         log.setNewValue(newValue == null ? null : JsonUtils.toJson(newValue));
         User operator = RequestContext.getUser();
         if (operator != null) {
-            log.setOperatorId(fit(operator.getId(), OPERATOR_ID_WIDTH));
-            log.setOperatorName(fit(operator.getName(), OPERATOR_NAME_WIDTH));
+            log.setOperatorId(ColumnText.fit(operator.getId(), OPERATOR_ID_WIDTH));
+            log.setOperatorName(ColumnText.fit(operator.getName(), OPERATOR_NAME_WIDTH));
         }
         RequestContext.ClientCall clientCall = RequestContext.clientCall();
         if (clientCall != null) {
@@ -84,26 +85,5 @@ public class AdminAuditService {
             log.setPeerIp(clientCall.peerIp());
         }
         auditLogDAO.save(AdminAuditLogMapper.toPO(log));
-    }
-
-    /** Fits text to a column width: drops NUL and unpaired surrogates, then truncates without splitting a code point. */
-    private static String fit(String value, int limit) {
-        if (value == null) {
-            return null;
-        }
-        StringBuilder fitted = new StringBuilder(Math.min(value.length(), limit));
-        for (int offset = 0; offset < value.length() && fitted.length() < limit;) {
-            int codePoint = value.codePointAt(offset);
-            int chars = Character.charCount(codePoint);
-            offset += chars;
-            if (codePoint == 0 || (codePoint >= Character.MIN_SURROGATE && codePoint <= Character.MAX_SURROGATE)) {
-                continue;
-            }
-            if (fitted.length() + chars > limit) {
-                break;
-            }
-            fitted.appendCodePoint(codePoint);
-        }
-        return fitted.toString();
     }
 }

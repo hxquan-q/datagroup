@@ -1,10 +1,15 @@
 package com.dati.datasource.domain.service;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import com.dati.TestFixtures;
 import com.dati.auth.authentication.User;
 import com.dati.base.RequestContext;
 import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
+import com.dati.common.ColumnText;
 import com.dati.datasource.domain.model.DataSource;
 import com.dati.datasource.repository.dao.DataSourceDAO;
 import com.dati.datasource.repository.dao.TableInfoDAO;
@@ -31,6 +36,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
@@ -301,6 +307,7 @@ class DataSourceServiceTest {
         // then
         assertThat(result.getContent()).hasSize(1);
         assertThat(result.getContent().getFirst().getId()).isEqualTo(TestFixtures.TEST_DATASOURCE_ID);
+        verify(permissionService).requireAdmin();
         verify(dataSourceDAO).findAll(pageable);
     }
 
@@ -317,6 +324,7 @@ class DataSourceServiceTest {
 
         // then
         assertThat(result.getContent()).hasSize(1);
+        verify(permissionService).requireAdmin();
         verify(dataSourceDAO).findAllByNameContainingOrId("test", pageable);
     }
 
@@ -329,6 +337,20 @@ class DataSourceServiceTest {
                 () -> dataSourceService.listDataSources("test", PageRequest.of(0, 10)));
 
         assertThat(ex.getCode()).isEqualTo(ErrorCode.PERMISSION_DENIED);
+        verify(permissionService).requireAdmin();
+        verifyNoInteractions(dataSourceDAO);
+    }
+
+    @Test
+    @DisplayName("Paged query data sources without keyword - non-admin is rejected before reading the DAO")
+    void listDataSources_withoutKeyword_requiresAdmin() {
+        doThrow(new DatiException(ErrorCode.PERMISSION_DENIED)).when(permissionService).requireAdmin();
+
+        DatiException ex = assertThrows(DatiException.class,
+                () -> dataSourceService.listDataSources(null, PageRequest.of(0, 10)));
+
+        assertThat(ex.getCode()).isEqualTo(ErrorCode.PERMISSION_DENIED);
+        verify(permissionService).requireAdmin();
         verifyNoInteractions(dataSourceDAO);
     }
 
@@ -578,6 +600,55 @@ class DataSourceServiceTest {
                 assertThat(((DatiException) error).getCode()).isEqualTo(ErrorCode.DS_CONNECT_REFUSED);
                 assertThat(error.getSuppressed()).containsExactly(auditFailure);
             });
+    }
+
+    @Test
+    @DisplayName("Test connection - audit failure log strips control characters and truncates the request identifier")
+    void testConnection_sanitizesExistingIdInAuditFailureLog() throws SQLException {
+        when(jdbcMetaService.resolveCurrentSchema(any(JdbcConnector.class), eq(DbType.MYSQL)))
+            .thenThrow(new SQLException("Connection refused", "08001"));
+        IllegalStateException auditFailure = new IllegalStateException("audit storage unavailable");
+        doThrow(auditFailure).when(adminAuditService).recordInNewTransaction(
+            any(), any(), any(), any(), any(), any());
+        String forged = "safe\nforged-prefix\u0000" + "x".repeat(80) + "\r";
+        String expectedId = ColumnText.fitWithoutControls(forged, 64);
+        Logger logger = (Logger) LoggerFactory.getLogger(DataSourceService.class);
+        Level previous = logger.getLevel();
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+        logger.setLevel(Level.ERROR);
+        try {
+            assertThatThrownBy(() -> dataSourceService.testConnection(testDataSource, forged))
+                .isInstanceOf(DatiException.class)
+                .satisfies(error -> assertThat(((DatiException) error).getCode())
+                    .isEqualTo(ErrorCode.DS_CONNECT_REFUSED));
+        } finally {
+            logger.detachAppender(appender);
+            logger.setLevel(previous);
+            appender.stop();
+        }
+
+        assertThat(appender.list).anySatisfy(event -> assertThat(event.getFormattedMessage())
+            .contains("Failed to record TEST_CONNECTION audit for data source " + expectedId)
+            .doesNotContain("\n", "\r", "\u0000"));
+    }
+
+    @Test
+    @DisplayName("Test connection - audit name lookup failure does not hide the probe result")
+    void testConnection_probesWhenAuditNameLookupFails() throws SQLException {
+        testDataSource.setName(null);
+        when(dataSourceDAO.findById(TestFixtures.TEST_DATASOURCE_ID))
+            .thenThrow(new RuntimeException("metadata storage unavailable"));
+        when(jdbcMetaService.resolveCurrentSchema(any(JdbcConnector.class), eq(DbType.MYSQL)))
+            .thenReturn("test_db");
+
+        boolean result = dataSourceService.testConnection(testDataSource, TestFixtures.TEST_DATASOURCE_ID);
+
+        assertThat(result).isTrue();
+        verify(jdbcMetaService).resolveCurrentSchema(any(JdbcConnector.class), eq(DbType.MYSQL));
+        verify(adminAuditService).recordInNewTransaction(AuditTargetType.DATA_SOURCE,
+            TestFixtures.TEST_DATASOURCE_ID, null, AuditAction.TEST_CONNECTION, null, Map.of("success", true));
     }
 
     @Test

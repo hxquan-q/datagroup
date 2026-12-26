@@ -41,6 +41,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -154,6 +155,24 @@ class RowPolicyServiceTest {
 
         assertThat(service.hasEnabledPolicy("ds-1", null, "orders")).isFalse();
         verifyNoInteractions(policyDAO);
+    }
+
+    @Test
+    @DisplayName("batch policy lookup reads enabled policies once and matches tables case-insensitively")
+    void tableIdsWithEnabledPolicyBatchesPolicyQuery() {
+        when(policyDAO.findByDataSourceIdAndEnabledTrue("ds-1"))
+                .thenReturn(List.of(policy("p1", "Sales", "Orders", "1 = 1", true)));
+        when(dataSourceDAO.findById("ds-1")).thenReturn(Optional.of(dataSource(DbType.MYSQL, "sales")));
+        TableInfoPO explicit = table("t1", "sales", "orders");
+        TableInfoPO defaulted = table("t2", null, "orders");
+        TableInfoPO unprotected = table("t3", "sales", "customers");
+
+        Set<String> result = service.tableIdsWithEnabledPolicy("ds-1",
+                List.of(explicit, defaulted, unprotected));
+
+        assertThat(result).containsExactlyInAnyOrder("t1", "t2");
+        verify(policyDAO, times(1)).findByDataSourceIdAndEnabledTrue("ds-1");
+        verify(policyDAO, never()).findByDataSourceId("ds-1");
     }
 
     @Test

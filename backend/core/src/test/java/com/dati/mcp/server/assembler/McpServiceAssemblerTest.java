@@ -22,6 +22,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -92,6 +94,7 @@ class McpServiceAssemblerTest {
 
         assertThat(vos).extracting(com.dati.mcp.server.pojo.McpServiceSnapshotVO::getPublisherName)
             .containsExactly("Alice", "Bob", "Alice");
+        verify(userService, times(1)).getUserMap(any());
     }
 
     private static com.dati.mcp.domain.model.McpServiceSnapshot snapshot(String id, String createdBy, String updatedBy) {

@@ -5,6 +5,7 @@ import com.dati.auth.domain.model.UserStatus;
 import com.dati.auth.repository.dao.UserRepository;
 import com.dati.auth.repository.mapper.UserMapper;
 import com.dati.auth.server.pojo.UserBriefVO;
+import com.dati.common.LikePattern;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
@@ -42,7 +43,7 @@ public class UserService {
         if (keyword == null || keyword.isBlank()) {
             return List.of();
         }
-        return userRepository.searchByStatusAndKeyword(UserStatus.ACTIVE, escapeLike(keyword))
+        return userRepository.searchByStatusAndKeyword(UserStatus.ACTIVE, LikePattern.escape(keyword))
                 .stream()
                 .map(po -> {
                     UserBriefVO vo = new UserBriefVO();
@@ -52,12 +53,6 @@ public class UserService {
                     return vo;
                 })
                 .toList();
-    }
-
-    private static String escapeLike(String value) {
-        return value.replace("!", "!!")
-                .replace("%", "!%")
-                .replace("_", "!_");
     }
 
 }

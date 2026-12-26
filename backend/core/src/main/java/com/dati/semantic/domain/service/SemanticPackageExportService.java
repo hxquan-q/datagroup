@@ -165,16 +165,18 @@ public class SemanticPackageExportService {
                 .collect(Collectors.groupingBy(ColumnInfoPO::getTableId));
         Map<String, List<ColumnValuePO>> valuesByColumn = values.findByDataSourceId(dataSourceId).stream()
             .collect(Collectors.groupingBy(ColumnValuePO::getColumnId));
+        Set<String> protectedTableIds = rowPolicies.tableIdsWithEnabledPolicy(dataSourceId, tableList);
         return tableList.stream()
             .sorted(Comparator.comparing(TableInfoPO::getSchema, TEXT).thenComparing(TableInfoPO::getName, TEXT))
-            .map(table -> exportTable(dataSourceId, table, columnsByTable, valuesByColumn))
+            .map(table -> exportTable(table, columnsByTable, valuesByColumn,
+                protectedTableIds.contains(table.getId())))
             .toList();
     }
 
-    private TableEntry exportTable(String dataSourceId, TableInfoPO table,
+    private TableEntry exportTable(TableInfoPO table,
                                    Map<String, List<ColumnInfoPO>> columnsByTable,
-                                   Map<String, List<ColumnValuePO>> valuesByColumn) {
-        boolean policyProtected = rowPolicies.hasEnabledPolicy(dataSourceId, table.getSchema(), table.getName());
+                                   Map<String, List<ColumnValuePO>> valuesByColumn,
+                                   boolean policyProtected) {
         return SemanticPackageProjection.table(table,
             columnsByTable.getOrDefault(table.getId(), List.of()).stream()
                 .sorted(Comparator.comparing(ColumnInfoPO::getName, TEXT))

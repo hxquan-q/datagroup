@@ -97,6 +97,22 @@ class SearchObjectsExecutorTest {
             });
     }
 
+    @Test
+    @DisplayName("rejects a frozen schema carrying surrounding whitespace instead of trimming it into scope")
+    void rejectsFrozenSchemaWithSurroundingWhitespace() {
+        when(dataSources.getDataSourceInternal("ds-1")).thenReturn(Optional.of(source(DbType.MYSQL)));
+        var scope = new McpServiceDataScope();
+        scope.setScopeType(McpDataScopeType.DATA_SOURCE);
+        scope.setReferenceId("ds-1");
+        scope.setResolvedTables(List.of(new McpResolvedTable("ds-1", " erp ", "orders")));
+
+        assertThatThrownBy(() -> executor.execute(ctx(args("ds-1", "routine", "erp"), List.of(scope))))
+            .isInstanceOfSatisfying(ToolExecuteException.class, e -> {
+                assertThat(e.getToolError()).isEqualTo(ToolError.SCOPE_VIOLATION);
+                assertThat(e.getMessage()).contains("erp").contains("data scope");
+            });
+    }
+
     private SearchObjectsArgs args(String dataSourceId, String objectType, String schema) {
         return new SearchObjectsArgs(dataSourceId, objectType, null, schema, null, null, null);
     }

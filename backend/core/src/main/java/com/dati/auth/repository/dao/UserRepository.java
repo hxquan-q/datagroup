@@ -78,8 +78,9 @@ public interface UserRepository extends JpaRepository<UserPO, String>, JpaSpecif
 
     /**
      * Changes the password and bumps the credential version only when the stored version still matches
-     * the version the caller verified, so concurrent credential changes do not reuse a version number.
-     * A successful change clears the failed-login count and any lock, matching a successful login.
+     * the version the caller verified and the account is not locked, so concurrent credential changes
+     * do not reuse a version number and a lock set after the caller's check is not cleared. An unlocked
+     * change clears the failed-login count and any expired lock, matching a successful login.
      */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("""
@@ -92,6 +93,7 @@ public interface UserRepository extends JpaRepository<UserPO, String>, JpaSpecif
             u.updatedBy = :userId,
             u.updatedAt = :now
         WHERE u.id = :userId AND u.credentialVersion = :expectedVersion
+          AND (u.lockedUntil IS NULL OR u.lockedUntil <= :now)
         """)
     int changePassword(@Param("userId") String userId,
                        @Param("passwordHash") String passwordHash,

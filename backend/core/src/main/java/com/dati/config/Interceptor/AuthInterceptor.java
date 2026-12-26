@@ -81,6 +81,11 @@ public class AuthInterceptor implements AsyncHandlerInterceptor {
         return authorization != null && !authorization.isBlank();
     }
 
+    /** Whether an AuthenticationService was injected; controller slice tests run without one. */
+    boolean hasAuthenticationService() {
+        return authenticationService != null;
+    }
+
     private static OpenToUsers openToUsers(Object handler) {
         return handler instanceof HandlerMethod method ? method.getMethodAnnotation(OpenToUsers.class) : null;
     }

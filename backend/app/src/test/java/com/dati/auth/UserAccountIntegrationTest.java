@@ -635,6 +635,37 @@ class UserAccountIntegrationTest {
                 .andExpect(jsonPath("$.length()").value(0));
     }
 
+    @Test
+    @DisplayName("Account search finds display names with literal percent, underscore and exclamation marks")
+    void searchFindsLiteralWildcardCharacters() throws Exception {
+        Session admin = account(UserRole.ADMIN);
+        String token = "wild" + shortId();
+        Session percent = accountWithLogin("pct-" + token, "Rate " + token + "% off", UserRole.USER,
+                UserStatus.ACTIVE);
+        accountWithLogin("pctd-" + token, "Rate " + token + "9 off", UserRole.USER, UserStatus.ACTIVE);
+        Session underscore = accountWithLogin("und-" + token, token + "_x", UserRole.USER, UserStatus.ACTIVE);
+        accountWithLogin("undd-" + token, token + "Zx", UserRole.USER, UserStatus.ACTIVE);
+        Session bang = accountWithLogin("bng-" + token, "Bang " + token + "!Tail", UserRole.USER,
+                UserStatus.ACTIVE);
+        accountWithLogin("bngd-" + token, "Bang " + token + "Tail", UserRole.USER, UserStatus.ACTIVE);
+
+        for (Object[] expected : List.of(
+                new Object[]{percent, token + "%"},
+                new Object[]{underscore, token + "_x"},
+                new Object[]{bang, token + "!Tail"})) {
+            Session session = (Session) expected[0];
+            String keyword = (String) expected[1];
+            http.perform(get("/v1/users/search").header(AUTH, admin.web()).param("keyword", keyword))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.length()").value(1))
+                    .andExpect(jsonPath("$[0].id").value(session.userId()));
+            http.perform(get("/v1/users").header(AUTH, admin.web()).param("keyword", keyword))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.total").value(1))
+                    .andExpect(jsonPath("$.data[0].id").value(session.userId()));
+        }
+    }
+
     private Session account(UserRole role) throws Exception {
         String login = "acc-" + role.name().toLowerCase(Locale.ROOT) + "-" + shortId();
         return accountWithLogin(login, login, role, UserStatus.ACTIVE);

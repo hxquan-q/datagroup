@@ -23,7 +23,6 @@ import com.dati.mcp.server.converter.ToolResultConverter;
 import com.dati.mcp.server.pojo.BatchExecution;
 import com.dati.mcp.server.pojo.SqlExecution;
 import com.dati.mcp.server.pojo.ToolTestData;
-import com.dati.permission.domain.service.PermissionService;
 import com.dati.permission.repository.dao.UserDataGrantDAO;
 import com.dati.permission.repository.po.UserDataGrantPO;
 import io.modelcontextprotocol.json.McpJsonDefaults;
@@ -57,7 +56,6 @@ public class McpProtocolHandler {
     private final ToolResultConverter toolResultConverter;
     private final PromptDefinitionConverter promptDefinitionConverter;
     private final ToolResultCache resultCache;
-    private final PermissionService permissions;
     private final UserDataGrantDAO dataGrants;
     private final McpAuditTrail audit;
     private final McpServiceInstructions instructions;
@@ -67,7 +65,7 @@ public class McpProtocolHandler {
                               PublishedToolDispatcher dispatcher,
                               ToolResultConverter toolResultConverter,
                               PromptDefinitionConverter promptDefinitionConverter,
-                              ToolResultCache resultCache, PermissionService permissions, UserDataGrantDAO dataGrants,
+                              ToolResultCache resultCache, UserDataGrantDAO dataGrants,
                               McpAuditTrail audit, McpServiceInstructions instructions) {
         this.toolDefinitionConverter = toolDefinitionConverter;
         this.instructions = instructions;
@@ -75,7 +73,6 @@ public class McpProtocolHandler {
         this.toolResultConverter = toolResultConverter;
         this.promptDefinitionConverter = promptDefinitionConverter;
         this.resultCache = resultCache;
-        this.permissions = permissions;
         this.dataGrants = dataGrants;
         this.audit = audit;
     }

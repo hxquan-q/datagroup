@@ -3,6 +3,7 @@ package com.dati.datasource.domain.service;
 import com.dati.base.EncryptionUtils;
 import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
+import com.dati.common.ColumnText;
 import com.dati.common.StringUtils;
 import com.dati.datasource.domain.model.DataSource;
 import com.dati.datasource.repository.dao.DataSourceDAO;
@@ -43,6 +44,8 @@ import java.util.stream.Collectors;
 @Slf4j
 @Service
 public class DataSourceService {
+
+    private static final int AUDIT_TARGET_ID_LIMIT = 64;
 
     private final DataSourceDAO dataSourceDAO;
     private final TableInfoDAO tableInfoDAO;
@@ -92,7 +95,8 @@ public class DataSourceService {
                     AuditAction.TEST_CONNECTION, null, Map.of("success", false));
             } catch (RuntimeException auditFailure) {
                 failure.addSuppressed(auditFailure);
-                log.error("Failed to record TEST_CONNECTION audit for data source {}", existingId, auditFailure);
+                log.error("Failed to record TEST_CONNECTION audit for data source {}",
+                    ColumnText.fitWithoutControls(existingId, AUDIT_TARGET_ID_LIMIT), auditFailure);
             }
             throw failure;
         }
@@ -109,7 +113,13 @@ public class DataSourceService {
         if (existingId == null || existingId.isBlank()) {
             return null;
         }
-        return dataSourceDAO.findById(existingId).map(DataSourcePO::getName).orElse(null);
+        try {
+            return dataSourceDAO.findById(existingId).map(DataSourcePO::getName).orElse(null);
+        } catch (RuntimeException lookupFailure) {
+            log.warn("Could not look up the saved data source name for audit target {}: {}",
+                ColumnText.fitWithoutControls(existingId, AUDIT_TARGET_ID_LIMIT), lookupFailure.getMessage());
+            return null;
+        }
     }
 
     private DataSource resolveProbeTarget(DataSource request, String existingId) {

@@ -31,6 +31,7 @@ import java.sql.DriverManager;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.time.Duration;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -181,7 +182,8 @@ class McpLogSpoolMysqlTest {
     @Test
     @DisplayName("killed connections spool the invocation batch and replay it after reconnection")
     void killedConnectionsSpoolInvocationLogsAndReplay() throws Exception {
-        var collector = new McpUsageCollector(invocationLogDAO, dailyStatDAO, spool, true, 100);
+        var retrying = new LogSpool(spoolDir.toString(), Duration.ofMillis(50));
+        var collector = new McpUsageCollector(invocationLogDAO, dailyStatDAO, retrying, true, 100);
         recordInvocations(collector, 3);
 
         killPoolConnections();
@@ -193,7 +195,7 @@ class McpLogSpoolMysqlTest {
         assertThat(spoolDir.resolve("invocation.rejected.jsonl")).doesNotExist();
 
         dropDeadPoolConnections();
-        collector.flush();
+        awaitReplay("mcp_invocation_log", 3, "invocation", collector::flush);
 
         assertThat(count("mcp_invocation_log")).isEqualTo(3);
         assertThat(distinctCount("mcp_invocation_log")).isEqualTo(3);
@@ -204,8 +206,9 @@ class McpLogSpoolMysqlTest {
     @Test
     @DisplayName("killed connections spool the audit batch and replay it after reconnection")
     void killedConnectionsSpoolAuditLogsAndReplay() throws Exception {
-        var store = new McpAuditStore(jdbc, transactionManager, spool);
-        var trail = new McpAuditTrail(store, spool, 30);
+        var retrying = new LogSpool(spoolDir.toString(), Duration.ofMillis(50));
+        var store = new McpAuditStore(jdbc, transactionManager, retrying);
+        var trail = new McpAuditTrail(store, retrying, 30);
         recordAuditEvents(trail, 3);
 
         killPoolConnections();
@@ -217,7 +220,7 @@ class McpLogSpoolMysqlTest {
         assertThat(spoolDir.resolve("audit.rejected.jsonl")).doesNotExist();
 
         dropDeadPoolConnections();
-        trail.flush();
+        awaitReplay("mcp_audit_log", 3, "audit", trail::flush);
 
         assertThat(count("mcp_audit_log")).isEqualTo(3);
         assertThat(distinctCount("mcp_audit_log")).isEqualTo(3);
@@ -323,6 +326,21 @@ class McpLogSpoolMysqlTest {
             result.next();
             return result.getLong(1);
         }
+    }
+
+    private void awaitReplay(String table, long expected, String stream, Runnable flush) throws Exception {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(60);
+        while (System.nanoTime() < deadline) {
+            flush.run();
+            boolean pendingGone = Files.notExists(spoolDir.resolve(stream + ".jsonl"))
+                && Files.notExists(spoolDir.resolve(stream + ".replaying"));
+            if (pendingGone && count(table) == expected) {
+                return;
+            }
+            Thread.sleep(25);
+        }
+        throw new AssertionError("Timed out replaying " + expected + " rows into " + table
+            + "; rows=" + count(table) + ", files=" + spoolFiles());
     }
 
     private void awaitLogs(String table, long expected, String stream) throws Exception {

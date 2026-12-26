@@ -201,6 +201,74 @@ class LoginAttemptServiceTest {
     }
 
     @Test
+    @DisplayName("a wrong password during an active lock does not extend the lock or count as a failure")
+    void wrongPasswordDuringLockDoesNotExtendLock() {
+        String name = uniqueName("locked-again");
+        UserPO user = createUser(name, "Correct123", UserStatus.ACTIVE);
+
+        for (int i = 0; i < 5; i++) {
+            assertThatThrownBy(() -> provider.login(
+                    new LoginRequest("local", name, "WrongPass123"), CONTEXT))
+                    .isInstanceOf(DatiException.class);
+        }
+        Instant originalLock = BASE.plus(15, ChronoUnit.MINUTES);
+        clock.set(BASE.plus(5, ChronoUnit.MINUTES));
+
+        assertThatThrownBy(() -> provider.login(
+                new LoginRequest("local", name, "WrongPass123"), CONTEXT))
+                .isInstanceOf(DatiException.class);
+
+        UserPO stored = users.findById(user.getId()).orElseThrow();
+        assertThat(stored.getLockedUntil()).isEqualTo(originalLock);
+        assertThat(stored.getFailedLoginCount()).isZero();
+        assertThat(countLogs(name, LoginResult.LOCKED)).isEqualTo(1);
+        assertThat(countLogs(name, LoginResult.BAD_PASSWORD)).isEqualTo(5);
+    }
+
+    @Test
+    @DisplayName("a successful login clears the failed count accumulated before it")
+    void successfulLoginClearsEarlierFailedAttempts() {
+        String name = uniqueName("recover");
+        UserPO user = createUser(name, "Correct123", UserStatus.ACTIVE);
+
+        for (int i = 0; i < 3; i++) {
+            assertThatThrownBy(() -> provider.login(
+                    new LoginRequest("local", name, "WrongPass123"), CONTEXT))
+                    .isInstanceOf(DatiException.class);
+        }
+        UserPO beforeSuccess = users.findById(user.getId()).orElseThrow();
+        assertThat(beforeSuccess.getFailedLoginCount()).isEqualTo(3);
+
+        String token = provider.login(new LoginRequest("local", name, "Correct123"), CONTEXT);
+
+        assertThat(token).isEqualTo("token");
+        UserPO stored = users.findById(user.getId()).orElseThrow();
+        assertThat(stored.getFailedLoginCount()).isZero();
+        assertThat(stored.getLockedUntil()).isNull();
+        assertThat(stored.getLastLoginAt()).isEqualTo(BASE);
+        assertThat(countLogs(name, LoginResult.BAD_PASSWORD)).isEqualTo(3);
+        assertThat(countLogs(name, LoginResult.SUCCESS)).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("changing the password refuses an account locked concurrently after the lock check")
+    void changePasswordRefusesAccountLockedMeanwhile() {
+        String name = uniqueName("locked-change");
+        UserPO created = createUser(name, "Correct123", UserStatus.ACTIVE);
+        Instant lockedUntil = BASE.plus(15, ChronoUnit.MINUTES);
+        UserPO user = setLockedUntil(created, lockedUntil);
+
+        int updated = new TransactionTemplate(transactions).execute(status ->
+                users.changePassword(user.getId(), encoder.encode("Changed456"), 0, BASE));
+
+        assertThat(updated).isZero();
+        UserPO stored = users.findById(user.getId()).orElseThrow();
+        assertThat(stored.getPassword()).isEqualTo(user.getPassword());
+        assertThat(stored.getCredentialVersion()).isZero();
+        assertThat(stored.getLockedUntil()).isEqualTo(lockedUntil);
+    }
+
+    @Test
     @DisplayName("cleanup deletes only login log entries older than the retention window")
     void cleanupDeletesOnlyExpiredLoginLogs() {
         String oldName = uniqueName("old");

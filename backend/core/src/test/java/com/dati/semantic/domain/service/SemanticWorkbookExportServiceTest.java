@@ -56,11 +56,13 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
@@ -151,8 +153,7 @@ class SemanticWorkbookExportServiceTest {
             value("val-001", "table-orders", "col-status", "001", List.of("待支付")),
             value("val-other", "table-other", "col-other", "999", List.of("不应出现"))
         ));
-        when(rowPolicyService.hasEnabledPolicy(DATASOURCE_ID, null, "orders")).thenReturn(false);
-        when(rowPolicyService.hasEnabledPolicy(DATASOURCE_ID, "sales", "payments")).thenReturn(false);
+        when(rowPolicyService.tableIdsWithEnabledPolicy(eq(DATASOURCE_ID), anyList())).thenReturn(Set.of());
 
         TermPO termGmv = term("term-gmv", "GMV", "成交额术语", List.of("成交额", "销售额"));
         TermPO termOrder = term("term-order", "订单", "订单术语", List.of("订单"));
@@ -274,8 +275,7 @@ class SemanticWorkbookExportServiceTest {
         assertThat(projection.canEditDatasource()).isTrue();
         assertThat(projection.rows()).filteredOn(row -> row.sheet() == Sheet.VALUE)
             .extracting(Row::rowId).containsExactly("val-003");
-        verify(rowPolicyService).hasEnabledPolicy(DATASOURCE_ID, null, "orders");
-        verify(rowPolicyService).hasEnabledPolicy(DATASOURCE_ID, "sales", "payments");
+        verify(rowPolicyService).tableIdsWithEnabledPolicy(eq(DATASOURCE_ID), anyList());
     }
 
     @Test
@@ -323,8 +323,8 @@ class SemanticWorkbookExportServiceTest {
             value("val-003", "table-orders", "col-order-status", "003", List.of("已支付", "完成")),
             value("val-other", "table-other", "col-other", "777", List.of("不应出现"))
         ));
-        when(rowPolicyService.hasEnabledPolicy(DATASOURCE_ID, null, "orders")).thenReturn(false);
-        when(rowPolicyService.hasEnabledPolicy(DATASOURCE_ID, "sales", "payments")).thenReturn(true);
+        when(rowPolicyService.tableIdsWithEnabledPolicy(eq(DATASOURCE_ID), anyList()))
+            .thenReturn(Set.of("table-payments"));
         when(termDAO.findBySubjectId(SUBJECT_ID)).thenReturn(List.of(
             term("term-gmv", "GMV", "成交额术语", List.of("销售额"))));
         when(termRelationDAO.findByTermIdIn(anyCollection())).thenReturn(List.of(
@@ -456,8 +456,8 @@ class SemanticWorkbookExportServiceTest {
     }
 
     private void stubPolicyProtection() {
-        when(rowPolicyService.hasEnabledPolicy(DATASOURCE_ID, null, "orders")).thenReturn(false);
-        when(rowPolicyService.hasEnabledPolicy(DATASOURCE_ID, "sales", "payments")).thenReturn(true);
+        when(rowPolicyService.tableIdsWithEnabledPolicy(eq(DATASOURCE_ID), anyList()))
+            .thenReturn(Set.of("table-payments"));
     }
 
     private void stubDatasourcePermissions(boolean canView, boolean canEdit) {

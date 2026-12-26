@@ -276,8 +276,7 @@ class McpServicePublishServiceTest {
         var protocol = new McpProtocolHandler(toolDefinitions, dispatcher,
             new ToolResultConverter(),
             new PromptDefinitionConverter(new HandlebarsStyleParser(), new TextRenderer(), new SystemVariableResolver()),
-            new ToolResultCache(), permissionService,
-            mock(UserDataGrantDAO.class), audit, instructions);
+            new ToolResultCache(), mock(UserDataGrantDAO.class), audit, instructions);
         var endpoint = new McpEndpointService(mcpServiceDAO, snapshots, protocol, null,
             new McpClientRegistry(), "");
         var llm = mock(LlmChatClient.class);
@@ -1733,8 +1732,9 @@ class McpServicePublishServiceTest {
 
         var preview = publishService.previewPublish(serviceId);
 
+        assertThat(preview.blockers()).isEmpty();
         assertThat(preview.warnings()).extracting(SubjectPublishGate.Issue::code)
-            .doesNotContain("PERMISSION_DIMENSION_SQL_BYPASS");
+            .doesNotContain("PERMISSION_DIMENSION_SQL_BYPASS", "WRITE_TOOLS_ENABLED");
     }
 
     private Metric permissionRestrictedMetric() {

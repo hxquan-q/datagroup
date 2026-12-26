@@ -274,6 +274,19 @@ class SemanticPackageHttpTest {
     }
 
     @Test
+    void exportsValuesForTablesWhoseRowPolicyIsDisabled() throws Exception {
+        Fixture source = source("policy-off");
+        insertRowPolicy(source.dataSourceId(), "mes", "orders", false);
+
+        JsonNode exported = export(source.dataSourceId());
+
+        JsonNode values = column(exported, "orders", "status").path("values");
+        assertThat(values).hasSize(2);
+        assertThat(named(values, "value", "PAID").path("synonyms").get(0).asText()).isEqualTo("已支付");
+        assertThat(column(exported, "customers", "region").path("values")).isEmpty();
+    }
+
+    @Test
     void reimportingOntoTheSourceReportsEverythingUnchangedAndWritesNothing() throws Exception {
         Fixture source = source("self");
         JsonNode exported = export(source.dataSourceId());
@@ -809,11 +822,15 @@ class SemanticPackageHttpTest {
     }
 
     private void enableRowPolicy(String dataSourceId, String schema, String table) {
+        insertRowPolicy(dataSourceId, schema, table, true);
+    }
+
+    private void insertRowPolicy(String dataSourceId, String schema, String table, boolean enabled) {
         jdbc.update("""
             insert into row_policy (id, data_source_id, schema_name, table_name, predicate, enabled,
                                     created_at, updated_at)
-            values (?, ?, ?, ?, ?, true, current_timestamp, current_timestamp)
-            """, UUID.randomUUID().toString(), dataSourceId, schema, table, "status = 'PAID'");
+            values (?, ?, ?, ?, ?, ?, current_timestamp, current_timestamp)
+            """, UUID.randomUUID().toString(), dataSourceId, schema, table, "status = 'PAID'", enabled);
     }
 
     private void grant(String dataSourceId, String userId, String permission) {

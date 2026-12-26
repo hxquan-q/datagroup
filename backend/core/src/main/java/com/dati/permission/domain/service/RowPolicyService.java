@@ -93,6 +93,40 @@ public class RowPolicyService {
     }
 
     /**
+     * Returns the ids of the given tables that have an enabled row policy, reading the data source's
+     * enabled policies once. A table without a schema matches the data source's default schema.
+     */
+    @Transactional(readOnly = true)
+    public Set<String> tableIdsWithEnabledPolicy(String dataSourceId, List<TableInfoPO> tables) {
+        if (dataSourceId == null || tables == null || tables.isEmpty()) {
+            return Set.of();
+        }
+        Set<String> enabledTables = findEnabled(dataSourceId).stream()
+                .map(policy -> tableKey(policy.getSchema(), policy.getTableName()))
+                .collect(Collectors.toSet());
+        if (enabledTables.isEmpty()) {
+            return Set.of();
+        }
+        String defaultSchema = tables.stream().anyMatch(table -> trimToNull(table.getSchema()) == null)
+                ? dataSourceDAO.findById(dataSourceId)
+                    .map(DataSourcePO::getDefaultSchema)
+                    .map(RowPolicyService::trimToNull)
+                    .orElse(null)
+                : null;
+        return tables.stream()
+                .filter(table -> table.getName() != null)
+                .filter(table -> {
+                    String schema = trimToNull(table.getSchema());
+                    if (schema == null) {
+                        schema = defaultSchema;
+                    }
+                    return schema != null && enabledTables.contains(tableKey(schema, table.getName()));
+                })
+                .map(TableInfoPO::getId)
+                .collect(Collectors.toSet());
+    }
+
+    /**
      * Whether the table currently has an enabled row policy; used by metadata sample hiding. A null or blank
      * {@code schema} resolves to the data source's default schema.
      */

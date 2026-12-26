@@ -23,6 +23,7 @@ import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
 import com.dati.base.pojo.PageReq;
 import com.dati.base.pojo.PageResponse;
+import com.dati.common.LikePattern;
 import com.dati.permission.domain.model.AuditAction;
 import com.dati.permission.domain.model.AuditTargetType;
 import com.dati.permission.domain.service.AdminAuditService;
@@ -141,7 +142,7 @@ public class UserAccountService {
         Specification<UserPO> specification = (root, query, cb) -> {
             List<Predicate> predicates = new ArrayList<>();
             if (!normalizedKeyword.isEmpty()) {
-                String pattern = "%" + escapeLike(normalizedKeyword.toLowerCase(Locale.ROOT)) + "%";
+                String pattern = "%" + LikePattern.escape(normalizedKeyword.toLowerCase(Locale.ROOT)) + "%";
                 predicates.add(cb.or(
                         cb.like(cb.lower(root.<String>get("name")), pattern, LIKE_ESCAPE),
                         cb.like(cb.lower(root.<String>get("displayName")), pattern, LIKE_ESCAPE)));
@@ -569,12 +570,6 @@ public class UserAccountService {
                         cb.equal(attribute.get("attributeId"), attributeId),
                         cb.equal(attribute.get("valueText"), value));
         return cb.exists(sub);
-    }
-
-    private static String escapeLike(String value) {
-        return value.replace("!", "!!")
-                .replace("%", "!%")
-                .replace("_", "!_");
     }
 
     private static PageResponse<UserAccountVO> emptyPage(PageReq pageReq) {

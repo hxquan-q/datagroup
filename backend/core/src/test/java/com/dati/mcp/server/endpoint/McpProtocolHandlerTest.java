@@ -93,7 +93,6 @@ class McpProtocolHandlerTest {
             new ToolResultConverter(),
             new PromptDefinitionConverter(new HandlebarsStyleParser(), new TextRenderer(), new SystemVariableResolver()),
             cache,
-            permissions,
             org.mockito.Mockito.mock(com.dati.permission.repository.dao.UserDataGrantDAO.class),
             new com.dati.mcp.audit.McpAuditTrail(null, new com.dati.mcp.audit.LogSpool("target/test-spool"), 30), new McpServiceInstructions(dataSources));
         service = TestFixtures.createTestMcpServicePO();

@@ -182,8 +182,9 @@ public class SemanticWorkbookExportService {
                 .collect(Collectors.groupingBy(ColumnInfoPO::getTableId));
         }
 
+        Set<String> protectedTableIds = rowPolicies.tableIdsWithEnabledPolicy(datasourceId, subjectTablesList);
         Set<String> valueTableIds = subjectTablesList.stream()
-            .filter(table -> !rowPolicies.hasEnabledPolicy(datasourceId, table.getSchema(), table.getName()))
+            .filter(table -> !protectedTableIds.contains(table.getId()))
             .map(BasePO::getId)
             .collect(Collectors.toSet());
         Set<String> valueColumnIds = columnsByTable.entrySet().stream()

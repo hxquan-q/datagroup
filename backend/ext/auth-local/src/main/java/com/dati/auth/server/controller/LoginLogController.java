@@ -51,7 +51,8 @@ public class LoginLogController {
         if (from != null && to != null && !from.isBefore(to)) {
             throw new DatiException(ErrorCode.INVALID_PARAMETER, "from must be earlier than to");
         }
-        Pageable pageable = page.toPageRequest().withSort(Sort.by(Sort.Direction.DESC, "createdAt"));
+        Pageable pageable = page.toPageRequest()
+                .withSort(Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id")));
         Page<LoginLogPO> logs = loginLogRepository.findAll(where(keyword, result, from, to), pageable);
         return PageResponse.of(logs.map(LoginLogController::toVO));
     }
