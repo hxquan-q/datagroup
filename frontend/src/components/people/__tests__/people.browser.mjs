@@ -260,7 +260,7 @@ function createBackend(options = {}) {
 
 async function openPage(t, options = {}) {
   const context = await browser.newContext({
-    viewport: { width: 1366, height: 768 },
+    viewport: options.viewport ?? { width: 1366, height: 768 },
     locale: "zh-CN",
     reducedMotion: "reduce",
   });
@@ -682,4 +682,50 @@ test("import dialog stays open when the user tries to dismiss it during import",
     gate.resolve();
   }
   await waitForDialogClosed(page);
+});
+
+test("a mobile toast leaves the dialog close control hittable at 390px", async (t) => {
+  const { page, errors } = await openPage(t, {
+    viewport: { width: 390, height: 844 },
+    fail: ["POST"],
+  });
+  await page.goto(new URL("/people", origin).href);
+  const importButton = page.getByRole("button", { name: "导入", exact: true });
+  await importButton.waitFor({ timeout: 10000 });
+  await importButton.click();
+  const dialog = page.getByRole("dialog");
+  await dialog.waitFor();
+  await dialog.locator('input[type="file"]').setInputFiles({
+    name: "b14i-import.xlsx",
+    mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    buffer: Buffer.from("PK-b14i-import-fixture"),
+  });
+  await page.locator("[data-sonner-toast]").first().waitFor({ timeout: 10000 });
+
+  const closeIcon = dialog.getByRole("button", { name: "Close", exact: true });
+  assert.equal(await closeIcon.count(), 1);
+  const hit = await closeIcon.evaluate((element) => {
+    const rect = element.getBoundingClientRect();
+    const toastRect = document.querySelector("[data-sonner-toast]")?.getBoundingClientRect();
+    const receives = (x, y) => {
+      const top = document.elementsFromPoint(x, y)[0];
+      return Boolean(top && (top === element || element.contains(top)));
+    };
+    return {
+      center: receives(rect.left + rect.width / 2, rect.top + rect.height / 2),
+      bottom: receives(rect.left + rect.width / 2, rect.bottom - 2),
+      overlapsToast:
+        Boolean(toastRect) &&
+        toastRect.left < rect.right &&
+        toastRect.right > rect.left &&
+        toastRect.top < rect.bottom &&
+        toastRect.bottom > rect.top,
+    };
+  });
+  assert.equal(hit.center, true, "the close control center receives the hit at 390px");
+  assert.equal(hit.bottom, true, "the close control keeps its lower hit area at 390px");
+  assert.equal(hit.overlapsToast, false, "the toast stays clear of the dialog close control");
+  await closeIcon.click();
+  await waitForDialogClosed(page);
+  assert.deepEqual(errors, []);
 });

@@ -25,6 +25,7 @@ import { useSystemStore } from "~/stores/system";
 import { useAuthStore } from "~/stores/auth";
 import { workspaceBreadcrumbs } from "~/composables/workspaceBreadcrumbs";
 import { useIdlePrefetch } from "~/composables/useIdlePrefetch";
+import { useModalOpen } from "~/composables/useModalOpen";
 import {
   assistantDockLaunch,
   type AssistantDockLaunchPayload,
@@ -84,6 +85,15 @@ const assistantOwnsContent = computed(
 watch([dock.open, dock.mobile], () => (assistantReading.value = false));
 const isPhone = useMediaQuery("(width < 768px)");
 const navigationOpen = ref(false);
+const modalOpen = useModalOpen();
+// A dialog's close control sits in the top-right corner on phones. While any dialog is on screen,
+// leave the right 92px free: at 600px a 512px dialog ends 44px from the edge, so its 24px close
+// control starts 84px from the right edge.
+const toastMobileOffset = computed(() =>
+  modalOpen.value
+    ? { top: "calc(var(--console-topbar-size) + 12px)", left: 16, right: 92 }
+    : { top: "calc(var(--console-topbar-size) + 12px)" },
+);
 const shell = ref<InstanceType<typeof AppShell>>();
 provide(workspaceBreadcrumbs, shallowRef([]));
 
@@ -108,7 +118,13 @@ const settleInitialNavigation = () => {
   if (route.matched.length === 0) initialNavigationPending.value = false;
 };
 router.afterEach((_to, _from, failure) => {
-  if (failure) settleInitialNavigation();
+  if (failure) {
+    settleInitialNavigation();
+    return;
+  }
+  // A retry of a cancelled initial navigation can keep the same path, so no path change closes
+  // the drawer; every successful navigation after the initial window closes it.
+  if (!initialNavigationPending.value) navigationOpen.value = false;
 });
 router.onError(settleInitialNavigation);
 
@@ -205,8 +221,9 @@ watch(
     </template>
     <Toaster
       :theme="isDark ? 'dark' : 'light'"
+      :class="modalOpen ? 'toast-clear-dialog' : undefined"
       position="top-center"
-      :mobile-offset="{ top: 'calc(var(--console-topbar-size) + 12px)' }"
+      :mobile-offset="toastMobileOffset"
       close-button
       rich-colors
     />

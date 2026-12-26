@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import type { CSSProperties } from "vue"
 import type { ToasterProps } from "vue-sonner"
+import { reactiveOmit } from "@vueuse/core"
 import { CircleCheck, Info, LoaderCircle, OctagonX, TriangleAlert, X } from "@lucide/vue"
 import { Toaster as Sonner } from "vue-sonner"
 import { cn } from "~/lib/utils"
 import "vue-sonner/style.css"
 
 const props = defineProps<ToasterProps>()
+const forwarded = reactiveOmit(props, "class")
 
 // vue-sonner keeps its palette in CSS variables on the toaster element; point them at the design tokens.
 const tokens = {
@@ -43,7 +45,7 @@ const toastStyle: CSSProperties = {
        button, from dismissing a modal underneath, including raw reka-ui ones outside components/ui. -->
   <div class="contents" @pointerdown.stop @click.stop>
     <Sonner
-      v-bind="props"
+      v-bind="forwarded"
       :class="cn('toaster group', props.class)"
       :style="{ ...tokens, ...(props.style as CSSProperties) }"
       :close-button-position="props.closeButtonPosition ?? 'top-right'"
@@ -72,3 +74,15 @@ const toastStyle: CSSProperties = {
     </Sonner>
   </div>
 </template>
+
+<style>
+@media (max-width: 600px) {
+  [data-sonner-toaster].toast-clear-dialog {
+    width: auto;
+  }
+
+  [data-sonner-toaster].toast-clear-dialog [data-sonner-toast] {
+    width: 100%;
+  }
+}
+</style>

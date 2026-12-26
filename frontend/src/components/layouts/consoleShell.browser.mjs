@@ -391,6 +391,39 @@ test("retrying a cancelled initial navigation closes the mobile navigation drawe
   assert.deepEqual(errors, []);
 });
 
+test("retrying a cancelled home load closes the mobile navigation drawer", async (t) => {
+  const { page, go, errors, i18n } = await fixture(
+    t,
+    { width: 390, height: 844 },
+    { lang: "zh", dark: true },
+  );
+  let releaseAccount;
+  const account = new Promise((resolve) => {
+    releaseAccount = resolve;
+  });
+  let calls = 0;
+  await page.route("**/v1/auth/me", async (route) => {
+    calls++;
+    if (calls === 1) await account;
+    return calls === 1
+      ? route.fulfill({ status: 503, json: { message: "Account unavailable" } })
+      : route.fulfill({ json: { id: "fixture", name: "Fixture account", role: "ADMIN" } });
+  });
+  await go("/");
+  releaseAccount();
+  const retry = page.getByRole("button", { name: i18n.error.retryLoadAccount, exact: true });
+  await retry.waitFor();
+  const trigger = page.getByRole("button", { name: i18n.layout.side.openNavigation });
+  await trigger.click();
+  const sheet = page.getByRole("dialog", { name: i18n.layout.side.workspace });
+  await sheet.waitFor();
+  await retry.click();
+  await page.getByRole("heading", { level: 1, name: i18n.workbench.title }).waitFor();
+  await sheet.waitFor({ state: "hidden" });
+  assert.equal(calls, 2);
+  assert.deepEqual(errors, []);
+});
+
 test("a navigation after the first route component fails to load closes the mobile navigation drawer", async (t) => {
   const { page, errors, i18n } = await fixture(
     t,
