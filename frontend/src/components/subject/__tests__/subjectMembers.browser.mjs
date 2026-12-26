@@ -25,7 +25,28 @@ const service = {
   active_version_number: 1,
   tool_count: 0,
 };
+const longDisplayName = "质量管理部超长姓名测试用户姓名十八字";
+const longLoginName = "b12-quality-assurance-long-login-name-0001";
+const longUser = {
+  id: "u-long",
+  name: longLoginName,
+  display_name: longDisplayName,
+  role: "USER",
+  status: "ACTIVE",
+  org: "质量部",
+  dept: "质量部",
+};
+const regularUsers = Array.from({ length: 21 }, (_, index) => ({
+  id: `u-regular-${index + 1}`,
+  name: `regular-user-${String(index + 1).padStart(2, "0")}`,
+  display_name: `普通用户 ${index + 1}`,
+  role: "USER",
+  status: "ACTIVE",
+  org: "质量部",
+  dept: index % 2 ? "检验科" : "质量科",
+}));
 const users = [
+  longUser,
   { id: "u1", name: "admin", display_name: "管理员", role: "ADMIN", status: "ACTIVE" },
   {
     id: "u2",
@@ -36,10 +57,12 @@ const users = [
     org: "质量部",
     dept: "质量部",
   },
+  ...regularUsers,
 ];
 const groups = [
   { id: "ALL_USERS", name: "ALL_USERS", built_in: true, member_count: 2 },
   { id: "g1", name: "质量组", member_count: 2 },
+  { id: "g2", name: "生产组", member_count: 3 },
 ];
 const pageOf = (data = [], total = data.length) => ({
   data,
@@ -221,9 +244,81 @@ test("an administrator grants all users, removes the grant and checks who can as
   assert.deepEqual(f.errors, []);
 });
 
+function dropdownGeometry(dialog) {
+  return dialog.evaluate((node) => {
+    const box = (element) => {
+      const rect = element.getBoundingClientRect();
+      return {
+        top: rect.top,
+        right: rect.right,
+        bottom: rect.bottom,
+        left: rect.left,
+        width: rect.width,
+        height: rect.height,
+      };
+    };
+    const popper = node.querySelector(".ep-select__popper");
+    const option = node.querySelector('[role="option"]');
+    const optionBox = option ? box(option) : undefined;
+    const hitPoint = optionBox
+      ? document.elementFromPoint(
+          optionBox.left + Math.min(optionBox.width, 16) / 2,
+          optionBox.top + optionBox.height / 2,
+        )
+      : null;
+    return {
+      dialog: box(node),
+      clientWidth: node.clientWidth,
+      scrollWidth: node.scrollWidth,
+      popper: popper ? box(popper) : undefined,
+      option: optionBox,
+      scrollTop: node.scrollTop,
+      viewport: { width: window.innerWidth, height: window.innerHeight },
+      hit: Boolean(option && hitPoint && option.contains(hitPoint)),
+    };
+  });
+}
+
+function assertDropdownFits(geometry, stage) {
+  const detail = `${stage}: ${JSON.stringify(geometry)}`;
+  assert.equal(geometry.scrollTop, 0, `the dialog did not scroll to reveal the option (${detail})`);
+  assert.ok(
+    geometry.scrollWidth <= geometry.clientWidth,
+    `the dialog content overflows horizontally (${detail})`,
+  );
+  assert.ok(geometry.popper, `the dropdown panel is missing (${detail})`);
+  assert.ok(geometry.option, `the first option is missing (${detail})`);
+  assert.ok(
+    geometry.popper.right <= geometry.dialog.right,
+    `the dropdown panel extends past the dialog (${detail})`,
+  );
+  assert.ok(
+    geometry.option.right <= geometry.dialog.right,
+    `the first option extends past the dialog (${detail})`,
+  );
+  assert.ok(
+    geometry.popper.right <= geometry.viewport.width,
+    `the dropdown panel extends past the viewport (${detail})`,
+  );
+  assert.ok(
+    geometry.option.right <= geometry.viewport.width,
+    `the first option extends past the viewport (${detail})`,
+  );
+  assert.ok(
+    geometry.option.top >= geometry.dialog.top &&
+      geometry.option.bottom <= geometry.dialog.bottom &&
+      geometry.option.left >= geometry.dialog.left &&
+      geometry.option.right <= geometry.dialog.right,
+    `the first option is outside the dialog (${detail})`,
+  );
+  assert.equal(geometry.hit, true, `the first option is not hittable (${detail})`);
+}
+
 for (const [width, height] of [
   [1366, 768],
   [1280, 800],
+  [1024, 768],
+  [390, 844],
 ]) {
   test(`the add-member dropdown stays inside the dialog at ${width}px`, async (t) => {
     const f = await fixture(t, { width, height });
@@ -238,44 +333,29 @@ for (const [width, height] of [
     const firstOption = dialog.getByRole("option").first();
     await firstOption.waitFor();
     assert.match(await firstOption.innerText(), new RegExp(labels.allUsers));
+    assertDropdownFits(await dropdownGeometry(dialog), "initial");
 
-    const geometry = await dialog.evaluate((node) => {
-      const box = (element) => {
-        const rect = element.getBoundingClientRect();
-        return {
-          top: rect.top,
-          right: rect.right,
-          bottom: rect.bottom,
-          left: rect.left,
-          width: rect.width,
-          height: rect.height,
-        };
-      };
-      const option = node.querySelector('[role="option"]');
-      const optionBox = option ? box(option) : undefined;
-      const hitPoint = optionBox
-        ? document.elementFromPoint(
-            optionBox.left + Math.min(optionBox.width, 16) / 2,
-            optionBox.top + optionBox.height / 2,
-          )
-        : null;
-      return {
-        dialog: box(node),
-        option: optionBox,
-        scrollTop: node.scrollTop,
-        hit: Boolean(option && hitPoint && option.contains(hitPoint)),
-      };
-    });
-    assert.equal(geometry.scrollTop, 0, "the dialog did not scroll to reveal the option");
-    assert.ok(geometry.option, JSON.stringify(geometry));
-    assert.ok(
-      geometry.option.top >= geometry.dialog.top &&
-        geometry.option.bottom <= geometry.dialog.bottom &&
-        geometry.option.left >= geometry.dialog.left &&
-        geometry.option.right <= geometry.dialog.right,
-      JSON.stringify(geometry),
+    const longOption = dialog.getByRole("option", { name: new RegExp(longDisplayName) });
+    await longOption.waitFor();
+    assert.equal(
+      await longOption.getAttribute("title"),
+      `${longDisplayName}（${longLoginName}）`,
+      "the long option keeps its full label in the title attribute",
     );
-    assert.equal(geometry.hit, true, JSON.stringify(geometry));
+
+    for (let index = 0; index < 4; index += 1) {
+      await dialog.getByRole("option").nth(index).click();
+    }
+    const tags = dialog.locator(".ep-select__selected-item .ep-tag");
+    await tags.nth(3).waitFor();
+    assert.equal(await tags.count(), 4, "four members are selected");
+    assert.equal(
+      await tags.nth(3).innerText(),
+      `${longDisplayName}（${longLoginName}）`,
+      "the long member is selected as a tag",
+    );
+    assertDropdownFits(await dropdownGeometry(dialog), "after selecting four members");
+
     assert.deepEqual(f.writes, []);
     assert.deepEqual(f.errors, []);
   });

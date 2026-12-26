@@ -607,68 +607,72 @@ function personErrorMessage(error: unknown) {
           <DialogDescription>{{ t("subjectWorkspace.members.addHint") }}</DialogDescription>
         </DialogHeader>
 
-        <el-select
-          v-model="selectedPrincipals"
-          multiple
-          filterable
-          remote
-          :reserve-keyword="false"
-          :remote-method="searchAddCandidates"
-          :loading="addSearching"
-          :teleported="false"
-          :placeholder="t('subjectWorkspace.members.addPlaceholder')"
-          :aria-label="t('subjectWorkspace.members.addPlaceholder')"
-          class="members-add-select w-full"
-        >
-          <el-option-group
-            v-if="addGroupOptions.length"
-            :label="t('subjectWorkspace.members.addGroups')"
+        <div class="min-w-0">
+          <el-select
+            v-model="selectedPrincipals"
+            multiple
+            filterable
+            remote
+            :reserve-keyword="false"
+            :remote-method="searchAddCandidates"
+            :loading="addSearching"
+            :teleported="false"
+            :placeholder="t('subjectWorkspace.members.addPlaceholder')"
+            :aria-label="t('subjectWorkspace.members.addPlaceholder')"
+            class="members-add-select w-full min-w-0"
           >
-            <el-option
-              v-for="group in addGroupOptions"
-              :key="principalKey('GROUP', group.id)"
-              :label="groupName(group)"
-              :value="principalKey('GROUP', group.id)"
-              :disabled="existingKeys.has(principalKey('GROUP', group.id))"
+            <el-option-group
+              v-if="addGroupOptions.length"
+              :label="t('subjectWorkspace.members.addGroups')"
             >
-              <span class="flex min-w-0 items-center justify-between gap-3">
-                <span class="truncate">{{ groupName(group) }}</span>
-                <span class="shrink-0 text-xs text-muted-foreground">
-                  {{
-                    existingKeys.has(principalKey("GROUP", group.id))
-                      ? t("subjectWorkspace.members.addAlready")
-                      : t("subjectWorkspace.members.memberCount", {
-                          count: group.member_count ?? 0,
-                        })
-                  }}
+              <el-option
+                v-for="group in addGroupOptions"
+                :key="principalKey('GROUP', group.id)"
+                :label="groupName(group)"
+                :title="groupName(group)"
+                :value="principalKey('GROUP', group.id)"
+                :disabled="existingKeys.has(principalKey('GROUP', group.id))"
+              >
+                <span class="flex min-w-0 items-center justify-between gap-3">
+                  <span class="truncate">{{ groupName(group) }}</span>
+                  <span class="shrink-0 text-xs text-muted-foreground">
+                    {{
+                      existingKeys.has(principalKey("GROUP", group.id))
+                        ? t("subjectWorkspace.members.addAlready")
+                        : t("subjectWorkspace.members.memberCount", {
+                            count: group.member_count ?? 0,
+                          })
+                    }}
+                  </span>
                 </span>
-              </span>
-            </el-option>
-          </el-option-group>
-          <el-option-group
-            v-if="addUserOptions.length"
-            :label="t('subjectWorkspace.members.addUsers')"
-          >
-            <el-option
-              v-for="user in addUserOptions"
-              :key="principalKey('USER', user.id)"
-              :label="userLabel(user)"
-              :value="principalKey('USER', user.id)"
-              :disabled="existingKeys.has(principalKey('USER', user.id))"
+              </el-option>
+            </el-option-group>
+            <el-option-group
+              v-if="addUserOptions.length"
+              :label="t('subjectWorkspace.members.addUsers')"
             >
-              <span class="flex min-w-0 items-center justify-between gap-3">
-                <span class="truncate">{{ userLabel(user) }}</span>
-                <span class="shrink-0 text-xs text-muted-foreground">
-                  {{
-                    existingKeys.has(principalKey("USER", user.id))
-                      ? t("subjectWorkspace.members.addAlready")
-                      : userMeta(user)
-                  }}
+              <el-option
+                v-for="user in addUserOptions"
+                :key="principalKey('USER', user.id)"
+                :label="userLabel(user)"
+                :title="userLabel(user)"
+                :value="principalKey('USER', user.id)"
+                :disabled="existingKeys.has(principalKey('USER', user.id))"
+              >
+                <span class="flex min-w-0 items-center justify-between gap-3">
+                  <span class="truncate">{{ userLabel(user) }}</span>
+                  <span class="shrink-0 text-xs text-muted-foreground">
+                    {{
+                      existingKeys.has(principalKey("USER", user.id))
+                        ? t("subjectWorkspace.members.addAlready")
+                        : userMeta(user)
+                    }}
+                  </span>
                 </span>
-              </span>
-            </el-option>
-          </el-option-group>
-        </el-select>
+              </el-option>
+            </el-option-group>
+          </el-select>
+        </div>
         <p
           v-if="groupsQuery.isError.value || usersQuery.isError.value || addSearchFailed"
           role="alert"
@@ -786,6 +790,14 @@ function personErrorMessage(error: unknown) {
   position: static !important;
   inset: auto !important;
   width: 100% !important;
+  max-width: 100%;
   margin-top: 6px;
+}
+.members-add-select .ep-select-dropdown__item > span > span:first-child,
+.members-add-select .ep-select__selected-item .ep-select__tags-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 </style>
