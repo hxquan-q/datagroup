@@ -29,7 +29,7 @@
 - 授权接口变化：
   - `POST /v1/acls/{type}/{resourceId}` 只接受 `SUBJECT`（其他资源类型返回 400 `CM001`）。请求体只有 `principal_type`（`USER` / `GROUP`）与 `principal_id`（用户 ID、用户组 ID 或 `ALL_USERS`），权限固定为 `VIEW`。返回 ACL 记录 id；重复授权幂等覆盖并刷新授权人/时间。
   - `DELETE /v1/acls/{type}/{resourceId}/{principalType}/{principalId}` 幂等，返回资源 id。
-  - `GET /v1/acls/{type}/{resourceId}` 条目新增 `login_name`、`member_count`、`created_by_name`，`permission` 恒为 `VIEW`。
+  - `GET /v1/acls/{type}/{resourceId}` 条目新增 `login_name`、`member_count`、`created_by_name`；新授权固定写入 `VIEW`，未重新授权的遗留 `EDIT` 行仍返回 `EDIT`，按可问数处理。
   - 删除「不能给自己授权」「不能给创建者授权」规则及错误码 `PM002`、`PM003`。
 - 普通用户可见范围变化：`GET /v1/subjects` 只返回可问主题；`GET /v1/mcp-services` 只返回**已发布**且线上快照里至少含一个可问主题的服务；数据源列表、服务详情、工具/提示词/版本记录/差异/发布检查/访问密钥/统计/调用日志与回放/调用审计/问答记录对普通用户返回 403 `PM001`。主题内的表详情、字段列表、字段取值对可问主题内的表开放；表上启用了行级规则时，普通用户的字段取值返回空页。主题没有放进任何已发布服务时，员工仍然问不了。
 - 服务运行入口按调用人过滤：普通用户在体验对话和调试台只能使用可问主题，整库范围去掉；平台助手模式仅管理员可用；服务密钥调用与管理员不受限；既不是服务密钥又没有用户身份的调用被拒绝。结果缓存键包含调用人和可问主题，授权变化后不会命中旧结果。
