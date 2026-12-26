@@ -106,11 +106,16 @@ export function useDetailTabs(
   });
   const tab = computed(() => route.path.split("/").filter(Boolean)[2] ?? indexTab);
   /** A SectionNav link to a tab; the list query rides along so the breadcrumb still returns to the same list page. */
-  const section = (key: string, label: string): SectionNavItem => ({
-    key,
-    label,
-    to: { path: detailTabPath(base.value, key, indexTab), query: route.query },
-  });
+  const section = (key: string, label: string): SectionNavItem => {
+    const query: LocationQuery = { ...route.query };
+    // Only the usage tab reads `view`; an audit selection stays out of the other tabs.
+    if (key !== "stats") delete query.view;
+    return {
+      key,
+      label,
+      to: { path: detailTabPath(base.value, key, indexTab), query },
+    };
+  };
   if (dirty) {
     useLeaveGuard(dirty);
     watch(

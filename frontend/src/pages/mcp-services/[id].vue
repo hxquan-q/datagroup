@@ -74,7 +74,6 @@ const showRuntime = computed(
     mcpOverviewGuide({
       read: overviewRead.value,
       status: service.value?.status,
-      activeVersion: service.value?.active_version_number,
       hasEndpoint: Boolean(service.value?.endpoint_path?.trim()),
     }).note === "published",
 );

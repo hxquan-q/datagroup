@@ -181,7 +181,6 @@ const handleDelete = async (datasource: DatasourceVO) => {
       <DetailPageShell
         :breadcrumbs="[{ label: t('layout.side.groups.data') }, { label: t('datasource.title') }]"
         :title="t('datasource.title')"
-        :description="t('datasource.subtitle')"
       >
         <template #actions>
           <Button variant="outline" as-child>

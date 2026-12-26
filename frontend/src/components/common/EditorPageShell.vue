@@ -16,7 +16,6 @@ const props = withDefaults(
   defineProps<{
     breadcrumbs: WorkspaceBreadcrumb[];
     title: string;
-    description?: string;
     footerActions?: boolean;
     back: RouteLocationRaw;
     dirty: boolean;
@@ -28,7 +27,6 @@ const props = withDefaults(
     creating?: boolean;
   }>(),
   {
-    description: undefined,
     saving: false,
     loading: false,
     loadFailed: false,
@@ -48,7 +46,7 @@ const cancel = () => (props.creating ? router.replace(props.back) : router.push(
 <template>
   <ListPageShell class="editor-page" :class="{ 'editor-page-document': footerActions }">
     <template #heading>
-      <DetailPageShell :breadcrumbs="breadcrumbs" :title="title" :description="description">
+      <DetailPageShell :breadcrumbs="breadcrumbs" :title="title">
         <template v-if="$slots.meta" #meta>
           <slot name="meta" />
         </template>

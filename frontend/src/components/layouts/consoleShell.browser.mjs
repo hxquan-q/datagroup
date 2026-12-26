@@ -301,6 +301,65 @@ test("390 dark mobile uses one modal navigation with focus restoration and no ov
   assert.deepEqual(errors, []);
 });
 
+test("opening mobile navigation before the initial route resolves keeps the drawer open", async (t) => {
+  const { page, go, errors, i18n } = await fixture(
+    t,
+    { width: 390, height: 844 },
+    { lang: "zh", dark: true },
+  );
+  let releaseAccount;
+  const account = new Promise((resolve) => {
+    releaseAccount = resolve;
+  });
+  await page.route("**/v1/auth/me", async (route) => {
+    await account;
+    return route.fulfill({
+      json: { id: "fixture", name: "Fixture account", role: "ADMIN" },
+    });
+  });
+  await go("/datasources");
+  const trigger = page.getByRole("button", { name: i18n.layout.side.openNavigation });
+  await trigger.click();
+  const sheet = page.getByRole("dialog", { name: i18n.layout.side.workspace });
+  await sheet.waitFor();
+  releaseAccount();
+  await page.locator("main h1", { hasText: i18n.datasource.title }).waitFor();
+  assert.equal(await sheet.isVisible(), true);
+  await page.keyboard.press("Escape");
+  await sheet.waitFor({ state: "hidden" });
+  assert.equal(await trigger.evaluate((el) => el === document.activeElement), true);
+  assert.deepEqual(errors, []);
+});
+
+test("navigations after the home route renders close the mobile navigation drawer", async (t) => {
+  const { page, go, errors, i18n } = await fixture(
+    t,
+    { width: 390, height: 844 },
+    { lang: "zh", dark: true },
+  );
+  await go("/");
+  await page.getByRole("heading", { level: 1, name: i18n.workbench.title }).waitFor();
+  const trigger = page.getByRole("button", { name: i18n.layout.side.openNavigation });
+  const sheet = page.getByRole("dialog", { name: i18n.layout.side.workspace });
+  await trigger.click();
+  await sheet.waitFor();
+  await page
+    .locator('main a.workbench-fact[href^="/mcp-services"]')
+    .first()
+    .evaluate((el) => {
+      el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 }));
+    });
+  await page.waitForURL(/\/mcp-services\?status=PUBLISHED$/);
+  await sheet.waitFor({ state: "hidden" });
+  await page.getByRole("heading", { level: 1, name: i18n.mcpService.title }).waitFor();
+  await trigger.click();
+  await sheet.waitFor();
+  await sheet.getByRole("link", { name: i18n.layout.side.subjects }).click();
+  await page.waitForURL(/\/subjects$/);
+  await sheet.waitFor({ state: "hidden" });
+  assert.deepEqual(errors, []);
+});
+
 test("anonymous direct routes lead to the separate authentication shell", async (t) => {
   const { page, errors, i18n } = await fixture(
     t,

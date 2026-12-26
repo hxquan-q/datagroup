@@ -3,7 +3,7 @@ import { createIdlePrefetch, type IdlePrefetchDeps } from "../useIdlePrefetch";
 
 const ROUTE_PATHS = ["/datasources", "/subjects", "/mcp-services"] as const;
 
-function createHarness(initialLoggedIn = true, admin = true) {
+function createHarness(initialLoggedIn = true, admin: boolean | null = true) {
   const state = { loggedIn: initialLoggedIn, admin };
   const loaders = new Map<string, ReturnType<typeof vi.fn>>(
     ROUTE_PATHS.map((path) => [path, vi.fn(async () => ({ default: {} }))]),
@@ -117,6 +117,41 @@ describe("createIdlePrefetch", () => {
     harness.controller.setLoggedIn(true);
     harness.runIdleTask();
 
+    expect(harness.loaders.get("/subjects")).toHaveBeenCalledTimes(1);
+    expect(harness.loaders.get("/datasources")).not.toHaveBeenCalled();
+    expect(harness.loaders.get("/mcp-services")).not.toHaveBeenCalled();
+  });
+
+  it("waits for the account before prefetching administrator routes", () => {
+    const harness = createHarness(true, null);
+
+    harness.controller.setLoggedIn(true);
+    harness.runIdleTask();
+    for (const loader of harness.loaders.values()) {
+      expect(loader).not.toHaveBeenCalled();
+    }
+
+    harness.state.admin = true;
+    harness.controller.setLoggedIn(true);
+    expect(harness.schedule).toHaveBeenCalledTimes(2);
+    harness.runIdleTask();
+    for (const path of ROUTE_PATHS) {
+      expect(harness.loaders.get(path)).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it("prefetches only the shared subject directory when a deferred account is a regular user", () => {
+    const harness = createHarness(true, null);
+
+    harness.controller.setLoggedIn(true);
+    harness.runIdleTask();
+    for (const loader of harness.loaders.values()) {
+      expect(loader).not.toHaveBeenCalled();
+    }
+
+    harness.state.admin = false;
+    harness.controller.setLoggedIn(true);
+    harness.runIdleTask();
     expect(harness.loaders.get("/subjects")).toHaveBeenCalledTimes(1);
     expect(harness.loaders.get("/datasources")).not.toHaveBeenCalled();
     expect(harness.loaders.get("/mcp-services")).not.toHaveBeenCalled();

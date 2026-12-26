@@ -293,19 +293,22 @@ if (!beforeChanges) {
       noWrites(events);
     });
 
-    test("status without an active version is not a connection offer at " + width, async (t) => {
-      const { page, locale, events } = await openOverview(t, {
-        mobile,
-        servicePatch: { active_version_number: null },
-      });
-      const labels = locale.mcpService.overviewGuide;
-      const guide = page.getByRole("region", { name: labels.title });
-      await guide.getByText(labels.publishedUnconfirmed, { exact: true }).waitFor();
-      assert.equal(await guide.getByRole("link").count(), 1);
-      assert.equal(await guide.getByRole("link", { name: labels.check, exact: true }).count(), 1);
-      assert.equal(events.scope + events.snapshots + events.subject, 0);
-      noWrites(events);
-    });
+    test(
+      "a published status is offered as live without a version number at " + width,
+      async (t) => {
+        const { page, locale, events } = await openOverview(t, {
+          mobile,
+          servicePatch: { active_version_number: null },
+        });
+        const mcp = locale.mcpService;
+        const runtime = page.getByRole("region", { name: mcp.runtime.title });
+        const connect = runtime.getByRole("link", { name: mcp.tab.connect, exact: true });
+        await connect.waitFor();
+        assert.equal(await page.getByRole("region", { name: mcp.overviewGuide.title }).count(), 0);
+        assert.equal(events.scope + events.snapshots + events.subject, 0);
+        noWrites(events);
+      },
+    );
 
     test("a denied overview cannot disclose details or release evidence at " + width, async (t) => {
       const { page, locale, events } = await openOverview(t, { mobile, readError: 403 });

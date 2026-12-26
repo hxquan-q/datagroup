@@ -1,4 +1,5 @@
 import type { LocationQuery } from "vue-router";
+import { isMcpServicePublished } from "./mcp-service-status";
 
 export const MCP_OVERVIEW_ANCHORS = {
   connection: "mcp-service-client-setup",
@@ -13,7 +14,6 @@ export type McpOverviewRead = "loading" | "failed" | "ready";
 export function mcpOverviewGuide(input: {
   read: McpOverviewRead;
   status?: string | null;
-  activeVersion?: number | null;
   hasEndpoint: boolean;
 }): {
   note: "loading" | "unconfirmed" | "draft" | "published" | "publishedUnconfirmed" | "disabled";
@@ -21,22 +21,16 @@ export function mcpOverviewGuide(input: {
 } {
   if (input.read === "loading") return { note: "loading", destinations: [] };
   if (input.read !== "ready") return { note: "unconfirmed", destinations: [] };
-  const versionKnown =
-    typeof input.activeVersion === "number" &&
-    Number.isSafeInteger(input.activeVersion) &&
-    input.activeVersion > 0;
+  if (isMcpServicePublished(input.status)) {
+    return input.hasEndpoint
+      ? { note: "published", destinations: ["connection", "check", "history"] }
+      : { note: "publishedUnconfirmed", destinations: ["check", "history"] };
+  }
   switch (input.status) {
     case "DRAFT":
       return { note: "draft", destinations: ["check"] };
-    case "PUBLISHED":
-      return versionKnown && input.hasEndpoint
-        ? { note: "published", destinations: ["connection", "check", "history"] }
-        : {
-            note: "publishedUnconfirmed",
-            destinations: versionKnown ? ["check", "history"] : ["check"],
-          };
     case "DISABLED":
-      return { note: "disabled", destinations: versionKnown ? ["history", "check"] : ["check"] };
+      return { note: "disabled", destinations: ["history", "check"] };
     default:
       return { note: "unconfirmed", destinations: [] };
   }

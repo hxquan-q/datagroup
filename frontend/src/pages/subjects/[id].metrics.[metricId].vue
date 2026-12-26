@@ -330,7 +330,6 @@ async function save() {
   <EditorPageShell
     :breadcrumbs="breadcrumbs"
     :title="title"
-    :description="t('metric.editor.subtitle')"
     :back="backTo"
     :creating="!isEdit"
     :dirty="dirty"

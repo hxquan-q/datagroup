@@ -14,6 +14,7 @@ import CustomToolList from "./CustomToolList.vue";
 import McpToolDiscoveryGuide from "./McpToolDiscoveryGuide.vue";
 import type { ToolDraftAccess } from "./tool-draft-access";
 import { MCP_TOOL_DISCOVERY_ANCHOR, toolGuideConnectionLocation } from "./mcp-tool-discovery-route";
+import { isMcpServicePublished } from "./mcp-service-status";
 
 const { t } = useI18n();
 const route = useRoute();
@@ -72,7 +73,7 @@ const subTabs = computed(() => [
   },
 ]);
 
-const livePublished = computed(() => props.service?.status === "PUBLISHED");
+const livePublished = computed(() => isMcpServicePublished(props.service?.status));
 
 async function loadTools() {
   controller?.abort();

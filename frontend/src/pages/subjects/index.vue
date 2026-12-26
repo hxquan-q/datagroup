@@ -175,7 +175,6 @@ function saved() {
       <DetailPageShell
         :breadcrumbs="[{ label: t('layout.side.groups.data') }, { label: t('subject.title') }]"
         :title="t('subject.title')"
-        :description="t('subject.subtitle')"
       >
         <template #actions>
           <Button type="button" @click="openEditor()">

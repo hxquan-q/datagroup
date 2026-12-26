@@ -193,7 +193,6 @@ function handleDialogSuccess(id: string) {
           { label: t('mcpService.title') },
         ]"
         :title="t('mcpService.title')"
-        :description="t('mcpService.listSubtitle')"
       >
         <template #actions>
           <Button type="button" @click="dialogVisible = true">

@@ -15,7 +15,8 @@ export interface RouterLike {
 
 export interface IdlePrefetchDeps {
   isLoggedIn: () => boolean;
-  isAdmin?: () => boolean;
+  /** Whether the loaded account is an administrator; null until the account has loaded. */
+  isAdmin?: () => boolean | null;
   router: RouterLike;
   schedule: (callback: () => void) => unknown;
   cancel: (handle: unknown) => void;
@@ -65,11 +66,11 @@ export function createIdlePrefetch(deps: IdlePrefetchDeps): IdlePrefetchControll
     scheduled = false;
     handle = undefined;
     if (completed || !deps.isLoggedIn()) return;
+    const admin = deps.isAdmin ? deps.isAdmin() : false;
+    // An account that has not loaded yet could still be an administrator; setLoggedIn schedules again once it has.
+    if (admin === null) return;
     completed = true;
-    const paths = deps.paths ?? [
-      ...DEFAULT_PREFETCH_PATHS,
-      ...(deps.isAdmin?.() ? ADMIN_PREFETCH_PATHS : []),
-    ];
+    const paths = deps.paths ?? [...DEFAULT_PREFETCH_PATHS, ...(admin ? ADMIN_PREFETCH_PATHS : [])];
     for (const path of paths) prefetchRouteComponent(deps.router, path);
   };
 
@@ -114,7 +115,7 @@ export function useIdlePrefetch(): void {
 
   const controller = createIdlePrefetch({
     isLoggedIn: () => authStore.isLoggedIn,
-    isAdmin: () => authStore.isAdmin,
+    isAdmin: () => (authStore.user ? authStore.isAdmin : null),
     router: {
       resolve: (location) => router.resolve({ path: location.path }),
     },
@@ -123,8 +124,8 @@ export function useIdlePrefetch(): void {
   });
 
   watch(
-    () => authStore.isLoggedIn,
-    (loggedIn) => controller.setLoggedIn(loggedIn),
+    [() => authStore.isLoggedIn, () => authStore.user],
+    ([loggedIn]) => controller.setLoggedIn(loggedIn),
     { immediate: true },
   );
   onScopeDispose(() => controller.dispose());

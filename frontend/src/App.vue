@@ -86,10 +86,26 @@ const navigationOpen = ref(false);
 const shell = ref<InstanceType<typeof AppShell>>();
 provide(workspaceBreadcrumbs, shallowRef([]));
 
+// The shell mounts before the first route resolves, so the mobile navigation drawer can be open
+// when the initial navigation arrives. Its path change resets content without dismissing the
+// drawer; later navigations dismiss it.
+const initialNavigationPending = ref(route.matched.length === 0 && route.fullPath === "/");
+// route.matched stays empty until the initial navigation resolves, and the first route view
+// clears the flag after it renders. A direct `/` load never changes route.path, so this watcher
+// also closes the initial-navigation window for it.
+watch(
+  () => route.matched.length,
+  (matched) => {
+    if (matched > 0) initialNavigationPending.value = false;
+  },
+  { flush: "post" },
+);
+
 watch(
   () => route.path,
   async () => {
-    navigationOpen.value = false;
+    if (initialNavigationPending.value) initialNavigationPending.value = false;
+    else navigationOpen.value = false;
     assistantReading.value = false;
     await nextTick();
     // An explicit hash inside a workspace moves its own target after it renders.

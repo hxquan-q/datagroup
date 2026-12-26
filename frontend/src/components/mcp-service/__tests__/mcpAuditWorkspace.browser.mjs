@@ -742,6 +742,9 @@ test("audit pagination forgets the previous count when filters or read access ch
   await nav.getByRole("link", { name: labels.tab.overview, exact: true }).click();
   await page.waitForURL((url) => url.pathname === base);
   await nav.getByRole("link", { name: labels.tab.usageStats, exact: true }).click();
+  await page.waitForURL((url) => url.pathname === base + "/stats");
+  assert.equal(new URL(page.url()).searchParams.has("view"), false);
+  await page.getByRole("tab", { name: labels.tab.audit, exact: true }).click();
   await page.waitForURL(
     (url) => url.pathname === base + "/stats" && url.searchParams.get("view") === "audit",
   );

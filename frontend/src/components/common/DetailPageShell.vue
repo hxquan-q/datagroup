@@ -7,7 +7,6 @@ export type DetailBreadcrumbItem = WorkspaceBreadcrumb;
 const props = defineProps<{
   breadcrumbs: DetailBreadcrumbItem[];
   title?: string;
-  description?: string;
   focusableTitle?: boolean;
 }>();
 
@@ -35,9 +34,6 @@ onBeforeUnmount(() => {
         <slot name="badges" />
       </div>
 
-      <div v-if="description" class="detail-shell-description">
-        <p class="detail-shell-description-text">{{ description }}</p>
-      </div>
       <div v-if="$slots.meta" class="detail-shell-meta">
         <slot name="meta" />
       </div>
@@ -95,25 +91,6 @@ onBeforeUnmount(() => {
   line-height: 1.25;
   overflow-wrap: anywhere;
   text-wrap: balance;
-}
-
-.detail-shell-description {
-  display: flex;
-  min-width: 0;
-  align-items: flex-end;
-  gap: 8px;
-}
-
-.detail-shell-description-text {
-  min-width: 0;
-  max-inline-size: 72em;
-  flex: 1;
-  margin: 0;
-  color: var(--ink-secondary);
-  font-size: var(--font-size-body);
-  line-height: 1.55;
-  overflow-wrap: anywhere;
-  text-wrap: pretty;
 }
 
 .detail-shell-meta {

@@ -435,7 +435,6 @@ export default {
     },
     // Page Titles
     title: "Data Sources",
-    subtitle: "Connect business databases and import table metadata for subjects and metrics",
     createTitle: "Create Data Source",
     editTitle: "Edit Data Source",
 
@@ -764,7 +763,6 @@ export default {
   subject: {
     // Page Titles
     title: "Data Subjects",
-    subtitle: "Organize tables into business domains and maintain business terms",
     createTitle: "Create Subject",
     editTitle: "Edit Subject",
 
@@ -1257,7 +1255,6 @@ export default {
       calculationTab: "Calculation",
       dimensionsTab: "Dimensions",
       executionTab: "Execution",
-      subtitle: "Maintain the metric draft used in the next MCP service release.",
       identityTitle: "Business definition",
       identityHint:
         "Describe the metric in business terms and give agents the names people search for.",
@@ -1880,7 +1877,6 @@ export default {
     codeRequired: "Service code is required",
     codeFormatError:
       "Invalid code format: lowercase letters, digits, hyphens and underscores only, 1-64 chars",
-    listSubtitle: "Manage and publish MCP services",
     cardTrendCaption: "Daily detail",
     cardTrendCalls: "Calls",
     cardCallsLabel: "External calls, last 15 days",
@@ -2142,7 +2138,7 @@ export default {
       published:
         "A release is active. Connect a client, or review the draft and previous versions separately.",
       publishedUnconfirmed:
-        "The service is marked published, but a live version or endpoint could not be confirmed. Review its release details before connecting.",
+        "The service is marked published, but its endpoint could not be confirmed. Review its release details before connecting.",
       disabled:
         "External access is disabled. You can review published history or check the draft without enabling the service.",
       diffUnknown:

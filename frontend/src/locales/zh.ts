@@ -422,7 +422,6 @@ export default {
     },
     // 页面标题
     title: "数据源管理",
-    subtitle: "接入业务数据库并导入表结构，作为业务主题与指标的数据来源",
     createTitle: "创建数据源",
     editTitle: "编辑数据源",
 
@@ -740,7 +739,6 @@ export default {
   subject: {
     // 页面标题
     title: "主题管理",
-    subtitle: "管理数据主题与术语",
     createTitle: "创建主题",
     editTitle: "编辑主题",
 
@@ -1203,7 +1201,6 @@ export default {
       calculationTab: "计算口径",
       dimensionsTab: "维度映射",
       executionTab: "执行参数",
-      subtitle: "维护将用于下次 MCP 服务发布的指标草稿。",
       identityTitle: "业务定义",
       identityHint: "写清指标的业务含义，以及 Agent 可以用来查找它的术语。",
       immutableCode: "该编码供客户端引用，保存后不可修改。",
@@ -1794,7 +1791,6 @@ export default {
     serviceCode: "服务标识",
     codeRequired: "服务标识不能为空",
     codeFormatError: "服务标识格式错误：仅支持小写字母、数字、连字符和下划线，1-64字符",
-    listSubtitle: "管理和发布 MCP 服务",
     cardTrendCaption: "按日明细",
     cardTrendCalls: "调用",
     cardCallsLabel: "近 15 天外部调用",
@@ -2032,8 +2028,7 @@ export default {
       unconfirmed: "暂时无法确认服务状态。总览不提供下一步建议。",
       draft: "服务尚未上线。可以查看已保存草稿的发布检查；打开页面不会执行检查或发布。",
       published: "已有生效版本。可连接客户端，也可单独查看草稿预检与历史版本。",
-      publishedUnconfirmed:
-        "服务标记为已发布，但暂未确认生效版本号或接入端点。接入前请先查看发布详情。",
+      publishedUnconfirmed: "服务标记为已发布，但暂未确认接入端点。接入前请先查看发布详情。",
       disabled: "外部接入已停用。可以查看已发布历史或草稿预检，不会启用服务。",
       diffUnknown: "草稿变更未能读取。这不是发布结果，也不代表没有变更。",
       connection: "连接客户端",

@@ -16,21 +16,18 @@ const catalogs = {
     api: "/v1/subjects",
     labels: (m) => [m.subject.title, m.subject.noSubject],
     group: (m) => m.layout.side.groups.data,
-    description: (m) => m.subject.subtitle,
     create: (m) => m.subject.createButton,
   },
   datasources: {
     api: "/v1/data-sources",
     labels: (m) => [m.datasource.title, m.datasource.emptyList],
     group: (m) => m.layout.side.groups.data,
-    description: (m) => m.datasource.subtitle,
     create: (m) => m.datasource.createButton,
   },
   "mcp-services": {
     api: "/v1/mcp-services",
     labels: (m) => [m.mcpService.title, m.mcpService.emptyList],
     group: (m) => m.layout.side.groups.delivery,
-    description: (m) => m.mcpService.listSubtitle,
     create: (m) => m.mcpService.createButton,
   },
 };
@@ -213,7 +210,7 @@ for (const { width, height } of [
     const f = await fixture(t, width, height);
     const { page } = f;
     const states = {};
-    for (const [key, { labels, group, description, create }] of Object.entries(catalogs)) {
+    for (const [key, { labels, group, create }] of Object.entries(catalogs)) {
       if (width === 1864 && key !== "subjects") continue;
       states[key] = {};
       for (const count of [0, 5, 25]) {
@@ -223,10 +220,6 @@ for (const { width, height } of [
         await page.getByRole("heading", { name: title, exact: true }).waitFor();
         const header = page.locator(".list-page > .detail-shell");
         assert.equal(await header.locator("h1").textContent(), title);
-        assert.equal(
-          (await header.locator(".detail-shell-description-text").textContent()).trim(),
-          description(f.locale),
-        );
         assert.equal(
           await header
             .locator(".detail-shell-actions")

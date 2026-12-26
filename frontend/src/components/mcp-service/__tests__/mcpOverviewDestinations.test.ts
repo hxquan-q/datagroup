@@ -4,11 +4,11 @@ import {
   mcpOverviewGuide,
   mcpOverviewLocation,
 } from "../mcp-overview-destinations";
+import { isMcpServicePublished } from "../mcp-service-status";
 
 const confirmed = {
   read: "ready",
   status: "PUBLISHED",
-  activeVersion: 4,
   hasEndpoint: true,
 } as const;
 
@@ -29,20 +29,26 @@ describe("MCP overview destinations", () => {
     ]);
   });
 
-  it("does not advertise unconfirmed client setup or missing history", () => {
-    for (const activeVersion of [null, -1, 1.5, 0, Infinity]) {
-      expect(mcpOverviewGuide({ ...confirmed, activeVersion })).toEqual({
-        note: "publishedUnconfirmed",
-        destinations: ["check"],
-      });
+  it("treats published status alone as a live service", () => {
+    expect(isMcpServicePublished("PUBLISHED")).toBe(true);
+    for (const status of ["DRAFT", "DISABLED", "UNKNOWN", null, undefined]) {
+      expect(isMcpServicePublished(status)).toBe(false);
     }
-    expect(mcpOverviewGuide({ ...confirmed, hasEndpoint: false }).destinations).toEqual([
-      "check",
+    expect(mcpOverviewGuide(confirmed)).toEqual({
+      note: "published",
+      destinations: ["connection", "check", "history"],
+    });
+  });
+
+  it("holds back client setup when the endpoint is not confirmed", () => {
+    expect(mcpOverviewGuide({ ...confirmed, hasEndpoint: false })).toEqual({
+      note: "publishedUnconfirmed",
+      destinations: ["check", "history"],
+    });
+    expect(mcpOverviewGuide({ ...confirmed, status: "DISABLED" }).destinations).toEqual([
       "history",
+      "check",
     ]);
-    expect(
-      mcpOverviewGuide({ ...confirmed, status: "DISABLED", activeVersion: null }).destinations,
-    ).toEqual(["check"]);
   });
 
   it("uses fixed anchors on the current service and keeps the originating filters", () => {

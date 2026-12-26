@@ -23,7 +23,6 @@ const guide = computed(() =>
   mcpOverviewGuide({
     read: props.read,
     status: props.service?.status,
-    activeVersion: props.service?.active_version_number,
     hasEndpoint: Boolean(props.service?.endpoint_path?.trim()),
   }),
 );
