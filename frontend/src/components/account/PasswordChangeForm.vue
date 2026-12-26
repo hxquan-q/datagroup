@@ -85,6 +85,7 @@ const { handleSubmit, isSubmitting, resetForm } = useForm({
   validationSchema,
   initialValues: { current_password: "", new_password: "", confirm_password: "" },
 });
+defineExpose({ isSubmitting });
 
 async function reportIncorrectCurrentPassword(error: unknown) {
   const apiError = normalizeError(error);
@@ -98,6 +99,8 @@ const submit = handleSubmit(
     rejected.value = "";
     try {
       const response = await changePassword(values.current_password, values.new_password);
+      // A session that ended while the request was in flight stays signed out.
+      if (!auth.isLoggedIn) return;
       auth.applyPasswordChange(response.token);
       resetForm();
       toast.success(t("account.password.success"));

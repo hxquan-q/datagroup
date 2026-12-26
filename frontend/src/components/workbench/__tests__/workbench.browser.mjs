@@ -475,6 +475,126 @@ test("the account page shows the signed-in user and keeps the session after a pa
   assert.deepEqual(errors, []);
 });
 
+test("signing out is disabled while a password change is in flight", async (t) => {
+  const { page, errors } = await context(t, { token: "initial-token" });
+  const pending = Promise.withResolvers();
+  let reached = false;
+  const user = (required) => ({ ...member, password_change_required: required });
+  await page.route("**/v1/**", async (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    const path = url.pathname;
+    if (request.method() === "PUT" && path === "/v1/auth/password") {
+      reached = true;
+      await pending.promise;
+      return json(route, { token: "rotated-token" });
+    }
+    const token = bearer({ authorization: request.headers()["authorization"] ?? "" });
+    if (token === "initial-token") {
+      if (path === "/v1/auth/me") return json(route, user(true));
+      return route.fulfill({
+        status: 403,
+        json: { code: "AUTH010", message: "Change your password before using this feature" },
+      });
+    }
+    if (token === "rotated-token") {
+      if (path === "/v1/auth/me") return json(route, user(false));
+      if (path === "/v1/system/config") return json(route, {});
+      if (path === "/v1/subjects") return json(route, subjectPage(subjects));
+      if (path === "/v1/assistant/sessions") return json(route, sessions);
+      return json(route, { data: [], total: 0, total_pages: 0 });
+    }
+    return route.fulfill({ status: 401, json: { code: "AUTH002", message: "Invalid token" } });
+  });
+
+  await page.goto(new URL("/change-password", origin).href, { waitUntil: "domcontentloaded" });
+  await page.getByRole("heading", { level: 1, name: en.account.changePage.title }).waitFor();
+  const current = page.getByLabel(en.account.password.current, { exact: true });
+  const next = page.getByLabel(en.account.password.new, { exact: true });
+  const confirm = page.getByLabel(en.account.password.confirm, { exact: true });
+  const submit = page.getByRole("button", { name: en.account.password.submit, exact: true });
+  const signOut = page.getByRole("button", { name: en.auth.logout, exact: true });
+
+  await current.fill("initial-pass");
+  await next.fill("new-secret-123");
+  await confirm.fill("new-secret-123");
+  await submit.click();
+  for (let i = 0; i < 100 && !reached; i += 1) await page.waitForTimeout(50);
+  assert.equal(reached, true, "the password change request should be held in flight");
+  assert.equal(
+    await signOut.isDisabled(),
+    true,
+    "sign-out should be disabled while the password change is in flight",
+  );
+
+  pending.resolve();
+  await page.waitForURL((url) => url.pathname === "/");
+  await page.getByRole("heading", { level: 1, name: en.workbench.title }).waitFor();
+  await page.locator(".member-row").first().waitFor();
+  assert.equal(await page.evaluate(() => localStorage.getItem("access_token")), "rotated-token");
+  assert.deepEqual(errors, []);
+});
+
+test("a session that ends while a password change is in flight stays signed out", async (t) => {
+  const { page, errors } = await context(t, { token: "account-token" });
+  const pending = Promise.withResolvers();
+  let reached = false;
+  await page.route("**/v1/**", async (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    const path = url.pathname;
+    if (request.method() === "PUT" && path === "/v1/auth/password") {
+      reached = true;
+      await pending.promise;
+      return json(route, { token: "rotated-account-token" });
+    }
+    if (path === "/v1/auth/me") {
+      return json(route, {
+        id: "u2",
+        name: "alice",
+        display_name: "Alice Chen",
+        role: "USER",
+        password_change_required: false,
+      });
+    }
+    if (path === "/v1/system/config") return json(route, {});
+    if (path === "/v1/auth/api-keys") return json(route, []);
+    return json(route, { data: [], total: 0, total_pages: 0 });
+  });
+
+  await page.goto(new URL("/settings/account", origin).href, { waitUntil: "domcontentloaded" });
+  await page.getByRole("heading", { level: 2, name: en.account.info.title }).waitFor();
+  const current = page.getByLabel(en.account.password.current, { exact: true });
+  const next = page.getByLabel(en.account.password.new, { exact: true });
+  const confirm = page.getByLabel(en.account.password.confirm, { exact: true });
+  const submit = page.getByRole("button", { name: en.account.password.submit, exact: true });
+  await current.fill("account-pass");
+  await next.fill("new-account-pass-123");
+  await confirm.fill("new-account-pass-123");
+  const answered = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname === "/v1/auth/password" &&
+      response.request().method() === "PUT",
+  );
+  await submit.click();
+  for (let i = 0; i < 100 && !reached; i += 1) await page.waitForTimeout(50);
+  assert.equal(reached, true, "the password change request should be held in flight");
+
+  await page.getByRole("button", { name: en.layout.header.accountMenu }).click();
+  await page.getByRole("menuitem", { name: en.auth.logout }).click();
+  await page.waitForURL((url) => url.pathname === "/login");
+  await page.getByRole("heading", { level: 1, name: en.auth.loginTitle }).waitFor();
+  assert.equal(await page.evaluate(() => localStorage.getItem("access_token")), null);
+
+  pending.resolve();
+  await answered;
+  await page.waitForTimeout(300);
+  assert.equal(new URL(page.url()).pathname, "/login");
+  assert.equal(await page.evaluate(() => localStorage.getItem("access_token")), null);
+  assert.equal(await page.getByRole("heading", { level: 1, name: en.auth.loginTitle }).count(), 1);
+  assert.deepEqual(errors, []);
+});
+
 test("a disabled account's open page returns to the login page on its next request", async (t) => {
   const { page, errors } = await context(t, { token: "member-token" });
   let disabled = false;
