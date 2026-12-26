@@ -153,6 +153,22 @@ Click **Remove** to confirm; on success the page reports **Removed <name>**. The
 
 If no published MCP service references this subject yet, the top of the page shows **No published services yet** and **This subject is not part of any published MCP service yet, so employees cannot ask these data through a service.** In that case employees cannot ask through a service even after a grant; publish the service that references this subject first.
 
+## My account and changing your password
+
+**My account**: click **Settings** at the bottom of the sidebar; **My account** opens by default (regular users see only **My account** and **API Keys** under Settings). The **Account details** section shows the name, sign-in name and role (**Administrator** or **Regular user**). The **Change password** section below says **This page stays signed in after the change; the old password and sign-ins in other browsers stop working.** Fill in:
+
+- Current password
+- New password (at least 8 characters and at most 72 UTF-8 bytes)
+- Confirm new password
+
+Click **Save new password**. On success the page reports **Password changed**; the current page stays signed in, sign-ins in other browsers or devices stop working at once, and your own API keys keep working. A wrong current password shows **Current password is incorrect** under the form and moves the cursor back to **Current password**. A new password that breaks the rules or does not match the confirmation shows **Password must be at least 8 characters**, **Password must not exceed 72 UTF-8 bytes** or **Passwords do not match**.
+
+**The change-password page after first sign-in or a reset**: an account that must change its password goes straight to the **Change password** page after signing in; the page says **Change your password before continuing after the first sign-in or a password reset.** Until the password is changed, visiting any other page leads back here. The form has the same fields as above (current password, new password and confirmation) and the **Save new password** button; after a successful change the client enters the workbench. The **Sign Out** link below the form lets you leave without changing the password. While the change request is in flight, **Sign Out** is unavailable.
+
+A signed-in user who does not need a password change and opens the change-password address `/change-password` directly is taken to **My account**.
+
+If another tab in the browser is signed in with an account that must change its password, the next request from the current page is rejected by the server and the whole page switches to the change-password page.
+
 ## Rules for administrators
 
 - **Create an account**: fill in login name, display name, initial password (at least 8 characters and at most 72 bytes in UTF-8), role (regular user by default), organization, department and user groups. The login name must differ from existing accounts.
