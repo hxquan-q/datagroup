@@ -4,7 +4,12 @@ import { ArrowUpRight, BookOpen, Calculator, ChartColumn, ChartSpline } from "@l
 import { useI18n } from "vue-i18n";
 import { Button } from "~/components/ui/button";
 
-const props = defineProps<{ name?: string; hasServices: boolean; serviceSelected: boolean }>();
+const props = defineProps<{
+  active: boolean;
+  name?: string;
+  hasServices: boolean;
+  serviceSelected: boolean;
+}>();
 const emit = defineEmits<{ select: [prompt: string] }>();
 const { t } = useI18n();
 const description = computed(() => {
@@ -24,23 +29,22 @@ const starters = computed(() => [
 </script>
 
 <template>
-  <div class="welcome-scroll min-h-0 flex-1 overflow-y-auto">
-    <div class="welcome-content mx-auto grid min-w-0 gap-6 py-6 md:gap-8">
-      <div class="welcome-banner">
-        <div class="grid min-w-0 gap-2">
-          <p v-if="name" class="truncate text-xs text-text-secondary">
-            {{ t("assistantChat.greeting", { name }) }}
-          </p>
-          <h2 class="text-page leading-tight font-semibold text-[var(--ink-heading)]">
-            {{ t("assistantChat.welcome") }}
-          </h2>
-          <p class="text-body leading-relaxed text-balance text-text-secondary">
-            {{ description }}
-          </p>
-        </div>
-      </div>
-      <section aria-labelledby="starter-heading">
-        <h3 id="starter-heading" class="mb-3 text-body font-semibold text-text-primary">
+  <div class="composer-region" :class="{ 'welcome-composer': active }">
+    <div class="my-auto w-full min-w-0">
+      <header v-if="active" class="welcome-content mx-auto mb-4 grid gap-2 text-center">
+        <p v-if="name" class="min-w-0 truncate text-body text-text-secondary">
+          {{ t("assistantChat.greeting", { name }) }}
+        </p>
+        <h2 class="text-page leading-tight font-semibold text-[var(--ink-heading)]">
+          {{ t("assistantChat.welcome") }}
+        </h2>
+        <p class="text-body leading-relaxed text-balance text-text-secondary">
+          {{ description }}
+        </p>
+      </header>
+      <slot />
+      <section v-if="active" class="welcome-content mx-auto" aria-labelledby="starter-heading">
+        <h3 id="starter-heading" class="mb-3 text-xs font-medium text-text-secondary">
           {{ t("assistantChat.tryQuestion") }}
         </h3>
         <div class="starter-list grid gap-3">
@@ -52,7 +56,7 @@ const starters = computed(() => [
             class="starter-question"
             @click="emit('select', t(`assistantChat.${item.prompt}`))"
           >
-            <span class="flex min-w-0 items-center gap-2 font-semibold text-text-primary">
+            <span class="flex min-w-0 items-center gap-2 font-medium text-text-primary">
               <component
                 :is="item.icon"
                 class="shrink-0 text-brand-link"
@@ -77,21 +81,28 @@ const starters = computed(() => [
 </template>
 
 <style scoped>
-.welcome-scroll {
+.composer-region {
+  flex: none;
+  min-width: 0;
+}
+
+.welcome-composer {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  overflow-y: auto;
+  padding-block: 24px;
   container-type: inline-size;
+}
+
+.welcome-composer :deep(.command-menu) {
+  inset-block: 100% auto;
+  margin-block: 8px 0;
 }
 
 .welcome-content {
   width: var(--chat-content-width);
-}
-
-.welcome-banner {
-  display: grid;
-  min-width: 0;
-  padding: 24px 28px;
-  border: 1px solid var(--stroke-default);
-  border-radius: var(--radius-panel);
-  background: var(--surface-default);
 }
 
 .starter-list {
@@ -104,8 +115,8 @@ const starters = computed(() => [
   min-width: 0;
   align-content: start;
   justify-content: stretch;
-  gap: 8px;
-  padding: 16px;
+  gap: 6px;
+  padding: 12px 14px;
   border-radius: var(--radius-panel);
   background: var(--surface-default);
   text-align: start;
@@ -116,8 +127,8 @@ const starters = computed(() => [
 }
 
 .starter-question:is(:hover, :focus-visible) {
-  border-color: var(--stroke-strong);
-  background: var(--surface-default);
+  border-color: var(--brand-light-5);
+  background: var(--brand-soft);
 }
 
 .starter-arrow {
@@ -133,30 +144,13 @@ const starters = computed(() => [
 }
 
 @container (width < 680px) {
-  .welcome-content {
-    gap: 20px;
-    padding-block: 16px;
-  }
-  .welcome-banner {
-    padding: 16px;
-  }
   .starter-list {
     grid-template-columns: minmax(0, 1fr);
     gap: 8px;
   }
   .starter-question {
     gap: 4px;
-    padding: 12px 14px;
-  }
-}
-
-@media (width > 960px) {
-  .welcome-scroll {
-    flex: 0 1 auto;
-    margin-block-start: auto;
-  }
-  .welcome-content {
-    padding-block-end: 16px;
+    padding: 10px 12px;
   }
 }
 </style>

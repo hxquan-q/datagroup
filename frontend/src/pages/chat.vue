@@ -712,15 +712,8 @@ async function submitFeedbackDialog(submission: ChatFeedbackSubmission) {
         </EmptyContent>
       </Empty>
       <template v-else>
-        <ChatWelcome
-          v-if="welcome"
-          :name="auth.user?.display_name || auth.user?.name"
-          :has-services="mcpEnabled && !!services.data.value?.length"
-          :service-selected="!!activeServiceId"
-          @select="commandInput?.insertPrompt($event)"
-        />
         <ChatTranscript
-          v-else
+          v-if="!welcome"
           :key="transcriptRevision"
           :turns="visibleTurns"
           :busy="busy"
@@ -747,7 +740,13 @@ async function submitFeedbackDialog(submission: ChatFeedbackSubmission) {
           @report-gap="openGapReport"
           @preview="openPreview"
         />
-        <div class="composer-region" :class="{ 'welcome-composer': welcome }">
+        <ChatWelcome
+          :active="welcome"
+          :name="auth.user?.display_name || auth.user?.name"
+          :has-services="mcpEnabled && !!services.data.value?.length"
+          :service-selected="!!activeServiceId"
+          @select="commandInput?.insertPrompt($event)"
+        >
           <div class="chat-composer">
             <div
               v-if="runningConversation && followFailed"
@@ -818,7 +817,7 @@ async function submitFeedbackDialog(submission: ChatFeedbackSubmission) {
               </template>
             </ChatComposer>
           </div>
-        </div>
+        </ChatWelcome>
       </template>
     </ConversationPane>
     <template #preview>
@@ -890,10 +889,6 @@ async function submitFeedbackDialog(submission: ChatFeedbackSubmission) {
   background: var(--surface-default);
 }
 
-.composer-region {
-  flex: none;
-  min-width: 0;
-}
 .chat-composer {
   container-type: inline-size;
   width: var(--chat-content-width);
@@ -903,21 +898,17 @@ async function submitFeedbackDialog(submission: ChatFeedbackSubmission) {
 .chat-composer :deep([data-slot="input-group"]) {
   overflow: visible;
   border-radius: var(--radius-panel);
-  border-color: var(--stroke-default);
+  border-color: var(--stroke-strong);
   background: var(--surface-default);
-  box-shadow: var(--shadow-composer);
-  transition:
-    border-color 160ms ease,
-    box-shadow 160ms ease;
+  box-shadow: none;
+  transition: border-color var(--xiaoai-motion);
 }
 .chat-composer :deep([data-slot="input-group"]):hover {
-  border-color: var(--stroke-strong);
+  border-color: var(--brand-light-5);
 }
 .chat-composer :deep([data-slot="input-group"]):focus-within {
   border-color: var(--focus-ring);
-  box-shadow:
-    0 0 0 3px color-mix(in srgb, var(--brand-primary) 14%, transparent),
-    var(--shadow-composer);
+  outline: 1px solid var(--focus-ring);
 }
 .chat-composer :deep([data-slot="input-group"] textarea) {
   min-height: 76px;
@@ -933,9 +924,6 @@ async function submitFeedbackDialog(submission: ChatFeedbackSubmission) {
 @media (width > 960px) {
   .chat-main {
     --chat-content-width: min(clamp(48rem, 50vw, 56rem), 100% - 2 * var(--workspace-gutter));
-  }
-  .welcome-composer {
-    margin-block-end: auto;
   }
 }
 

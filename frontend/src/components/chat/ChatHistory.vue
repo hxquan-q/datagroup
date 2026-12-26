@@ -146,7 +146,7 @@ const groups = computed(() => {
     class="flex min-h-0 min-w-0 flex-col gap-3 bg-[var(--surface-chrome)] p-4"
     :aria-label="t('assistantChat.history')"
   >
-    <div class="flex min-h-8 items-center justify-between gap-2">
+    <div class="flex min-h-8 shrink-0 flex-wrap items-center justify-between gap-2">
       <h2 class="text-sm font-semibold text-[var(--ink-heading)]">
         {{ t("assistantChat.history") }}
       </h2>
@@ -159,16 +159,16 @@ const groups = computed(() => {
         @click="emit('close')"
         ><X aria-hidden="true"
       /></Button>
+      <Button
+        type="button"
+        variant="outline"
+        class="history-create justify-start px-2"
+        :disabled="busy"
+        @click="emit('create')"
+      >
+        <Plus aria-hidden="true" />{{ t("assistantChat.newChat") }}
+      </Button>
     </div>
-    <Button
-      type="button"
-      variant="outline"
-      class="history-create justify-start"
-      :disabled="busy"
-      @click="emit('create')"
-    >
-      <Plus aria-hidden="true" />{{ t("assistantChat.newChat") }}
-    </Button>
     <div class="relative">
       <Search
         aria-hidden="true"
@@ -183,7 +183,7 @@ const groups = computed(() => {
         :aria-label="t('assistantChat.search')"
       />
     </div>
-    <div class="min-h-0 flex-1 overflow-y-auto" :aria-busy="loading || retrying">
+    <div class="-mx-2 min-h-0 flex-1 overflow-y-auto" :aria-busy="loading || retrying">
       <div v-if="failed || retrying" class="space-y-1 px-2 text-xs">
         <p role="status">{{ t(retrying ? "common.loading" : "common.loadFailed") }}</p>
         <Button
@@ -216,26 +216,23 @@ const groups = computed(() => {
           >
             <button
               type="button"
-              class="history-title min-h-11 min-w-0 flex-1 rounded-control px-2 py-1.5 text-left text-body md:min-h-10"
-              :class="updated ? 'flex items-center gap-2 overflow-hidden' : 'truncate'"
+              class="history-title min-h-11 min-w-0 flex-1 truncate rounded-control px-2 py-1.5 text-left text-body"
               :disabled="busy"
               :title="timestamp ? `${title} · ${timestamp}` : title"
               :aria-current="activeId === item.id ? 'true' : undefined"
               @click="emit('select', item.id)"
             >
-              <template v-if="updated">
-                <span v-if="suffix" class="flex min-w-0 flex-1 items-center">
-                  <span class="min-w-0 truncate">{{ title.slice(0, -suffix.length) }}</span>
-                  <span class="shrink-0">{{ suffix }}</span>
-                </span>
-                <span v-else class="min-w-0 flex-1 truncate">{{ title }}</span>
-                <time
-                  :datetime="item.updated_at"
-                  class="shrink-0 text-right text-xs font-normal text-muted-foreground tabular-nums"
-                  >{{ updated }}</time
-                >
-              </template>
+              <span v-if="suffix" class="flex">
+                <span class="min-w-0 truncate">{{ title.slice(0, -suffix.length) }}</span>
+                <span class="shrink-0">{{ suffix }}</span>
+              </span>
               <template v-else>{{ title }}</template>
+              <time
+                v-if="updated"
+                :datetime="item.updated_at"
+                class="block text-xs font-normal text-muted-foreground tabular-nums"
+                >{{ updated }}</time
+              >
             </button>
             <div class="history-actions flex shrink-0 pr-1">
               <button
@@ -272,7 +269,6 @@ const groups = computed(() => {
 }
 
 .history-create {
-  min-height: 36px;
   color: var(--ink-heading);
 }
 
@@ -325,20 +321,11 @@ const groups = computed(() => {
 }
 
 @media (hover: hover) {
-  .history-actions {
+  .history-item:not(:hover, :focus-within) .history-actions {
     position: absolute;
     inset-inline-end: 0;
     pointer-events: none;
     opacity: 0;
-  }
-
-  .history-item:is(:hover, :focus-within) .history-title {
-    padding-inline-end: 4.5rem;
-  }
-
-  .history-item:is(:hover, :focus-within) .history-actions {
-    pointer-events: auto;
-    opacity: 1;
   }
 }
 
@@ -346,6 +333,9 @@ const groups = computed(() => {
   .history-search,
   .history-create {
     min-height: 40px;
+  }
+  .history-create {
+    width: 100%;
   }
   .history-close {
     display: inline-flex;

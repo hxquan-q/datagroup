@@ -469,6 +469,33 @@ test("compact dark workspace keeps history reachable without horizontal overflow
   assert.deepEqual(errors, []);
 });
 
+test("welcome commands clear the input controls in a short workspace", async (t) => {
+  const services = Array.from({ length: 8 }, (_, i) => ({ id: String(i), name: `Service ${i}` }));
+  const { page, requests } = await workspace(t, { width: 1024, height: 540 }, { services });
+  const message = page.locator('textarea[name="message"]');
+  await message.fill("/");
+  const options = page.getByRole("listbox");
+  await options.waitFor();
+  const menu = await options.boundingBox();
+  const send = await page.getByRole("button", { name: "Send", exact: true }).boundingBox();
+  assert.ok(menu.y >= send.y + send.height);
+  assert.ok(menu.y + menu.height <= page.viewportSize().height);
+  await message.press("Escape");
+  await options.waitFor({ state: "hidden" });
+  await message.fill("Question\n".repeat(12) + "@");
+  await options.waitFor();
+  assert.equal(await options.getByRole("option").count(), 8);
+  const serviceMenu = await options.boundingBox();
+  assert.ok(serviceMenu.y + serviceMenu.height <= page.viewportSize().height);
+  for (let i = 1; i < services.length; i++) await message.press("ArrowDown");
+  await message.press("s");
+  const active = options.getByRole("option", { selected: true });
+  assert.equal(await active.innerText(), services[0].name);
+  assert.ok((await active.boundingBox()).y >= (await options.boundingBox()).y);
+  await message.press("Escape");
+  assert.deepEqual(requests, []);
+});
+
 test("only similar history titles get visible and distinct timestamps", async (t) => {
   const { page } = await workspace(
     t,
@@ -487,6 +514,9 @@ test("only similar history titles get visible and distinct timestamps", async (t
   await dates.nth(1).waitFor();
   assert.equal(await dates.count(), 2);
   assert.notEqual(await dates.first().innerText(), await dates.last().innerText());
+  const title = await page.locator(".history-title").first().boundingBox();
+  const date = await dates.first().boundingBox();
+  assert.ok(date.y >= title.y + title.height / 2);
 });
 
 test("long matching history prefixes keep the identifying suffix visible", async (t) => {

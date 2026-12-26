@@ -16,6 +16,7 @@ const { setTextInput, textInput } = usePromptInput();
 watch(textInput, (text) => emit("draft", text), { flush: "sync" });
 const listId = useId();
 const region = ref<HTMLElement>();
+const menuPanel = ref<HTMLElement>();
 const trigger = ref<{ kind: "/" | "@"; start: number; end: number; query: string }>();
 const activeIndex = ref(0);
 const commands = ["metric", "term", "query"] as const;
@@ -56,6 +57,15 @@ watch(
 watch(options, (items) => {
   activeIndex.value = Math.min(activeIndex.value, Math.max(0, items.length - 1));
 });
+
+watch(
+  [options, activeIndex],
+  () => {
+    menuPanel.value?.scrollIntoView({ block: "nearest" });
+    document.getElementById(`${listId}-${activeIndex.value}`)?.scrollIntoView({ block: "nearest" });
+  },
+  { flush: "post" },
+);
 
 function textarea() {
   return region.value?.querySelector("textarea");
@@ -127,7 +137,6 @@ function keepMenu(event: KeyboardEvent) {
     event.preventDefault();
     activeIndex.value =
       (activeIndex.value + (event.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
-    document.getElementById(`${listId}-${activeIndex.value}`)?.scrollIntoView({ block: "nearest" });
   } else if (
     (event.key === "Enter" && !event.shiftKey) ||
     (event.key === "Tab" && !event.shiftKey)
@@ -195,7 +204,7 @@ defineExpose({ openCommands, insertPrompt });
 <template>
   <div
     ref="region"
-    class="relative w-full min-w-0"
+    class="w-full min-w-0"
     @input="updateMenu"
     @click="updateMenu"
     @compositionend="updateMenu"
@@ -214,7 +223,8 @@ defineExpose({ openCommands, insertPrompt });
     />
     <div
       v-if="trigger"
-      class="absolute bottom-full z-20 mb-2 w-[min(100%,24rem)] rounded-panel border border-border bg-popover p-1.5 text-popover-foreground shadow-md"
+      ref="menuPanel"
+      class="command-menu absolute bottom-full z-20 mb-2 w-[min(100%,24rem)] rounded-panel border border-border bg-popover p-1.5 text-popover-foreground"
     >
       <p class="flex items-center gap-2 px-2 py-1.5 text-xs font-medium text-muted-foreground">
         <Slash v-if="trigger.kind === '/'" :size="13" aria-hidden="true" />
@@ -253,3 +263,9 @@ defineExpose({ openCommands, insertPrompt });
     </div>
   </div>
 </template>
+
+<style scoped>
+.command-menu {
+  box-shadow: var(--shadow-overlay);
+}
+</style>
