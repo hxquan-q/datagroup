@@ -56,6 +56,15 @@ public interface UserRepository extends JpaRepository<UserPO, String>, JpaSpecif
                                               @Param("status") UserStatus status);
 
     /**
+     * Reads a user with a row lock. The locking read returns the latest committed row even when the
+     * surrounding transaction already read the user under a snapshot isolation level such as MySQL
+     * REPEATABLE READ, so callers classifying a concurrent write see what was committed.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT u FROM UserPO u WHERE u.id = :id")
+    Optional<UserPO> findByIdForUpdate(@Param("id") String id);
+
+    /**
      * Replaces a user's password, bumps the credential version, clears failed-login state and marks
      * the next login as requiring a password change in one statement.
      */

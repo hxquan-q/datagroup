@@ -304,6 +304,7 @@ class UserAccountServiceTest {
         stored.setPassword("old-hash");
         stored.setCredentialVersion(2);
         when(userRepository.findById("u-1")).thenReturn(Optional.of(stored));
+        when(userRepository.findByIdForUpdate("u-1")).thenReturn(Optional.of(stored));
         when(passwordEncoder.matches("OldPass123", "old-hash")).thenReturn(true);
         when(passwordEncoder.encode("NewPass123")).thenReturn("new-hash");
         when(userRepository.changePassword(eq("u-1"), eq("new-hash"), eq(2), any(Instant.class))).thenReturn(0);
@@ -312,6 +313,7 @@ class UserAccountServiceTest {
                 () -> service.changeOwnPassword("OldPass123", "NewPass123"));
 
         assertThat(ex.getCode()).isEqualTo(ErrorCode.AUTH_TOKEN_INVALID);
+        verify(userRepository).findByIdForUpdate("u-1");
         verify(loginAttempts, never()).record(any(), any(), any(), any());
         verifyNoInteractions(jwtTokenHelper, adminAuditService);
     }
@@ -328,7 +330,8 @@ class UserAccountServiceTest {
         locked.setPassword("old-hash");
         locked.setCredentialVersion(2);
         locked.setLockedUntil(lockedUntil);
-        when(userRepository.findById("u-1")).thenReturn(Optional.of(active), Optional.of(locked));
+        when(userRepository.findById("u-1")).thenReturn(Optional.of(active));
+        when(userRepository.findByIdForUpdate("u-1")).thenReturn(Optional.of(locked));
         when(passwordEncoder.matches("OldPass123", "old-hash")).thenReturn(true);
         when(passwordEncoder.encode("NewPass123")).thenReturn("new-hash");
         when(userRepository.changePassword(eq("u-1"), eq("new-hash"), eq(2), any(Instant.class))).thenReturn(0);
@@ -338,6 +341,7 @@ class UserAccountServiceTest {
                 () -> service.changeOwnPassword("OldPass123", "NewPass123"));
 
         assertThat(ex.getCode()).isEqualTo(ErrorCode.AUTH_CURRENT_PASSWORD_INCORRECT);
+        verify(userRepository).findByIdForUpdate("u-1");
         verify(loginAttempts).record(eq(LoginResult.LOCKED), eq("alice"), eq("u-1"), any(LoginContext.class));
         verifyNoInteractions(adminAuditService, jwtTokenHelper);
         verify(userRepository, never()).save(any());
@@ -353,7 +357,8 @@ class UserAccountServiceTest {
         UserPO stored = user("u-1", "alice", UserRole.USER, UserStatus.ACTIVE);
         stored.setPassword("old-hash");
         stored.setCredentialVersion(2);
-        when(userRepository.findById("u-1")).thenReturn(Optional.of(stored), Optional.empty());
+        when(userRepository.findById("u-1")).thenReturn(Optional.of(stored));
+        when(userRepository.findByIdForUpdate("u-1")).thenReturn(Optional.empty());
         when(passwordEncoder.matches("OldPass123", "old-hash")).thenReturn(true);
         when(passwordEncoder.encode("NewPass123")).thenReturn("new-hash");
         when(userRepository.changePassword(eq("u-1"), eq("new-hash"), eq(2), any(Instant.class))).thenReturn(0);
@@ -362,6 +367,7 @@ class UserAccountServiceTest {
                 () -> service.changeOwnPassword("OldPass123", "NewPass123"));
 
         assertThat(ex.getCode()).isEqualTo(ErrorCode.AUTH_TOKEN_INVALID);
+        verify(userRepository).findByIdForUpdate("u-1");
         verify(loginAttempts, never()).record(any(), any(), any(), any());
         verifyNoInteractions(adminAuditService, jwtTokenHelper);
         verify(userRepository, never()).save(any());
@@ -387,6 +393,7 @@ class UserAccountServiceTest {
 
         assertThat(token).isEqualTo("new-token");
         verify(userRepository).findById("u-1");
+        verify(userRepository, never()).findByIdForUpdate(any());
         verify(userRepository).changePassword(eq("u-1"), eq("new-hash"), eq(2), any(Instant.class));
         verify(userRepository, never()).save(any());
         verify(loginAttempts, never()).record(any(), any(), any(), any());

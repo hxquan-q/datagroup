@@ -20,7 +20,7 @@ public interface UserGroupDAO extends JpaRepository<UserGroupPO, String> {
     /** Groups whose name contains the keyword case-insensitively; the caller escapes LIKE wildcards with {@code !}. */
     @Query("""
         SELECT g FROM UserGroupPO g
-        WHERE lower(g.name) LIKE lower(concat('%', :keyword, '%')) ESCAPE '!'
+        WHERE upper(g.name) LIKE upper(concat('%', :keyword, '%')) ESCAPE '!'
         ORDER BY g.name
         """)
     List<UserGroupPO> findByNameContainingIgnoreCaseOrderByNameAsc(@Param("keyword") String keyword);

@@ -327,8 +327,10 @@ public class UserAccountService {
      * Changes the authenticated user's own password and returns a new bearer token for the bumped
      * credential version. A wrong current password counts toward the login lock and is logged;
      * a locked account is rejected before the current password is checked, and a lock set before
-     * the update commits is reported the same way with a LOCKED login log. API keys are not
-     * revoked by a self-service change.
+     * the update commits is reported the same way with a LOCKED login log. The decision after an
+     * update that matches no row reads the user with a row lock, which sees the latest committed
+     * lock regardless of the transaction's isolation level or any enclosing transaction. API keys
+     * are not revoked by a self-service change.
      */
     @Transactional
     public String changeOwnPassword(String currentPassword, String newPassword) {
@@ -353,7 +355,7 @@ public class UserAccountService {
         int updated = userRepository.changePassword(po.getId(), passwordEncoder.encode(newPassword),
                 expectedVersion, Instant.now());
         if (updated == 0) {
-            UserPO currentState = userRepository.findById(po.getId()).orElse(null);
+            UserPO currentState = userRepository.findByIdForUpdate(po.getId()).orElse(null);
             if (currentState != null && loginAttempts.isLocked(currentState)) {
                 loginAttempts.record(LoginResult.LOCKED, currentState.getName(), currentState.getId(),
                         currentLoginContext());
