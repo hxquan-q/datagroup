@@ -649,14 +649,15 @@ if (!baseline) {
     const detail = f.sheet();
     await detail.waitFor();
     await detail.getByRole("link", { name: labels.evidenceView.openMetric, exact: true }).waitFor();
-    assert.equal(
-      await detail.getByRole("link", { name: labels.recheck.editMetric, exact: true }).count(),
-      1,
-    );
-    assert.equal(
-      await detail.getByRole("button", { name: labels.recheck.runAgain, exact: true }).count(),
-      1,
-    );
+    const editMetric = detail.getByRole("link", {
+      name: labels.recheck.editMetric,
+      exact: true,
+    });
+    const runAgain = detail.getByRole("button", { name: labels.recheck.runAgain, exact: true });
+    await editMetric.waitFor();
+    await runAgain.waitFor();
+    assert.equal(await editMetric.count(), 1);
+    assert.equal(await runAgain.count(), 1);
     assert.deepEqual(f.writes, []);
   });
 }
@@ -933,6 +934,7 @@ test("release impact links into verified evidence and back, with run controls fo
   );
   await detail.getByRole("link", { name: impact.back, exact: true }).press("Enter");
   await evidence.waitFor();
+  await runAll.waitFor();
   assert.equal(await runAll.count(), 1);
   assert.deepEqual(f.writes, []);
 });

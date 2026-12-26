@@ -478,12 +478,12 @@ if (!beforeChanges) {
       await evidence.press("Enter");
       const drawer = page.getByRole("dialog", { name: checkCase.name, exact: true });
       await drawer.getByText(checkCase.last_message, { exact: true }).waitFor();
-      assert.equal(
-        await drawer
-          .getByRole("link", { name: locale.validation.recheck.editMetric, exact: true })
-          .count(),
-        1,
-      );
+      const editMetric = drawer.getByRole("link", {
+        name: locale.validation.recheck.editMetric,
+        exact: true,
+      });
+      await editMetric.waitFor();
+      assert.equal(await editMetric.count(), 1);
       await drawer.getByRole("link", { name: copy.backToService, exact: true }).press("Enter");
       await returnsGroup.waitFor();
       assert.equal(await returnsGroup.getAttribute("aria-expanded"), "true");

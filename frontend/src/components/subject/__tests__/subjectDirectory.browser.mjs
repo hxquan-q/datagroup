@@ -282,6 +282,7 @@ if (!baseline) {
     await capture(page, "cards-1440");
     await menu().click();
     const items = page.getByRole("menuitem");
+    await items.first().waitFor();
     assert.deepEqual(
       await items.allTextContents().then((text) => text.map((label) => label.trim())),
       [messages.common.edit, messages.common.delete],

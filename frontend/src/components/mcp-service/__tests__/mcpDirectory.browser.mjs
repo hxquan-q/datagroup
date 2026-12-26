@@ -340,8 +340,9 @@ if (!baseline) {
     const manage = page.getByRole("button", { name: labels.mcpService.directory.manageOnly });
     await manage.click();
     await page.waitForURL(/manage=1/);
-    await primaryLink().waitFor();
-    assert.equal(await page.getByRole("link", { name: readOnly.name }).count(), 1);
+    const readOnlyLink = page.getByRole("link", { name: readOnly.name });
+    await readOnlyLink.waitFor();
+    assert.equal(await readOnlyLink.count(), 1);
     assert.equal(calls.at(-1).q, "");
     await primaryLink().click();
     await page.getByRole("region", { name: labels.mcpService.runtime.title }).waitFor();

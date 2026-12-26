@@ -367,11 +367,10 @@ if (!baseline) {
     await page.getByRole("heading", { name: locale.relation.editor.listFailed }).waitFor();
     await page.getByRole("button", { name: locale.relation.editor.retry, exact: true }).click();
     await page.getByText("customer_id", { exact: true }).first().waitFor();
+    const edit = page.getByRole("button", { name: locale.common.edit, exact: true });
+    await edit.waitFor();
     assert.equal(await f.create().count(), 1);
-    assert.equal(
-      await page.getByRole("button", { name: locale.common.edit, exact: true }).count(),
-      1,
-    );
+    assert.equal(await edit.count(), 1);
     await page.getByRole("tab", { name: locale.relation.graphView, exact: true }).click();
     await page.getByText(locale.relation.inspector, { exact: true }).waitFor();
     assert.equal(new URL(page.url()).searchParams.get("q"), "kept");
@@ -510,7 +509,11 @@ test("graph recommendations load for administrators when the graph opens", async
   const { page, locale, recommendationReads, aclProbes, writes, errors } = await fixture(t, {
     waitForRecommendations: items.promise,
   });
+  const started = page.waitForRequest((request) =>
+    request.url().includes("/relations/recommendations"),
+  );
   await page.goto(new URL("/subjects/quality/relations?relation_view=graph", origin).href);
+  await started;
   const graph = page.locator(".relation-canvas");
   await graph.locator(".vue-flow__edge").first().waitFor();
   const recommend = page.getByRole("button", {
