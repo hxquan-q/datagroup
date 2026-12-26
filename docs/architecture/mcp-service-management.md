@@ -996,8 +996,8 @@ src/
 ├── utils/
 │   └── stripEmpty.ts               # 去除空值字段（null/undefined/""/[]），写工具提交前使用
 └── pages/mcp-services/
-    ├── [id].vue                    # 详情页外壳：持有 service + diff，顶部单排同级页签：概览 / 连接客户端 / 访问控制（服务密钥、IP 白名单与调用超时）/ 基本信息 / 数据范围 / 工具 / 提示词 / 验证调试 / 发布与版本 / 运行观测（管理员与服务创建者可在其中切换到调用审计）/ 问答记录；窄屏收进抽屉；停用/启用位于「基本信息」的可用性区域
-    └── [id]/                       # 分区子路由：basic / scope / tools / prompts、playground、version、stats、audit；概览在 [id].vue 内渲染
+    ├── [id].vue                    # 详情页外壳：持有 service + diff，顶部单排同级页签：概览 / 连接客户端 / 访问控制（服务密钥、IP 白名单与调用超时）/ 基本信息 / 数据范围 / 工具 / 提示词 / 验证调试 / 发布与版本 / 运行观测（管理员与服务创建者可在其中切换到调用审计）/ 问答记录；窄屏收进抽屉；停用/启用位于「基本信息」的「服务可用性」区域
+    └── [id]/                       # 分区子路由：access / basic / connect / playground / prompts / qa-logs / scope / stats / tools / version；概览在 [id].vue 内渲染；调用审计是「运行观测」（stats）里的一个视图，没有单独的 audit 页面
 ```
 
 ### 3.2 组件职责

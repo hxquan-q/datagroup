@@ -85,13 +85,14 @@ can(userId, SUBJECT, subjectId, VIEW)
 
 `AuthInterceptor` 对 `/v1/**` 先认证，再检查 `@OpenToUsers`：接口没有该注解时，非管理员返回 403 `PM001`；有该注解时普通用户可调用。未登录返回 401 `AUTH009`，携带无效凭证返回 401 `AUTH002`，须改密的账号只能访问 `GET /v1/auth/me` 与 `PUT /v1/auth/password`，其余返回 403 `AUTH010`。登录接口 `POST /v1/auth/login` 公开，不经过认证。
 
-普通用户可调用的接口共 34 个，加上 `PUT /v1/auth/password`：
+普通用户可调用的接口共 35 个（含 `PUT /v1/auth/password`）：
 
 ```text
-登录即可（5）
+登录即可（6）
 GET /v1/auth/me                          GET /v1/system/config
 GET /v1/assistant/capabilities           GET /v1/subjects（只返回可问主题）
 GET /v1/mcp-services（只返回含可问主题的已发布服务）
+PUT /v1/auth/password
 
 只能操作自己的数据（13）
 GET|POST /v1/auth/api-keys               DELETE /v1/auth/api-keys/{id}

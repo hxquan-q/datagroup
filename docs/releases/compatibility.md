@@ -24,7 +24,7 @@
 ### 权限模型（破坏性变更）
 
 - 平台改为两级角色：管理员（`ADMIN`）可以配置平台并查看全部内容；普通用户（`USER`）只能看到并问数被授予「可问数」的业务主题。
-- 所有 `/v1/**` 接口默认只对管理员开放；只有带 `@OpenToUsers` 的 34 个普通用户接口和 `PUT /v1/auth/password` 例外（完整清单见 `docs/architecture/permission.md`）。普通用户访问其他接口返回 403 `PM001`。
+- 所有 `/v1/**` 接口默认只对管理员开放；只有带 `@OpenToUsers` 的 35 个普通用户接口（含 `PUT /v1/auth/password`）例外（完整清单见 `docs/architecture/permission.md`）。普通用户访问其他接口返回 403 `PM001`。
 - **「可问数」即 `resource_acl` 中 `SUBJECT` 的 `VIEW` 授权**。遗留的 `EDIT` 行仍覆盖 `VIEW`，自动等同可问数。**创建者不再带来任何权限**；`DATA_SOURCE`、`MCP_SERVICE` 的旧授权行保留在表中，不参与判断。
 - 授权接口变化：
   - `POST /v1/acls/{type}/{resourceId}` 只接受 `SUBJECT`（其他资源类型返回 400 `CM001`）。请求体只有 `principal_type`（`USER` / `GROUP`）与 `principal_id`（用户 ID、用户组 ID 或 `ALL_USERS`），权限固定为 `VIEW`。返回 ACL 记录 id；重复授权幂等覆盖并刷新授权人/时间。
