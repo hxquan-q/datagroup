@@ -50,7 +50,7 @@
 
 按下面顺序核对与替换，每一步失败即停下：
 
-1. **确认目标提交**：即将上线的是发布二或更新提交，且目标提交包含 `backend/app/src/main/resources/db/migration/postgresql/V19__add_accounts_and_groups.sql`。在服务器部署仓库执行 `git -C /data/disk2/AI_plat/datagroup-dev/workspace/deploy cat-file -e <new-sha>:backend/app/src/main/resources/db/migration/postgresql/V19__add_accounts_and_groups.sql`，退出码为 0。
+1. **确认目标提交**：即将上线的是发布二或更新提交，且目标提交包含 `backend/app/src/main/resources/db/migration/postgresql/V19__add_accounts_and_groups.sql`。在即将推送的本地仓库执行 `git -C E:/dev/Data_plat/datagroup cat-file -e <new-sha>:backend/app/src/main/resources/db/migration/postgresql/V19__add_accounts_and_groups.sql`，退出码为 0。服务器部署仓库只在推送 `main` 后由 `ci.sh` fetch，推送前还没有这个提交，不能以服务器 `workspace/deploy` 的查询结果为准。
 2. **确认没有部署在跑**：
    ```bash
    ssh ubuntu@183.36.30.83 'flock -n /data/disk2/AI_plat/datagroup-dev/ci/lock true; echo lock=$?; pgrep -af "[c]i\.sh" || true; cat /data/disk2/AI_plat/datagroup-dev/ci/last.json'
