@@ -156,13 +156,13 @@
 
 1. 管理员创建 MCP 服务 svc-1（`code` 唯一，`data_scopes` 绑定 subject-svc）并发布（`POST /v1/mcp-services/{svc-1}/publish`）→ 200，`status=PUBLISHED`
 2. 管理员再创建一个未发布的服务 svc-draft（绑定 subject-svc）→ `status=DRAFT`
-3. 未授权时 G1 调 `GET /v1/mcp-services?page=1&size=100` → 不含 svc-1 与 svc-draft
-4. 管理员授权 G1 对 subject-svc 可问数 → G1 再调 `GET /v1/mcp-services?page=1&size=100` → 包含 svc-1，**不含** svc-draft（未发布不进入普通用户列表）
+3. 未授权时 G1 调 `GET /v1/mcp-services?page=1&size=100` → 200 分页结构，`data` 不含 svc-1 与 svc-draft
+4. 管理员授权 G1 对 subject-svc 可问数 → G1 再调 `GET /v1/mcp-services?page=1&size=100` → 200，`data` 包含 svc-1，**不含** svc-draft（未发布不进入普通用户列表）
 5. G1 调 `GET /v1/mcp-services/{svc-1}` → 403 `PM001`（服务详情仅管理员）；`GET /v1/mcp-services/{svc-1}/tools` → 403 `PM001`
 6. 管理员调 `GET /v1/subjects/{subject-svc}/published-services` → 返回 svc-1，不含 svc-draft；G1 调同一接口 → 403 `PM001`
-7. 管理员停用 svc-1（`POST /v1/mcp-services/{svc-1}/disable`）→ G1 的 `GET /v1/mcp-services?page=1&size=100` 不再含 svc-1；管理员 `GET /v1/subjects/{subject-svc}/published-services` 返回空数组
-8. 管理员重新启用 svc-1（`/enable`）→ G1 列表恢复包含 svc-1；`published-services` 恢复返回 svc-1
-9. 管理员撤销 G1 对 subject-svc 的授权 → G1 列表不再含 svc-1
+7. 管理员停用 svc-1（`POST /v1/mcp-services/{svc-1}/disable`）→ G1 的 `GET /v1/mcp-services?page=1&size=100` 的 `data` 不再含 svc-1；管理员 `GET /v1/subjects/{subject-svc}/published-services` 返回空数组
+8. 管理员重新启用 svc-1（`/enable`）→ G1 列表的 `data` 恢复包含 svc-1；`published-services` 恢复返回 svc-1
+9. 管理员撤销 G1 对 subject-svc 的授权 → G1 列表的 `data` 不再含 svc-1
 10. 管理员删除服务与数据源（清理）
 
 ---

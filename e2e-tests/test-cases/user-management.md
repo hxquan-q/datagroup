@@ -121,7 +121,7 @@
 7. 移出成员：`DELETE /v1/user-groups/{组 id}/members/{I1_ID}` → 200；成员列表仅 I2，`member_count=1`；再移出不在组内的 I1 → 404，不得 500
 8. 改名：`PUT /v1/user-groups/{组 id}`，body `{"name":"质量部改名-<ts>","description":"新描述"}` → 200；列表组名与描述更新；改名与已有组重名 → 400
 9. 内置全员组保护：`PUT /v1/user-groups/ALL_USERS` → 400 `CM001`（`built-in group cannot be modified`）；`DELETE /v1/user-groups/ALL_USERS` → 400；`POST /v1/user-groups/ALL_USERS/members` → 400（`built-in group cannot change members`）；`DELETE /v1/user-groups/ALL_USERS/members/{I1_ID}` → 400；列表仍只有一条 `ALL_USERS`
-10. `GET /v1/user-groups?keyword=质量部` → 只返回名称含该关键词的组；`keyword=%` / `_` → 按字面匹配
+10. `GET /v1/user-groups?keyword=质量部` → 200，第一条始终是内置全员组 `ALL_USERS`，其余只返回名称含该关键词的组（改名后的 质量部改名-<ts> 应包含）；`keyword=%` / `_` → 通配符按字面匹配，不返回不含该字面字符的组（`ALL_USERS` 仍在第一条）
 11. 删除用户组：`DELETE /v1/user-groups/{组 id}` → 200；列表不再包含；`GET /v1/user-groups/{组 id}/members` → 404；`GET /v1/users?keyword=qa-um-group` 中 I1、I2 的 `groups` 不再含该组
 12. 停用 I1、I2（清理）
 
