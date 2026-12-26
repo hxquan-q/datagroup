@@ -549,6 +549,7 @@ function personErrorMessage(error: unknown) {
             :placeholder="t('subjectWorkspace.members.permissionPlaceholder')"
             :aria-label="t('subjectWorkspace.members.permissionPerson')"
             class="w-full"
+            popper-class="members-query-popper"
             @update:model-value="selectPerson"
           >
             <el-option
@@ -558,10 +559,12 @@ function personErrorMessage(error: unknown) {
               :value="person.id"
             >
               <span class="flex min-w-0 items-center justify-between gap-3">
-                <span class="truncate">{{ userLabel(person) }}</span>
-                <span v-if="userMeta(person)" class="shrink-0 text-xs text-muted-foreground">{{
-                  userMeta(person)
-                }}</span>
+                <span class="min-w-0 truncate">{{ userLabel(person) }}</span>
+                <span
+                  v-if="userMeta(person)"
+                  class="max-w-[50%] shrink-0 truncate text-xs text-muted-foreground"
+                  >{{ userMeta(person) }}</span
+                >
               </span>
             </el-option>
           </el-select>
@@ -631,6 +634,9 @@ function personErrorMessage(error: unknown) {
             :aria-label="t('subjectWorkspace.members.addPlaceholder')"
             class="members-add-select w-full min-w-0"
           >
+            <template #label="{ label }">
+              <span :title="label">{{ label }}</span>
+            </template>
             <el-option-group
               v-if="addGroupOptions.length"
               :label="t('subjectWorkspace.members.addGroups')"
@@ -644,8 +650,8 @@ function personErrorMessage(error: unknown) {
                 :disabled="existingKeys.has(principalKey('GROUP', group.id))"
               >
                 <span class="flex min-w-0 items-center justify-between gap-3">
-                  <span class="truncate">{{ groupName(group) }}</span>
-                  <span class="shrink-0 text-xs text-muted-foreground">
+                  <span class="min-w-0 truncate">{{ groupName(group) }}</span>
+                  <span class="max-w-[50%] shrink-0 truncate text-xs text-muted-foreground">
                     {{
                       existingKeys.has(principalKey("GROUP", group.id))
                         ? t("subjectWorkspace.members.addAlready")
@@ -670,8 +676,8 @@ function personErrorMessage(error: unknown) {
                 :disabled="existingKeys.has(principalKey('USER', user.id))"
               >
                 <span class="flex min-w-0 items-center justify-between gap-3">
-                  <span class="truncate">{{ userLabel(user) }}</span>
-                  <span class="shrink-0 text-xs text-muted-foreground">
+                  <span class="min-w-0 truncate">{{ userLabel(user) }}</span>
+                  <span class="max-w-[50%] shrink-0 truncate text-xs text-muted-foreground">
                     {{
                       existingKeys.has(principalKey("USER", user.id))
                         ? t("subjectWorkspace.members.addAlready")
@@ -803,8 +809,23 @@ function personErrorMessage(error: unknown) {
   max-width: 100%;
   margin-top: 6px;
 }
+.members-query-popper {
+  max-width: min(420px, calc(100vw - 48px));
+}
+.members-query-popper .ep-select-dropdown__item > span {
+  min-width: 0;
+}
+.members-query-popper .ep-select-dropdown__item > span > span:first-child,
 .members-add-select .ep-select-dropdown__item > span > span:first-child,
 .members-add-select .ep-select__selected-item .ep-select__tags-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.members-query-popper .ep-select-dropdown__item > span > span:nth-child(2),
+.members-add-select .ep-select-dropdown__item > span > span:nth-child(2) {
+  max-width: 50%;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;

@@ -191,3 +191,221 @@ for (const [width, locale, code] of [
     assert.deepEqual(f.writes, []);
   });
 }
+
+const memberFixture = {
+  longDisplayName: "质量管理部超长姓名测试用户姓名十八字",
+  longLoginName: "b14i-quality-assurance-long-login-name-0001",
+  longDeptDisplayName: "B14i 长部门用户",
+  longDeptOrg: "质量管理部供应链质量管理与检验检测中心",
+  longDeptDept: "质量检验与试验检测管理科",
+  longGroupName: "质量管理与生产制造全流程数据治理联合巡检专项用户组",
+};
+
+async function membersFixture(t, width = 390) {
+  const session = await browser.newContext({
+    viewport: { width, height: 844 },
+    locale: "zh-CN",
+    reducedMotion: "reduce",
+  });
+  t.after(() => session.close());
+  const page = await session.newPage();
+  page.setDefaultTimeout(12000);
+  await page.addInitScript(() => {
+    localStorage.setItem("access_token", "synthetic");
+    localStorage.setItem("locale", "zh");
+  });
+  const errors = [];
+  const writes = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  const longUser = {
+    id: "u-long",
+    name: memberFixture.longLoginName,
+    display_name: memberFixture.longDisplayName,
+    role: "USER",
+    status: "ACTIVE",
+    org: "质量部",
+    dept: "质量部",
+  };
+  const longDeptUser = {
+    id: "u-long-dept",
+    name: "b14i-long-dept-user",
+    display_name: memberFixture.longDeptDisplayName,
+    role: "USER",
+    status: "ACTIVE",
+    org: memberFixture.longDeptOrg,
+    dept: memberFixture.longDeptDept,
+  };
+  const users = [
+    longUser,
+    longDeptUser,
+    ...Array.from({ length: 6 }, (_, index) => ({
+      id: `u-${index + 1}`,
+      name: `b14i-user-${index + 1}`,
+      display_name: `成员用户 ${index + 1}`,
+      role: "USER",
+      status: "ACTIVE",
+      org: "质量部",
+      dept: "质量科",
+    })),
+  ];
+  const groups = [
+    { id: "ALL_USERS", name: "ALL_USERS", built_in: true, member_count: 4 },
+    { id: "g-long", name: memberFixture.longGroupName, member_count: 3 },
+  ];
+  const pageOf = (data) => ({ data, total: data.length, page: 1, size: 100, total_pages: 1 });
+  await page.route("**/*", async (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    if (url.origin !== origin.origin) return route.abort();
+    if (!url.pathname.startsWith("/v1/")) return route.continue();
+    if (request.method() !== "GET") {
+      writes.push([request.method(), url.pathname]);
+      return route.fulfill({ status: 403, json: { code: "PM001", message: "forbidden" } });
+    }
+    const json = (data) => route.fulfill({ json: data });
+    if (url.pathname === "/v1/auth/me")
+      return json({ id: "admin", name: "admin", display_name: "管理员", role: "ADMIN" });
+    if (url.pathname === "/v1/system/config") return json({});
+    if (url.pathname === "/v1/subjects/quality") return json(subject);
+    if (url.pathname === "/v1/subjects/quality/published-services")
+      return json([{ id: "svc", name: "质量问数服务" }]);
+    if (url.pathname === "/v1/acls/SUBJECT/quality")
+      return json([
+        {
+          id: "acl-long-dept",
+          principal_type: "USER",
+          principal_id: longDeptUser.id,
+          principal_name: longDeptUser.display_name,
+          login_name: longDeptUser.name,
+          created_by_name: "admin",
+          created_at: "2026-12-26T06:00:00Z",
+        },
+      ]);
+    if (url.pathname === "/v1/users") {
+      const keyword = (url.searchParams.get("keyword") || "").trim().toLowerCase();
+      const matched = keyword
+        ? users.filter((user) =>
+            [user.name, user.display_name].some((text) => text.toLowerCase().includes(keyword)),
+          )
+        : users;
+      return json(pageOf(matched));
+    }
+    if (url.pathname === "/v1/user-groups") return json(groups);
+    if (url.pathname === "/v1/assistant/capabilities")
+      return json({ mcp_enabled: false, models: [] });
+    return json(pageOf([]));
+  });
+  return { page, errors, writes };
+}
+
+test("the members page keeps long names and departments readable at 390px", async (t) => {
+  const labels = zh.subjectWorkspace.members;
+  const { page, errors, writes } = await membersFixture(t);
+  await page.goto(new URL("/subjects/quality/members", origin).href);
+  await page.locator(".members-workspace").waitFor();
+
+  const query = page.locator(".permission-query");
+  await query.locator(".ep-select__wrapper").click();
+  await query.locator("input").first().fill("b14i");
+  const deptOption = page
+    .getByRole("option", { name: new RegExp(memberFixture.longDeptDisplayName) })
+    .first();
+  await deptOption.waitFor();
+  await page.waitForFunction(() =>
+    [...document.querySelectorAll(".ep-select__popper")].some(
+      (element) =>
+        element.getClientRects().length > 0 &&
+        element.querySelector('[role="option"] > span > span'),
+    ),
+  );
+  assert.equal(
+    await page.evaluate(() => document.documentElement.scrollWidth <= 390),
+    true,
+    "the permission dropdown fits the 390px viewport",
+  );
+  const queryGeometry = await page.evaluate((deptName) => {
+    const popper = [...document.querySelectorAll(".ep-select__popper")].find(
+      (element) => element.getClientRects().length > 0,
+    );
+    const option = [...popper.querySelectorAll('[role="option"]')].find((element) =>
+      element.textContent.includes(deptName),
+    );
+    const [name, meta] = option.querySelectorAll(":scope > span > span");
+    return {
+      popper: popper.getBoundingClientRect().toJSON(),
+      option: option.getBoundingClientRect().toJSON(),
+      name: name.getBoundingClientRect().toJSON(),
+      meta: meta.getBoundingClientRect().toJSON(),
+    };
+  }, memberFixture.longDeptDisplayName);
+  assert.ok(queryGeometry.popper.left >= 0 && queryGeometry.popper.right <= 390);
+  assert.ok(
+    queryGeometry.name.width >= 48,
+    `the long department leaves room for the name: ${queryGeometry.name.width}`,
+  );
+  assert.ok(
+    queryGeometry.meta.right <= queryGeometry.option.right + 1,
+    "the long department stays inside its option",
+  );
+
+  await page.locator(".members-workspace").getByText(labels.title, { exact: true }).first().click();
+  await page.waitForFunction(
+    () =>
+      ![...document.querySelectorAll(".ep-select__popper")].some(
+        (element) => element.getClientRects().length > 0,
+      ),
+  );
+
+  await page.getByRole("button", { name: labels.add, exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.waitFor();
+  await dialog.getByRole("combobox").click();
+  const addDeptOption = dialog
+    .getByRole("option", { name: new RegExp(memberFixture.longDeptDisplayName) })
+    .first();
+  await addDeptOption.waitFor();
+  const addGeometry = await addDeptOption.evaluate((option) => {
+    const [name, meta] = option.querySelectorAll(":scope > span > span");
+    const optionRect = option.getBoundingClientRect();
+    return {
+      option: optionRect.toJSON(),
+      name: name.getBoundingClientRect().toJSON(),
+      meta: meta.getBoundingClientRect().toJSON(),
+    };
+  });
+  assert.ok(
+    addGeometry.name.width >= 48,
+    `the add-option name keeps a readable width: ${addGeometry.name.width}`,
+  );
+  assert.ok(
+    addGeometry.meta.right <= addGeometry.option.right + 1,
+    "the add-option department stays inside its option",
+  );
+
+  await dialog
+    .getByRole("option", { name: new RegExp(memberFixture.longGroupName) })
+    .first()
+    .click();
+  await dialog
+    .getByRole("option", { name: new RegExp(memberFixture.longDisplayName) })
+    .first()
+    .click();
+  await dialog.getByText(labels.addTitle, { exact: true }).click();
+  const tags = dialog.locator(".ep-select__selected-item .ep-tag");
+  await tags.first().waitFor();
+  assert.equal(await tags.count(), 2, "both selected members appear as tags");
+  assert.deepEqual(
+    await tags.evaluateAll((nodes) =>
+      nodes.map(
+        (tag) => tag.getAttribute("title") ?? tag.querySelector("[title]")?.getAttribute("title"),
+      ),
+    ),
+    [
+      memberFixture.longGroupName,
+      `${memberFixture.longDisplayName}（${memberFixture.longLoginName}）`,
+    ],
+  );
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= 390), true);
+  assert.deepEqual(writes, []);
+  assert.deepEqual(errors, []);
+});
