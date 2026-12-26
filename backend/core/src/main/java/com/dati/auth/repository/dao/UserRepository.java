@@ -11,6 +11,7 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.Collection;
@@ -25,6 +26,7 @@ public interface UserRepository extends JpaRepository<UserPO, String>, JpaSpecif
     boolean existsByName(String name);
 
     /** Returns the stored login names among the given normalized names. */
+    @Transactional(readOnly = true)
     @Query("SELECT u.name FROM UserPO u WHERE u.name IN :names")
     List<String> findNamesByNameIn(@Param("names") Collection<String> names);
 

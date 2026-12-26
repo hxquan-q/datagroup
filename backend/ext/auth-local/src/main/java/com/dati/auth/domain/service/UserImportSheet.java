@@ -9,6 +9,8 @@ import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.util.NumberToTextConverter;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.context.i18n.LocaleContextHolder;
 
 import java.io.ByteArrayInputStream;
@@ -28,7 +30,7 @@ import java.util.zip.ZipInputStream;
  * macros are never executed and external links are never followed; every other cell type reads as
  * empty.
  */
-final class UserImportSheet {
+public final class UserImportSheet {
 
     static final int MAX_ROWS = 500;
     static final int MAX_FILE_BYTES = 10 * 1024 * 1024;
@@ -37,40 +39,10 @@ final class UserImportSheet {
     static final String DATA_SHEET = "人员导入";
     static final String GUIDE_SHEET = "填写说明";
 
+    private static final Logger log = LoggerFactory.getLogger(UserImportSheet.class);
     private static final String READABLE_XLSX = "Import file is not a readable xlsx workbook";
 
-    private static final List<XlsxTemplate.Column> COLUMNS = List.of(
-        new XlsxTemplate.Column("姓名", XlsxTemplate.Presence.REQUIRED, 20,
-            "员工姓名，最多 64 个字符。", "张三"),
-        new XlsxTemplate.Column("登录名", XlsxTemplate.Presence.REQUIRED, 24,
-            "登录账号，不区分大小写，最多 64 个字符；已设为文本格式，请勿改成数字格式。", "zhangsan"),
-        new XlsxTemplate.Column("初始密码", XlsxTemplate.Presence.REQUIRED, 24,
-            "至少 8 个字符、按 UTF-8 不超过 72 个字节；已设为文本格式，请勿改成数字格式。首尾空格会被忽略。",
-            "InitPass123"),
-        new XlsxTemplate.Column("部门", XlsxTemplate.Presence.OPTIONAL, 20,
-            "部门名称，最多 1024 个字符，保存为用户属性“部门”（dept）。", "生产部"),
-        new XlsxTemplate.Column("组织", XlsxTemplate.Presence.OPTIONAL, 20,
-            "组织名称，最多 1024 个字符，保存为用户属性“组织”（org）。", "一厂"),
-        new XlsxTemplate.Column("角色", XlsxTemplate.Presence.OPTIONAL, 14,
-            "ADMIN 或 USER；留空为普通用户（USER）。", "USER"),
-        new XlsxTemplate.Column("用户组", XlsxTemplate.Presence.OPTIONAL, 30,
-            "已存在用户组的名称，多个用顿号或逗号分隔；不存在的用户组会使该行报错。", "质量部、值班组")
-    );
-
-    private static final List<XlsxTemplate.Rule> RULES = List.of(
-        new XlsxTemplate.Rule("首次登录", "导入的账号初始状态为启用，角色按文件填写（留空为普通用户），导入的账号首次登录须改密。"),
-        new XlsxTemplate.Rule("前导零", "登录名和初始密码两列已设为文本格式；数字格式的登录名或初始密码会报错，不会按文本使用。"),
-        new XlsxTemplate.Rule("空白与空格", "各列首尾的空格会被去掉；完全空白的行会被跳过。"),
-        new XlsxTemplate.Rule("行数上限", "每个文件最多 500 行数据；超过时整批不会导入。"),
-        new XlsxTemplate.Rule("用户组", "用户组必须已经存在，导入不会自动创建用户组；内置的“全员”不用填写。"),
-        new XlsxTemplate.Rule("导入范围",
-            "导入只新建账号，不修改已有账号；登录名已存在或文件内重复的行会报错，任何一行有错整批都不会导入。"),
-        new XlsxTemplate.Rule("表头",
-            "可以调整列的顺序，请勿修改表头文字，也不要在表头上方插入行；请勿合并单元格或填写公式、宏、外部链接。"),
-        new XlsxTemplate.Rule("本地文件", "导入完成后请删除或妥善保管含初始密码的本地文件。")
-    );
-
-    private enum Field {
+    enum Field {
         DISPLAY_NAME("姓名"),
         LOGIN_NAME("登录名"),
         PASSWORD("初始密码"),
@@ -90,14 +62,46 @@ final class UserImportSheet {
         }
     }
 
+    private static final List<XlsxTemplate.Column> COLUMNS = List.of(
+        new XlsxTemplate.Column(Field.DISPLAY_NAME.label(), XlsxTemplate.Presence.REQUIRED, 20,
+            "员工姓名，最多 64 个字符。", "张三"),
+        new XlsxTemplate.Column(Field.LOGIN_NAME.label(), XlsxTemplate.Presence.REQUIRED, 24,
+            "登录账号，不区分大小写，最多 64 个字符；已设为文本格式，请勿改成数字格式。", "zhangsan"),
+        new XlsxTemplate.Column(Field.PASSWORD.label(), XlsxTemplate.Presence.REQUIRED, 24,
+            "至少 8 个字符、按 UTF-8 不超过 72 个字节；已设为文本格式，请勿改成数字格式。首尾空格会被忽略。",
+            "InitPass123"),
+        new XlsxTemplate.Column(Field.DEPT.label(), XlsxTemplate.Presence.OPTIONAL, 20,
+            "部门名称，最多 1024 个字符，保存为用户属性“部门”（dept）。", "生产部"),
+        new XlsxTemplate.Column(Field.ORG.label(), XlsxTemplate.Presence.OPTIONAL, 20,
+            "组织名称，最多 1024 个字符，保存为用户属性“组织”（org）。", "一厂"),
+        new XlsxTemplate.Column(Field.ROLE.label(), XlsxTemplate.Presence.OPTIONAL, 14,
+            "ADMIN 或 USER；留空为普通用户（USER）。", "USER"),
+        new XlsxTemplate.Column(Field.GROUPS.label(), XlsxTemplate.Presence.OPTIONAL, 30,
+            "已存在用户组的名称，多个用顿号或逗号分隔；不存在的用户组会使该行报错。", "质量部、值班组")
+    );
+
+    private static final List<XlsxTemplate.Rule> RULES = List.of(
+        new XlsxTemplate.Rule("首次登录", "导入的账号初始状态为启用，角色按文件填写（留空为普通用户），导入的账号首次登录须改密。"),
+        new XlsxTemplate.Rule("前导零", "登录名和初始密码两列已设为文本格式；数字格式的登录名或初始密码会报错，不会按文本使用。"),
+        new XlsxTemplate.Rule("空白与空格", "各列首尾的空格会被去掉；完全空白的行会被跳过。"),
+        new XlsxTemplate.Rule("行数上限", "每个文件最多 500 行数据；超过时整批不会导入。"),
+        new XlsxTemplate.Rule("用户组",
+            "用户组必须已经存在，导入不会自动创建用户组；内置的“全员”不能填写（全员不需要添加成员）。"),
+        new XlsxTemplate.Rule("导入范围",
+            "导入只新建账号，不修改已有账号；登录名已存在或文件内重复的行会报错，任何一行有错整批都不会导入。"),
+        new XlsxTemplate.Rule("表头",
+            "可以调整列的顺序，请勿修改表头文字，也不要在表头上方插入行；请勿合并单元格或填写公式、宏、外部链接。"),
+        new XlsxTemplate.Rule("本地文件", "导入完成后请删除或妥善保管含初始密码的本地文件。")
+    );
+
     private static final Map<String, Field> HEADER_FIELDS = Map.of(
-        "姓名", Field.DISPLAY_NAME,
-        "登录名", Field.LOGIN_NAME,
-        "初始密码", Field.PASSWORD,
-        "部门", Field.DEPT,
-        "组织", Field.ORG,
-        "角色", Field.ROLE,
-        "用户组", Field.GROUPS);
+        Field.DISPLAY_NAME.label(), Field.DISPLAY_NAME,
+        Field.LOGIN_NAME.label(), Field.LOGIN_NAME,
+        Field.PASSWORD.label(), Field.PASSWORD,
+        Field.DEPT.label(), Field.DEPT,
+        Field.ORG.label(), Field.ORG,
+        Field.ROLE.label(), Field.ROLE,
+        Field.GROUPS.label(), Field.GROUPS);
 
     private static final List<Field> REQUIRED_FIELDS = List.of(Field.DISPLAY_NAME, Field.LOGIN_NAME, Field.PASSWORD);
 
@@ -126,7 +130,7 @@ final class UserImportSheet {
         } catch (DatiException error) {
             throw error;
         } catch (IOException | RuntimeException error) {
-            throw invalid(message("导入文件不是可读取的 xlsx 工作簿", READABLE_XLSX));
+            throw unreadable(error);
         }
     }
 
@@ -156,7 +160,7 @@ final class UserImportSheet {
                 }
             }
         } catch (IOException error) {
-            throw invalid(message("导入文件不是可读取的 xlsx 工作簿", READABLE_XLSX));
+            throw unreadable(error);
         }
         if (entries == 0) {
             throw invalid(message("导入文件不是可读取的 xlsx 工作簿", READABLE_XLSX));
@@ -278,9 +282,14 @@ final class UserImportSheet {
         };
     }
 
-    static String message(String chinese, String english) {
+    public static String message(String chinese, String english) {
         Locale locale = LocaleContextHolder.getLocale();
         return locale != null && "zh".equalsIgnoreCase(locale.getLanguage()) ? chinese : english;
+    }
+
+    private static DatiException unreadable(Exception error) {
+        log.debug("Failed to read user import workbook ({}): {}", error.getClass().getName(), error.getMessage());
+        return invalid(message("导入文件不是可读取的 xlsx 工作簿", READABLE_XLSX));
     }
 
     private static DatiException invalid(String detail) {

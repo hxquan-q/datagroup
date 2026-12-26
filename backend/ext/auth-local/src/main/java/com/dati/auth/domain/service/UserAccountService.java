@@ -71,7 +71,7 @@ public class UserAccountService {
     private static final String ORG_KEY = "org";
     private static final String DEPT_KEY = "dept";
     private static final Set<String> PROFILE_KEYS = Set.of(ORG_KEY, DEPT_KEY);
-    private static final int DISPLAY_NAME_MAX_LENGTH = 64;
+    static final int DISPLAY_NAME_MAX_LENGTH = 64;
     private static final char LIKE_ESCAPE = '!';
 
     private final UserRepository userRepository;

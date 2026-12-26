@@ -39,7 +39,7 @@ public class UserAttributeService {
     private static final Set<String> BUILT_IN_KEYS = Set.of("org", "dept");
     private static final int DISPLAY_NAME_MAX_LENGTH = 64;
     private static final int DESCRIPTION_MAX_LENGTH = 1024;
-    private static final int VALUE_MAX_LENGTH = 1024;
+    public static final int VALUE_MAX_LENGTH = 1024;
 
     private final UserAttributeDefDAO defDAO;
     private final UserAttributeValueDAO valueDAO;

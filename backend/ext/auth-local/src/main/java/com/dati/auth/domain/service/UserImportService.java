@@ -14,10 +14,12 @@ import com.dati.auth.server.pojo.UserImportRowError;
 import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
 import com.dati.permission.domain.service.PermissionService;
+import com.dati.permission.domain.service.UserAttributeService;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.ArrayList;
@@ -45,16 +47,16 @@ import java.util.stream.Collectors;
 @Service
 public class UserImportService {
 
-    private static final String DISPLAY_NAME_COLUMN = "姓名";
-    private static final String LOGIN_NAME_COLUMN = "登录名";
-    private static final String PASSWORD_COLUMN = "初始密码";
-    private static final String DEPT_COLUMN = "部门";
-    private static final String ORG_COLUMN = "组织";
-    private static final String ROLE_COLUMN = "角色";
-    private static final String GROUPS_COLUMN = "用户组";
-    private static final int DISPLAY_NAME_MAX = 64;
-    private static final int LOGIN_NAME_MAX = 64;
-    private static final int ATTRIBUTE_VALUE_MAX = 1024;
+    private static final String DISPLAY_NAME_COLUMN = UserImportSheet.Field.DISPLAY_NAME.label();
+    private static final String LOGIN_NAME_COLUMN = UserImportSheet.Field.LOGIN_NAME.label();
+    private static final String PASSWORD_COLUMN = UserImportSheet.Field.PASSWORD.label();
+    private static final String DEPT_COLUMN = UserImportSheet.Field.DEPT.label();
+    private static final String ORG_COLUMN = UserImportSheet.Field.ORG.label();
+    private static final String ROLE_COLUMN = UserImportSheet.Field.ROLE.label();
+    private static final String GROUPS_COLUMN = UserImportSheet.Field.GROUPS.label();
+    private static final int DISPLAY_NAME_MAX = UserAccountService.DISPLAY_NAME_MAX_LENGTH;
+    private static final int LOGIN_NAME_MAX = UserAccountService.DISPLAY_NAME_MAX_LENGTH;
+    private static final int ATTRIBUTE_VALUE_MAX = UserAttributeService.VALUE_MAX_LENGTH;
     private static final int MAX_HASH_THREADS = 8;
     private static final Pattern GROUP_SEPARATOR = Pattern.compile("[、,，]");
 
@@ -85,8 +87,7 @@ public class UserImportService {
         return UserImportSheet.template();
     }
 
-    /** Validates every data row without writing anything. */
-    @Transactional(readOnly = true)
+    /** Validates every data row without writing anything; the uploaded file is parsed outside any transaction. */
     public UserImportPreview preview(byte[] content) {
         permissionService.requireAdmin();
         Validation validation = validate(content);
@@ -98,7 +99,9 @@ public class UserImportService {
 
     /**
      * Revalidates the uploaded file and creates every account in one transaction. Hashes are computed
-     * before the transaction starts; a database failure rolls back the whole batch.
+     * before the transaction starts; a database failure rolls back the whole batch. A concurrent write
+     * that violates an integrity or lock constraint rolls the batch back, then validation runs once more
+     * against the stored state so the conflict is reported as row errors.
      */
     public UserImportResult importUsers(byte[] content) {
         permissionService.requireAdmin();
@@ -112,12 +115,21 @@ public class UserImportService {
                 UserImportSheet.message("导入文件中没有数据行", "The import file has no data rows"));
         }
         List<String> hashes = encodePasswords(rows);
-        int created = transactionTemplate.execute(status -> {
-            for (int i = 0; i < rows.size(); i++) {
-                userAccountService.createUser(rows.get(i).toRequest(), hashes.get(i));
+        int created;
+        try {
+            created = transactionTemplate.execute(status -> {
+                for (int i = 0; i < rows.size(); i++) {
+                    userAccountService.createUser(rows.get(i).toRequest(), hashes.get(i));
+                }
+                return rows.size();
+            });
+        } catch (DataIntegrityViolationException | PessimisticLockingFailureException conflict) {
+            Validation revalidated = validate(content);
+            if (revalidated.errors().isEmpty()) {
+                throw conflict;
             }
-            return rows.size();
-        });
+            throw new UserImportRejectedException(revalidated.errors());
+        }
         return new UserImportResult(created, UserStatus.ACTIVE, true, importedMessage(created));
     }
 

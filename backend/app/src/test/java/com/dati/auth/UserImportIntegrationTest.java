@@ -43,6 +43,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -311,6 +312,63 @@ class UserImportIntegrationTest {
     }
 
     @Test
+    @DisplayName("Import revalidates user groups after preview so a deleted group rejects the batch")
+    void importRejectsGroupDeletedAfterPreview() throws Exception {
+        Session admin = account(UserRole.ADMIN);
+        String groupName = "预检后删除组-" + shortId();
+        String groupId = createGroup(admin, groupName);
+        String login = "group-race-" + shortId();
+        String password = "GroupPass-" + shortId();
+        byte[] file = filledTemplate(template(admin),
+            new Object[]{"Group", login, password, "生产部", "一厂", "USER", groupName});
+        preview(admin, file, "en").andExpect(status().isOk())
+            .andExpect(jsonPath("$.valid").value(1));
+        http.perform(delete("/v1/user-groups/{id}", groupId).header(AUTH, admin.web()))
+            .andExpect(status().isOk());
+        long usersBefore = count("users");
+        long membersBefore = count("user_group_member");
+        long auditsBefore = count("admin_audit_log");
+
+        MvcResult result = importFile(admin, file, "en")
+            .andExpect(status().isConflict())
+            .andReturn();
+        String body = result.getResponse().getContentAsString();
+        assertThat((String) JsonPath.read(body, "$.code")).isEqualTo("AUTH013");
+        assertThat((Integer) JsonPath.read(body, "$.errors[0].row_number")).isEqualTo(2);
+        assertThat((String) JsonPath.read(body, "$.errors[0].column")).isEqualTo("用户组");
+        assertThat((String) JsonPath.read(body, "$.errors[0].type")).isEqualTo("GROUP_NOT_FOUND");
+        assertThat((String) JsonPath.read(body, "$.errors[0].message")).contains(groupName);
+        assertThat(body).doesNotContain(password);
+        assertThat(count("users")).isEqualTo(usersBefore);
+        assertThat(count("user_group_member")).isEqualTo(membersBefore);
+        assertThat(count("admin_audit_log")).isEqualTo(auditsBefore);
+    }
+
+    @Test
+    @DisplayName("An initial password with surrounding spaces is trimmed: the trimmed password logs in and the spaced form does not")
+    void initialPasswordIsTrimmedForLogin() throws Exception {
+        Session admin = account(UserRole.ADMIN);
+        String login = "space-" + shortId();
+        String password = "SpacePass-" + shortId();
+        byte[] file = filledTemplate(template(admin),
+            new Object[]{"Space", login, "  " + password + "  ", "", "", "", ""});
+
+        importFile(admin, file, "en")
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.created").value(1));
+
+        String token = login(login, password);
+        assertThat(token).isNotBlank();
+        http.perform(post("/v1/auth/login")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"type":"local","name":"%s","password":"%s"}
+                        """.formatted(login, "  " + password + "  ")))
+            .andExpect(status().isUnauthorized())
+            .andExpect(jsonPath("$.code").value("AUTH001"));
+    }
+
+    @Test
     @DisplayName("Row-level errors cover numeric cells, unknown roles, missing groups and password rules without creating groups")
     void rowErrorsAreReportedWithoutCreatingGroups() throws Exception {
         Session admin = account(UserRole.ADMIN);
@@ -391,7 +449,9 @@ class UserImportIntegrationTest {
             assertThat(data.getRow(0).getCell(6).getStringCellValue()).isEqualTo("用户组（选填）");
             assertThat(data.getColumnStyle(1).getDataFormatString()).isEqualTo("@");
             assertThat(data.getColumnStyle(2).getDataFormatString()).isEqualTo("@");
-            assertThat(sheetText(workbook.getSheetAt(1))).contains("导入的账号首次登录须改密");
+            String guide = sheetText(workbook.getSheetAt(1));
+            assertThat(guide).contains("导入的账号首次登录须改密");
+            assertThat(guide).contains("内置的“全员”不能填写（全员不需要添加成员）");
         }
         byte[] oneRow = filledTemplate(bytes, new Object[]{"张三", "one-" + shortId(), "OnePass-123", "", "", "", ""});
 

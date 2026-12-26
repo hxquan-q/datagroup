@@ -26,6 +26,8 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.i18n.LocaleContextHolder;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.DeadlockLoserDataAccessException;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.SimpleTransactionStatus;
@@ -46,6 +48,7 @@ import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -337,6 +340,67 @@ class UserImportServiceTest {
 
         verify(transactionManager).rollback(status);
         verify(transactionManager, never()).commit(any());
+    }
+
+    @Test
+    @DisplayName("a unique constraint conflict during writing is revalidated and reported as row errors")
+    void integrityConflictIsRevalidatedAsRowErrors() throws Exception {
+        SimpleTransactionStatus status = new SimpleTransactionStatus();
+        when(passwordEncoder.encode("Secret001")).thenReturn("hash-1");
+        when(transactionManager.getTransaction(any())).thenReturn(status);
+        when(userAccountService.createUser(any(CreateUserRequest.class), anyString()))
+            .thenThrow(new DataIntegrityViolationException("duplicate user name"));
+        when(userRepository.findNamesByNameIn(anyCollection()))
+            .thenReturn(List.<String>of())
+            .thenReturn(List.of("zhangsan"));
+        byte[] file = filledTemplate(new Object[]{"张三", "ZhangSan", "Secret001", "", "", "", ""});
+
+        assertThatThrownBy(() -> service.importUsers(file))
+            .isInstanceOfSatisfying(UserImportRejectedException.class, rejected ->
+                assertThat(rejected.getErrors()).singleElement().satisfies(error -> {
+                    assertThat(error.rowNumber()).isEqualTo(2);
+                    assertThat(error.column()).isEqualTo("登录名");
+                    assertThat(error.type()).isEqualTo(UserImportErrorType.NAME_EXISTS);
+                }));
+        verify(transactionManager).rollback(status);
+        verify(userRepository, times(2)).findNamesByNameIn(anyCollection());
+    }
+
+    @Test
+    @DisplayName("a deadlock during writing is revalidated and reported as row errors")
+    void deadlockIsRevalidatedAsRowErrors() throws Exception {
+        SimpleTransactionStatus status = new SimpleTransactionStatus();
+        when(passwordEncoder.encode("Secret001")).thenReturn("hash-1");
+        when(transactionManager.getTransaction(any())).thenReturn(status);
+        when(userAccountService.createUser(any(CreateUserRequest.class), anyString()))
+            .thenThrow(new DeadlockLoserDataAccessException("deadlock while importing", null));
+        when(userRepository.findNamesByNameIn(anyCollection()))
+            .thenReturn(List.<String>of())
+            .thenReturn(List.of("zhangsan"));
+        byte[] file = filledTemplate(new Object[]{"张三", "ZhangSan", "Secret001", "", "", "", ""});
+
+        assertThatThrownBy(() -> service.importUsers(file))
+            .isInstanceOfSatisfying(UserImportRejectedException.class, rejected ->
+                assertThat(rejected.getErrors()).singleElement().satisfies(error -> {
+                    assertThat(error.rowNumber()).isEqualTo(2);
+                    assertThat(error.type()).isEqualTo(UserImportErrorType.NAME_EXISTS);
+                }));
+        verify(transactionManager).rollback(status);
+    }
+
+    @Test
+    @DisplayName("a constraint conflict that revalidation cannot explain is propagated")
+    void unexplainedConstraintConflictIsPropagated() throws Exception {
+        SimpleTransactionStatus status = new SimpleTransactionStatus();
+        when(passwordEncoder.encode("Secret001")).thenReturn("hash-1");
+        when(transactionManager.getTransaction(any())).thenReturn(status);
+        DataIntegrityViolationException conflict = new DataIntegrityViolationException("unexpected constraint");
+        when(userAccountService.createUser(any(CreateUserRequest.class), anyString())).thenThrow(conflict);
+        when(userRepository.findNamesByNameIn(anyCollection())).thenReturn(List.of());
+        byte[] file = filledTemplate(new Object[]{"张三", "zhangsan", "Secret001", "", "", "", ""});
+
+        assertThatThrownBy(() -> service.importUsers(file)).isSameAs(conflict);
+        verify(transactionManager).rollback(status);
     }
 
     @Test

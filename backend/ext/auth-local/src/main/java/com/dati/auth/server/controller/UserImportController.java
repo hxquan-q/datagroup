@@ -2,6 +2,7 @@ package com.dati.auth.server.controller;
 
 import com.dati.auth.domain.service.UserImportRejectedException;
 import com.dati.auth.domain.service.UserImportService;
+import com.dati.auth.domain.service.UserImportSheet;
 import com.dati.auth.server.pojo.UserImportErrorResponse;
 import com.dati.auth.server.pojo.UserImportPreview;
 import com.dati.auth.server.pojo.UserImportResult;
@@ -45,7 +46,7 @@ public class UserImportController {
 
     @Operation(summary = "Download the xlsx template for bulk user import")
     @GetMapping("/template")
-    public ResponseEntity<byte[]> template() {
+    public ResponseEntity<byte[]> downloadUserImportTemplate() {
         permissionService.requireAdmin();
         byte[] template = userImportService.template();
         return ResponseEntity.ok()
@@ -58,7 +59,7 @@ public class UserImportController {
 
     @Operation(summary = "Validate an uploaded user import file without writing")
     @PostMapping(value = "/preview", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    public UserImportPreview preview(@RequestParam("file") MultipartFile file) {
+    public UserImportPreview previewUserImport(@RequestParam("file") MultipartFile file) {
         permissionService.requireAdmin();
         return userImportService.preview(readFile(file));
     }
@@ -87,7 +88,8 @@ public class UserImportController {
         try {
             return file.getBytes();
         } catch (IOException error) {
-            throw new DatiException(ErrorCode.INVALID_PARAMETER, "Unable to read the uploaded import file");
+            throw new DatiException(ErrorCode.INVALID_PARAMETER, UserImportSheet.message(
+                "无法读取上传的导入文件", "Unable to read the uploaded import file"));
         }
     }
 }

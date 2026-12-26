@@ -24,6 +24,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.io.IOException;
 import java.util.List;
 
 import static org.mockito.ArgumentMatchers.any;
@@ -180,6 +181,30 @@ class UserImportControllerTest {
     void missingFileIsRejected() throws Exception {
         mockMvc.perform(multipart("/v1/users/import/preview"))
             .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(userImportService);
+    }
+
+    @Test
+    @DisplayName("An unreadable upload answers 400 with the message in the request language")
+    void unreadableUploadIsLocalized() throws Exception {
+        MockMultipartFile unreadable = new MockMultipartFile("file", "users.xlsx", XLSX_CONTENT_TYPE, new byte[]{1}) {
+            @Override
+            public byte[] getBytes() throws IOException {
+                throw new IOException("disk read failed");
+            }
+        };
+
+        mockMvc.perform(multipart("/v1/users/import/preview").file(unreadable)
+                .header("Accept-Language", "zh-CN"))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.code").value("CM001"))
+            .andExpect(jsonPath("$.message").value("请求参数错误：无法读取上传的导入文件"));
+        mockMvc.perform(multipart("/v1/users/import").file(unreadable)
+                .header("Accept-Language", "en"))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.code").value("CM001"))
+            .andExpect(jsonPath("$.message").value("Request parameter error: Unable to read the uploaded import file"));
 
         verifyNoInteractions(userImportService);
     }

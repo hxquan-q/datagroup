@@ -527,7 +527,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Validate an uploaded user import file without writing */
-        post: operations["preview"];
+        post: operations["previewUserImport"];
         delete?: never;
         options?: never;
         head?: never;
@@ -607,7 +607,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["preview_1"];
+        post: operations["preview"];
         delete?: never;
         options?: never;
         head?: never;
@@ -719,7 +719,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["preview_2"];
+        post: operations["preview_1"];
         delete?: never;
         options?: never;
         head?: never;
@@ -831,7 +831,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["preview_3"];
+        post: operations["preview_2"];
         delete?: never;
         options?: never;
         head?: never;
@@ -912,7 +912,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Preview an uploaded semantic workbook without writing */
-        post: operations["preview_4"];
+        post: operations["preview_3"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1316,7 +1316,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["preview_5"];
+        post: operations["preview_4"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1684,7 +1684,7 @@ export interface paths {
             cookie?: never;
         };
         /** Download the xlsx template for bulk user import */
-        get: operations["template"];
+        get: operations["downloadUserImportTemplate"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6527,7 +6527,7 @@ export interface operations {
             };
         };
     };
-    preview: {
+    previewUserImport: {
         parameters: {
             query?: never;
             header?: never;
@@ -6718,7 +6718,7 @@ export interface operations {
             };
         };
     };
-    preview_1: {
+    preview: {
         parameters: {
             query?: never;
             header?: never;
@@ -6958,7 +6958,7 @@ export interface operations {
             };
         };
     };
-    preview_2: {
+    preview_1: {
         parameters: {
             query?: never;
             header?: never;
@@ -7187,7 +7187,7 @@ export interface operations {
             };
         };
     };
-    preview_3: {
+    preview_2: {
         parameters: {
             query?: never;
             header?: never;
@@ -7390,7 +7390,7 @@ export interface operations {
             };
         };
     };
-    preview_4: {
+    preview_3: {
         parameters: {
             query?: never;
             header?: never;
@@ -8126,7 +8126,7 @@ export interface operations {
             };
         };
     };
-    preview_5: {
+    preview_4: {
         parameters: {
             query?: never;
             header?: never;
@@ -8910,7 +8910,7 @@ export interface operations {
             };
         };
     };
-    template: {
+    downloadUserImportTemplate: {
         parameters: {
             query?: never;
             header?: never;

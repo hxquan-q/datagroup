@@ -1,5 +1,9 @@
 package com.dati.auth.domain.service;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
 import org.apache.poi.ss.usermodel.Cell;
@@ -11,6 +15,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
 import org.springframework.context.i18n.LocaleContextHolder;
 
 import java.io.ByteArrayInputStream;
@@ -59,6 +64,9 @@ class UserImportSheetTest {
             assertThat(guide).contains("导入的账号首次登录须改密");
             assertThat(guide).contains("500 行");
             assertThat(guide).contains("不会自动创建用户组");
+            assertThat(guide).contains("内置的“全员”不能填写（全员不需要添加成员）");
+            assertThat(guide).doesNotContain("不用填写");
+            assertThat(guide).contains("首尾空格会被忽略");
             assertThat(guide).contains("ADMIN").contains("USER");
         }
     }
@@ -68,7 +76,7 @@ class UserImportSheetTest {
     void rowsAreLocatedByHeader() throws Exception {
         byte[] bytes = workbook(sheet -> {
             writeRow(sheet, 0, "用户组", "初始密码", "姓名", "角色", "登录名", "备注", "部门", "组织");
-            writeRow(sheet, 1, "质量部", "Secret001", "  张三 ", "admin", " ZhangSan ", "ignored", "生产部", "一厂");
+            writeRow(sheet, 1, "质量部", "  Secret001  ", "  张三 ", "admin", " ZhangSan ", "ignored", "生产部", "一厂");
             writeRow(sheet, 3, "", "Secret002", "李四", "", "lisi", "", "", "");
         });
 
@@ -266,6 +274,33 @@ class UserImportSheetTest {
 
         byte[] manyEntries = zipEntries(UserImportSheet.MAX_ZIP_ENTRIES + 1, 64);
         assertInvalidFile(manyEntries, "entries");
+    }
+
+    @Test
+    @DisplayName("an unreadable workbook logs the underlying exception type and message at debug")
+    void unreadableWorkbookLogsUnderlyingException() throws Exception {
+        byte[] template = UserImportSheet.template();
+        byte[] truncated = new byte[template.length / 2];
+        System.arraycopy(template, 0, truncated, 0, truncated.length);
+        Logger logger = (Logger) LoggerFactory.getLogger(UserImportSheet.class);
+        Level previous = logger.getLevel();
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+        logger.setLevel(Level.DEBUG);
+        try {
+            assertInvalidFile(truncated, "xlsx");
+        } finally {
+            logger.detachAppender(appender);
+            logger.setLevel(previous);
+            appender.stop();
+        }
+
+        assertThat(appender.list).anySatisfy(event -> {
+            assertThat(event.getLevel()).isEqualTo(Level.DEBUG);
+            assertThat(event.getFormattedMessage()).contains("Failed to read user import workbook")
+                .containsPattern("\\([\\w.$]+\\): ");
+        });
     }
 
     private static void assertInvalidFile(byte[] bytes, String messagePart) {
