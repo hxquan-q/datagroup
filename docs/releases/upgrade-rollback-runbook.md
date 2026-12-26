@@ -131,6 +131,7 @@ where (t.table_schema is null or trim(t.table_schema) = '' or t.table_schema <> 
 5. **验收（全部通过才算升级成功）**：
    - `flyway_schema_history` 中新版本迁移 `success=true`，启动日志无 Flyway 报错；
    - 管理员可登录；v0.16.0 起 `GET /v1/auth/me` 返回 `role=ADMIN`、`password_change_required=false`；
+   - 升级前签发的网页令牌没有凭证版本，升级后一律返回 401 `AUTH002`；升级后通知管理员和其他已登录用户重新登录一次；
    - 升级前创建的数据源使用保存的加密凭据连接测试通过；
    - 升级前发布的 MCP 服务可正常 `tools/list` 与 `tools/call` 查询（服务密钥调用不受影响）；
    - `curl /actuator/health` 为 UP。
