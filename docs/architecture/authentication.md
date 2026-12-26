@@ -235,7 +235,7 @@ dati:
 - `frontend/src/stores/auth.ts` 调用 `GET /v1/auth/me` 获取当前用户；`frontend/src/plugins/route-guard.ts` 判断路由权限：未登录去登录页，已登录但用户信息尚未返回时等待接口结果；须改密的账号跳转到改密页（该页保持登录页的最小外壳，不套后台布局）；普通用户访问管理页回到首页。
 - 登录后若 `password_change_required=true`，只能调用 `GET /v1/auth/me` 与 `PUT /v1/auth/password`；改密成功后保存接口返回的新令牌并进入工作台。
 - 角色只来自 `/v1/auth/me` 的 `role`，前端不再发送逐资源权限探测请求。已登录的页面在账号被停用或重置密码后，下一次请求收到 401 并退回登录页。
-- 账号与设置页面（人员与权限、我的账号、API 密钥）的操作说明见用户指南。
+- 账号、密码、人员管理与 API 密钥的使用规则见用户指南 `docs/user-guide/account.md`；人员与权限、我的账号、API 密钥等页面的操作步骤尚未写入用户指南。
 
 ## 参考
 
