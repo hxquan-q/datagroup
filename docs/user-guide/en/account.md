@@ -117,6 +117,42 @@ The refresh button at the top right reloads the current filter result. With no r
 
 The refresh button at the top right reloads the current filter result. When filters match nothing the page shows **No change records match the filters** and offers **Clear filters** to show everything again.
 
+## Granting subject access: Members & access
+
+Open **Data Subjects** under the **Data assets** group in the sidebar, open a subject and click the **Members & access** tab at the top (only administrators see this tab). The member list is on the left and **Check access** is on the right.
+
+**Member list**: below the heading the page explains **Manage the people and groups who can ask this subject**. The top right has the **Add members** button, and below the heading are the search box **Search members or groups** and a refresh button. The columns are:
+
+- Member / Group: the member name (login name on the next line), the group name (member count on the next line) or **All users** (count on the next line)
+- Type: **User**, **Group** or **All**
+- Granted by
+- Granted at
+- Actions: **Remove**
+
+The search box filters the current list by name, login name or group name. With no members the page shows **No members yet** and **Add users, groups or all users so they can ask this subject.**; when the filter matches nothing it shows **No matching members**.
+
+**Add members**: click **Add members** to open the dialog of the same name, which states **Choose users, groups or all users to let them ask this subject.** The **Search and select users or groups** list allows multiple selections:
+
+- **Groups**: lists user groups and the built-in **All users**. Choosing **All users** lets every account ask this subject;
+- **Users**: lists people, and typing a name or login name in the list searches for more people.
+
+Objects that already have a grant are marked **Already granted** and cannot be selected again. After choosing, click **Add**. When everything succeeds the page reports **Added N members** and closes the dialog; on a partial failure it reports **Added X members; Y could not be added.** and keeps the selections that were not added.
+
+**Remove a member**: click **Remove** on a row. The confirmation is titled **Remove member?** and reads differently by object type:
+
+- User: **After removal, <name> can no longer ask this subject.**
+- Group: **After removal, members of the group “<name>” can no longer ask this subject; other grants are unchanged.**
+- All users: **After removal, users without a personal or group grant can no longer ask this subject.**
+
+Click **Remove** to confirm; on success the page reports **Removed <name>**. The removal takes effect on the next request.
+
+**Check access**: search for and select a person in the **Person** list under **Check access** on the right. Before a person is selected the page shows **Select a person to see whether they can ask this subject and why.**; after selecting one it shows:
+
+- Result: **Can ask** or **Cannot ask**
+- Source: when the person can ask, every source that grants this subject (**Personal grant**, **Group <group name>** or **All users**); when the person cannot ask, **—**
+
+If no published MCP service references this subject yet, the top of the page shows **No published services yet** and **This subject is not part of any published MCP service yet, so employees cannot ask these data through a service.** In that case employees cannot ask through a service even after a grant; publish the service that references this subject first.
+
 ## Rules for administrators
 
 - **Create an account**: fill in login name, display name, initial password (at least 8 characters and at most 72 bytes in UTF-8), role (regular user by default), organization, department and user groups. The login name must differ from existing accounts.
