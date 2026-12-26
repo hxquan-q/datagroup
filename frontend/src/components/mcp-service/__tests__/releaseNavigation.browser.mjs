@@ -70,7 +70,6 @@ async function fixture(t, mobile) {
     const api = "/v1" + overviewPath;
     const routes = {
       "/v1/auth/me": { id: "viewer", name: "Fixture viewer", admin: false, role: "ADMIN" },
-      "/v1/assistant/access": { admin: false },
       "/v1/assistant/capabilities": { mcp_enabled: false, models: [] },
       "/v1/system/config": {},
       [api]: model,

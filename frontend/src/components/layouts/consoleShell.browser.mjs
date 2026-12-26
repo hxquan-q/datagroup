@@ -125,8 +125,6 @@ async function fixture(
         return json([]);
       case "/v1/mcp-services/mcp/versions":
         return json(result([]));
-      case "/v1/assistant/access":
-        return json({ admin: false });
       case "/v1/assistant/capabilities":
         return json({ models: [], commands_enabled: false, mcp_enabled: true });
       case "/v1/assistant/sessions":

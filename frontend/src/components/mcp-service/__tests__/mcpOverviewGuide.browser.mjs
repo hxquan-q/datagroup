@@ -95,7 +95,6 @@ async function openOverview(
     const rows = {
       "/v1/auth/me": { id: "tester", name: "Tester", role: "ADMIN" },
       "/v1/system/config": {},
-      "/v1/assistant/access": { admin: false },
       [api]: service,
       [api + "/diff"]: {
         has_changes: status === "DRAFT",

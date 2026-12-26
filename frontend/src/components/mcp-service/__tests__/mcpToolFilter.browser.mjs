@@ -101,7 +101,6 @@ async function setup(t, mobile, query = "") {
     const rows = {
       "/v1/auth/me": { id: "tester", name: "Tester", role: "ADMIN" },
       "/v1/system/config": {},
-      "/v1/assistant/access": { admin: false },
       [base]: {
         id: "qa-filters",
         name: "Fixture drafts",
