@@ -56,9 +56,13 @@ public interface UserRepository extends JpaRepository<UserPO, String>, JpaSpecif
                                               @Param("status") UserStatus status);
 
     /**
-     * Reads a user with a row lock. The locking read returns the latest committed row even when the
-     * surrounding transaction already read the user under a snapshot isolation level such as MySQL
-     * REPEATABLE READ, so callers classifying a concurrent write see what was committed.
+     * Reads a user with a row lock ({@code SELECT ... FOR UPDATE}). Under MySQL/MariaDB at
+     * REPEATABLE READ or at the default READ COMMITTED isolation level, the locking read returns the
+     * latest committed row even when the surrounding transaction already read the user from an
+     * earlier snapshot, so callers classifying a concurrent write see what was committed. Under
+     * PostgreSQL configured with REPEATABLE READ, a row changed by a concurrent transaction that
+     * commits after the snapshot was taken raises a serialization failure (SQLSTATE 40001) on the
+     * update or the locking read instead of returning the old snapshot; the transaction rolls back.
      */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT u FROM UserPO u WHERE u.id = :id")

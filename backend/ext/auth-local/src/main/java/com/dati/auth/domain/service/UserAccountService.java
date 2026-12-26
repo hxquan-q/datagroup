@@ -327,10 +327,23 @@ public class UserAccountService {
      * Changes the authenticated user's own password and returns a new bearer token for the bumped
      * credential version. A wrong current password counts toward the login lock and is logged;
      * a locked account is rejected before the current password is checked, and a lock set before
-     * the update commits is reported the same way with a LOCKED login log. The decision after an
-     * update that matches no row reads the user with a row lock, which sees the latest committed
-     * lock regardless of the transaction's isolation level or any enclosing transaction. API keys
-     * are not revoked by a self-service change.
+     * the update commits is reported the same way with a LOCKED login log.
+     *
+     * <p>When the guarded update in {@link UserRepository#changePassword} matches no row, the
+     * follow-up decision reads the user with a row lock rather than trusting the entity loaded
+     * earlier. Two conditions make that read see the current row: the
+     * {@code @Modifying(clearAutomatically = true)} update clears the persistence context after the
+     * update, and callers invoke this method without an enclosing transaction. The clearing drops
+     * this method's earlier {@code po} entity; an enclosing transaction would also have its managed
+     * entities cleared by the update, so such a caller must not exist. Without an enclosing
+     * transaction the {@code @Transactional} boundary starts a transaction whose snapshot is taken
+     * by this method's own first read. Under MySQL/MariaDB at REPEATABLE READ or at the default
+     * READ COMMITTED level, the locking read returns the latest committed lock, so the decision
+     * does not depend on which of those two isolation levels applies. Under PostgreSQL configured
+     * with REPEATABLE READ, a concurrent commit that changed the user makes the update or the
+     * locking read fail with a serialization failure (SQLSTATE 40001) instead of returning an old
+     * snapshot; the password change does not commit. API keys are not revoked by a self-service
+     * change.
      */
     @Transactional
     public String changeOwnPassword(String currentPassword, String newPassword) {
