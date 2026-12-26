@@ -144,6 +144,8 @@ async function fixture(t, { width, height, locale = "en", status = service.statu
         return json([]);
       case "/v1" + source + "/data-scope":
         return json({ items: [], resolved_data_sources: [] });
+      case "/v1" + source + "/publish-check":
+        return json({ blockers: [], warnings: [] });
       case "/v1" + source + "/snapshots":
         return json(snapshots);
       case "/v1/subjects/quality":

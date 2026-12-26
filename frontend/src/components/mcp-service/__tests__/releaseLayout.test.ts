@@ -94,6 +94,32 @@ describe("release card column layout", () => {
     expect(layout.stretchPx).toBe(0);
   });
 
+  it("counts the 16px column gap when refitting a three-to-one split", () => {
+    const order: ReleaseCardKey[] = ["preflight", "changes", "access", "history"];
+    const settled = refitReleaseLayout(heights(460.81, 280.44, 951.94, 185.94), order, false);
+    expect(settled.order).toEqual(order);
+    expect(settled.stretchKey).toBe("history");
+    expect(settled.stretchPx).toBeCloseTo(7.25, 2);
+
+    const checking = refitReleaseLayout(heights(433.81, 280.44, 951.94, 185.94), order, false);
+    expect(checking.order).toEqual(order);
+    expect(checking.stretchKey).toBe("access");
+    expect(checking.stretchPx).toBeCloseTo(19.75, 2);
+  });
+
+  it("stretches exactly 128px in a refit and drops the stretch past it", () => {
+    const order: ReleaseCardKey[] = ["preflight", "changes", "history", "access"];
+    const atLimit = refitReleaseLayout(heights(360, 200, 232, 200), order, false);
+    expect(atLimit.order).toEqual(order);
+    expect(atLimit.stretchKey).toBe("access");
+    expect(atLimit.stretchPx).toBeCloseTo(128, 2);
+
+    const pastLimit = refitReleaseLayout(heights(360.01, 200, 232, 200), order, false);
+    expect(pastLimit.order).toEqual(order);
+    expect(pastLimit.stretchKey).toBeNull();
+    expect(pastLimit.stretchPx).toBe(0);
+  });
+
   it("uses the fixed order without stretch for a single column", () => {
     const layout = refitReleaseLayout(
       heights(460.81, 588.44, 307.94, 185.94),

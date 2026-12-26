@@ -104,6 +104,8 @@ async function fixture(
         return json({ has_changes: false, changes: [], active_version_number: 2 });
       case "/v1/mcp-services/reporting/data-scope":
         return json({ items: [], resolved_data_sources: [] });
+      case "/v1/mcp-services/reporting/publish-check":
+        return json({ blockers: [], warnings: [] });
       case "/v1/mcp-services/reporting/access":
         return json({ access_key: "fixture-key", ip_allowlist: [], call_timeout_seconds: null });
       case "/v1/mcp-services/reporting/tools":

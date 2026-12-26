@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
-import type { McpServiceDiffVO } from "~/api/mcp-service";
-import { buildDraftChanges, buildReleaseChecks, subjectIssueLink } from "../useServiceRelease";
+import type { McpServiceDiffVO, McpServiceReleaseSummary } from "~/api/mcp-service";
+import en from "../../locales/en";
+import {
+  buildDraftChanges,
+  buildReleaseChecks,
+  releaseSummaryText,
+  subjectIssueLink,
+} from "../useServiceRelease";
 
 const unchanged: McpServiceDiffVO = {
   has_changes: false,
@@ -9,31 +15,107 @@ const unchanged: McpServiceDiffVO = {
 };
 
 describe("buildDraftChanges", () => {
-  it("lists each object-level change in server order with its edit tab", () => {
+  it("lists each object-level change with its actor, time, comparison and edit tab", () => {
     const rows = buildDraftChanges({
       ...unchanged,
       has_changes: true,
       changes: [
-        { object_type: "TOOL", object_name: "query_sales", action: "ADDED" },
-        { object_type: "TOOL", object_name: "old_tool", action: "DELETED" },
+        {
+          object_type: "TOOL",
+          object_name: "query_sales",
+          action: "ADDED",
+          modified_by: "u1",
+          modified_by_name: "Alice",
+          modified_at: "2026-12-26T02:00:00Z",
+          before: null,
+          after: { tool_type: "EXECUTE_SQL", enabled: true },
+        },
+        {
+          object_type: "TOOL",
+          object_name: "old_tool",
+          action: "DELETED",
+          modified_by: null,
+          modified_by_name: null,
+          modified_at: null,
+          before: { tool_type: "UPSERT_TERM", enabled: true },
+          after: null,
+        },
         {
           object_type: "TABLE_RELATION",
           object_name: "orders.customer_id → customers.id",
           action: "MODIFIED",
+          modified_by_name: "Bob",
+          modified_at: "2026-12-25T08:30:00Z",
+          before: { cardinality: "N_1" },
+          after: { cardinality: "1_N" },
         },
-        { object_type: "BASIC_INFO", object_name: "Service", action: "MODIFIED" },
+        {
+          object_type: "BASIC_INFO",
+          object_name: "Service",
+          action: "MODIFIED",
+          modified_by: "legacy-user",
+        },
       ],
     });
-    expect(rows.map(({ component, name, kind, tab }) => ({ component, name, kind, tab }))).toEqual([
-      { component: "TOOLS", name: "query_sales", kind: "added", tab: "tools" },
-      { component: "TOOLS", name: "old_tool", kind: "deleted", tab: "tools" },
+    expect(
+      rows.map(
+        ({ objectType, component, name, kind, actorName, modifiedAt, before, after, tab }) => ({
+          objectType,
+          component,
+          name,
+          kind,
+          actorName,
+          modifiedAt,
+          before,
+          after,
+          tab,
+        }),
+      ),
+    ).toEqual([
       {
+        objectType: "TOOL",
+        component: "TOOLS",
+        name: "query_sales",
+        kind: "added",
+        actorName: "Alice",
+        modifiedAt: "2026-12-26T02:00:00Z",
+        before: null,
+        after: { tool_type: "EXECUTE_SQL", enabled: true },
+        tab: "tools",
+      },
+      {
+        objectType: "TOOL",
+        component: "TOOLS",
+        name: "old_tool",
+        kind: "deleted",
+        actorName: null,
+        modifiedAt: null,
+        before: { tool_type: "UPSERT_TERM", enabled: true },
+        after: null,
+        tab: "tools",
+      },
+      {
+        objectType: "TABLE_RELATION",
         component: "TABLE_RELATIONS",
         name: "orders.customer_id → customers.id",
         kind: "modified",
+        actorName: "Bob",
+        modifiedAt: "2026-12-25T08:30:00Z",
+        before: { cardinality: "N_1" },
+        after: { cardinality: "1_N" },
         tab: undefined,
       },
-      { component: "BASIC_INFO", name: "Service", kind: "modified", tab: "basic" },
+      {
+        objectType: "BASIC_INFO",
+        component: "BASIC_INFO",
+        name: "Service",
+        kind: "modified",
+        actorName: "legacy-user",
+        modifiedAt: null,
+        before: null,
+        after: null,
+        tab: "basic",
+      },
     ]);
   });
 
@@ -45,17 +127,70 @@ describe("buildDraftChanges", () => {
       has_changes: true,
       changes: [{ object_type: "DATA_SCOPE", object_name: "主题 Sales", action: "ADDED" }],
     });
-    expect(rows.map(({ component, name, kind, tab }) => ({ component, name, kind, tab }))).toEqual([
-      { component: "DATA_SCOPE", name: "主题 Sales", kind: "added", tab: "scope" },
+    expect(
+      rows.map(({ objectType, component, name, kind, actorName, tab }) => ({
+        objectType,
+        component,
+        name,
+        kind,
+        actorName,
+        tab,
+      })),
+    ).toEqual([
+      {
+        objectType: "DATA_SCOPE",
+        component: "DATA_SCOPE",
+        name: "主题 Sales",
+        kind: "added",
+        actorName: null,
+        tab: "scope",
+      },
     ]);
+  });
+});
+
+describe("releaseSummaryText", () => {
+  const translate = (key: string, named: Record<string, unknown> = {}) => {
+    const value = key
+      .split(".")
+      .reduce<unknown>(
+        (node, part) =>
+          node && typeof node === "object" ? (node as Record<string, unknown>)[part] : undefined,
+        en,
+      );
+    if (typeof value !== "string") return key;
+    return value.replace(/\{(\w+)\}/g, (_, name: string) => String(named[name] ?? ""));
+  };
+
+  it("names each object type, action and count in the console language", () => {
+    const summary: McpServiceReleaseSummary = {
+      first_release: false,
+      items: [
+        { object_type: "METRIC", action: "ADDED", count: 5 },
+        { object_type: "TOOL", action: "MODIFIED", count: 2 },
+        { object_type: "PROMPT", action: "DELETED", count: 1 },
+      ],
+    };
+    expect(releaseSummaryText(summary, translate)).toBe(
+      "Added 5 metrics, Modified 2 tools, Deleted 1 prompt",
+    );
+  });
+
+  it("describes a first release and old snapshots without a summary", () => {
+    expect(releaseSummaryText({ first_release: true, items: [] }, translate)).toBe(
+      "Initial release",
+    );
+    expect(releaseSummaryText({ first_release: false, items: [] }, translate)).toBe(
+      "No object changes",
+    );
+    expect(releaseSummaryText(null, translate)).toBe("");
+    expect(releaseSummaryText(undefined, translate)).toBe("");
   });
 });
 
 describe("buildReleaseChecks", () => {
   it("keeps release blockers actionable with server details and an exact metric link", () => {
     const rows = buildReleaseChecks({
-      scopeEmpty: false,
-      writeTools: 0,
       subjects: [
         {
           subjectId: "plant/quality",
@@ -101,8 +236,6 @@ describe("buildReleaseChecks", () => {
 
   it("links each metric-scoped ontology or permission issue to its metric", () => {
     const rows = buildReleaseChecks({
-      scopeEmpty: false,
-      writeTools: 0,
       subjects: [
         {
           subjectId: "s1",
@@ -160,8 +293,6 @@ describe("buildReleaseChecks", () => {
 
   it("lists each concept and concept relation issue with its message and links to that object", () => {
     const rows = buildReleaseChecks({
-      scopeEmpty: false,
-      writeTools: 0,
       subjects: [
         {
           subjectId: "s1",
@@ -230,8 +361,6 @@ describe("buildReleaseChecks", () => {
 
   it("lists each table relation and validation case issue with its message and links to that object", () => {
     const rows = buildReleaseChecks({
-      scopeEmpty: false,
-      writeTools: 0,
       subjects: [
         {
           subjectId: "s1",
@@ -300,8 +429,10 @@ describe("buildReleaseChecks", () => {
 
   it("counts failing, never-run and stale validations apart and keeps warnings from blocking", () => {
     const rows = buildReleaseChecks({
-      scopeEmpty: false,
-      writeTools: 1,
+      serviceIssues: [
+        { code: "WRITE_TOOLS_ENABLED", count: 1, blocking: false },
+        { code: "PERMISSION_DIMENSION_SQL_BYPASS", count: 1, blocking: false },
+      ],
       subjects: [
         {
           subjectId: "s1",
@@ -360,13 +491,16 @@ describe("buildReleaseChecks", () => {
         subjectId: "s1",
       },
     ]);
-    expect(byKey.tools).toMatchObject({ blockers: 0, warnings: 1 });
+    expect(byKey.tools).toMatchObject({ blockers: 0, warnings: 2 });
+    expect(byKey.tools.lines.map((line) => line.code)).toEqual([
+      "WRITE_TOOLS_ENABLED",
+      "PERMISSION_DIMENSION_SQL_BYPASS",
+    ]);
   });
 
   it("blocks an empty scope and reports unknown codes under other", () => {
     const rows = buildReleaseChecks({
-      scopeEmpty: true,
-      writeTools: 0,
+      serviceIssues: [{ code: "SCOPE_EMPTY", count: 1, blocking: true }],
       subjects: [
         {
           subjectId: "s1",

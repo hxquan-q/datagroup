@@ -103,6 +103,7 @@ async function openOverview(
       [api + "/prompts"]: [],
       [api + "/tools"]: { prebuilt: [], custom: [] },
       [api + "/data-scope"]: { items: [], resolved_data_sources: [] },
+      [api + "/publish-check"]: { blockers: [], warnings: [] },
       [api + "/stats"]: {
         total_calls: 0,
         today_calls: 0,

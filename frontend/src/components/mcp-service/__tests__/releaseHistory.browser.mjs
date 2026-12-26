@@ -23,12 +23,13 @@ const UNIQUE = "b0000000-4321-4100-8000-000000000001";
 const NEW = "c0000000-5555-4100-8000-000000000003";
 const THIRD = "d0000000-5555-4100-8000-000000000004";
 const trace = (name) => "/mcp-services/" + name + "/version";
-const row = (service_id, id, version_number, release_note) => ({
+const row = (service_id, id, version_number, release_note, extra = {}) => ({
   service_id,
   id,
   version_number,
   release_note,
   created_at: "2026-12-08T02:40:00Z",
+  ...extra,
 });
 
 async function setup(t, { mobile = false, response, disabled = false } = {}) {
@@ -59,7 +60,16 @@ async function setup(t, { mobile = false, response, disabled = false } = {}) {
       tool_count: 3,
     });
     histories.set(id, [
-      row(id, ACTIVE, 2, "Current reconstruction"),
+      row(id, ACTIVE, 2, "Current reconstruction", {
+        publisher_name: "Alice",
+        change_summary: {
+          first_release: false,
+          items: [
+            { object_type: "METRIC", action: "ADDED", count: 2 },
+            { object_type: "TOOL", action: "MODIFIED", count: 1 },
+          ],
+        },
+      }),
       row(id, OTHER, 2, "Approved shift breakdown"),
       row(id, UNIQUE, 1, "Baseline result"),
     ]);
@@ -106,6 +116,7 @@ async function setup(t, { mobile = false, response, disabled = false } = {}) {
         prompts: [],
         tools: { prebuilt: [], custom: [] },
         "data-scope": { items: [], resolved_data_sources: [] },
+        "publish-check": { blockers: [], warnings: [] },
       };
       return route.fulfill({ json: data[tail] ?? {} });
     }
@@ -186,6 +197,32 @@ for (const mobile of [false, true]) {
     assert.deepEqual(outside, []);
   });
 }
+
+test("versions show their change summary and publisher while old entries show only the release note", async (t) => {
+  const { labels, item, errors } = await setup(t);
+  const summaryPart = (action, count, type) =>
+    labels.summaryItem
+      .replace("{action}", action)
+      .replace("{count}", count)
+      .replace("{type}", type);
+  const summary = [
+    summaryPart(labels.summaryActions.added, "2", labels.summaryTypes.METRIC),
+    summaryPart(labels.summaryActions.modified, "1", labels.summaryTypeOne.TOOL),
+  ].join(labels.summarySeparator);
+  const active = item(ACTIVE);
+  await active.getByText(summary, { exact: true }).waitFor();
+  await active
+    .getByText(labels.historyPublisher.replace("{name}", "Alice"), { exact: true })
+    .waitFor();
+  const old = item(UNIQUE);
+  assert.equal(await old.locator("[data-release-summary]").count(), 0);
+  assert.equal(
+    await old.getByText(labels.historyPublisher.replace("{name}", "—"), { exact: true }).count(),
+    1,
+  );
+  await old.getByText("Baseline result", { exact: true }).waitFor();
+  assert.deepEqual(errors, []);
+});
 
 test("no silent fallback by version if the chosen snapshot disappears on refresh", async (t) => {
   const { requests, labels, item, dialog } = await setup(t, {

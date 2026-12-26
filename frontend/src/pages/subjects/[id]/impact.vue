@@ -116,8 +116,6 @@ function toggleReason(reason: QualityReason, open: boolean) {
 const rows = computed(() =>
   snapshot.value
     ? buildReleaseChecks({
-        scopeEmpty: false,
-        writeTools: 0,
         subjects: [{ subjectId: props.subjectId, check: snapshot.value }],
       }).filter(
         (row) =>

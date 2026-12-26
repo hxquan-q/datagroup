@@ -23,6 +23,7 @@ import { ElMessage, ElMessageBox } from "element-plus";
 import { useI18n } from "vue-i18n";
 import { ChevronRight, RotateCw } from "@lucide/vue";
 import { notifyError } from "~/api/http";
+import McpReleaseChanges from "~/components/mcp-service/McpReleaseChanges.vue";
 import McpReleasePreflight from "~/components/mcp-service/McpReleasePreflight.vue";
 import {
   getMcpServiceSnapshots,
@@ -48,7 +49,6 @@ import {
   retryMissingServiceReleaseSubjects,
   type ServiceReleaseCheck,
   type ServiceReleaseProgress,
-  type DraftChange,
 } from "~/composables/useServiceRelease";
 import { useAuthStore } from "~/stores/auth";
 
@@ -431,12 +431,6 @@ const hint = computed<{ tone: StatusTone; text: string }>(() => {
   };
 });
 
-const componentLabel = (component: string) => t(`mcpService.release.components.${component}`);
-const changeLink = (change: DraftChange) =>
-  change.tab && change.kind !== "deleted"
-    ? mcpDirectoryLocation(route.query, `${servicePath.value}/${change.tab}`)
-    : undefined;
-
 const releaseNote = ref("");
 const publishing = ref(false);
 
@@ -566,34 +560,11 @@ const statusTone = computed<StatusTone>(() =>
               </el-button>
             </div>
             <div v-else-if="!diff" v-loading="true" class="surface-placeholder" />
-            <table v-else-if="changes.length" class="summary-table">
-              <colgroup>
-                <col class="w-[24%]" />
-                <col />
-                <col class="w-[25%]" />
-              </colgroup>
-              <thead>
-                <tr>
-                  <th scope="col">{{ t("mcpService.release.type") }}</th>
-                  <th scope="col">{{ t("mcpService.release.object") }}</th>
-                  <th scope="col" class="is-num">{{ t("mcpService.release.change") }}</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr v-for="change in changes" :key="change.key">
-                  <td>{{ componentLabel(change.component) }}</td>
-                  <td :title="change.name">
-                    <RouterLink v-if="changeLink(change)" :to="changeLink(change)!">
-                      {{ change.name ?? t("mcpService.release.wholeComponent") }}
-                    </RouterLink>
-                    <template v-else>
-                      {{ change.name ?? t("mcpService.release.wholeComponent") }}
-                    </template>
-                  </td>
-                  <td class="is-num">{{ t(`mcpService.release.kinds.${change.kind}`) }}</td>
-                </tr>
-              </tbody>
-            </table>
+            <McpReleaseChanges
+              v-else-if="changes.length"
+              :service-id="serviceId"
+              :changes="changes"
+            />
             <p v-else class="surface-empty">
               {{
                 diff.has_changes

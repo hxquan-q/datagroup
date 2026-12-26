@@ -83,6 +83,12 @@ async function fixture(t, mobile) {
         ],
       },
       [api + "/data-scope"]: { items: [], resolved_data_sources: [] },
+      [api + "/publish-check"]: {
+        blockers: [{ code: "SCOPE_EMPTY", resource_id: overviewId, message: "No data scope" }],
+        warnings: [
+          { code: "WRITE_TOOLS_ENABLED", resource_id: overviewId, message: "Write tools enabled" },
+        ],
+      },
       [api + "/tools"]: { prebuilt: [{ enabled: true, tool_type: "UPSERT_TERM" }], custom: [] },
       [api + "/stats"]: {
         total_calls: 0,

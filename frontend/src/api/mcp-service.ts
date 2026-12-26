@@ -60,6 +60,19 @@ export interface McpServiceSnapshotVO extends BaseResourceVO {
   publisher_name?: string | null;
 }
 
+/** One issue reported by the service release check; `resource_id` names the service for service-level issues. */
+export interface McpServicePublishIssue {
+  code: string;
+  resource_id?: string | null;
+  message: string;
+}
+
+export interface McpServicePublishCheckVO {
+  blockers: McpServicePublishIssue[];
+  warnings: McpServicePublishIssue[];
+  draft_version?: string;
+}
+
 export interface McpServicePayload {
   /** Immutable endpoint identifier: lowercase letters, digits, hyphens, and underscores. */
   code?: string;
@@ -180,6 +193,18 @@ export function disableMcpService(id: string, signal?: AbortSignal): Promise<IdR
 export function enableMcpService(id: string, signal?: AbortSignal): Promise<IdResponse> {
   return post<IdResponse, void>(
     `/v1/mcp-services/${encodeURIComponent(id)}/enable`,
+    undefined,
+    signal,
+  );
+}
+
+/** Preview of publishing the saved draft, including the service-level checks. Administrators only. */
+export function getMcpServicePublishCheck(
+  id: string,
+  signal?: AbortSignal,
+): Promise<McpServicePublishCheckVO> {
+  return get<McpServicePublishCheckVO>(
+    `/v1/mcp-services/${encodeURIComponent(id)}/publish-check`,
     undefined,
     signal,
   );

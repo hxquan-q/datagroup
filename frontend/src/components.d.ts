@@ -139,6 +139,7 @@ declare module 'vue' {
     McpDraftToolNoMatches: typeof import('./components/mcp-service/McpDraftToolNoMatches.vue')['default']
     McpOverviewGuide: typeof import('./components/mcp-service/McpOverviewGuide.vue')['default']
     McpPublishedVerification: typeof import('./components/mcp-service/McpPublishedVerification.vue')['default']
+    McpReleaseChanges: typeof import('./components/mcp-service/McpReleaseChanges.vue')['default']
     McpReleaseHistory: typeof import('./components/mcp-service/McpReleaseHistory.vue')['default']
     McpReleasePreflight: typeof import('./components/mcp-service/McpReleasePreflight.vue')['default']
     McpReleaseSubjectQuality: typeof import('./components/mcp-service/McpReleaseSubjectQuality.vue')['default']

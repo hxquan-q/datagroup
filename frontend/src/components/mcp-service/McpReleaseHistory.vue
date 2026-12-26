@@ -24,6 +24,7 @@ import {
 } from "~/components/ui/alert-dialog";
 import { Button } from "~/components/ui/button";
 import { formatDateTime, useRelativeDay } from "~/composables/datetime";
+import { releaseSummaryText } from "~/composables/useServiceRelease";
 
 const props = defineProps<{
   serviceId: string;
@@ -40,6 +41,8 @@ const { t } = useI18n();
 const relativeDay = useRelativeDay();
 const queries = useQueryClient();
 
+const PAGE_SIZE = 10;
+const page = ref(1);
 const choice = shallowRef<McpServiceSnapshotVO | null>(null);
 const trigger = shallowRef<HTMLElement | null>(null);
 const freshService = shallowRef<McpServiceVO | null>(null);
@@ -54,6 +57,7 @@ onBeforeUnmount(() => {
 watch(
   () => props.serviceId,
   () => {
+    page.value = 1;
     choice.value = null;
     freshService.value = null;
     pending.value = null;
@@ -125,6 +129,25 @@ function restoreFocus(event: Event) {
   }
   trigger.value = null;
 }
+
+const summaryText = (snapshot: McpServiceSnapshotVO) =>
+  releaseSummaryText(snapshot.change_summary, t);
+
+const totalPages = computed(() => Math.max(1, Math.ceil(props.snapshots.length / PAGE_SIZE)));
+const pagedSnapshots = computed(() =>
+  props.snapshots.slice((page.value - 1) * PAGE_SIZE, page.value * PAGE_SIZE),
+);
+const pageFrom = computed(() => (page.value - 1) * PAGE_SIZE + 1);
+const pageTo = computed(() => Math.min(page.value * PAGE_SIZE, props.snapshots.length));
+watch(
+  () => props.snapshots[0]?.id,
+  (topId, previousTop) => {
+    if (topId !== previousTop) page.value = 1;
+  },
+);
+watch(totalPages, (pages) => {
+  if (page.value > pages) page.value = pages;
+});
 
 const current = (serviceId: string, target: McpServiceSnapshotVO | null) =>
   alive && props.serviceId === serviceId && choice.value === target;
@@ -212,9 +235,9 @@ async function restore() {
       </p>
       <ul class="m-0 list-none divide-y divide-(--stroke-default) p-0">
         <li
-          v-for="snapshot in snapshots"
+          v-for="snapshot in pagedSnapshots"
           :key="snapshot.id"
-          class="grid min-h-12 grid-cols-[minmax(0,1fr)_auto] items-start gap-x-2 gap-y-1 rounded-lg px-2 py-2 transition-colors hover:bg-(--surface-subtle) sm:items-center sm:gap-x-4"
+          class="grid min-h-20 grid-cols-[minmax(0,1fr)_auto] items-start gap-x-2 gap-y-1 rounded-lg px-2 py-2 transition-colors hover:bg-(--surface-subtle) sm:items-center sm:gap-x-4"
           :data-snapshot-id="snapshot.id"
         >
           <div class="min-w-0">
@@ -233,7 +256,21 @@ async function restore() {
               >
                 {{ relativeDay(snapshot.created_at) }}
               </time>
+              <span class="text-xs text-(--ink-secondary)" data-release-publisher>
+                {{
+                  t("mcpService.release.historyPublisher", {
+                    name: snapshot.publisher_name || "—",
+                  })
+                }}
+              </span>
             </div>
+            <p
+              v-if="summaryText(snapshot)"
+              class="m-0 mt-1 [overflow-wrap:anywhere] text-xs text-(--ink-primary)"
+              data-release-summary
+            >
+              {{ summaryText(snapshot) }}
+            </p>
             <p class="m-0 [overflow-wrap:anywhere] text-sm text-(--ink-secondary)">
               {{ snapshot.release_note || t("mcpService.release.historyEmptyNote") }}
             </p>
@@ -262,6 +299,25 @@ async function restore() {
           </Button>
         </li>
       </ul>
+      <div v-if="totalPages > 1" class="release-history-pager">
+        <span class="text-xs text-(--ink-secondary)">
+          {{
+            t("mcpService.release.historyPageRange", {
+              from: pageFrom,
+              to: pageTo,
+              total: snapshots.length,
+            })
+          }}
+        </span>
+        <div class="flex items-center gap-2">
+          <Button variant="outline" size="sm" :disabled="page <= 1" @click="page -= 1">
+            {{ t("mcpService.release.historyPrevPage") }}
+          </Button>
+          <Button variant="outline" size="sm" :disabled="page >= totalPages" @click="page += 1">
+            {{ t("mcpService.release.historyNextPage") }}
+          </Button>
+        </div>
+      </div>
       <p class="text-sm text-(--ink-secondary)">{{ t("mcpService.release.rollbackNote") }}</p>
     </template>
   </WorkSurface>
@@ -290,6 +346,12 @@ async function restore() {
         <dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-2 text-sm">
           <dt class="text-(--ink-secondary)">{{ t("mcpService.release.publishedAt") }}</dt>
           <dd class="m-0">{{ choice.created_at ? formatDateTime(choice.created_at) : "—" }}</dd>
+          <dt class="text-(--ink-secondary)">{{ t("mcpService.release.publisher") }}</dt>
+          <dd class="m-0">{{ choice.publisher_name || "—" }}</dd>
+          <template v-if="summaryText(choice)">
+            <dt class="text-(--ink-secondary)">{{ t("mcpService.release.summary") }}</dt>
+            <dd class="m-0 [overflow-wrap:anywhere]">{{ summaryText(choice) }}</dd>
+          </template>
           <dt class="text-(--ink-secondary)">{{ t("mcpService.release.historySnapshotId") }}</dt>
           <dd class="m-0 font-mono text-xs break-all">{{ choice.id }}</dd>
           <dt class="text-(--ink-secondary)">{{ t("mcpService.releaseNote") }}</dt>
@@ -340,3 +402,13 @@ async function restore() {
     </AlertDialogContent>
   </AlertDialog>
 </template>
+
+<style scoped>
+.release-history-pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+</style>

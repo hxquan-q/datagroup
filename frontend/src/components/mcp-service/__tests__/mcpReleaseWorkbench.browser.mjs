@@ -92,6 +92,7 @@ async function fixture(
     scopeDelay = 0,
     extraSubjects = 0,
     rateLimitCapacity = Infinity,
+    serviceWarnings = [],
   } = {},
 ) {
   const context = await browser.newContext({
@@ -154,6 +155,15 @@ async function fixture(
     }
     if (url.pathname === "/v1/auth/me") return send({ id: "test", name: "Tester", role: "ADMIN" });
     if (url.pathname === "/v1/mcp-services/multi") return send(service);
+    if (url.pathname === "/v1/mcp-services/multi/publish-check")
+      return send({
+        blockers: [],
+        warnings: serviceWarnings.map((code) => ({
+          code,
+          resource_id: "multi",
+          message: "Service-level warning",
+        })),
+      });
     if (url.pathname === "/v1/mcp-services/multi/diff")
       return send({
         has_changes: true,
@@ -163,8 +173,11 @@ async function fixture(
             object_type: "METRIC",
             object_name: "returned_qty",
             action: "MODIFIED",
-            before: { code: "returned_qty" },
-            after: { code: "returned_qty" },
+            modified_by: "u-1",
+            modified_by_name: "Alice",
+            modified_at: "2026-12-06T02:03:00Z",
+            before: { code: "returned_qty", measure_expression: "COUNT(*)", description: "Old" },
+            after: { code: "returned_qty", measure_expression: "SUM(qty)", description: "Old" },
           },
         ],
       });
@@ -781,6 +794,71 @@ if (!scaleBefore) {
     assert.deepEqual(f.writes, []);
   });
 }
+
+test("pending changes list type, object, action, actor and time and open a before/after comparison", async (t) => {
+  const f = await fixture(t, { blocked: false });
+  const { page, locale } = f;
+  const copy = locale.mcpService.release;
+  await f.open();
+  await page.getByRole("heading", { name: copy.changesTitle, exact: true }).waitFor();
+  const row = page.locator("[data-release-card='changes'] tbody tr").first();
+  await row.waitFor();
+  const cells = (await row.locator("td").allInnerTexts()).map((text) => text.trim());
+  assert.equal(cells[0], copy.components.METRICS);
+  assert.equal(cells[1], "returned_qty");
+  assert.equal(cells[2], copy.kinds.modified);
+  assert.equal(cells[3], "Alice");
+  assert.ok(cells[4].length > 0);
+  assert.equal(cells[5], copy.showCompare);
+  const toggle = row.getByRole("button", { name: copy.showCompare, exact: true });
+  assert.equal(await toggle.getAttribute("aria-expanded"), "false");
+  await toggle.press("Enter");
+  const hide = page.getByRole("button", { name: copy.hideCompare, exact: true });
+  await hide.waitFor();
+  assert.equal(await hide.getAttribute("aria-expanded"), "true");
+  const detail = page.locator("[data-release-card='changes'] .release-diff");
+  await detail.waitFor();
+  assert.equal(await detail.getByText(copy.fields.measure_expression, { exact: true }).count(), 1);
+  assert.equal(await detail.getByText(copy.fields.description, { exact: true }).count(), 0);
+  assert.equal(await detail.getByText("COUNT(*)", { exact: true }).count(), 1);
+  assert.equal(await detail.getByText("SUM(qty)", { exact: true }).count(), 1);
+  assert.equal(await detail.getByText(copy.before, { exact: true }).count(), 1);
+  assert.equal(await detail.getByText(copy.after, { exact: true }).count(), 1);
+  await hide.press("Enter");
+  await detail.waitFor({ state: "hidden" });
+  assert.deepEqual(f.errors, []);
+  assert.deepEqual(f.writes, []);
+});
+
+test("service-level release checks come from the service publish-check endpoint", async (t) => {
+  const f = await fixture(t, {
+    blocked: false,
+    serviceWarnings: ["WRITE_TOOLS_ENABLED", "PERMISSION_DIMENSION_SQL_BYPASS"],
+  });
+  const { page, locale } = f;
+  const copy = locale.mcpService.release;
+  await f.open();
+  await page.getByText(copy.codes.WRITE_TOOLS_ENABLED, { exact: true }).waitFor();
+  await page.getByText(copy.codes.PERMISSION_DIMENSION_SQL_BYPASS, { exact: true }).waitFor();
+  const links = page.locator("[data-release-card='preflight'] .check-fix");
+  assert.equal(await links.count(), 2);
+  for (const link of await links.all()) {
+    assert.equal(
+      new URL(await link.getAttribute("href"), origin).pathname,
+      "/mcp-services/multi/tools",
+    );
+  }
+  assert.equal(
+    f.reads.some(([, url]) => url === "/v1/mcp-services/multi/tools"),
+    false,
+  );
+  assert.equal(
+    f.reads.filter(([, url]) => url === "/v1/mcp-services/multi/publish-check").length > 0,
+    true,
+  );
+  assert.deepEqual(f.errors, []);
+  assert.deepEqual(f.writes, []);
+});
 
 for (const mobile of [false, true]) {
   test(`large-scope coverage keeps exact evidence and keyboard return at ${mobile ? 390 : 1440}px`, async (t) => {

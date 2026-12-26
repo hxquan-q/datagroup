@@ -1,5 +1,13 @@
-import { getDataScope, type DataScopeItem, type McpServiceDiffVO } from "~/api/mcp-service";
-import { listTools } from "~/api/mcp-tool";
+import {
+  getDataScope,
+  getMcpServicePublishCheck,
+  type DataScopeItem,
+  type McpChangeObjectType,
+  type McpServiceDiffVO,
+  type McpServicePublishCheckVO,
+  type McpServicePublishIssue,
+  type McpServiceReleaseSummary,
+} from "~/api/mcp-service";
 import { getSubjectPublishCheck, type PublishCheck } from "~/api/validation-case";
 
 export type DraftChangeKind = "added" | "modified" | "deleted";
@@ -7,9 +15,14 @@ export type DraftChangeKind = "added" | "modified" | "deleted";
 /** One row of the pending-changes table; `tab` is the config tab where the object is edited. */
 export interface DraftChange {
   key: string;
+  objectType: McpChangeObjectType;
   component: string;
   name?: string;
   kind: DraftChangeKind;
+  actorName?: string | null;
+  modifiedAt?: string | null;
+  before?: Record<string, unknown> | null;
+  after?: Record<string, unknown> | null;
   tab?: "basic" | "scope" | "tools" | "prompts";
 }
 
@@ -40,9 +53,14 @@ export function buildDraftChanges(diff: McpServiceDiffVO | null): DraftChange[] 
     const name = change.object_name ?? undefined;
     return {
       key: `${component}-${kind}-${name ?? index}-${index}`,
+      objectType: change.object_type,
       component,
       name,
       kind,
+      actorName: change.modified_by_name || change.modified_by || null,
+      modifiedAt: change.modified_at ?? null,
+      before: change.before ?? null,
+      after: change.after ?? null,
       tab: COMPONENT_TABS[component],
     };
   });
@@ -127,6 +145,7 @@ const ROW_BY_CODE: Record<string, ReleaseCheckKey> = {
   VALIDATION_STALE: "validation",
   VALIDATION_ACCESS_REQUIRED: "validation",
   WRITE_TOOLS_ENABLED: "tools",
+  PERMISSION_DIMENSION_SQL_BYPASS: "tools",
 };
 
 const rowOf = (code: string): ReleaseCheckKey =>
@@ -179,16 +198,26 @@ export function subjectIssueLink(
   return { path: `${subject}/${tab}` };
 }
 
-const WRITE_TOOL_TYPES = new Set(["UPDATE_TABLE_INFO", "UPDATE_COLUMN_INFO", "UPSERT_TERM"]);
+export interface ServiceReleaseIssue {
+  code: string;
+  count: number;
+  blocking: boolean;
+  message?: string;
+}
+
+const SERVICE_ISSUE_CODES = new Set([
+  "SCOPE_EMPTY",
+  "WRITE_TOOLS_ENABLED",
+  "PERMISSION_DIMENSION_SQL_BYPASS",
+]);
 
 /**
- * Groups the server publish gate of every subject in scope into the rows of the release check.
- * Blockers are exactly what POST /publish rejects; warnings never block.
+ * Groups the server publish gate of every subject in scope and the service-level check into the
+ * rows of the release check. Blockers are exactly what POST /publish rejects; warnings never block.
  */
 export function buildReleaseChecks(input: {
-  scopeEmpty: boolean;
-  writeTools: number;
   subjects: SubjectReleaseCheck[];
+  serviceIssues?: ServiceReleaseIssue[];
 }): ReleaseCheckRow[] {
   const order: ReleaseCheckKey[] = ["scope", "metrics", "ontology", "validation", "tools", "other"];
   const rows = new Map(
@@ -210,8 +239,7 @@ export function buildReleaseChecks(input: {
     else row.lines.push({ ...line });
   };
 
-  if (input.scopeEmpty) add({ code: "SCOPE_EMPTY", count: 1, blocking: true });
-  add({ code: "WRITE_TOOLS_ENABLED", count: input.writeTools, blocking: false });
+  for (const line of input.serviceIssues ?? []) add(line);
 
   for (const { subjectId, check } of input.subjects) {
     for (const [issues, blocking] of [
@@ -234,6 +262,34 @@ export function buildReleaseChecks(input: {
   return order
     .map((key) => rows.get(key)!)
     .filter((row) => row.key !== "other" || row.lines.length);
+}
+
+const isServiceIssue = (issue: McpServicePublishIssue, serviceId: string) =>
+  SERVICE_ISSUE_CODES.has(issue.code) || issue.resource_id === serviceId;
+
+/** Service-level rows come from GET /v1/mcp-services/{id}/publish-check; subject issues stay per subject. */
+export function buildServiceReleaseRows(
+  serviceId: string,
+  check: McpServicePublishCheckVO,
+): ReleaseCheckRow[] {
+  if (!Array.isArray(check.blockers) || !Array.isArray(check.warnings)) {
+    throw new Error("Invalid service publish check response");
+  }
+  const toLine = (issue: McpServicePublishIssue, blocking: boolean): ServiceReleaseIssue => ({
+    code: issue.code,
+    count: 1,
+    blocking,
+    message: issue.code in ROW_BY_CODE ? undefined : issue.message,
+  });
+  const serviceIssues = [
+    ...check.blockers
+      .filter((issue) => isServiceIssue(issue, serviceId))
+      .map((i) => toLine(i, true)),
+    ...check.warnings
+      .filter((issue) => isServiceIssue(issue, serviceId))
+      .map((i) => toLine(i, false)),
+  ];
+  return buildReleaseChecks({ subjects: [], serviceIssues }).filter((row) => row.lines.length);
 }
 
 export interface ScopedReleaseSubject {
@@ -284,8 +340,6 @@ async function readScopedReleaseSubject(
       name: subject.name,
       check,
       rows: buildReleaseChecks({
-        scopeEmpty: false,
-        writeTools: 0,
         subjects: [{ subjectId: subject.id, check }],
       }).filter((row) => row.lines.length),
     };
@@ -371,9 +425,9 @@ export async function loadServiceReleaseCheck(
   signal?: AbortSignal,
   onProgress?: (progress: ServiceReleaseProgress) => void,
 ): Promise<ServiceReleaseCheck> {
-  const [scope, tools] = await Promise.all([
+  const [scope, serviceCheck] = await Promise.all([
     getDataScope(serviceId, signal),
-    listTools(serviceId, signal),
+    getMcpServicePublishCheck(serviceId, signal),
   ]);
   const items = scope.items ?? [];
   const subjects = await readScopedReleaseQueue(
@@ -381,16 +435,40 @@ export async function loadServiceReleaseCheck(
     signal,
     onProgress,
   );
-  const serviceRows = buildReleaseChecks({
-    scopeEmpty: items.length === 0,
-    writeTools: tools.prebuilt.filter(
-      (tool) => tool.enabled && WRITE_TOOL_TYPES.has(tool.tool_type),
-    ).length,
-    subjects: [],
-  }).filter((row) => row.lines.length);
   return summarizeServiceReleaseCheck({
     subjects,
     sources: uniqueServiceScope(items, "DATA_SOURCE"),
-    serviceRows,
+    serviceRows: buildServiceReleaseRows(serviceId, serviceCheck),
   });
+}
+
+const SUMMARY_ACTION_KEYS: Record<string, string> = {
+  added: "added",
+  modified: "modified",
+  deleted: "deleted",
+};
+
+/** One localized line naming each object type and action a release changed; empty for old snapshots. */
+export function releaseSummaryText(
+  summary: McpServiceReleaseSummary | null | undefined,
+  t: (key: string, named?: Record<string, unknown>) => string,
+): string {
+  if (!summary) return "";
+  if (summary.first_release) return t("mcpService.release.historyFirstRelease");
+  const items = summary.items ?? [];
+  if (!items.length) return t("mcpService.release.historyNoObjectChanges");
+  return items
+    .map((item) => {
+      const action = SUMMARY_ACTION_KEYS[item.action.toLowerCase()] ?? item.action.toLowerCase();
+      const typeKey =
+        item.count === 1
+          ? `mcpService.release.summaryTypeOne.${item.object_type}`
+          : `mcpService.release.summaryTypes.${item.object_type}`;
+      return t("mcpService.release.summaryItem", {
+        action: t(`mcpService.release.summaryActions.${action}`),
+        count: item.count,
+        type: t(typeKey),
+      });
+    })
+    .join(t("mcpService.release.summarySeparator"));
 }

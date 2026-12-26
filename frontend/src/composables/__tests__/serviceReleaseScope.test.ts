@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { getDataScope } from "~/api/mcp-service";
-import { listTools } from "~/api/mcp-tool";
+import { getDataScope, getMcpServicePublishCheck } from "~/api/mcp-service";
 import { getSubjectPublishCheck } from "~/api/validation-case";
 import {
   loadServiceReleaseCheck,
@@ -8,8 +7,7 @@ import {
   uniqueServiceScope,
 } from "../useServiceRelease";
 
-vi.mock("~/api/mcp-service", () => ({ getDataScope: vi.fn() }));
-vi.mock("~/api/mcp-tool", () => ({ listTools: vi.fn() }));
+vi.mock("~/api/mcp-service", () => ({ getDataScope: vi.fn(), getMcpServicePublishCheck: vi.fn() }));
 vi.mock("~/api/validation-case", () => ({ getSubjectPublishCheck: vi.fn() }));
 
 const items = [
@@ -20,7 +18,7 @@ const items = [
 beforeEach(() => {
   vi.resetAllMocks();
   vi.mocked(getDataScope).mockResolvedValue({ items, resolved_data_sources: [] });
-  vi.mocked(listTools).mockResolvedValue({ prebuilt: [], custom: [] });
+  vi.mocked(getMcpServicePublishCheck).mockResolvedValue({ blockers: [], warnings: [] });
 });
 describe("service release multi-scope preflight", () => {
   it("preserves subject identity even when both reports have identical failure text", async () => {
@@ -63,7 +61,7 @@ describe("service release multi-scope preflight", () => {
     expect(refreshed.complete).toBe(true);
     expect(getSubjectPublishCheck).toHaveBeenCalledExactlyOnceWith("b", undefined);
     expect(getDataScope).not.toHaveBeenCalled();
-    expect(listTools).not.toHaveBeenCalled();
+    expect(getMcpServicePublishCheck).not.toHaveBeenCalled();
     expect(refreshed.subjects[0]).toBe(original.subjects[0]);
     expect(refreshed.serviceRows).toBe(original.serviceRows);
   });
@@ -91,6 +89,49 @@ describe("service release multi-scope preflight", () => {
     await canceled;
     expect(getSubjectPublishCheck).toHaveBeenCalledTimes(4);
     expect(progress).toHaveBeenCalledExactlyOnceWith({ completed: 0, total: 8 });
+  });
+
+  it("reads service-level rows from publish-check and keeps subject issues out of them", async () => {
+    vi.mocked(getDataScope).mockResolvedValue({
+      items: [{ scope_type: "SUBJECT", reference_id: "a", reference_name: "Assembly" }],
+      resolved_data_sources: [],
+    });
+    vi.mocked(getSubjectPublishCheck).mockResolvedValue({ blockers: [], warnings: [] });
+    vi.mocked(getMcpServicePublishCheck).mockResolvedValue({
+      blockers: [
+        { code: "SCOPE_EMPTY", resource_id: "service", message: "Service has no data scope" },
+        { code: "VALIDATION_FAILED", resource_id: "case-1", message: "Subject issue" },
+      ],
+      warnings: [
+        { code: "WRITE_TOOLS_ENABLED", resource_id: "service", message: "Write tools enabled" },
+        { code: "PERMISSION_DIMENSION_SQL_BYPASS", resource_id: "service", message: "SQL bypass" },
+        { code: "ONTOLOGY_EDGE", resource_id: "edge-1", message: "Subject warning" },
+      ],
+    });
+    const report = await loadServiceReleaseCheck("service");
+    expect(getMcpServicePublishCheck).toHaveBeenCalledExactlyOnceWith("service", undefined);
+    expect(report.serviceRows.map((row) => [row.key, row.blockers, row.warnings])).toEqual([
+      ["scope", 1, 0],
+      ["tools", 0, 2],
+    ]);
+    expect(report.serviceRows[0]?.lines).toMatchObject([
+      { code: "SCOPE_EMPTY", blocking: true, message: undefined },
+    ]);
+    expect(report.serviceRows[1]?.lines.map((line) => line.code)).toEqual([
+      "WRITE_TOOLS_ENABLED",
+      "PERMISSION_DIMENSION_SQL_BYPASS",
+    ]);
+    expect(report.blockers).toBe(1);
+    expect(report.warnings).toBe(2);
+  });
+
+  it("rejects a malformed service publish check instead of reporting no service issues", async () => {
+    vi.mocked(getMcpServicePublishCheck).mockResolvedValue(
+      {} as Awaited<ReturnType<typeof getMcpServicePublishCheck>>,
+    );
+    await expect(loadServiceReleaseCheck("service")).rejects.toThrow(
+      "Invalid service publish check response",
+    );
   });
 
   it("deduplicates by reference and never mixes a direct source with a subject", () => {

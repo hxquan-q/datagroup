@@ -155,7 +155,7 @@ const lineText = (line: ReleaseIssueLine) =>
 const serviceAction = (line: ReleaseIssueLine) =>
   line.code === "SCOPE_EMPTY"
     ? mcpDirectoryLocation(route.query, `${servicePath.value}/scope`)
-    : line.code === "WRITE_TOOLS_ENABLED"
+    : line.code === "WRITE_TOOLS_ENABLED" || line.code === "PERMISSION_DIMENSION_SQL_BYPASS"
       ? mcpDirectoryLocation(route.query, `${servicePath.value}/tools`)
       : undefined;
 </script>
