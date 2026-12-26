@@ -918,7 +918,7 @@ StatementResult.writeFailure(errorMessage)           // WRITE 失败
 
 #### 高性能无锁微批用量收集器（McpUsageCollector）
 
-- **主链路极速无阻塞**：MCP Endpoint 处于协议核心数据链路，统计上报绝不能阻塞请求或产生可观测的延迟。采用内存无锁原子累加器（`ConcurrentHashMap<StatKey, StatAccumulator>`，内部基于 `LongAdder` 和 `AtomicLong`）+ 有界队列（`ConcurrentLinkedQueue`，容量上限 10,000），单次 record 调用耗时 <0.1ms。当队列满时降级丢弃明细日志但保留内存计数，彻底杜绝 OOM。
+- **主链路极速无阻塞**：MCP Endpoint 处于协议核心数据链路，统计上报绝不能阻塞请求或产生可观测的延迟。采用内存无锁原子累加器（`ConcurrentHashMap<StatKey, StatAccumulator>`，内部基于 `LongAdder` 和 `AtomicLong`）+ 有界队列（`ConcurrentLinkedQueue`，容量上限 10,000），单次 record 调用耗时 <0.1ms。当队列满时明细日志写入本地落盘文件而不是丢弃，内存计数照常累加（见 `LogSpool`）。
 - **双阈值微批持久化（Dual-Threshold Flush）**：批量阈值（队列达到 `batchSize=100` 条）触发虚拟线程即时执行批量持久化；时间阈值（默认 10s 定时任务）兜底低频流量。使用 `AtomicBoolean flushing` 保证同一时刻至多一个任务在执行持久化，避免并发写冲突。
 - **跨天自动淘汰（Day Rollover Eviction）**：统计 Key 携带 `statDate`（YYYY-MM-DD）。每次 flush 检查非当天的 key，在将其剩余 delta 清空入库后通过 `accumulators.remove(key, val)` 原子安全移除，防止内存随时间无界膨胀。
 - **DB 故障补偿重试（mergeBack）**：当底层数据库写入异常时，已从 accumulator 中 sumThenReset 抽取的 `DeltaSnapshot` 通过 `mergeBack()` 原子加回累加器，下一次 flush 自动重试，确保计数不丢失。

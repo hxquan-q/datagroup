@@ -6,10 +6,10 @@
 
 - 打包配置的默认 profile 从 `dev` 改为 `prod`：不带环境变量直接 `java -jar` 或缺少必填配置时启动失败，不再使用仓库内置的登录密钥。`backend/app/pom.xml` 为 `mvn -pl app spring-boot:run` 固定了 `dev` profile，并把 `DATI_ENCRYPTION_KEY_FILE` 指向 `backend/app/db/.encryption-key`，本地启动命令不变；IDE 运行需设置 `SPRING_PROFILES_ACTIVE=dev` 和加密密钥来源。
 - `dev` profile 未设置 `JWT_SECRET` 时为每个进程生成随机值，重启后旧登录失效。历史公开过的示例密钥（旧 dev 默认值、旧 `.env.example` 示例值、`seed_demo.py` 示例值）在所有 profile 下都被拒绝。
-- 已保存凭据的加密密钥独立为 `DATI_ENCRYPTION_KEY`，不再回退到 `JWT_SECRET`，也不再使用隐含的相对密钥文件路径；未设置该变量时只读取显式的 `DATI_ENCRYPTION_KEY_FILE`（文件不存在会在首次使用时生成，升级时保留该文件）。升级前必须在 `.env` 写入 `DATI_ENCRYPTION_KEY`，值为当前 `JWT_SECRET` 原文，否则 Compose 直接报错或启动因无法解密已有凭据而失败。升级稳定后可更换 `JWT_SECRET`；新部署的两个变量应各用独立的随机值。
+- 已保存凭据的加密密钥独立为 `DATI_ENCRYPTION_KEY`，不再回退到 `JWT_SECRET`，也不再使用隐含的相对密钥文件路径；未设置该变量时只读取显式的 `DATI_ENCRYPTION_KEY_FILE`（文件不存在会在首次使用时生成，升级时保留该文件）。升级前必须在 `.env` 写入 `DATI_ENCRYPTION_KEY`，值为当前 `JWT_SECRET` 原文，否则 Compose 直接报错或启动因无法解密已有凭据而失败。升级稳定后可更换 `JWT_SECRET`，新部署的两个变量应各用独立的随机值；用过公开示例密钥的旧部署例外，升级时就要更换 `JWT_SECRET`，见本节最后一条。
 - Compose 透传 `DATI_ENCRYPTION_KEY`、`MCP_QA_LOG_RETENTION_DAYS`（默认 90）、`MCP_STATS_RETENTION_DAYS`（默认 15）与 `MCP_LOG_SPOOL_DIR`（默认 `db/log-spool`）；Elasticsearch 宿主机端口改为只绑定 `127.0.0.1`。
 - Flyway 迁移前会先解密 `data_source.encrypted_password`、`mcp_service.access_key`、`assistant_provider.api_key` 中带 `enc:v1:` 的值，任一失败就拒绝启动并报告表名与行编号；空库同样要求配置加密密钥。
-- 用过公开示例 `JWT_SECRET` 的旧部署：升级时把该公开值原样填入 `DATI_ENCRYPTION_KEY` 虽能解开已有密文，但凭据仍由公开值派生。应先停应用，把 `DATI_ENCRYPTION_KEY` 换成新的随机值，并清空上述三列中的旧 `enc:v1:` 密文；启动后重新填写数据源密码、轮换 MCP 服务密钥并重填助手提供商 API Key。旧密文仍在时直接换新密钥会在启动核对处报错。
+- 用过公开示例 `JWT_SECRET` 的旧部署：新版本在所有 profile 下都拒绝公开示例值，升级时必须同时把 `JWT_SECRET` 换成新的随机值（已登录的会话会失效）。把该公开值原样填入 `DATI_ENCRYPTION_KEY` 虽能解开已有密文，但凭据仍由公开值派生。应先停应用，把 `DATI_ENCRYPTION_KEY` 也换成新的随机值，并清空上述三列中的旧 `enc:v1:` 密文；启动后重新填写数据源密码、轮换 MCP 服务密钥并重填助手提供商 API Key。旧密文仍在时直接换新密钥会在启动核对处报错。
 
 ### 数据源连接参数（破坏性变更）
 
@@ -24,7 +24,7 @@
 
 ### 数据范围完全一致匹配（破坏性变更）
 
-- 服务数据范围按库名和表名完全一致匹配：带库名的引用只匹配范围内同库同名的冻结表；未带库名的引用按数据源默认库精确匹配，不再用空库名记录给任意库的同名表兜底（空库名的冻结表在重新发布前仍会被未带库名的引用匹配并落到默认库，见「升级前必须做的事」）。库名为空或带首尾空白的表不再匹配任何范围。
+- 服务数据范围按库名和表名完全一致匹配：按表登记的范围里，带库名的引用只匹配范围内同库同名的冻结表（整库范围仍放行该库的任意表）；未带库名的引用按数据源默认库精确匹配，不再用空库名记录给任意库的同名表兜底。库名为空或带首尾空白的表，带库名的引用、`get_table_schema` 和 `search_objects` 不再匹配它；库名为空的冻结表在重新发布前仍会被未带库名的引用匹配并落到默认库，处理办法见「升级前必须做的事」。
 - `get_table_schema`：先补全默认库，再按补全后的库名与表名核对范围；范围外或库名无法确定的表按未登记跳过，不返回字段。输出中的 `schema` 为补全后的实际库名（不再为 `null`）。启用行级规则的表仍隐藏样例值，判定使用同一实际库名；`tables[].schema` 长度上限为 64。
 - `search_objects`：可检索的库限于整库范围条目覆盖的库与范围内各表所在的库；请求的库或默认库不在范围内返回 `SCOPE_VIOLATION`。表、视图限于范围内的表，触发器限于属于范围内表的触发器；范围内库的存储过程、函数、事件及完整定义可见，正文引用范围外的表时不解析、不隐藏；系统库不检索。
 - `McpReplayService` 拒绝回放写类与治理类工具（`update_table_metadata`、`update_column_metadata`、`upsert_business_term`、`report_query_session`），返回 `INVALID_PARAMETER`（`CM001`）。
@@ -52,7 +52,7 @@
 ### 日志写入与客户端信息
 
 - 调用日志、问答日志和审计日志的文本字段按列宽截断并去掉空字符；单条记录字段过长不再导致整批写入失败。
-- 数据库不可用或内存队列已满时，日志写入本地 JSON Lines 文件（`dati.mcp.log-spool-dir`，环境变量 `MCP_LOG_SPOOL_DIR`，默认 `db/log-spool`，Compose 部署位于 `dati_data` 卷的 `/app/db/log-spool`），恢复后自动补写；记录编号在入队时生成，重复补写不产生重复行。因行自身问题写入失败的记录单独写入 `<stream>.rejected.jsonl` 并记录错误；保留期清理同时删除过期的 rejected 文件。
+- 数据库不可用或内存队列已满时，调用日志和审计日志写入本地 JSON Lines 文件（`dati.mcp.log-spool-dir`，环境变量 `MCP_LOG_SPOOL_DIR`，默认 `db/log-spool`，Compose 部署位于 `dati_data` 卷的 `/app/db/log-spool`），恢复后自动补写；记录编号在入队时生成，重复补写不产生重复行。因行自身问题写入失败的记录单独写入 `<stream>.rejected.jsonl` 并记录错误；保留期清理同时删除过期的 rejected 文件。问答日志随工具调用在事务内同步写入，不走队列，也不落盘：数据库不可用时这次调用本身失败。
 - 客户端名称不再按空格截断（`Claude Code` 等完整记录），客户端版本单独存入 `client_version` 列。调用日志和问答日志的响应新增可选字段 `client_version`，页面增加「版本」列。
 
 ### REST API（/v1）
@@ -73,11 +73,11 @@
 
 ### 升级前必须做的事
 
-- 写入加密密钥：在部署环境本地把 `DATI_ENCRYPTION_KEY` 设为当前 `JWT_SECRET` 的原值，不要同时更换 `JWT_SECRET`，也不要把值打印到日志或终端。缺少它时 Compose 直接校验失败，或应用在 Flyway 迁移前拒绝启动。升级稳定后才可更换 `JWT_SECRET`。Docker Compose 写入 `.env`；Windows 部署包由升级脚本保留或迁移到 `config\.encryption-key`，无需手工填写。
+- 写入加密密钥：在部署环境本地把 `DATI_ENCRYPTION_KEY` 设为当前 `JWT_SECRET` 的原值，不要同时更换 `JWT_SECRET`，也不要把值打印到日志或终端。缺少它时 Compose 直接校验失败，或应用在 Flyway 迁移前拒绝启动。升级稳定后才可更换 `JWT_SECRET`；用过公开示例 `JWT_SECRET` 的旧部署例外，升级时就要更换，见「启动配置与密钥」最后一条。Docker Compose 写入 `.env`；Windows 部署包由升级脚本保留或迁移到 `config\.encryption-key`，无需手工填写。
 - 空库名检查：在元数据库执行 `upgrade-rollback-runbook.md`「升级前检查：空库名或带首尾空白的表」中的查询。有结果时先补齐 `table_info.table_schema`（以及指标的 `fact_schema`、`dimension_mappings`），重跑校验用例并重新发布受影响的服务，再升级。8087 当前查询结果为 0 行（2026-12-25 只读核对）。
 - 连接参数核对：确认现有数据源 JDBC URL 的参数都在放行清单内，见「数据源连接参数」。8087 三个数据源的参数均在清单内。
 - 反向代理环境：经反向代理访问且配置了 MCP 来源 IP 白名单的环境，把代理地址或网段写入 `DATI_TRUSTED_PROXIES`，确认 `SERVER_FORWARD_HEADERS_STRATEGY` 未设置或为 `none`，并把应用端口限制为本机可连、由代理用 `$remote_addr` 覆盖 `X-Forwarded-For`。8087 没有使用反向代理。
-- 公开示例密钥：用过公开示例 `JWT_SECRET` 的旧部署，按「启动配置与密钥」最后一条重新填写数据源密码、轮换服务密钥并更换加密密钥；不能只把旧的公开值留在 `DATI_ENCRYPTION_KEY` 里当作完成升级。
+- 公开示例密钥：用过公开示例 `JWT_SECRET` 的旧部署，按「启动配置与密钥」最后一条同时更换 `JWT_SECRET` 和加密密钥，再重新填写数据源密码、轮换服务密钥；不能只把旧的公开值留在 `DATI_ENCRYPTION_KEY` 里当作完成升级。
 
 ## v0.13.0 → v0.14.0
 

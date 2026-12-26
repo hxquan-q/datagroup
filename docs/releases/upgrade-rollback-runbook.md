@@ -36,13 +36,13 @@
 
 前提：升级前先读 `compatibility.md` 中对应版本的"元数据库迁移"。`v0.12.x → v0.13.0` 为首个受支持的跨版本路径，迁移只做加法；`v0.13.0 → v0.14.0` 的 V9 删除了 `assistant_settings.max_rounds` 列，升级后旧版 JAR 无法直接连接该库，回滚只能按下节从升级前备份恢复。更早版本（无 Flyway 历史的 `v0.12.0` 及以前）不在直接升级范围，需另行立项迁移。
 
-`v0.14.0 → v0.15.0` 的 V18 只加可空列并加宽两个 `tool_name` 列，升级前的准备见 `compatibility.md` 的「升级前必须做的事」。部署检查不通过时脚本只换回旧程序，数据库停在新版本；按只加不减的规则，旧程序可以直接在新库上启动，但旧程序靠 `JWT_SECRET` 解密已存凭据，退回旧程序期间 `JWT_SECRET` 必须仍是原值。
+`v0.14.0 → v0.15.0` 的 V18 只加可空列并加宽两个 `tool_name` 列，升级前的准备见 `compatibility.md` 的「升级前必须做的事」。迁移后数据库停在新版本，退回旧程序时只换回程序、不回退数据库：8087 的部署检查不通过时由部署脚本换回旧程序；Windows 部署包更新失败后按 `deploy/windows/README.md` 手工还原。按只加不减的规则，旧程序可以直接在新库上启动。退回旧程序期间，`DATI_ENCRYPTION_KEY`（及密钥文件）和 `JWT_SECRET` 都保持原值不变：旧程序优先用 `DATI_ENCRYPTION_KEY` 解密已存凭据，未设置时才回退到 `JWT_SECRET`。
 
-从尚未设置 `DATI_ENCRYPTION_KEY`（旧 Compose 未透传该变量）的版本升级时，先把升级前生效的 `JWT_SECRET` 原值写入 `DATI_ENCRYPTION_KEY`，再按下面的环境变量表启动候选版本；不要同时更换 `JWT_SECRET`。
+从尚未设置 `DATI_ENCRYPTION_KEY`（旧 Compose 未透传该变量）的版本升级时，先把升级前生效的 `JWT_SECRET` 原值写入 `DATI_ENCRYPTION_KEY`，再按上面的环境变量表启动候选版本；不要同时更换 `JWT_SECRET`。
 
 ### 升级前检查：空库名或带首尾空白的表
 
-数据范围按库名与表名完全一致匹配后，`table_info.table_schema` 为空或带首尾空白的表不再匹配任何范围。升级前在元数据库执行：
+数据范围按库名与表名完全一致匹配后，`table_info.table_schema` 为空或带首尾空白的表，带库名的引用、`get_table_schema` 和 `search_objects` 不再匹配它；库名为空的冻结表在重新发布前仍会被未带库名的引用匹配并落到默认库（处理办法见下面第 3 步）。升级前在元数据库执行：
 
 ```sql
 select t.id, t.data_source_id, t.name, d.default_schema
