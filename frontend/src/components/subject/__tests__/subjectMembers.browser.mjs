@@ -54,9 +54,9 @@ before(async () => {
 });
 after(() => browser?.close());
 
-async function fixture(t) {
+async function fixture(t, { width = 1366, height = 768 } = {}) {
   const context = await browser.newContext({
-    viewport: { width: 1366, height: 768 },
+    viewport: { width, height },
     reducedMotion: "reduce",
   });
   t.after(() => context.close());
@@ -142,8 +142,6 @@ async function fixture(t) {
       ]);
     if (url.pathname === "/v1/assistant/capabilities")
       return json({ mcp_enabled: false, models: [] });
-    if (url.pathname === "/v1/assistant/admin/access")
-      return json({ code: "MS001", message: "not found" }, 404);
     return json(pageOf([]));
   });
   return {
@@ -222,3 +220,63 @@ test("an administrator grants all users, removes the grant and checks who can as
   );
   assert.deepEqual(f.errors, []);
 });
+
+for (const [width, height] of [
+  [1366, 768],
+  [1280, 800],
+]) {
+  test(`the add-member dropdown stays inside the dialog at ${width}px`, async (t) => {
+    const f = await fixture(t, { width, height });
+    const { page } = f;
+
+    await f.open("/subjects/quality/members");
+    await page.getByText(labels.title, { exact: true }).first().waitFor();
+    await page.getByRole("button", { name: labels.add, exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: labels.addTitle, exact: true });
+    await dialog.waitFor();
+    await dialog.getByRole("combobox").click();
+    const firstOption = dialog.getByRole("option").first();
+    await firstOption.waitFor();
+    assert.match(await firstOption.innerText(), new RegExp(labels.allUsers));
+
+    const geometry = await dialog.evaluate((node) => {
+      const box = (element) => {
+        const rect = element.getBoundingClientRect();
+        return {
+          top: rect.top,
+          right: rect.right,
+          bottom: rect.bottom,
+          left: rect.left,
+          width: rect.width,
+          height: rect.height,
+        };
+      };
+      const option = node.querySelector('[role="option"]');
+      const optionBox = option ? box(option) : undefined;
+      const hitPoint = optionBox
+        ? document.elementFromPoint(
+            optionBox.left + Math.min(optionBox.width, 16) / 2,
+            optionBox.top + optionBox.height / 2,
+          )
+        : null;
+      return {
+        dialog: box(node),
+        option: optionBox,
+        scrollTop: node.scrollTop,
+        hit: Boolean(option && hitPoint && option.contains(hitPoint)),
+      };
+    });
+    assert.equal(geometry.scrollTop, 0, "the dialog did not scroll to reveal the option");
+    assert.ok(geometry.option, JSON.stringify(geometry));
+    assert.ok(
+      geometry.option.top >= geometry.dialog.top &&
+        geometry.option.bottom <= geometry.dialog.bottom &&
+        geometry.option.left >= geometry.dialog.left &&
+        geometry.option.right <= geometry.dialog.right,
+      JSON.stringify(geometry),
+    );
+    assert.equal(geometry.hit, true, JSON.stringify(geometry));
+    assert.deepEqual(f.writes, []);
+    assert.deepEqual(f.errors, []);
+  });
+}

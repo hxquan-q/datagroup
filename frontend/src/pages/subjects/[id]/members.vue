@@ -601,9 +601,7 @@ function personErrorMessage(error: unknown) {
     </WorkspaceColumns>
 
     <Dialog :open="addOpen" @update:open="addOpen = $event">
-      <DialogContent
-        class="max-h-[92dvh] w-[calc(100%-1.5rem)] max-w-lg gap-3 overflow-y-auto p-4 sm:p-5"
-      >
+      <DialogContent class="w-[calc(100%-1.5rem)] max-w-lg gap-3 p-4 sm:p-5">
         <DialogHeader class="pr-5">
           <DialogTitle>{{ t("subjectWorkspace.members.addTitle") }}</DialogTitle>
           <DialogDescription>{{ t("subjectWorkspace.members.addHint") }}</DialogDescription>
@@ -620,7 +618,7 @@ function personErrorMessage(error: unknown) {
           :teleported="false"
           :placeholder="t('subjectWorkspace.members.addPlaceholder')"
           :aria-label="t('subjectWorkspace.members.addPlaceholder')"
-          class="w-full"
+          class="members-add-select w-full"
         >
           <el-option-group
             v-if="addGroupOptions.length"
@@ -779,5 +777,15 @@ function personErrorMessage(error: unknown) {
   display: grid;
   justify-items: start;
   gap: 8px;
+}
+</style>
+
+<style>
+/* The dialog is portaled to body, so the dropdown stays in the dialog's layout instead of floating over it. */
+.members-add-select .ep-select__popper {
+  position: static !important;
+  inset: auto !important;
+  width: 100% !important;
+  margin-top: 6px;
 }
 </style>
