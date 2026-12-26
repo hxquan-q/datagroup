@@ -4,6 +4,9 @@ import { passwordIssue } from "../passwordPolicy";
 describe("password policy", () => {
   it("requires a password", () => {
     expect(passwordIssue("")).toBe("required");
+    expect(passwordIssue("        ")).toBe("required");
+    expect(passwordIssue(" \t\n")).toBe("required");
+    expect(passwordIssue(" 1234567")).toBeNull();
   });
 
   it("counts code points for the minimum length", () => {

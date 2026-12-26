@@ -59,7 +59,10 @@ const validationSchema = computed(() =>
       .object({
         current_password: z
           .string()
-          .min(1, t("common.required", { name: t("account.password.current") })),
+          .refine(
+            (value) => value.trim().length > 0,
+            t("common.required", { name: t("account.password.current") }),
+          ),
         new_password: z.string().superRefine((value, context) => {
           const message = newPasswordMessage(value);
           if (message) context.addIssue({ code: "custom", message });
