@@ -9,11 +9,13 @@ import zh from "~/locales/zh";
 import type { AclEntry } from "~/api/types";
 import type { UserAccountVO, UserGroupVO, UserSubjectVO } from "~/api/people";
 import MembersPage, {
+  invalidateMemberQueries,
   isAllUsers,
   parsePrincipalKey,
   principalKey,
   sourceKind,
 } from "../members.vue";
+import { peopleKeys, subjectKeys } from "~/api/query-keys";
 
 const state = vi.hoisted(() => ({
   members: [] as AclEntry[],
@@ -54,9 +56,10 @@ vi.mock("@tanstack/vue-query", async () => {
       const data = computed(() => {
         if (key.includes("acls")) return state.members;
         if (key.includes("published-services")) return state.published;
-        if (key.includes("user-groups")) return state.groups;
-        if (key.includes("subjects")) return state.personSubjects;
-        if (key.includes("user-directory")) {
+        if (key[0] === "people" && key[1] === "groups" && key[2] === "options") return state.groups;
+        if (key[0] === "people" && key[1] === "users" && key[2] === "subjects")
+          return state.personSubjects;
+        if (key[0] === "people" && key[1] === "users" && key[2] === "list") {
           return { data: state.users, total: state.users.length, total_pages: 1 };
         }
         return undefined;
@@ -380,5 +383,17 @@ describe("subject members page", () => {
     expect(html).toContain("全员");
     expect(html).toContain("添加成员");
     expect(html).toContain("权限查询");
+  });
+});
+
+describe("subject member cache invalidation", () => {
+  it("invalidates the subject member list and people reads after a grant", async () => {
+    const invalidateQueries = vi.fn(() => Promise.resolve());
+
+    await invalidateMemberQueries({ invalidateQueries }, "sub-1");
+
+    expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: subjectKeys.acls("sub-1") });
+    expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: peopleKeys.all });
+    expect(invalidateQueries).toHaveBeenCalledTimes(2);
   });
 });

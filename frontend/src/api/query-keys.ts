@@ -89,23 +89,16 @@ export const subjectKeys = {
   publishedServices: (subjectId: string) =>
     [...subjectKeys.subject(subjectId), "published-services"] as const,
   acls: (subjectId: string) => [...subjectKeys.subject(subjectId), "acls"] as const,
+  aclLists: () => ({
+    queryKey: subjectKeys.all,
+    predicate: ({ queryKey }: { queryKey: readonly unknown[] }) =>
+      queryKey[queryKey.length - 1] === "acls",
+  }),
   metricLists: (subjectId: string) => [...subjectKeys.subject(subjectId), "metrics"] as const,
   metrics: (subjectId: string, params: { q: string; page: number; size: number }) =>
     [...subjectKeys.metricLists(subjectId), params] as const,
   metric: (subjectId: string, metricId: string) =>
     [...subjectKeys.subject(subjectId), "metric", metricId] as const,
-};
-
-export const userGroupKeys = {
-  all: ["user-groups"] as const,
-  lists: () => [...userGroupKeys.all, "list"] as const,
-  list: (keyword: string) => [...userGroupKeys.lists(), keyword] as const,
-};
-
-export const userDirectoryKeys = {
-  all: ["user-directory"] as const,
-  list: (keyword: string) => [...userDirectoryKeys.all, "list", keyword] as const,
-  subjects: (userId: string) => [...userDirectoryKeys.all, "subjects", userId] as const,
 };
 
 export const relationColumnKeys = {

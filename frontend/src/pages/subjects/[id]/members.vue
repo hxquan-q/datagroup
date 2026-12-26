@@ -1,4 +1,7 @@
 <script lang="ts">
+import type { QueryClient } from "@tanstack/vue-query";
+import { peopleKeys, subjectKeys } from "~/api/query-keys";
+
 export type MemberPrincipalType = "USER" | "GROUP";
 export interface MemberPrincipal {
   principal_type: MemberPrincipalType;
@@ -26,6 +29,17 @@ export function sourceKind(source: {
   if (source.principal_type === "USER") return "USER";
   return isAllUsers(source) ? "ALL" : "GROUP";
 }
+
+/** Marks the subject member list and all people reads stale after a grant or revoke. */
+export function invalidateMemberQueries(
+  client: Pick<QueryClient, "invalidateQueries">,
+  subjectId: string,
+) {
+  return Promise.all([
+    client.invalidateQueries({ queryKey: subjectKeys.acls(subjectId) }),
+    client.invalidateQueries({ queryKey: peopleKeys.all }),
+  ]);
+}
 </script>
 
 <route lang="yaml">
@@ -51,7 +65,6 @@ import {
   type UserGroupVO,
 } from "~/api/people";
 import type { AclEntry } from "~/api/types";
-import { subjectKeys, userDirectoryKeys, userGroupKeys } from "~/api/query-keys";
 import { useSubjectPublishedServices } from "~/composables/useSubjectWorkbench";
 import { confirm } from "~/composables/confirm";
 import { formatDateTime } from "~/composables/datetime";
@@ -97,14 +110,14 @@ const noPublishedService = computed(
 );
 
 const usersQuery = useQuery({
-  queryKey: computed(() => userDirectoryKeys.list("")),
+  queryKey: computed(() => peopleKeys.userList({ page: 1, size: 100 })),
   queryFn: ({ signal }) => listUsers({ page: 1, size: 100 }, signal),
 });
 const baseUsers = computed<UserOption[]>(() => usersQuery.data.value?.data ?? []);
 
 const addOpen = ref(false);
 const groupsQuery = useQuery({
-  queryKey: computed(() => userGroupKeys.list("")),
+  queryKey: computed(() => peopleKeys.groupOptions()),
   queryFn: ({ signal }) => listUserGroups(undefined, signal),
   enabled: computed(() => addOpen.value),
 });
@@ -152,8 +165,8 @@ const personOptions = computed<UserOption[]>(() => {
 });
 
 const personSubjectsQuery = useQuery({
-  queryKey: computed(() => userDirectoryKeys.subjects(selectedUserId.value)),
-  queryFn: ({ queryKey: [, , userId], signal }) => listUserSubjects(userId, signal),
+  queryKey: computed(() => peopleKeys.userSubjects(selectedUserId.value)),
+  queryFn: ({ queryKey: [, , , userId], signal }) => listUserSubjects(userId, signal),
   enabled: computed(() => Boolean(selectedUserId.value)),
 });
 const personMembership = computed(() =>
@@ -206,7 +219,7 @@ function userMeta(user: UserOption) {
 function sourceLabel(source: {
   principal_type: "USER" | "GROUP";
   principal_id: string;
-  principal_name?: string;
+  principal_name?: string | null;
 }) {
   const kind = sourceKind(source);
   if (kind === "USER") return t("subjectWorkspace.members.permissionSourceUser");
@@ -308,9 +321,7 @@ async function submitAdd() {
   adding.value = false;
   if (succeeded.length) {
     selectedPrincipals.value = selectedPrincipals.value.filter((key) => !succeeded.includes(key));
-    void client.invalidateQueries({ queryKey: subjectKeys.acls(props.subjectId) });
-    if (selectedUserId.value)
-      void client.invalidateQueries({ queryKey: userDirectoryKeys.subjects(selectedUserId.value) });
+    void invalidateMemberQueries(client, props.subjectId);
   }
   if (failed) {
     addFailure.value = t("subjectWorkspace.members.addPartial", {
@@ -338,9 +349,7 @@ async function removeMember(entry: AclEntry) {
   try {
     await revokeAcl("SUBJECT", props.subjectId, entry.principal_id, entry.principal_type);
     ElMessage.success(t("subjectWorkspace.members.removeSuccess", { name }));
-    void client.invalidateQueries({ queryKey: subjectKeys.acls(props.subjectId) });
-    if (selectedUserId.value)
-      void client.invalidateQueries({ queryKey: userDirectoryKeys.subjects(selectedUserId.value) });
+    void invalidateMemberQueries(client, props.subjectId);
   } catch (error) {
     notifyError(error, t("common.operationFailed"));
   } finally {

@@ -1,3 +1,17 @@
+<script lang="ts">
+import type { QueryClient } from "@tanstack/vue-query";
+import { peopleKeys, subjectKeys } from "~/api/query-keys";
+
+/** Marks people lists and every subject's member list stale after a group grant or revoke. */
+export function invalidateGrantQueries(client: Pick<QueryClient, "invalidateQueries">) {
+  return Promise.all([
+    client.invalidateQueries({ queryKey: peopleKeys.groups() }),
+    client.invalidateQueries({ queryKey: peopleKeys.users() }),
+    client.invalidateQueries(subjectKeys.aclLists()),
+  ]);
+}
+</script>
+
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
@@ -14,7 +28,6 @@ import {
   type PrincipalAclVO,
   type UserGroupVO,
 } from "~/api/people";
-import { peopleKeys } from "~/api/query-keys";
 import type { UserBrief } from "~/api/types";
 import PageSection from "~/components/common/PageSection.vue";
 import StatusBadge from "~/components/common/StatusBadge.vue";
@@ -137,7 +150,7 @@ async function revokeSubject(acl: PrincipalAclVO) {
   try {
     await revokeAcl("SUBJECT", acl.resource_id, props.group.id, "GROUP");
     toast.success(t("people.groups.revokedNotice", { name: subject }));
-    await invalidatePeople();
+    await invalidateGrantQueries(queryClient);
   } catch (error) {
     notifyError(error, t("common.operationFailed"));
   } finally {
@@ -173,7 +186,7 @@ function membersChanged() {
 }
 
 function grantsChanged() {
-  void invalidatePeople();
+  void invalidateGrantQueries(queryClient);
 }
 </script>
 

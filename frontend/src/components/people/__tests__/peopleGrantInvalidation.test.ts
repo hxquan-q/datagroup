@@ -1,0 +1,134 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { ref } from "vue";
+import { peopleKeys, subjectKeys } from "~/api/query-keys";
+import UserGroupDetailPanel, { invalidateGrantQueries } from "../UserGroupDetailPanel.vue";
+import { renderSsr } from "./testSupport";
+
+type InvalidateFn = (filters: unknown) => Promise<void>;
+
+const { useQueryMock, useQueryClientMock, invalidateQueriesMock } = vi.hoisted(() => ({
+  useQueryMock: vi.fn(),
+  useQueryClientMock: vi.fn(),
+  invalidateQueriesMock: vi.fn<InvalidateFn>(() => Promise.resolve()),
+}));
+
+vi.mock("@tanstack/vue-query", () => ({
+  useQuery: useQueryMock,
+  useQueryClient: useQueryClientMock,
+}));
+vi.mock("../GrantSubjectDialog.vue", async () => {
+  const { defineComponent, h } = await import("vue");
+  return {
+    default: defineComponent({
+      name: "GrantSubjectDialogStub",
+      emits: ["granted", "update:modelValue"],
+      setup(_, { emit }) {
+        emit("granted");
+        return () => h("div", { "data-stub": "grant-dialog" });
+      },
+    }),
+  };
+});
+vi.mock("vue-sonner", () => ({
+  toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() },
+}));
+vi.mock("~/composables/confirm", () => ({ confirm: vi.fn(async () => false) }));
+vi.mock("@vueuse/core", async () => {
+  const { ref: vueRef } = await import("vue");
+  return {
+    useMediaQuery: () => vueRef(false),
+    refDebounced: (value: unknown) => value,
+  };
+});
+vi.mock("~/api/http", () => ({
+  notifyError: vi.fn(),
+  allPages: vi.fn(async () => []),
+}));
+vi.mock("~/api/people", () => ({
+  ALL_USERS_GROUP_ID: "ALL_USERS",
+  addUserGroupMembers: vi.fn(),
+  deleteUserGroup: vi.fn(),
+  grantAcl: vi.fn(),
+  listPrincipalAcls: vi.fn(),
+  listUserGroupMembers: vi.fn(),
+  removeUserGroupMember: vi.fn(),
+  revokeAcl: vi.fn(),
+}));
+vi.mock("~/api/user", () => ({ searchUsers: vi.fn(async () => []) }));
+vi.mock("~/components/ui/dialog", async () => (await import("./testSupport")).dialogStubs);
+vi.mock("~/components/ui/button", async () => (await import("./testSupport")).buttonStubs);
+vi.mock("~/components/ui/checkbox", async () => (await import("./testSupport")).checkboxStubs);
+vi.mock("~/components/ui/input", async () => (await import("./testSupport")).inputStubs);
+vi.mock("~/components/ui/label", async () => (await import("./testSupport")).labelStubs);
+vi.mock("~/components/ui/select", async () => (await import("./testSupport")).selectStubs);
+vi.mock("~/components/ui/skeleton", async () => (await import("./testSupport")).skeletonStubs);
+
+function queryResult(data: unknown) {
+  return {
+    data: ref(data),
+    isPending: ref(false),
+    isError: ref(false),
+    isFetching: ref(false),
+    refetch: vi.fn(),
+  };
+}
+
+const qualityGroup = {
+  id: "g1",
+  name: "质量组",
+  description: "负责来料检验",
+  member_count: 1,
+  built_in: false,
+};
+
+type InvalidateFilters = {
+  queryKey?: readonly unknown[];
+  predicate?: (query: { queryKey: readonly unknown[] }) => boolean;
+};
+
+function findSubjectAclFilters(calls: unknown[]): InvalidateFilters | undefined {
+  return calls.find(
+    (filters) =>
+      typeof filters === "object" &&
+      filters !== null &&
+      (filters as InvalidateFilters).queryKey === subjectKeys.all,
+  ) as InvalidateFilters | undefined;
+}
+
+describe("people grant cache invalidation", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    invalidateQueriesMock.mockReset();
+    invalidateQueriesMock.mockImplementation(() => Promise.resolve());
+    useQueryMock.mockReset();
+    useQueryMock.mockImplementation(() => queryResult([]));
+    useQueryClientMock.mockReset();
+    useQueryClientMock.mockReturnValue({ invalidateQueries: invalidateQueriesMock });
+  });
+
+  it("invalidates people lists and subject member lists after a value change", async () => {
+    const invalidateQueries = vi.fn<InvalidateFn>(() => Promise.resolve());
+
+    await invalidateGrantQueries({ invalidateQueries });
+
+    const calls = invalidateQueries.mock.calls.map(([filters]) => filters);
+    expect(calls).toContainEqual({ queryKey: peopleKeys.groups() });
+    expect(calls).toContainEqual({ queryKey: peopleKeys.users() });
+    const subjectAcls = findSubjectAclFilters(calls);
+    expect(subjectAcls).toBeDefined();
+    expect(subjectAcls?.predicate?.({ queryKey: subjectKeys.acls("s1") })).toBe(true);
+    expect(subjectAcls?.predicate?.({ queryKey: subjectKeys.detail("s1") })).toBe(false);
+  });
+
+  it("invalidates subject member lists after the group page reports a successful grant", async () => {
+    await renderSsr(UserGroupDetailPanel, { group: qualityGroup });
+
+    const calls = invalidateQueriesMock.mock.calls.map(([filters]) => filters);
+    expect(calls).toContainEqual({ queryKey: peopleKeys.groups() });
+    expect(calls).toContainEqual({ queryKey: peopleKeys.users() });
+    const subjectAcls = findSubjectAclFilters(calls);
+    expect(subjectAcls).toBeDefined();
+    expect(subjectAcls?.predicate?.({ queryKey: subjectKeys.acls("s1") })).toBe(true);
+    expect(subjectAcls?.predicate?.({ queryKey: subjectKeys.detail("s1") })).toBe(false);
+  });
+});
