@@ -2,7 +2,7 @@
 import type { QueryClient } from "@tanstack/vue-query";
 import { peopleKeys, subjectKeys } from "~/api/query-keys";
 
-/** Marks people lists and every subject's member list stale after a group grant or revoke. */
+/** Marks people lists and every subject's member list stale after a group, its members or its grants change. */
 export function invalidateGrantQueries(client: Pick<QueryClient, "invalidateQueries">) {
   return Promise.all([
     client.invalidateQueries({ queryKey: peopleKeys.groups() }),
@@ -103,10 +103,7 @@ function aclSubjectName(acl: PrincipalAclVO): string {
 }
 
 async function invalidatePeople() {
-  await Promise.all([
-    queryClient.invalidateQueries({ queryKey: peopleKeys.groups() }),
-    queryClient.invalidateQueries({ queryKey: peopleKeys.users() }),
-  ]);
+  await invalidateGrantQueries(queryClient);
 }
 
 async function removeMember(member: UserBrief) {

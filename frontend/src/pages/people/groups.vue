@@ -9,7 +9,7 @@ import { useI18n } from "vue-i18n";
 import { useQuery, useQueryClient } from "@tanstack/vue-query";
 import { CircleAlert } from "@lucide/vue";
 import { listPrincipalAcls, listUserGroups, type UserGroupVO } from "~/api/people";
-import { peopleKeys } from "~/api/query-keys";
+import { peopleKeys, subjectKeys } from "~/api/query-keys";
 import CollectionFeedback from "~/components/common/CollectionFeedback.vue";
 import DataTableShell from "~/components/common/DataTableShell.vue";
 import ListToolbar from "~/components/common/ListToolbar.vue";
@@ -93,11 +93,13 @@ function openEdit(group: UserGroupVO) {
 
 function groupSaved() {
   void queryClient.invalidateQueries({ queryKey: peopleKeys.all });
+  void queryClient.invalidateQueries(subjectKeys.aclLists());
 }
 
 function groupDeleted() {
   selectedId.value = null;
   void queryClient.invalidateQueries({ queryKey: peopleKeys.all });
+  void queryClient.invalidateQueries(subjectKeys.aclLists());
 }
 </script>
 

@@ -11,7 +11,7 @@ import {
   type UserAccountVO,
   type UserStatus,
 } from "~/api/people";
-import { peopleKeys } from "~/api/query-keys";
+import { peopleKeys, subjectKeys } from "~/api/query-keys";
 import InfoList, { type InfoListItem } from "~/components/common/InfoList.vue";
 import PageSection from "~/components/common/PageSection.vue";
 import StatusBadge from "~/components/common/StatusBadge.vue";
@@ -90,6 +90,7 @@ async function invalidatePeople() {
   await Promise.all([
     queryClient.invalidateQueries({ queryKey: peopleKeys.users() }),
     queryClient.invalidateQueries({ queryKey: peopleKeys.groups() }),
+    queryClient.invalidateQueries(subjectKeys.aclLists()),
   ]);
 }
 
