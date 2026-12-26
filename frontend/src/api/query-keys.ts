@@ -1,6 +1,7 @@
 import type { SimpleCatalogQuery } from "~/utils/catalog-query";
 import type { McpDirectoryQuery } from "~/utils/mcp-directory";
 import type { McpQaLogQuery } from "./mcp-qa-log";
+import type { AdminAuditLogQuery, LoginLogQuery, UserListQuery } from "./people";
 
 export const datasourceKeys = {
   all: ["datasources"] as const,
@@ -135,4 +136,22 @@ export const assistantChatKeys = {
   services: (userId?: string) => [...assistantChatKeys.all, userId, "services"] as const,
   capabilities: (userId?: string, scope = "chat") =>
     [...assistantChatKeys.all, userId, "capabilities", scope] as const,
+};
+
+/** People and permissions reads; account, group and grant changes invalidate the whole prefix. */
+export const peopleKeys = {
+  all: ["people"] as const,
+  users: () => [...peopleKeys.all, "users"] as const,
+  userList: (query: UserListQuery) => [...peopleKeys.users(), "list", query] as const,
+  departments: () => [...peopleKeys.users(), "departments"] as const,
+  userSubjects: (userId: string) => [...peopleKeys.users(), "subjects", userId] as const,
+  groups: () => [...peopleKeys.all, "groups"] as const,
+  groupList: (keyword: string) => [...peopleKeys.groups(), "list", keyword] as const,
+  groupOptions: () => [...peopleKeys.groups(), "options"] as const,
+  groupMembers: (groupId: string) => [...peopleKeys.groups(), "members", groupId] as const,
+  groupAcls: (groupId: string) => [...peopleKeys.groups(), "acls", groupId] as const,
+  userSearch: (keyword: string) => [...peopleKeys.users(), "search", keyword] as const,
+  subjectOptions: () => [...peopleKeys.all, "subject-options"] as const,
+  loginLogs: (query: LoginLogQuery) => [...peopleKeys.all, "login-logs", query] as const,
+  auditLogs: (query: AdminAuditLogQuery) => [...peopleKeys.all, "audit-logs", query] as const,
 };

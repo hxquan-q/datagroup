@@ -180,6 +180,44 @@ declare module 'vue-router/auto-routes' {
       { id: ParamValue<false>, toolId: ParamValue<false> },
       | never
     >,
+    '/people': RouteRecordInfo<
+      '/people',
+      '/people',
+      Record<never, never>,
+      Record<never, never>,
+      | '/people/'
+      | '/people/audit-logs'
+      | '/people/groups'
+      | '/people/login-logs'
+    >,
+    '/people/': RouteRecordInfo<
+      '/people/',
+      '/people',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
+    '/people/audit-logs': RouteRecordInfo<
+      '/people/audit-logs',
+      '/people/audit-logs',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
+    '/people/groups': RouteRecordInfo<
+      '/people/groups',
+      '/people/groups',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
+    '/people/login-logs': RouteRecordInfo<
+      '/people/login-logs',
+      '/people/login-logs',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
     '/settings': RouteRecordInfo<
       '/settings',
       '/settings',
@@ -527,6 +565,50 @@ declare module 'vue-router/auto-routes' {
       pathParamNames:
         | 'id'
         | 'toolId'
+    }
+    'src/pages/people.vue': {
+      routes:
+        | '/people'
+        | '/people/'
+        | '/people/audit-logs'
+        | '/people/groups'
+        | '/people/login-logs'
+      views:
+        | 'default'
+      pathParamNames:
+        | never
+    }
+    'src/pages/people/index.vue': {
+      routes:
+        | '/people/'
+      views:
+        | never
+      pathParamNames:
+        | never
+    }
+    'src/pages/people/audit-logs.vue': {
+      routes:
+        | '/people/audit-logs'
+      views:
+        | never
+      pathParamNames:
+        | never
+    }
+    'src/pages/people/groups.vue': {
+      routes:
+        | '/people/groups'
+      views:
+        | never
+      pathParamNames:
+        | never
+    }
+    'src/pages/people/login-logs.vue': {
+      routes:
+        | '/people/login-logs'
+      views:
+        | never
+      pathParamNames:
+        | never
     }
     'src/pages/settings.vue': {
       routes:
