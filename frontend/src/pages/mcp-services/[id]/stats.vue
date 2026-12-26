@@ -22,7 +22,7 @@ const tabs = computed(() => [
   { key: "overview", label: t("mcpService.stats.viewOverview") },
   ...(props.canReadAudit ? [{ key: "audit", label: t("mcpService.tab.audit") }] : []),
 ]);
-// The audit view is only reachable for administrators and the service creator.
+// The audit view is only reachable for administrators.
 const activeView = computed({
   get: () => (view.value === "audit" && props.canReadAudit ? "audit" : "overview"),
   set: (value: string) => {

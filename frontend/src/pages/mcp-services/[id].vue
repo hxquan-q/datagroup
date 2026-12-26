@@ -46,10 +46,8 @@ const serviceEditable = computed(() => auth.isAdmin);
 const serviceRead = ref<"loading" | "loaded" | "failed" | "inaccessible">("loading");
 let serviceReadController: AbortController | undefined;
 const service = ref<McpServiceVO | null>(null);
-// The call audit is readable by administrators and by the service creator.
-const canReadAudit = computed(
-  () => auth.isAdmin || (!!auth.user?.id && auth.user.id === service.value?.created_by),
-);
+// The call audit is readable by administrators only.
+const canReadAudit = computed(() => auth.isAdmin);
 useRecordVisit("mcp-service", serviceId, () => service.value?.name);
 const overviewRead = computed<McpOverviewRead>(() => {
   if (serviceRead.value === "loading") return "loading";
