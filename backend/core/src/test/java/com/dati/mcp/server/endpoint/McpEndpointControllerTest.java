@@ -227,6 +227,20 @@ class McpEndpointControllerTest {
     }
 
     @Test
+    @DisplayName("a user credential cannot reach MCP tool execution")
+    void userCredentialCannotReachToolExecution() throws Exception {
+        when(authenticationService.authenticate(any())).thenReturn(Optional.of(new User()));
+        mockMvc.perform(post("/test-mcp-service/mcp")
+                .header("MCP-Protocol-Version", "2025-11-25")
+                .header("Authorization", "Bearer user.jwt.token")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"query_metric\",\"arguments\":{}}}"))
+            .andExpect(status().isUnauthorized())
+            .andExpect(header().string("WWW-Authenticate", "Bearer"));
+        verifyNoInteractions(authenticationService, protocolHandler, usageCollector);
+    }
+
+    @Test
     @DisplayName("a service without a stored key accepts no request")
     void serviceWithoutKey() throws Exception {
         service.setAccessKey(null);

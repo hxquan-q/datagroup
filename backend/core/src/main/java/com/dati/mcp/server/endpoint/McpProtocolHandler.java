@@ -1,11 +1,14 @@
 package com.dati.mcp.server.endpoint;
 
 import com.dati.base.RequestContext;
+import com.dati.base.exception.DatiException;
+import com.dati.base.exception.ErrorCode;
 import com.dati.common.JsonUtils;
 import com.dati.mcp.audit.McpAuditTrail;
 import com.dati.mcp.domain.model.McpServiceSnapshot;
 import com.dati.mcp.domain.model.McpToolType;
 import com.dati.mcp.domain.model.ToolConfig.ParamSqlConfig;
+import com.dati.mcp.domain.model.ToolError;
 import com.dati.mcp.domain.service.McpServiceInstructions;
 import com.dati.mcp.domain.service.PublishedMetricResolver;
 import com.dati.mcp.domain.service.PublishedToolDispatcher;
@@ -92,14 +95,34 @@ public class McpProtocolHandler {
                 default -> McpSchema.JSONRPCResponse.error(request.id(), methodNotImplemented(request.method()));
             };
         } catch (ToolExecuteException e) {
-            Map<String, Object> meta = McpSchema.METHOD_TOOLS_CALL.equals(request.method())
-                ? publishedMeta(service.getActiveVersionNumber(), content) : Map.of();
-            return McpSchema.JSONRPCResponse.result(request.id(), toolResultConverter.toError(e, meta));
+            return toolError(request, service, content, e);
+        } catch (DatiException e) {
+            if (e.getCode() == ErrorCode.PERMISSION_DENIED) {
+                if (McpSchema.METHOD_TOOLS_CALL.equals(request.method())) {
+                    return toolError(request, service, content, new ToolExecuteException(ToolError.PERMISSION_DENIED));
+                }
+                return McpSchema.JSONRPCResponse.error(request.id(),
+                    new McpSchema.JSONRPCResponse.JSONRPCError(McpSchema.ErrorCodes.INVALID_REQUEST,
+                        ErrorCode.PERMISSION_DENIED.getTemplate(),
+                        Map.of("datagroup/errorCode", ErrorCode.PERMISSION_DENIED.name())));
+            }
+            return internalError(request, e);
         } catch (Exception e) {
-            log.error("MCP request failed: {}", e.getMessage(), e);
-            return McpSchema.JSONRPCResponse.error(request.id(),
-                new McpSchema.JSONRPCResponse.JSONRPCError(McpSchema.ErrorCodes.INTERNAL_ERROR, "Internal error: " + e.getMessage(), null));
+            return internalError(request, e);
         }
+    }
+
+    private McpSchema.JSONRPCResponse toolError(McpSchema.JSONRPCRequest request, McpServicePO service,
+                                                McpServiceSnapshot.SnapshotContent content, ToolExecuteException e) {
+        Map<String, Object> meta = McpSchema.METHOD_TOOLS_CALL.equals(request.method())
+            ? publishedMeta(service.getActiveVersionNumber(), content) : Map.of();
+        return McpSchema.JSONRPCResponse.result(request.id(), toolResultConverter.toError(e, meta));
+    }
+
+    private McpSchema.JSONRPCResponse internalError(McpSchema.JSONRPCRequest request, Exception e) {
+        log.error("MCP request failed: {}", e.getMessage(), e);
+        return McpSchema.JSONRPCResponse.error(request.id(),
+            new McpSchema.JSONRPCResponse.JSONRPCError(McpSchema.ErrorCodes.INTERNAL_ERROR, "Internal error: " + e.getMessage(), null));
     }
 
     public boolean hasEnabledPrompts(McpServiceSnapshot.SnapshotContent content) {
@@ -196,7 +219,7 @@ public class McpProtocolHandler {
             source = requestedSource;
         }
         ZoneId metricZone = ZoneOffset.UTC;
-        boolean unrestricted = RequestContext.isServiceKeyCall() || permissions.isAdmin(user);
+        boolean unrestricted = visible.unrestricted();
         List<String> rowGrants = List.of();
         if (tool.config() instanceof ParamSqlConfig config) {
             SystemVariableResolver.requireIdentity("Tool " + name, config.getSqlTemplate());

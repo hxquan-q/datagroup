@@ -4,6 +4,8 @@ import com.dati.TestFixtures;
 import com.dati.auth.authentication.User;
 import com.dati.auth.domain.model.UserRole;
 import com.dati.base.RequestContext;
+import com.dati.base.exception.DatiException;
+import com.dati.base.exception.ErrorCode;
 import com.dati.datasource.domain.service.DataSourceService;
 import com.dati.db.execution.QueryExecutionPipeline;
 import com.dati.mcp.domain.model.McpDataScopeType;
@@ -46,11 +48,15 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -129,6 +135,18 @@ class McpProtocolHandlerTest {
             new McpServiceSnapshot.DataScopeDraft(service.getId(), McpDataScopeType.DATA_SOURCE, TestFixtures.TEST_DATASOURCE_ID),
             new McpServiceSnapshot.DataScopeDraft(service.getId(), McpDataScopeType.SUBJECT, "subject-1"),
             new McpServiceSnapshot.DataScopeDraft(service.getId(), McpDataScopeType.SUBJECT, "subject-2")));
+        return scoped;
+    }
+
+    private McpServiceSnapshot.SnapshotContent contentWithTwoSubjectMetrics() {
+        var scoped = contentWithSubjectScopes();
+        scoped.setMetrics(List.of(
+            new McpServiceSnapshot.MetricDraft("m-subject-1", "subject-1", TestFixtures.TEST_DATASOURCE_ID,
+                "m1", "M1", "d", List.of(), null, "day", "ts", "UTC", List.of(), List.of(), "count(*)",
+                null, "t1", null, List.of(), 30, 1000, 1),
+            new McpServiceSnapshot.MetricDraft("m-subject-2", "subject-2", TestFixtures.TEST_DATASOURCE_ID,
+                "m2", "M2", "d", List.of(), null, "day", "ts", "UTC", List.of(), List.of(), "count(*)",
+                null, "t2", null, List.of(), 30, 1000, 1)));
         return scoped;
     }
 
@@ -448,9 +466,35 @@ class McpProtocolHandlerTest {
 
         McpSchema.JSONRPCResponse resp = handler.handle(service, content, req);
 
-        assertNotNull(resp.error());
+        assertNull(resp.error());
+        McpSchema.CallToolResult result = (McpSchema.CallToolResult) resp.result();
+        assertTrue(result.isError());
+        assertEquals("PERMISSION_DENIED", result.meta().get("datagroup/errorCode"));
+        assertEquals("No permission to access this resource",
+            ((McpSchema.TextContent) result.content().getFirst()).text());
         verify(executor, never()).execute(any());
         verifyNoInteractions(permissions);
+    }
+
+    @Test
+    @DisplayName("permission denied on a request other than tools/call becomes a JSON-RPC error with the permission code")
+    void permissionDeniedOutsideToolsCallIsMapped() {
+        DatiException denial = new DatiException(ErrorCode.PERMISSION_DENIED) {
+            @Override
+            public String getMessage() {
+                return "secret-detail";
+            }
+        };
+        when(dataSources.getDataSourceBriefs(any())).thenThrow(denial);
+
+        McpSchema.JSONRPCResponse resp = handler.handle(service, content,
+            new McpSchema.JSONRPCRequest("initialize", 21, Map.of()));
+
+        assertNull(resp.result());
+        assertEquals(McpSchema.ErrorCodes.INVALID_REQUEST, resp.error().code());
+        assertEquals("No permission to access this resource", resp.error().message());
+        assertEquals(Map.of("datagroup/errorCode", "PERMISSION_DENIED"), resp.error().data());
+        assertFalse(resp.error().message().contains("secret-detail"));
     }
 
     @Test
@@ -494,7 +538,60 @@ class McpProtocolHandlerTest {
         assertNull(handler.handle(service, scoped, req).error());
 
         verify(executor, times(1)).execute(any());
+        verify(permissions, times(2)).isAdmin(admin);
         verify(permissions, never()).canSubject(any(), any());
+    }
+
+    @Test
+    @DisplayName("regular users do not share cached results across callers or changed subject grants")
+    void regularUsersWithDifferentGrantsDoNotShareCachedResults() {
+        var scoped = contentWithTwoSubjectMetrics();
+        var alice = caller("alice", UserRole.USER);
+        var bob = caller("bob", UserRole.USER);
+        var carol = caller("carol", UserRole.USER);
+        for (User user : List.of(alice, bob, carol)) {
+            user.setName("reader");
+            user.setDisplayName("reader");
+        }
+        var grants = new HashMap<String, Set<String>>();
+        grants.put("alice", Set.of("subject-1"));
+        grants.put("bob", Set.of("subject-2"));
+        grants.put("carol", Set.of("subject-1"));
+        when(permissions.canSubject(anyString(), eq(Permission.VIEW))).thenAnswer(invocation ->
+            grants.getOrDefault(RequestContext.currentUserId(), Set.of()).contains(invocation.getArgument(0)));
+        when(executor.execute(any())).thenReturn(okExecution());
+        var req = new McpSchema.JSONRPCRequest("tools/call", 20,
+            Map.of("name", "search_tables_and_terms", "arguments", Map.of("keywords", List.of("orders"))));
+
+        RequestContext.setUser(alice);
+        assertNull(handler.handle(service, scoped, req).error());
+        RequestContext.setUser(bob);
+        assertNull(handler.handle(service, scoped, req).error());
+        RequestContext.setUser(carol);
+        assertNull(handler.handle(service, scoped, req).error());
+        grants.put("alice", Set.of("subject-2"));
+        RequestContext.setUser(alice);
+        assertNull(handler.handle(service, scoped, req).error());
+
+        var contexts = ArgumentCaptor.forClass(ToolExecutionContext.class);
+        verify(executor, times(4)).execute(contexts.capture());
+        var captured = contexts.getAllValues();
+        assertEquals(List.of("subject-1"), scopeSubjects(captured.get(0)));
+        assertEquals(List.of("m-subject-1"), metricIds(captured.get(0)));
+        assertEquals(List.of("subject-2"), scopeSubjects(captured.get(1)));
+        assertEquals(List.of("m-subject-2"), metricIds(captured.get(1)));
+        assertEquals(List.of("subject-1"), scopeSubjects(captured.get(2)));
+        assertEquals(List.of("m-subject-1"), metricIds(captured.get(2)));
+        assertEquals(List.of("subject-2"), scopeSubjects(captured.get(3)));
+        assertEquals(List.of("m-subject-2"), metricIds(captured.get(3)));
+    }
+
+    private static List<String> scopeSubjects(ToolExecutionContext context) {
+        return context.scopeItems().stream().map(McpServiceDataScope::getReferenceId).toList();
+    }
+
+    private static List<String> metricIds(ToolExecutionContext context) {
+        return context.metrics().stream().map(McpServiceSnapshot.MetricDraft::metricId).toList();
     }
 
     @Test
@@ -515,7 +612,7 @@ class McpProtocolHandlerTest {
     }
 
     @Test
-    @DisplayName("a service-key tools/list returns the full enabled tool catalog of the snapshot")
+    @DisplayName("a service-key tools/list returns the snapshot's enabled tool names in converter order")
     void serviceKeyToolsListReturnsFullCatalog() {
         RequestContext.markServiceKeyCall();
         McpSchema.JSONRPCRequest req = new McpSchema.JSONRPCRequest("tools/list", 19, Map.of());
@@ -524,7 +621,7 @@ class McpProtocolHandlerTest {
 
         assertNull(resp.error());
         McpSchema.ListToolsResult result = (McpSchema.ListToolsResult) resp.result();
-        assertEquals(toolDefinitions.convert(content).stream().map(McpSchema.Tool::name).toList(),
+        assertEquals(List.of("search_tables_and_terms", "list_tasks"),
             result.tools().stream().map(McpSchema.Tool::name).toList());
     }
 
