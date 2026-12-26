@@ -2275,6 +2275,7 @@ export default {
         SERVICE_KEY: "服务密钥",
         USER_JWT: "控制台登录",
         API_KEY: "API 密钥",
+        UNAUTHENTICATED: "未认证",
       },
       channels: {
         MCP_HTTP: "外部 MCP 客户端",

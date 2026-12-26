@@ -72,12 +72,12 @@ function clearFilters() {
 function updateStatus(value: unknown) {
   status.value = value === "SUCCESS" || value === "ERROR" ? value : "all";
 }
-/** A service-key call names the service itself, so only the credential kind is shown. */
+/** A service-key call names the service itself; a caller without an id shows only its credential kind. */
 function callerLabel(type?: string, id?: string) {
   const key = `mcpService.audit.principals.${type}`;
   const kind = type && te(key) ? t(key) : type;
-  if (type === "SERVICE_KEY") return kind;
-  return `${id || "—"} · ${kind ?? "—"}`;
+  if (!id || type === "SERVICE_KEY") return kind ?? "—";
+  return `${id} · ${kind ?? "—"}`;
 }
 function channelLabel(channel?: string) {
   if (!channel) return "—";

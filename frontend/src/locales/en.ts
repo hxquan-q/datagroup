@@ -2401,6 +2401,7 @@ export default {
         SERVICE_KEY: "Service key",
         USER_JWT: "Console sign-in",
         API_KEY: "API key",
+        UNAUTHENTICATED: "Unauthenticated",
       },
       channels: {
         MCP_HTTP: "External MCP client",

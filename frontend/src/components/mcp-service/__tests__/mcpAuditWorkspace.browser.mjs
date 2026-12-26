@@ -25,6 +25,7 @@ async function open(
     secondPageErrors = [],
     external = false,
     statsRead,
+    rows,
   } = {},
 ) {
   const context = await browser.newContext({
@@ -68,21 +69,24 @@ async function open(
           json: { message: "Synthetic unavailable audit store" },
         });
       }
-      const records = Array.from({ length: count }, (_, i) => ({
-        id: "fixture-" + (i + 1),
-        created_at: "2026-12-08T09:00:00Z",
-        tool_name: "fixture_tool_" + (i + 1),
-        status: i % 2 ? "ERROR" : "SUCCESS",
-        channel: i % 2 ? "WEB_CHAT" : "MCP_HTTP",
-        principal_id: "fixture-reader",
-        principal_type: "USER",
-        duration_ms: 5 + i,
-        success: i % 2 === 0,
-        caller_name: "Fixture caller",
-        method: "tools/call",
-        arguments: "{}",
-        generated_sql: "SELECT " + (i + 1) + " AS fixture_value",
-      })).filter(
+      const source =
+        rows ??
+        Array.from({ length: count }, (_, i) => ({
+          id: "fixture-" + (i + 1),
+          created_at: "2026-12-08T09:00:00Z",
+          tool_name: "fixture_tool_" + (i + 1),
+          status: i % 2 ? "ERROR" : "SUCCESS",
+          channel: i % 2 ? "WEB_CHAT" : "MCP_HTTP",
+          principal_id: "fixture-reader",
+          principal_type: "USER",
+          duration_ms: 5 + i,
+          success: i % 2 === 0,
+          caller_name: "Fixture caller",
+          method: "tools/call",
+          arguments: "{}",
+          generated_sql: "SELECT " + (i + 1) + " AS fixture_value",
+        }));
+      const records = source.filter(
         (x) =>
           (!query.tool_name || x.tool_name.includes(query.tool_name)) &&
           (!query.status || query.status === x.status),
@@ -97,7 +101,6 @@ async function open(
     const fixtures = {
       "/v1/auth/me": { id: "tester", name: "Tester", role: "ADMIN" },
       "/v1/system/config": {},
-      "/v1/assistant/access": { admin: true, authenticated: true },
       "/v1/assistant/capabilities": { mcp_enabled: false, models: [] },
       "/v1/acls/MCP_SERVICE/fixture-audit": [],
       [api]: {
@@ -278,6 +281,65 @@ for (const [width, height, lang] of [
     assert.equal(await viewer.innerText(), "SELECT 1 AS fixture_value");
   });
 }
+
+test("an unauthenticated audit call shows its translated caller type without an empty id", async (t) => {
+  for (const lang of ["en", "zh"]) {
+    const labels = (lang === "zh" ? zh : en).mcpService;
+    const { page } = await open(t, {
+      width: 1366,
+      height: 768,
+      lang,
+      rows: [
+        {
+          id: "fixture-1",
+          created_at: "2026-12-08T09:00:00Z",
+          tool_name: "fixture_tool_1",
+          status: "ERROR",
+          channel: "MCP_HTTP",
+          principal_id: null,
+          principal_type: "UNAUTHENTICATED",
+          duration_ms: 5,
+          success: false,
+          arguments: "{}",
+        },
+        {
+          id: "fixture-2",
+          created_at: "2026-12-08T09:00:01Z",
+          tool_name: "fixture_tool_2",
+          status: "SUCCESS",
+          channel: "MCP_HTTP",
+          principal_id: "fixture-reader",
+          principal_type: "USER_JWT",
+          duration_ms: 6,
+          success: true,
+          arguments: "{}",
+        },
+      ],
+    });
+    const table = page.locator(".data-table-shell");
+    await table.getByText("fixture_tool_1", { exact: true }).waitFor();
+    await table.locator(".ep-table__expand-icon").first().click();
+    const details = table.locator(".audit-row-details").first();
+    await details.waitFor();
+    const caller = details.locator(".info-list-item").filter({ hasText: labels.audit.caller });
+    assert.equal(
+      (await caller.locator("dd").innerText()).trim(),
+      labels.audit.principals.UNAUTHENTICATED,
+    );
+    assert.ok(!(await caller.innerText()).includes("— ·"));
+
+    await table.locator(".ep-table__expand-icon").nth(1).click();
+    const secondDetails = table.locator(".audit-row-details").nth(1);
+    await secondDetails.waitFor();
+    const secondCaller = secondDetails
+      .locator(".info-list-item")
+      .filter({ hasText: labels.audit.caller });
+    assert.equal(
+      (await secondCaller.locator("dd").innerText()).trim(),
+      `fixture-reader · ${labels.audit.principals.USER_JWT}`,
+    );
+  }
+});
 
 test("audit load failure is not an empty result, and Enter retry keeps context", async (t) => {
   const { page, labels, reads } = await open(t, {
