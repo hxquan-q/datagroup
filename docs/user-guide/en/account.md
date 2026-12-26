@@ -73,6 +73,28 @@ Enter **New password** and **Confirm new password** (at least 8 characters and a
 
 Clicking a row in the list shows the person's name, login name, department, organization, role, status, last login time and user groups in the right panel. Below that, **Askable subjects** lists the subjects the person can ask and where each grant comes from (**Personal grant**, **Group <group name>** or **Everyone**), or **No askable subjects yet** when there are none. With nobody selected, the panel shows **Select a person to view details**.
 
+## People & Permissions: User groups
+
+Open **People & Permissions** in the sidebar and switch to the **User groups** tab. The user group list is on the left. Each row shows the group name and description, the member count and the granted subjects (at most the first two are shown, with **+N** for the rest; with no grants it shows **No askable subjects**). The built-in **Everyone** group carries the **Built-in** tag and the description **Everyone is a built-in group that contains every account.** Above the list is the search box **Search user groups**.
+
+**Create a user group**: click **New user group** at the top right, fill in **User group** (required, at most 64 characters) and **Description** (optional, at most 256 characters), then click **Create**. On success the page reports **User group created**. A new group has no members and no subject grants.
+
+**Rename or edit the description**: select a group and click **Edit** at the top of the detail panel on the right. Change the **User group** name or **Description** and click **Save**. On success the page reports **User group saved**.
+
+**Delete a user group**: click **Delete** at the top of the detail panel. The confirmation is titled **Delete user group “<name>”?** and states **Its memberships and subject grants are removed together with the group.** Click **Delete** to confirm; on success the page reports **Deleted user group “<name>”.**
+
+**Add members**: select a non-built-in group and click **Add** beside the **Members (N)** heading to open **Add members to <name>**. The dialog lists only active accounts: type a name or login name in the search box, check one or more people (the footer shows **N selected**) and click **Add**. On success the page reports **Added N members**. Accounts that are already members do not appear in the list.
+
+**Remove a member**: click **Remove** beside a member. The confirmation is titled **Remove <name> from <group>?** and states **The member will no longer receive subject permissions from this group.** After confirming, the page reports **Removed <name> from the group**.
+
+**View askable subjects**: the **Askable subjects** section of the detail panel lists the subjects granted to the group, or **No askable subjects** when there are none.
+
+**Grant a subject to a group**: click **Grant** beside the **Askable subjects** heading to open **Grant subjects to <name>**. Choose the subject from the **Subject** list (already-granted subjects are not offered; when everything is granted the dialog says **This group already has every subject granted**) and click **Grant**. On success the page reports **Granted subject “<name>”**. Members of the group can then use the subject when asking data.
+
+**Revoke a subject grant**: click **Revoke** beside a subject. The confirmation is titled **Revoke the subject “<name>” from <group>?** and states **Members who only get this subject through the group will be rejected on their next question.** After confirming, the page reports **Revoked subject “<name>”.**
+
+**The built-in Everyone group** contains every account. It cannot be renamed or have its description edited, cannot be deleted, and its members cannot be added or removed; its members section only says **Includes all N accounts; members cannot be added or removed.** It can still list askable subjects, grant subjects and revoke them, and a subject granted to Everyone applies to every account.
+
 ## Rules for administrators
 
 - **Create an account**: fill in login name, display name, initial password (at least 8 characters and at most 72 bytes in UTF-8), role (regular user by default), organization, department and user groups. The login name must differ from existing accounts.
