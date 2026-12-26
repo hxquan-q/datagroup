@@ -232,8 +232,9 @@ dati:
 ## 前端架构
 
 - 登录页 `frontend/src/pages/login.vue` 调用 `POST /v1/auth/login` 并把令牌存入本地存储；`frontend/src/api/http.ts` 的拦截器自动携带 `Authorization: Bearer <token>`，收到 401 时清除登录状态并跳转登录页（登录接口自身的 401 作为业务错误提示，不跳转）。
-- `frontend/src/stores/auth.ts` 调用 `GET /v1/auth/me` 获取当前用户；`frontend/src/plugins/route-guard.ts` 判断路由权限：未登录去登录页，已登录但用户信息尚未返回时等待接口结果；须改密的账号跳转到改密页（该页保持登录页的最小外壳，不套后台布局）；普通用户访问管理页回到首页。
-- 登录后若 `password_change_required=true`，只能调用 `GET /v1/auth/me` 与 `PUT /v1/auth/password`；改密成功后保存接口返回的新令牌并进入工作台。
+- `frontend/src/stores/auth.ts` 调用 `GET /v1/auth/me` 获取当前用户；`frontend/src/plugins/route-guard.ts` 判断路由权限：未登录去登录页；已登录访问登录页转首页（须改密账号转到改密页）；已登录但用户信息尚未返回时等待接口结果；须改密的账号跳转到改密页（该页保持登录页的最小外壳，不套后台布局）；不须改密的已登录用户访问改密页转到「我的账号」（`/settings/account`）；普通用户访问管理页回到首页。
+- 登录后若 `password_change_required=true`，只能调用 `GET /v1/auth/me` 与 `PUT /v1/auth/password`；改密成功后保存接口返回的新令牌并进入工作台。改密页提交进行中禁用「退出登录」按钮；提交返回前会话已结束的不保存新令牌。
+- `frontend/src/api/http.ts` 的响应拦截器遇到任意接口返回的 403 `AUTH010` 时把错误标记为已处理（不再弹调用方的失败提示）并整页跳转到 `/change-password`，由路由守卫按 `/v1/auth/me` 的结果显示改密页；同一浏览器另一个标签页登录了须改密账号时靠这条规则把当前页带回改密页。
 - 角色只来自 `/v1/auth/me` 的 `role`，前端不再发送逐资源权限探测请求。已登录的页面在账号被停用或重置密码后，下一次请求收到 401 并退回登录页。
 - 账号、密码、人员管理与 API 密钥的使用规则见用户指南 [账号与密码](../user-guide/account.md)。人员与权限、主题的「成员与权限」、我的账号与改密页等页面的操作步骤见其中的[人员与权限：人员](../user-guide/account.md#人员与权限人员)、[人员与权限：用户组](../user-guide/account.md#人员与权限用户组)、[人员与权限：登录日志与变更记录](../user-guide/account.md#人员与权限登录日志与变更记录)、[给业务主题授权：成员与权限](../user-guide/account.md#给业务主题授权成员与权限)和[我的账号与修改密码](../user-guide/account.md#我的账号与修改密码)各节，普通用户可见页面见[普通用户看到什么](../user-guide/account.md#普通用户看到什么)。
 
