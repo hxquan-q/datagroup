@@ -2,7 +2,7 @@
 import { useEventBus, useMediaQuery } from "@vueuse/core";
 import { computed, defineAsyncComponent, nextTick, provide, ref, shallowRef, watch } from "vue";
 import { Menu } from "@lucide/vue";
-import { useRoute } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
 import { useI18n } from "vue-i18n";
 import elementEn from "element-plus/es/locale/lang/en";
 import elementZhCn from "element-plus/es/locale/lang/zh-cn";
@@ -35,6 +35,7 @@ const systemStore = useSystemStore();
 const authStore = useAuthStore();
 useIdlePrefetch();
 const route = useRoute();
+const router = useRouter();
 const { t, locale } = useI18n();
 const elementLocale = computed(() => (locale.value === "zh" ? elementZhCn : elementEn));
 
@@ -100,6 +101,16 @@ watch(
   },
   { flush: "post" },
 );
+// A guard that cancels the initial navigation or a route component that fails to load leaves the
+// router at the start location, so no route view renders to clear the flag. Navigation failures
+// finish the window as well; redirects are settled by the navigation to their target.
+const settleInitialNavigation = () => {
+  if (route.matched.length === 0) initialNavigationPending.value = false;
+};
+router.afterEach((_to, _from, failure) => {
+  if (failure) settleInitialNavigation();
+});
+router.onError(settleInitialNavigation);
 
 watch(
   () => route.path,
@@ -188,7 +199,13 @@ watch(
         </template>
       </AppShell>
     </template>
-    <Toaster :theme="isDark ? 'dark' : 'light'" position="top-center" close-button rich-colors />
+    <Toaster
+      :theme="isDark ? 'dark' : 'light'"
+      position="top-center"
+      :mobile-offset="{ top: 'calc(var(--console-topbar-size) + 12px)' }"
+      close-button
+      rich-colors
+    />
     <ConfirmDialogHost />
   </el-config-provider>
 </template>

@@ -343,12 +343,10 @@ test("navigations after the home route renders close the mobile navigation drawe
   const sheet = page.getByRole("dialog", { name: i18n.layout.side.workspace });
   await trigger.click();
   await sheet.waitFor();
-  await page
-    .locator('main a.workbench-fact[href^="/mcp-services"]')
-    .first()
-    .evaluate((el) => {
-      el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 }));
-    });
+  await page.evaluate(() => {
+    history.pushState({}, "", "/mcp-services?status=PUBLISHED");
+    window.dispatchEvent(new PopStateEvent("popstate"));
+  });
   await page.waitForURL(/\/mcp-services\?status=PUBLISHED$/);
   await sheet.waitFor({ state: "hidden" });
   await page.getByRole("heading", { level: 1, name: i18n.mcpService.title }).waitFor();
@@ -357,6 +355,64 @@ test("navigations after the home route renders close the mobile navigation drawe
   await sheet.getByRole("link", { name: i18n.layout.side.subjects }).click();
   await page.waitForURL(/\/subjects$/);
   await sheet.waitFor({ state: "hidden" });
+  assert.deepEqual(errors, []);
+});
+
+test("retrying a cancelled initial navigation closes the mobile navigation drawer", async (t) => {
+  const { page, go, errors, i18n } = await fixture(
+    t,
+    { width: 390, height: 844 },
+    { lang: "zh", dark: true },
+  );
+  let releaseAccount;
+  const account = new Promise((resolve) => {
+    releaseAccount = resolve;
+  });
+  let calls = 0;
+  await page.route("**/v1/auth/me", async (route) => {
+    calls++;
+    if (calls === 1) await account;
+    return calls === 1
+      ? route.fulfill({ status: 503, json: { message: "Account unavailable" } })
+      : route.fulfill({ json: { id: "fixture", name: "Fixture account", role: "ADMIN" } });
+  });
+  await go("/datasources");
+  releaseAccount();
+  const retry = page.getByRole("button", { name: i18n.error.retryLoadAccount, exact: true });
+  await retry.waitFor();
+  const trigger = page.getByRole("button", { name: i18n.layout.side.openNavigation });
+  await trigger.click();
+  const sheet = page.getByRole("dialog", { name: i18n.layout.side.workspace });
+  await sheet.waitFor();
+  await retry.click();
+  await page.locator("main h1", { hasText: i18n.datasource.title }).waitFor();
+  await sheet.waitFor({ state: "hidden" });
+  assert.equal(calls, 2);
+  assert.deepEqual(errors, []);
+});
+
+test("a navigation after the first route component fails to load closes the mobile navigation drawer", async (t) => {
+  const { page, errors, i18n } = await fixture(
+    t,
+    { width: 700, height: 900 },
+    { lang: "zh", dark: false },
+  );
+  await page.route(/\/assets\/datasources-[^/]+\.js$/, (route) =>
+    route.fulfill({ status: 404, body: "" }),
+  );
+  await page.goto(new URL("/datasources", origin).href, { waitUntil: "domcontentloaded" });
+  await page.locator("main").waitFor();
+  const trigger = page.getByRole("button", { name: i18n.layout.side.openNavigation });
+  await trigger.click();
+  const sheet = page.getByRole("dialog", { name: i18n.layout.side.workspace });
+  await sheet.waitFor();
+  await page.evaluate(() => {
+    history.pushState({}, "", "/subjects");
+    window.dispatchEvent(new PopStateEvent("popstate"));
+  });
+  await page.locator("main h1", { hasText: i18n.subject.title }).waitFor();
+  await sheet.waitFor({ state: "hidden" });
+  assert.equal(new URL(page.url()).pathname, "/subjects");
   assert.deepEqual(errors, []);
 });
 
