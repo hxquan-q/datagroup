@@ -54,16 +54,16 @@ Click **Create**. On success the page reports **Person created**. New accounts a
 
 **Edit an account**: click a person in the list. The detail panel on the right shows the name, login name and an **Edit** button at the top. Click **Edit** to change the name, department, organization or role, then click **Save**; on success the page reports **Person saved**. Click **Cancel** to discard the edits. The login name is read-only and cannot be changed, and user groups are not edited here; add or remove members on the **User groups** tab instead. You cannot change your own role: the role selector is disabled and shows **You cannot change your own role.**
 
-**Reset password**: click **Reset password** at the bottom of the detail panel. The dialog is titled **Reset password for <name>** and lists what happens after confirming:
+**Reset password**: click **Reset password** at the bottom of the detail panel. The dialog is titled **Reset password for `<name>`** and lists what happens after confirming:
 
 - Existing sign-ins end immediately and the person must sign in with the new password
 - Any account lock is cleared
 - The person must change the password on next sign-in
 - Every `sk_` API key of the person is deleted
 
-Enter **New password** and **Confirm new password** (at least 8 characters and at most 72 UTF-8 bytes; both entries must match) and click **Reset password**. On success the page reports **Password reset for <name>**.
+Enter **New password** and **Confirm new password** (at least 8 characters and at most 72 UTF-8 bytes; both entries must match) and click **Reset password**. On success the page reports **Password reset for `<name>`**.
 
-**Disable and enable**: click **Disable** at the bottom of the detail panel. The confirmation is titled **Disable <name>?** and explains that the account cannot sign in once disabled, any open page signs out on its next action, and the old sign-in token and `sk_` API keys are rejected on their next request and work again after the account is re-enabled. Click **Disable** to confirm; the page reports **Disabled <name>**, the status changes to **Disabled**, and the button becomes **Enable**. Click **Enable** to restore the account at once; the page reports **Enabled <name>**. You cannot disable the signed-in account: the button is disabled and shows **You cannot disable the signed-in account.**, and the detail panel notes **You cannot change the role of or disable the account you are signed in with.**
+**Disable and enable**: click **Disable** at the bottom of the detail panel. The confirmation is titled **Disable `<name>`?** and explains that the account cannot sign in once disabled, any open page signs out on its next action, and the old sign-in token and `sk_` API keys are rejected on their next request and work again after the account is re-enabled. Click **Disable** to confirm; the page reports **Disabled `<name>`**, the status changes to **Disabled**, and the button becomes **Enable**. Click **Enable** to restore the account at once; the page reports **Enabled `<name>`**. You cannot disable the signed-in account: the button is disabled and shows **You cannot disable the signed-in account.**, and the detail panel notes **You cannot change the role of or disable the account you are signed in with.**
 
 **Excel bulk import**: click **Import** in the list toolbar to open the **Import people** dialog. It has three steps and accepts up to 500 accounts per file:
 
@@ -71,7 +71,7 @@ Enter **New password** and **Confirm new password** (at least 8 characters and a
 2. Choose file and preview: click **Choose file** and pick a filled `.xlsx` file of at most 10 MB. The preview starts automatically and writes no accounts. The result first shows **N rows: X importable, Y with errors**, followed by the note **Imported accounts are created as active with the role from the file (USER when blank); imported accounts must change their password on first login.** When there are errors, the **Rows with errors** table lists each one with row, column and message; when every row passes, the dialog says **All X rows passed the preview and can be imported.** A file that is not `.xlsx`, is empty or exceeds 10 MB is rejected immediately with **Only .xlsx files can be selected**, **The file is empty** or **The file exceeds 10 MB**, and no preview runs. After fixing the file, choose it again with **Replace file**, or check the same file again with **Preview again**.
 3. Confirm import: once the preview passes, the dialog states **Creates X active accounts. Each account must change its password on first login.** Click **Confirm import**. On success the page reports **Imported X account(s); imported accounts must change their password on first login.** and the dialog closes. While the preview has any error row or no row can be imported, **Confirm import** stays disabled (**Fix the error rows and preview again before importing.**). If new error rows appear at confirmation time (for example, a login name has been created meanwhile), no account is created, the dialog reports **The import file has errors in X row(s); no accounts were created** and **Fix the file and choose it again to preview.**, and lists the reasons in the **Rows with errors** table; fix the file and preview again before importing. Import only creates accounts and never changes existing ones.
 
-Clicking a row in the list shows the person's name, login name, department, organization, role, status, last login time and user groups in the right panel. Below that, **Askable subjects** lists the subjects the person can ask and where each grant comes from (**Personal grant**, **Group <group name>** or **Everyone**), or **No askable subjects yet** when there are none. With nobody selected, the panel shows **Select a person to view details**.
+Clicking a row in the list shows the person's name, login name, department, organization, role, status, last login time and user groups in the right panel. Below that, **Askable subjects** lists the subjects the person can ask and where each grant comes from (**Personal grant**, **Group `<group name>`** or **Everyone**), or **No askable subjects yet** when there are none. With nobody selected, the panel shows **Select a person to view details**.
 
 ## People & Permissions: User groups
 
@@ -81,17 +81,17 @@ Open **People & Permissions** in the sidebar and switch to the **User groups** t
 
 **Rename or edit the description**: select a group and click **Edit** at the top of the detail panel on the right. Change the **User group** name or **Description** and click **Save**. On success the page reports **User group saved**.
 
-**Delete a user group**: click **Delete** at the top of the detail panel. The confirmation is titled **Delete user group “<name>”?** and states **Its memberships and subject grants are removed together with the group.** Click **Delete** to confirm; on success the page reports **Deleted user group “<name>”.**
+**Delete a user group**: click **Delete** at the top of the detail panel. The confirmation is titled **Delete user group “`<name>`”?** and states **Its memberships and subject grants are removed together with the group.** Click **Delete** to confirm; on success the page reports **Deleted user group “`<name>`”.**
 
-**Add members**: select a non-built-in group and click **Add** beside the **Members (N)** heading to open **Add members to <name>**. The dialog lists only active accounts: type a name or login name in the search box, check one or more people (the footer shows **N selected**) and click **Add**. On success the page reports **Added N members**. Accounts that are already members do not appear in the list.
+**Add members**: select a non-built-in group and click **Add** beside the **Members (N)** heading to open **Add members to `<name>`**. The dialog lists only active accounts: type a name or login name in the search box, check one or more people (the footer shows **N selected**) and click **Add**. On success the page reports **Added N members**. Accounts that are already members do not appear in the list.
 
-**Remove a member**: click **Remove** beside a member. The confirmation is titled **Remove <name> from <group>?** and states **The member will no longer receive subject permissions from this group.** After confirming, the page reports **Removed <name> from the group**.
+**Remove a member**: click **Remove** beside a member. The confirmation is titled **Remove `<name>` from `<group>`?** and states **The member will no longer receive subject permissions from this group.** After confirming, the page reports **Removed `<name>` from the group**.
 
 **View askable subjects**: the **Askable subjects** section of the detail panel lists the subjects granted to the group, or **No askable subjects** when there are none.
 
-**Grant a subject to a group**: click **Grant** beside the **Askable subjects** heading to open **Grant subjects to <name>**. Choose the subject from the **Subject** list (already-granted subjects are not offered; when everything is granted the dialog says **This group already has every subject granted**) and click **Grant**. On success the page reports **Granted subject “<name>”**. Members of the group can then use the subject when asking data.
+**Grant a subject to a group**: click **Grant** beside the **Askable subjects** heading to open **Grant subjects to `<name>`**. Choose the subject from the **Subject** list (already-granted subjects are not offered; when everything is granted the dialog says **This group already has every subject granted**) and click **Grant**. On success the page reports **Granted subject “`<name>`”**. Members of the group can then use the subject when asking data.
 
-**Revoke a subject grant**: click **Revoke** beside a subject. The confirmation is titled **Revoke the subject “<name>” from <group>?** and states **Members who only get this subject through the group will be rejected on their next question.** After confirming, the page reports **Revoked subject “<name>”.**
+**Revoke a subject grant**: click **Revoke** beside a subject. The confirmation is titled **Revoke the subject “`<name>`” from `<group>`?** and states **Members who only get this subject through the group will be rejected on their next question.** After confirming, the page reports **Revoked subject “`<name>`”.**
 
 **The built-in Everyone group** contains every account. It cannot be renamed or have its description edited, cannot be deleted, and its members cannot be added or removed; its members section only says **Includes all N accounts; members cannot be added or removed.** It can still list askable subjects, grant subjects and revoke them, and a subject granted to Everyone applies to every account.
 
@@ -140,16 +140,16 @@ Typing a keyword filters both groups; clear the keyword to see all groups and **
 
 **Remove a member**: click **Remove** on a row. The confirmation is titled **Remove member?** and reads differently by object type:
 
-- User: **After removal, <name> can no longer ask this subject.**
-- Group: **After removal, members of the group “<name>” can no longer ask this subject; other grants are unchanged.**
+- User: **After removal, `<name>` can no longer ask this subject.**
+- Group: **After removal, members of the group “`<name>`” can no longer ask this subject; other grants are unchanged.**
 - All users: **After removal, users without a personal or group grant can no longer ask this subject.**
 
-Click **Remove** to confirm; on success the page reports **Removed <name>**. The removal takes effect on the next request.
+Click **Remove** to confirm; on success the page reports **Removed `<name>`**. The removal takes effect on the next request.
 
 **Check access**: search for and select a person in the **Person** list under **Check access** on the right. Before a person is selected the page shows **Select a person to see whether they can ask this subject and why.**; after selecting one it shows:
 
 - Result: **Can ask** or **Cannot ask**
-- Source: when the person can ask, every source that grants this subject (**Personal grant**, **Group <group name>** or **All users**); when the person cannot ask, **—**
+- Source: when the person can ask, every source that grants this subject (**Personal grant**, **Group `<group name>`** or **All users**); when the person cannot ask, **—**
 
 If no published MCP service references this subject yet, the top of the page shows **No published services yet** and **This subject is not part of any published MCP service yet, so employees cannot ask these data through a service.** In that case employees cannot ask through a service even after a grant; publish the service that references this subject first.
 
