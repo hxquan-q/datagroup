@@ -366,6 +366,31 @@ test("a user who must change the password is sent to the change-password page an
   assert.deepEqual(errors, []);
 });
 
+test("a signed-in user who does not need a password change opening the change-password page lands on the account page", async (t) => {
+  const { page, errors } = await context(t, { token: "account-token" });
+  await page.route("**/v1/**", (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname === "/v1/auth/me") {
+      return json(route, {
+        id: "u2",
+        name: "alice",
+        display_name: "Alice Chen",
+        role: "USER",
+        password_change_required: false,
+      });
+    }
+    if (url.pathname === "/v1/system/config") return json(route, {});
+    if (url.pathname === "/v1/auth/api-keys") return json(route, []);
+    return json(route, { data: [], total: 0, total_pages: 0 });
+  });
+
+  await page.goto(new URL("/change-password", origin).href, { waitUntil: "domcontentloaded" });
+  await page.waitForURL((url) => url.pathname === "/settings/account");
+  await page.getByRole("heading", { level: 2, name: en.account.info.title }).waitFor();
+  assert.equal(await page.getByText(en.account.changePage.description, { exact: true }).count(), 0);
+  assert.deepEqual(errors, []);
+});
+
 test("the account page shows the signed-in user and keeps the session after a password change", async (t) => {
   const { page, errors } = await context(t, { token: "account-token" });
   const passwordPayloads = [];

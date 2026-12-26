@@ -178,6 +178,28 @@ describe("route guard", () => {
     await expect(guard()(adminPage)).resolves.toBe("/change-password");
   });
 
+  it("sends a regular user who does not need a password change from the change-password page to the account page", async () => {
+    signIn();
+    mocks.apiMe.mockResolvedValue({
+      id: "u2",
+      name: "alice",
+      role: "USER",
+      password_change_required: false,
+    });
+    await expect(guard()(changePasswordPage)).resolves.toBe("/settings/account");
+  });
+
+  it("sends an administrator who does not need a password change from the change-password page to the account page", async () => {
+    signIn();
+    mocks.apiMe.mockResolvedValue({
+      id: "u1",
+      name: "root",
+      role: "ADMIN",
+      password_change_required: false,
+    });
+    await expect(guard()(changePasswordPage)).resolves.toBe("/settings/account");
+  });
+
   it("sends a user who must change the password from the login page to the change-password page", async () => {
     signIn();
     mocks.apiMe.mockResolvedValue({

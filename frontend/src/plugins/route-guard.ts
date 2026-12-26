@@ -5,6 +5,7 @@ import { useAuthStore } from "~/stores/auth";
 
 const publicPaths = ["/login"];
 const changePasswordPath = "/change-password";
+const accountPath = "/settings/account";
 
 type GuardTarget = Pick<RouteLocationNormalized, "path" | "fullPath" | "meta">;
 type GuardRouter = Pick<Router, "replace">;
@@ -28,6 +29,8 @@ function promptAccountRetry(router: GuardRouter, fullPath: string) {
  * admin route is judged, a user that has not been loaded yet (a page reload) is fetched first.
  * A failed user request cancels the navigation instead of treating the user as a regular one.
  * An account flagged for a required password change can only reach the change-password page.
+ * The change-password page serves only those accounts; other signed-in users go from it to
+ * their account settings.
  */
 export function createRouteGuard(router: GuardRouter) {
   return async (to: GuardTarget): Promise<boolean | string> => {
@@ -44,9 +47,9 @@ export function createRouteGuard(router: GuardRouter) {
         return false;
       }
     }
-    if (auth.user?.password_change_required && to.path !== changePasswordPath) {
-      return changePasswordPath;
-    }
+    const changeRequired = auth.user?.password_change_required === true;
+    if (changeRequired && to.path !== changePasswordPath) return changePasswordPath;
+    if (!changeRequired && to.path === changePasswordPath) return accountPath;
     if (to.meta.admin === true && !auth.isAdmin) return "/";
     return true;
   };
