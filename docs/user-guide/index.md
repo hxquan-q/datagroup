@@ -21,6 +21,7 @@ XIAOAI（小爱智能问数平台）把数据库发布为**语义增强、权限
 ## 下一步
 
 - 前往 [快速上手](/quickstart) 开启你的第一个 XIAOAI 服务
+- 了解 [账号与密码](/account) 的登录、改密、锁定与 API 密钥规则
 - 深入了解 [模板语法详解](/template-syntax)
 - 查阅 [常见问题](/faq)
 - 访问 <a :href="$frontmatter.repoUrl" target="_blank" rel="noopener noreferrer">GitHub 仓库</a> 了解源码、提交 Issue 或参与共建

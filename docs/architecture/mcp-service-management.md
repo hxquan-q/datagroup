@@ -62,7 +62,7 @@ com.dati.mcp/
 │   │   ├── ToolConfig.java              # sealed interface 配置体系
 │   │   ├── SqlPolicy.java               # SQL 权限策略（9 字段 + validate）
 │   │   ├── ToolParameter.java           # 工具参数描述（String/Number/Boolean/DateTime/Array）
-│   │   ├── ToolError.java               # 工具执行错误枚举（9 种 + TIMEOUT 预留，含 category）
+│   │   ├── ToolError.java               # 工具执行错误枚举（17 种 + TIMEOUT 预留，含 category）
 │   │   ├── McpPrebuiltToolConfig.java
 │   │   ├── McpCustomTool.java
 │   │   ├── McpPrompt.java               # Prompt 实体
@@ -310,7 +310,7 @@ com.dati.semantic.domain.model/
 | `UpdateTableInfoExecutor` / `UpdateColumnInfoExecutor` / `UpsertTermExecutor` | 元数据写执行器（见「元数据更新工具」小节） |
 | `SqlExecutorHelper` | package-private 工具类：`collect(Statement)` — JDBC `getMoreResults() / getResultSet() / getUpdateCount()` 循环，每条独立 try-catch 返回 `StatementResult` |
 | `ToolExecuteException` | `extends RuntimeException`（不继承 DatiException）。包含 `ToolError` 和格式化后的消息。在 `McpToolTestService` 中被 catch |
-| `ToolError` | 枚举，9 种错误 + TIMEOUT 预留（见 2.3 节） |
+| `ToolError` | 枚举，17 种错误 + TIMEOUT 预留（见 2.3 节） |
 
 **异常处理流程**：
 
@@ -355,7 +355,7 @@ Controller → HTTP 200 + ToolTestResponse JSON
 |---|---|
 | `McpEndpointController` | `POST /{code}/mcp` HTTP 适配层：路由、取 `Authorization` 头，经 `ClientAddressResolver` 解析客户端地址与连接对端地址，响应状态码映射，401 时加 `WWW-Authenticate: Bearer`。不含协议逻辑。该路径不经过全局 `AuthInterceptor` |
 | `McpEndpointService` | 端点编排：① 服务密钥认证（缺失 / 错误 / 未知 code → 401 + JSON-RPC error）② 服务状态语义（DRAFT → 404；DISABLED → 503 + JSON-RPC error）③ 来源 IP 白名单（→ 403 + JSON-RPC error）④ 传输层校验（Origin DNS-rebinding 防护 + `MCP-Protocol-Version`，initialize 豁免）⑤ 加载激活快照 ⑥ JSON-RPC 反序列化与分发委托，服务设了单次调用超时时把截止时间传给工具执行。无状态：不签发 `Mcp-Session-Id` |
-| `McpProtocolHandler` | JSON-RPC 方法分发：`initialize`（按快照内容声明 capabilities.tools/prompts）、`ping`、`tools/list`、`tools/call`、`prompts/list`、`prompts/get`；未知方法 → `METHOD_NOT_FOUND`。`tools/call` 与测试链路一致，参数经 `ToolParameterBinder` 绑定校验。`ToolExecuteException` → `isError=true` 的 `CallToolResult`（LLM 可自纠正）；其余异常 → `INTERNAL_ERROR` |
+| `McpProtocolHandler` | JSON-RPC 方法分发：`initialize`（按快照内容声明 capabilities.tools/prompts）、`ping`、`tools/list`、`tools/call`、`prompts/list`、`prompts/get`；未知方法 → `METHOD_NOT_FOUND`。`tools/call` 与测试链路一致，参数经 `ToolParameterBinder` 绑定校验。`ToolExecuteException` → `isError=true` 的 `CallToolResult`（LLM 可自纠正）；`PM001`（权限不足）单独映射：`tools/call` 返回 `ToolError.PERMISSION_DENIED` 的 `isError=true` 结果，其它方法返回 JSON-RPC `-32600` 并在 `data` 带 `datagroup/errorCode`；其余异常 → `INTERNAL_ERROR` |
 | `ToolDefinitionConverter` | 快照 tool drafts → `McpSchema.Tool`。确定性顺序：预置固定顺序 → 自定义按名称排序。与预置/先前自定义重名的自定义工具跳过（WARN 日志）。预置 inputSchema 由 `McpParameterSchemaGenerator` 从参数 record 生成，定义含 `title` 与 `annotations`（枚举 `annotationsJson` 解析，`ToolAnnotations` builder）；PARAMETERIZED_SQL 从 `ToolParameter` 列表生成（类型映射 String/DateTime→string、Number→number、Boolean→boolean、Array→array；required 列表；default 值） |
 | `PromptDefinitionConverter` | 快照 prompt drafts → `McpSchema.Prompt`（name/description/arguments）；`prompts/get` 复用 `TextRenderer` 渲染（模板引擎），必填参数缺失 → `INVALID_PARAMS` |
 | `ToolResultConverter` | `ToolTestData` → `CallToolResult`（`textContent` + `structuredContent` JSON，`isError=false`）；`ToolExecuteException` → `isError=true` |
@@ -391,7 +391,7 @@ Controller → HTTP 200 + ToolTestResponse JSON
   - 模板引用 `{{_user.*}}` 的自定义 SQL 工具（`McpProtocolHandler`，在缓存和执行之前）、SQL 模板指标（`QueryMetricExecutor`）和提示词（`PromptDefinitionConverter`，以 JSON-RPC 错误 `-32600` 返回，`data` 带错误码）：执行前拒绝，消息写明名称。`{{_now}}`、`{{_date}}` 不受影响。
 
   没有用户也没有标记的系统上下文保持原行为。
-- **审计**：`McpAuditTrail` 对无用户的调用记录主体 `SERVICE_KEY`，主体 ID 为服务 ID；调用日志的 `caller_id`、`caller_name` 为空。审计事件同时记录 `client_ip`（解析后的客户端地址）和 `peer_ip`（连接对端地址），取自 `RequestContext.clientCall()`；`AuthInterceptor` 登录成功后为普通请求写入同一上下文。
+- **审计**：`McpAuditTrail` 按调用身份记录主体：带服务密钥标记的调用记 `SERVICE_KEY`，主体 ID 为服务 ID；没有用户也没有该标记的调用记 `UNAUTHENTICATED`，主体 ID 为空；网页令牌调用记 `USER_JWT`（用户 ID）；`sk_` 密钥调用记 `API_KEY`（密钥 ID）。调用日志的 `caller_id`、`caller_name` 在服务密钥调用时为空。审计事件同时记录 `client_ip`（解析后的客户端地址）和 `peer_ip`（连接对端地址），取自 `RequestContext.clientCall()`；`AuthInterceptor` 登录成功后为普通请求写入同一上下文。
 
 #### 用量统计与调用日志（Usage Statistics & Collector）
 
@@ -417,16 +417,26 @@ Controller → HTTP 200 + ToolTestResponse JSON
 |--------|----------|------|------|
 | `TOOL_NOT_FOUND` | `PARAM_ERROR` | 工具不存在 | `ToolResolver` |
 | `TOOL_DISABLED` | `PARAM_ERROR` | 工具已禁用 | `ToolResolver` |
-| `PARAM_MISSING` | `PARAM_ERROR` | 缺少必填参数 | 各 Executor |
+| `PARAM_MISSING` | `PARAM_ERROR` | 缺少必填参数 | 各 Executor / `ToolParameterBinder` |
 | `PARAM_INVALID` | `PARAM_ERROR` | 参数不合法（binder 反序列化/校验失败） | `ToolParameterBinder` |
-| `DATA_SOURCE_NOT_FOUND` | `PARAM_ERROR` | 数据源不存在 | 各 Executor |
 | `ENTITY_NOT_FOUND` | `PARAM_ERROR` | 表/列/术语不存在 | 元数据写 Executor（经 `MetadataEntityResolver`） |
-| `SCOPE_VIOLATION` | `SCOPE_ERROR` | 数据源/表不在服务范围 | `ScopeValidator` |
+| `DATA_SOURCE_NOT_FOUND` | `PARAM_ERROR` | 数据源不存在 | 各 Executor |
+| `DATA_SOURCE_UNAVAILABLE` | `DATA_SOURCE_UNAVAILABLE` | 数据源不可用（连接、认证或网络失败） | SQL Executors 等 |
+| `SCOPE_VIOLATION` | `SCOPE_ERROR` | 数据源/表不在服务范围 | `ScopeValidator`、`GetTableInfoExecutor`、`SearchObjectsExecutor` |
 | `SQL_POLICY_VIOLATION` | `PERMISSION_DENIED` | SQL 操作被策略禁止 | `SqlPolicy` |
+| `ROW_PERMISSION_DENIED` | `PERMISSION_DENIED` | 行级权限不允许（权限维度没有允许值） | `RowPolicyEnforcer` |
+| `ROW_POLICY_WRITE_UNSUPPORTED` | `PERMISSION_DENIED` | 写行级受保护表被拒绝 | `RowPolicyEnforcer` |
+| `ROW_POLICY_ENFORCEMENT_FAILED` | `PERMISSION_DENIED` | 行级规则无法应用 | `RowPolicyEnforcer` |
+| `USER_IDENTITY_REQUIRED` | `PERMISSION_DENIED` | 服务密钥调用访问了按用户限制的数据或模板 | 指标、行策略、模板与提示词执行链路 |
+| `PERMISSION_DENIED` | `PERMISSION_DENIED` | 协议层权限不足（如既非服务密钥又没有用户身份） | `McpProtocolHandler` |
 | `SQL_EXECUTION_ERROR` | `SQL_ERROR` | SQL 执行失败 | SQL Executors |
+| `TIME_ZONE_UNAVAILABLE` | `TIME_ZONE_UNAVAILABLE` | MySQL 无法解析指标时区 | 指标时间粒度解析 |
+| `SCAN_LIMIT_EXCEEDED` | `SQL_ERROR` | 扫描行数超过上限 | SQL Executors |
 | （预留）`TIMEOUT` | `TIMEOUT` | 执行超时 | 待超时检测功能 |
 
 `ToolError.category` 直接映射到前端 `ToolTestError.error_category`，用于差异化 UI 处理（高亮表单字段 / 提示调整 Scope / 展示 SQL 错误等）。
+
+协议层的权限不足（`ErrorCode.PERMISSION_DENIED` / `PM001`）单独映射，不落入 `INTERNAL_ERROR`：`tools/call` 返回工具错误 `PERMISSION_DENIED`（`isError=true`，固定文本 `No permission to access this resource`，`_meta` 含 `datagroup/errorCode=PERMISSION_DENIED`）；其它方法返回 JSON-RPC `-32600`，`message` 为固定文案，`data` 为 `{"datagroup/errorCode":"PERMISSION_DENIED"}`。提示词模板引用 `{{_user.*}}` 等工具错误也以 `-32600` 加 `data.datagroup/errorCode` 返回。客户端判定权限错误时以 `data.datagroup/errorCode` 为准；两种错误都不回显异常原文。
 
 #### SQL 安全分析（SqlAnalyzer）
 
@@ -915,7 +925,7 @@ StatementResult.writeFailure(errorMessage)           // WRITE 失败
 
 - **Endpoint 是薄适配层**：HTTP 关注点（路由/状态码/头）在 `McpEndpointController`，协议逻辑在 `McpEndpointService` + `McpProtocolHandler`，工具执行复用草稿区同一套 `ToolExecutor` 体系（调试与线上调用同链路）
 - **无状态、无 session**：每个请求独立处理，不签发 `Mcp-Session-Id`（2025-11-25 规范允许）；Streamable HTTP 的 GET/SSE 流式传输留待后续
-- **协议错误与工具错误分离**：JSON-RPC 层错误（未知方法/未知工具/参数缺失）走 `JSONRPCError`；工具执行失败（`ToolExecuteException`）转为 `CallToolResult(isError=true)`，LLM 可读取错误信息自纠正
+- **协议错误与工具错误分离**：JSON-RPC 层错误（未知方法/未知工具/参数缺失）走 `JSONRPCError`；工具执行失败（`ToolExecuteException`）转为 `CallToolResult(isError=true)`，LLM 可读取错误信息自纠正；协议层权限不足（`PM001`）在 `tools/call` 上也走工具错误 `PERMISSION_DENIED`，其它方法走 `-32600` 并在 `data` 带 `datagroup/errorCode`
 - **tools/list 确定性输出**：预置固定顺序（SEARCH_METADATA → GET_TABLE_INFO → LIST_TABLES → EXECUTE_SQL → UPDATE_TABLE_INFO → UPDATE_COLUMN_INFO → UPSERT_TERM → PARAMETERIZED_SQL）+ 自定义按名称排序，便于 Client 端 diff；与预置/先前自定义重名的自定义工具静默跳过（防输入误导）
 
 #### 高性能无锁微批用量收集器（McpUsageCollector）
@@ -986,7 +996,7 @@ src/
 ├── utils/
 │   └── stripEmpty.ts               # 去除空值字段（null/undefined/""/[]），写工具提交前使用
 └── pages/mcp-services/
-    ├── [id].vue                    # 详情页外壳：持有 service + diff，顶部两级页签：组（概览 / 接入 / 服务配置 / 发布与运行），当前组的页面显示在同一行右侧；接入（连接客户端 / 服务密钥 / 访问控制，后两项仅编辑权限可见）；服务配置（基本信息 / 数据范围 / Tools / Prompts）；发布与运行（验证调试 / 发布与版本 / 运行观测 / 问答记录 / 调用审计，调用审计仅管理员或创建者可见），右上角只有停用/启用
+    ├── [id].vue                    # 详情页外壳：持有 service + diff，顶部两级页签：组（概览 / 接入 / 服务配置 / 发布与运行），当前组的页面显示在同一行右侧；接入（连接客户端 / 服务密钥 / 访问控制，后两项仅管理员可见）；服务配置（基本信息 / 数据范围 / Tools / Prompts）；发布与运行（验证调试 / 发布与版本 / 运行观测 / 问答记录 / 调用审计，调用审计仅管理员可见），右上角只有停用/启用
     └── [id]/                       # 分区子路由：basic / scope / tools / prompts、playground、version、stats、audit；概览在 [id].vue 内渲染
 ```
 
@@ -1146,9 +1156,9 @@ UsageStatsTab（用量统计与调用明细）
 | US-07 | 调试 Tool 调用 | ✅ 已实现 | 工具测试弹窗、8 种 Executor、scope 校验、异常处理、前端结果渲染（参数表单/结果组件拆分为 tool-test 子组件） |
 | US-08 | 发布与版本管理 | ✅ 已实现 | 草稿-快照隔离、发布/发布变更、停用/启用、版本历史与回滚、草稿 vs 线上 diff。**MCP Endpoint 已实现**（JSON-RPC over HTTP，见 2.2 协议层），US-08 遗留任务 #2/#3/#4 已落地；遗留：Streamable HTTP 的 GET/SSE 流式传输与 session 管理 |
 | US-09 | 查看服务用量与调用日志 | ✅ 已实现 | 提供无锁内存微批收集器、15 天日度统计与调用日志明细，详情页提供「用量统计」Tab 集中展示 KPI 指标、趋势分析、工具分布与日志明细分页表格，支持多维过滤与凌晨自动清理过期数据 |
-| US-10 | 删除 MCP 服务 | ✅ 已实现 | 事务级联删除（快照/数据范围/预置工具/自定义工具/Prompt），已发布服务可直接删除；前端与全站删除操作一致（`ElMessageBox.confirm` 简单确认）。**遗留**：「仅管理员可删除」待角色体系统一实现 |
+| US-10 | 删除 MCP 服务 | ✅ 已实现 | 事务级联删除（快照/数据范围/预置工具/自定义工具/Prompt），已发布服务可直接删除；前端与全站删除操作一致（`ElMessageBox.confirm` 简单确认）。仅管理员可调用 |
 
-> **说明**：详情页顶部两级页签：组（概览 / 接入 / 服务配置 / 发布与运行），当前组的页面显示在同一行右侧；接入（连接客户端 / 服务密钥 / 访问控制，后两项仅编辑权限可见）；服务配置（基本信息 / 数据范围 / Tools / Prompts）；发布与运行（验证调试 / 发布与版本 / 运行观测 / 问答记录 / 调用审计，调用审计仅管理员或创建者可见）；窄屏收进抽屉并按上述分组展示。发布与回滚在「发布与版本」分区，停用/启用位于详情页右上角，删除仅在列表页行尾。
+> **说明**：详情页顶部两级页签：组（概览 / 接入 / 服务配置 / 发布与运行），当前组的页面显示在同一行右侧；接入（连接客户端 / 服务密钥 / 访问控制，后两项仅管理员可见）；服务配置（基本信息 / 数据范围 / Tools / Prompts）；发布与运行（验证调试 / 发布与版本 / 运行观测 / 问答记录 / 调用审计，调用审计仅管理员可见）；窄屏收进抽屉并按上述分组展示。发布与回滚在「发布与版本」分区，停用/启用位于详情页右上角，删除仅在列表页行尾。
 
 ---
 

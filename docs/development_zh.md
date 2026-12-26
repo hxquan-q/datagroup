@@ -50,7 +50,7 @@
 `dev` profile 提供：
 - **PostgreSQL 元数据库**：默认连接 `jdbc:postgresql://127.0.0.1:5432/dati`，用户名为 `dati`，无默认密码。启动时 Flyway 执行迁移，Hibernate 验证表结构。自动化测试使用内存 H2。
 - **接口文档（Swagger）**：默认开启，访问地址 `http://localhost:8085/swagger-ui.html`。
-- **安全与管理员**：未设置 `JWT_SECRET` 时，`application-dev.yaml` 为每个进程生成随机 `JWT_SECRET`，因此本地 token 重启后失效；需要跨重启保留登录时自行设置 `JWT_SECRET`。`prod` 等其他 profile 启动时必须提供 `JWT_SECRET`。所有 profile 都拒绝本仓库历史上公开过的示例密钥。管理员标识 `ADMIN_USERS` 默认为 `admin`。
+- **安全与管理员**：未设置 `JWT_SECRET` 时，`application-dev.yaml` 为每个进程生成随机 `JWT_SECRET`，因此本地 token 重启后失效；需要跨重启保留登录时自行设置 `JWT_SECRET`。`prod` 等其他 profile 启动时必须提供 `JWT_SECRET`。所有 profile 都拒绝本仓库历史上公开过的示例密钥。`ADMIN_USERS`（默认 `admin`）只用于空库首次启动创建首个管理员，或库里已有账号但没有管理员时提升其中的账号一次；库内已有管理员后以数据库中的角色为准。
 - **凭据加密密钥**：数据源密码和 MCP 服务密钥使用由 `DATI_ENCRYPTION_KEY` 派生的密钥加密；未设置该变量时读取 `DATI_ENCRYPTION_KEY_FILE` 指向的文件（首次使用时自动生成）。`mvn -pl app spring-boot:run` 把 `DATI_ENCRYPTION_KEY_FILE` 设为 `${project.basedir}/db/.encryption-key`，即 `backend/app/db/.encryption-key`。IDE 启动需要设置这两个变量之一，并同时设置 `SPRING_PROFILES_ACTIVE=dev`。应用在 Flyway 迁移之前会先解密已有密文，密钥不匹配时拒绝启动。
 - **MCP 端点**：`dati.mcp.endpoint-base-url` 自动推导为 `http://localhost:8085`。
 
@@ -162,6 +162,6 @@ mvn -pl backend/app -am -Dtest=McpMetricInputRecoveryTest -Dsurefire.failIfNoSpe
 
 1. **首次管理员初始化规则**
    - Docker Compose / 生产环境（`prod` profile）请在 `.env` 中配置 `ADMIN_PASSWORD`，首次启动时会自动初始化 `admin` 超级管理员账号。
-   - 本地 `dev` 环境需要配置 `ADMIN_PASSWORD`（以及可选的 `ADMIN_USERS`）才会初始化首个管理员；平台没有自助注册接口。
+   - 本地 `dev` 环境需要配置 `ADMIN_PASSWORD`（以及可选的 `ADMIN_USERS`）才会在空库上初始化首个管理员；平台不提供自行创建账号的入口，账号由管理员在「人员与权限」中新建或通过 Excel 导入。
 2. **JSON 命名风格**
    - 后端 Dev 环境全局启用 `SNAKE_CASE` 蛇形命名策略。新增 Controller / DTO 时请保持字段为驼峰（代码），前后端交互自动转为蛇形下划线。

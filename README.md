@@ -17,7 +17,7 @@ This repository is an independent downstream derivative of the open-source [DatI
   - **Floating Platform Assistant**: Draggable floating assistant for platform configuration—inspecting data sources, table schemas, foreign keys, and relations, importing data dictionaries, and drafting governed CRUD proposals for subjects, terms, relations, columns, and model providers/models (every write requires explicit UI confirmation).
   - **Provider → Multi-Model Management**: Unified OpenAI-compatible provider catalog with connection testing, model discovery, default model selection, reasoning effort levels, and separate behavior settings for Experience Chat vs. Platform Assistant.
 - **Multi-Database Connectivity**: Connects to PostgreSQL, MySQL, MariaDB, ClickHouse, Doris, and H2 with centralized encrypted credential storage and SQL AST safety checks (JSqlParser).
-- **Enterprise Access Control**: Pluggable JWT and API Key authentication, 3-tier authorization (Admin → Owner → ACL), silent list filtering, data scope isolation, and network access self-check settings.
+- **Enterprise Access Control**: Pluggable JWT and API Key authentication, role-based access (administrator and regular user), subject-level askable grants for users, user groups and all users, silent list filtering, data scope isolation, and network access self-check settings.
 
 ---
 

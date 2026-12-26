@@ -114,13 +114,13 @@ DatI 已有两层访问控制：
 ### 2.1 V1 目标
 
 - 全局管理员定义用户属性（标量：字符串 / 数字 / 布尔），并给用户维护属性值。
-- 数据源 EDIT 用户为已导入表配置一条行策略（全局生效）。
+- 管理员为已导入表配置一条行策略（全局生效）。
 - `execute_sql` 与参数化 SQL 的 SELECT 自动注入谓词；JOIN / 子查询 / CTE / UNION / 别名均覆盖。
 - 受保护表在 MCP 通道只读；任何非 SELECT 引用受保护表直接拒绝。
 - 受保护表的样例值在 MCP 元数据工具和控制台列值页按规则隐藏。
 - 提供策略列表（含未纳管策略）、编辑、启停、删除、渲染预览。
 - 属性定义/值变更、策略变更入库审计。
-- 管理员可绕过读过滤；owner 不绕过。
+- 管理员可绕过读过滤；普通用户一律受行过滤约束，资源创建者没有额外权限。
 - 元数据样例值对管理员同样隐藏（MCP 通道无管理员例外）；控制台按数据源 ACL 判定。
 
 ### 2.2 非目标
@@ -459,9 +459,9 @@ status = 'published' AND created_at >= _date
 
 | 操作 | 权限 |
 |---|---|
-| 查看策略列表 | 数据源 `VIEW` |
-| 创建 / 更新 / 删除 / 预览 | 数据源 `EDIT` |
-| 管理员 | 全部 |
+| 查看、创建、更新、删除、启停、预览策略 | 管理员 |
+
+数据源相关操作（包括行级策略）只对管理员开放；普通用户不能读写行级策略。
 
 ### 6.7 预览
 
@@ -518,12 +518,11 @@ ToolExecutor
 ### 7.2 Principal 解析
 
 - 从 `RequestContext.getUser()` 取身份；无用户的系统上下文按匿名的 NULL 处理。
-- 管理员：`PermissionService.isAdmin(user.getName())`。
+- 管理员：`PermissionService.isAdmin(user)`（`users.role == ADMIN`）。
 - 属性值：按 `user_id` 批量读取 `user_attribute_value` + `user_attribute_def`。
 - 系统变量：复用 `SystemVariableResolver`（`_now` / `_date`）。
 - 用户 API Key 只能调用 `/v1/**`，认证后映射到用户，属性按该用户解析。
 - 发布的 MCP 端点只接受服务密钥，服务密钥不代表任何用户（`RequestContext` 带服务密钥调用标记）。查询涉及的受保护表中，只要有一张的策略条件引用 `_attr.*` 或 `_user.*`，就报 `USER_IDENTITY_REQUIRED` 并写明表名，不执行；条件不依赖身份的策略照常注入。
-- Guest 用户不在 `users` 表，属性值视为未设置，按 NULL 处理。
 - 每次工具执行解析一次，查询里多张表复用同一份 principal。
 
 ### 7.3 SQL 改写
@@ -669,13 +668,13 @@ WHERE o.status = 'paid'
 | `search_metadata` | 受保护表的 `sample_values` 置空；表/列描述仍可见 |
 | `get_table_info` | 受保护表的 `sample_values` 置空 |
 | `list_tables` | 不涉及行数据，不处理 |
-| 控制台列值页 `getValues` | 受保护表仅数据源 `EDIT` 用户或管理员可见；其他用户返回空页 |
+| 控制台列值页 `getValues` | 受保护表仅管理员可见；普通用户即使表属于可问主题也返回空页 |
 | 语义索引 | 索引仍保留样例值；只在响应层过滤 |
 
 ### 7.6 管理员绕过
 
-- 仅 `auth.admin-users` 配置的全局管理员。
-- 资源 owner 不绕过行过滤。
+- 角色为 `ADMIN` 的账号（`users.role`）。
+- 资源创建者没有额外权限，不绕过行过滤。
 - 管理员绕过只影响读过滤，不影响写拒绝。
 - 绕过记录在运行时日志；不入库审计（V1）。
 
@@ -763,18 +762,16 @@ public interface SqlRewriteEngine {
 
 ### 8.1 权限
 
-运行 `permissionService.requireAdmin()` 判定全局管理员（`auth.admin-users`）。
+运行 `permissionService.requireAdmin()` 判定管理员（`users.role = ADMIN`）。
 
 | 操作 | 权限 |
 |---|---|
-| 属性定义 CRUD | 全局管理员 |
-| 用户属性值读写 | 全局管理员 |
-| 用户列表（属性页） | 全局管理员 |
-| 策略列表 | 数据源 `VIEW` |
-| 策略创建 / 更新 / 删除 / 预览 | 数据源 `EDIT` |
-| 管理员 | 全部 |
+| 属性定义 CRUD | 管理员 |
+| 用户属性值读写 | 管理员 |
+| 账号列表 | 管理员 |
+| 策略列表、创建、更新、删除、启停、预览 | 管理员 |
 
-新增 `PermissionService.requireAdmin()`，基于 `auth.admin-users`。
+`PermissionService.requireAdmin()` 按数据库中的角色判定；`ADMIN_USERS` 只在库内没有管理员时用于创建或提升管理员。
 
 ### 8.2 审计
 
@@ -825,7 +822,7 @@ public interface SqlRewriteEngine {
 
 | 方法 | 路径 | 权限 | 说明 |
 |---|---|---|---|
-| GET | `/v1/users` | 管理员 | 分页用户列表（属性页用），支持 `keyword` / `missing_attribute` |
+| GET | `/v1/users` | 管理员 | 分页账号列表，支持 `keyword` / `role` / `status` / `group_id` / `org` / `dept`；返回账号字段（`id`、`name`、`display_name`、`role`、`status`、`locked_until`、`last_login_at`、`org`、`dept`、`groups`） |
 | GET | `/v1/users/{userId}/attributes` | 管理员 | 全部定义 + 当前值 |
 | PUT | `/v1/users/{userId}/attributes` | 管理员 | 批量设置值；空值清除 |
 
@@ -847,11 +844,11 @@ public interface SqlRewriteEngine {
 
 | 方法 | 路径 | 权限 | 说明 |
 |---|---|---|---|
-| GET | `/v1/data-sources/{dsId}/row-policies` | DS VIEW | 全部策略，含未纳管 |
-| PUT | `/v1/data-sources/{dsId}/row-policies` | DS EDIT | 按表 upsert（目标必须是已导入表） |
-| PATCH | `/v1/data-sources/{dsId}/row-policies/{policyId}` | DS EDIT | 启停（正常 / 未纳管策略都可用） |
-| DELETE | `/v1/data-sources/{dsId}/row-policies/{policyId}` | DS EDIT | 删除（校验策略属于该数据源） |
-| POST | `/v1/data-sources/{dsId}/row-policies/preview` | DS EDIT | 渲染预览，不查数据 |
+| GET | `/v1/data-sources/{dsId}/row-policies` | 管理员 | 全部策略，含未纳管 |
+| PUT | `/v1/data-sources/{dsId}/row-policies` | 管理员 | 按表 upsert（目标必须是已导入表） |
+| PATCH | `/v1/data-sources/{dsId}/row-policies/{policyId}` | 管理员 | 启停（正常 / 未纳管策略都可用） |
+| DELETE | `/v1/data-sources/{dsId}/row-policies/{policyId}` | 管理员 | 删除（校验策略属于该数据源） |
+| POST | `/v1/data-sources/{dsId}/row-policies/preview` | 管理员 | 渲染预览，不查数据 |
 
 列表响应（V1 直接返回数组）：
 

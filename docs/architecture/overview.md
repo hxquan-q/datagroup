@@ -18,7 +18,7 @@ This directory contains architecture documentation for XIAOAI modules, maintaine
 | Module | Document | Responsibilities |
 |---|---|---|
 | Authentication (`auth`) | [authentication.md](authentication.md) | Pluggable authentication (JWT / API Key), login, and request interception |
-| Authorization (`permission`) | [permission.md](permission.md) | 3-tier permission evaluation (Admin → Owner → ACL), silent list filtering |
+| Authorization (`permission`) | [permission.md](permission.md) | Administrator-only management, subject askable grants (users, groups, all users), silent list filtering |
 | Data Source (`datasource`) | [datasource.md](datasource.md) | Database connectivity, metadata probing, table/column management, column sample extraction & search |
 | Semantic Management (`semantic`) | [semantic.md](semantic.md) | Business subjects, terms, metrics, relations, dbt import, validation, and Elasticsearch semantic search |
 | AI Assistant (`semantic.assistant`) | [assistant.md](assistant.md) | Dual-mode Experience Chat & Platform Assistant, Provider → Multi-Model catalog, and governed write proposals |

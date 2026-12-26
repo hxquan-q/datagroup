@@ -65,7 +65,7 @@ docker compose up -d --build
 
 ### 3. Verification & Initial Setup
 - **Health Check**: Visit `http://<host>:8085/actuator/health`. A response of `{"status":"UP"}` indicates both application and search engine are healthy.
-- **Admin Sign-in**: Open `http://<host>:8085` in your browser. On a fresh database the bootstrap automatically creates the first administrator: username `admin` (the first entry of `ADMIN_USERS` in `.env`), password from `ADMIN_PASSWORD`. Sign in with those credentials; no self-registration exists.
+- **Admin Sign-in**: Open `http://<host>:8085` in your browser. On a fresh database the bootstrap automatically creates the first administrator: username `admin` (the first entry of `ADMIN_USERS` in `.env`), password from `ADMIN_PASSWORD`. `ADMIN_USERS` also promotes existing accounts once when the database has accounts but no administrator; after an administrator exists, roles are managed under People & Permissions and the setting has no effect. Sign in with those credentials; accounts are created by an administrator or imported from Excel.
 
 ---
 
@@ -91,7 +91,7 @@ docker compose up -d --build
      Flyway migrates the metadata schema on startup; Hibernate validates it. When using cloud RDS, whitelist the host outbound IP. To skip the bundled PostgreSQL service, use the startup commands under **Optional embedded H2** below.
 
 3. **Public Access Control**
-   - Only sign-in is possible: no self-registration or guest access exists. The initial administrator uses `ADMIN_PASSWORD`; change it if the deployment is reachable beyond your trusted network.
+   - Only sign-in is possible: accounts cannot be created from the sign-in page and anonymous access is not available. Accounts are created by an administrator or imported from Excel. The initial administrator uses `ADMIN_PASSWORD`; change it if the deployment is reachable beyond your trusted network.
 
 4. **Reverse Proxy and MCP Endpoints**
    - The MCP source-address allowlist matches the resolved client address. The application honors `X-Forwarded-For` only when the direct connection peer is listed in `DATI_TRUSTED_PROXIES` (comma-separated IPs or CIDRs, empty by default), then takes the first address from the right that is not a listed proxy; connections from anywhere else use the peer address and ignore forwarded headers.

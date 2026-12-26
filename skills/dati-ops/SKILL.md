@@ -23,6 +23,7 @@ description: Use when performing configuration or operations on the XIAOAI platf
 
 - **推荐方式**：在环境变量中设置 `export XIAOAI_BASE_URL=...` 与 `export XIAOAI_API_KEY=...`，Agent 执行时直接引用环境变量（如 `curl -H "Authorization: Bearer $XIAOAI_API_KEY" $XIAOAI_BASE_URL/v1/...`）。
 - **兜底交互**：若环境变量未设置且当前对话上下文未提供，**必须先主动询问用户**获取，禁止自行臆测。认证失败表现为 401。
+- **权限**：平台配置接口（数据源、主题、MCP 服务、人员与权限）只对管理员开放，凭据所属账号须为管理员（`role=ADMIN`）；普通用户调用管理接口返回 403 `PM001`。普通用户只能查看被授予「可问数」的主题。
 
 ## 接口事实来源
 
@@ -92,7 +93,7 @@ openapi.json 是自动生成物,可能滞后于代码;与后端实际行为不�
 
 ### 不覆盖
 
-注册/登录(`/v1/auth/register|login`)、API Keys(`/v1/auth/api-keys`)、ACL 授权(`/v1/acls/*`)、用户搜索(`/v1/users/search`)、系统配置(`/v1/system/config`)、MCP 端点调用(`/{code}/mcp`)。
+登录(`/v1/auth/login`)、人员与权限（账号、用户组、主题授权 `/v1/acls/*`、登录日志、变更记录）、API Keys(`/v1/auth/api-keys`)、系统配置(`/v1/system/config`)、MCP 端点调用(`/{code}/mcp`)。
 
 ## 端到端工作流
 

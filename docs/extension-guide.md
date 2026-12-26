@@ -21,7 +21,7 @@ XIAOAI 采用 **微核心 + 插件化（Microkernel & Plugins）** 架构：
 
 | 模块目录 | 构件坐标 (ArtifactId) | 职责 | 关键依赖 |
 |---|---|---|---|
-| `backend/ext/auth-local` | `com.dati:dati-auth-local` | 本地账号密码注册与登录、JWT 签发校验 | `jjwt`, `spring-security-crypto` |
+| `backend/ext/auth-local` | `com.dati:dati-auth-local` | 本地账号密码登录、账号管理、锁定与登录日志、JWT 签发校验 | `jjwt`, `spring-security-crypto` |
 | `backend/ext/auth-apikey` | `com.dati:dati-auth-apikey` | 程序化 M2M API Key (`sk_...`) 拦截鉴权与管理 | 仅依赖 `dati-core` |
 
 ---

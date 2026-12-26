@@ -18,7 +18,7 @@
 | 模块 | 文档 | 职责 |
 |---|---|---|
 | 认证（`auth`） | [authentication.md](authentication.md) | 可插拔认证（JWT / API Key）、登录与请求拦截 |
-| 授权（`permission`） | [permission.md](permission.md) | 三层权限判定（管理员 → 创建者 → ACL）、列表静默过滤 |
+| 授权（`permission`） | [permission.md](permission.md) | 管理操作仅管理员、主题可问数授权（用户 / 用户组 / 全员）、列表静默过滤 |
 | 数据源（`datasource`） | [datasource.md](datasource.md) | 数据源连接、元数据探查、表/列管理、列值抽取与检索 |
 | 语义管理（`semantic`） | [semantic.md](semantic.md) | 主题（Subject）、术语（Term）、指标、表关系、dbt 导入、发布校验与 ES 语义检索 |
 | AI 助手（`semantic.assistant`） | [assistant.md](assistant.md) | 体验对话与平台助手双模式架构、供应商→多模型目录、受控写操作提案机制 |

@@ -1,203 +1,227 @@
 # 授权架构（Permission Architecture）
 
-本文档概述 XIAOAI 授权（Authorization）体系的设计理念、核心模型、判定链路与扩展机制。与 [authentication.md](authentication.md)（身份认证，解决"你是谁"）互补，本文解决"你能做什么"。
+本文档概述 XIAOAI 授权（Authorization）体系的设计理念、核心模型、判定链路与接口约定。与 [authentication.md](authentication.md)（身份认证，解决"你是谁"）互补，本文解决"你能做什么"。
 
 ## 设计理念
 
-- **身份与授权分离**：`auth` 模块管身份（用户、登录、组成员关系），`permission` 模块管授权（资源访问控制）。模块间只通过 service 层交互。
-- **三层判定**：全局管理员（按用户名）→ 资源创建者（owner，自动全权）→ ACL 精确授权，短路求值。
-- **级别制权限**：`VIEW < EDIT`，EDIT 隐含 VIEW，判定用覆盖（covers）而非精确匹配。
-- **全公开即隐式组**：`ALL_USERS` 被建模为"所有用户隐式属于的组"，组成员解析是唯一事实来源，SQL 层不感知该特殊主体。
-- **可插拔判定**：`PermissionChecker` SPI 隔离 ACL 实现，未来对接外部权限中心业务代码零改动。
+- **两种角色，按主题授权**：账号只有管理员（`ADMIN`）和普通用户（`USER`）。管理员可以配置平台和查看全部内容；普通用户只能看到并问数被授予「可问数」的业务主题。
+- **角色以数据库为准**：角色存在 `users.role`，每次请求由认证层重新查库组装 `User`，不缓存；降级或停用在下一次请求生效。`ADMIN_USERS` 只在库里没有管理员时用于创建或提升管理员，之后修改配置不影响角色。
+- **「可问数」就是 `SUBJECT` 的 `VIEW` 授权**：沿用现有 ACL 表与枚举，不新增权限值。`EDIT` 仍覆盖 `VIEW`（`Permission.covers`），其他环境里遗留的 `EDIT` 行自动等同可问数。
+- **创建者不带来权限**：资源创建者（`created_by`）不再拥有任何隐式权限，列表和详情不再按创建者放行。
+- **管理操作默认只对管理员开放**：`AuthInterceptor` 默认拒绝普通用户访问未标注 `@OpenToUsers` 的接口，新增接口漏标时默认关闭。普通用户可调用的接口清单见「普通用户可调用的接口」。
+- **列表静默过滤，详情与写操作强校验**：普通用户看不到无权主题时列表直接不返回；直接访问无权主题的详情、表字段或任何管理接口返回 403 `PM001`。
+- **用户组与「全员」**：授权主体可以是用户、用户组或内置的「全员」组（`ALL_USERS`）。组成员关系每次查询读取数据库，加入组、移出组、撤销授权均在下一次请求生效。
 
 ## 核心模型
 
 | 模型 | 取值 | 说明 |
 |------|------|------|
-| `ResourceType` | `DATA_SOURCE` / `SUBJECT` / `MCP_SERVICE` | 三类可授权资源 |
-| `PrincipalType` | `USER` / `GROUP` | 主体类型；GROUP 预留团队（V1 仅支持 `ALL_USERS`） |
-| `Permission` | `VIEW` / `EDIT` | 级别制：`covers(required)` 按 ordinal 判断，EDIT 覆盖 VIEW |
+| `UserRole` | `ADMIN` / `USER` | 账号角色，存 `users.role`，默认 `USER` |
+| `UserStatus` | `ACTIVE` / `DISABLED` | 账号状态；停用的账号在网页令牌与 `sk_` 密钥的每次请求都被拒绝，已有会话和密钥不主动清理，重新启用后未过期的凭证恢复可用 |
+| `ResourceType` | `DATA_SOURCE` / `SUBJECT` / `MCP_SERVICE` | 资源类型；第一期只对 `SUBJECT` 授权 |
+| `PrincipalType` | `USER` / `GROUP` | 授权主体；`GROUP` 的 `principal_id` 为用户组 UUID 或内置组 `ALL_USERS` |
+| `Permission` | `VIEW` / `EDIT` | 级别制：`covers(required)` 按 ordinal 判断，`EDIT` 覆盖 `VIEW`；授权接口固定写入 `VIEW` |
 | `ResourceAcl` | — | ACL 领域模型（继承 `BaseResource`） |
-| `PrincipalType.ALL_USERS` | `"ALL_USERS"` | 全公开组 id，**唯一来源在身份侧**（`UserGroupService.ALL_USERS`） |
+| `UserGroupService.ALL_USERS` | `"ALL_USERS"` | 内置全员组 id，不是 `user_group` 中的行，每个已认证用户隐式属于它 |
 
-**ACL 表（`resource_acl`）**：四元组唯一约束 `(resource_type, resource_id, principal_type, principal_id)`，保证同一主体对同一资源只有一条授权记录（重复授权即覆盖升级，天然幂等）。
+**ACL 表（`resource_acl`）**：四元组唯一约束 `(resource_type, resource_id, principal_type, principal_id)`，同一主体对同一主题只有一条授权记录；重复授权幂等覆盖，权限固定为 `VIEW`，同时刷新授权人和授权时间。
+
+**用户属性**：组织（`org`）和部门（`dept`）保存为预置的用户属性，账号接口的 `org` / `dept` 字段与用户属性页读写同一份数据；这两个属性定义不能删除。
 
 ## 核心组件
 
 | 组件 | 职责 | 位置 |
 |------|------|------|
-| `PermissionService` | 判定门面：admin → owner → checker 三层短路；提供 `requireCurrentUser` 及 `requireDataSource` / `requireSubject` / `requireMcpService` 语义化断言方法（支持 ID 与 PO 实体重载，避免二次查库） | `permission/domain/service/` |
+| `AuthInterceptor` | 认证、**默认仅管理员**的访问控制、须改密门禁与 `RequestContext` 写入；按 `@OpenToUsers` 放行普通用户接口 | `config/Interceptor/` |
+| `PermissionService` | 判定门面：管理员短路；主题可问数；MCP 服务按线上快照判断；`requireAdmin`、`requireDataSource`、`requireSubject`、`requireMcpService`、`requireTable` | `permission/domain/service/` |
 | `PermissionChecker` | 授权判定 SPI：`can(userId, resourceType, resourceId, permission)` | `permission/domain/service/` |
-| `AclPermissionChecker` | 默认实现：用户个体行 → 用户所在组行，anyMatch(covers) | `permission/domain/service/` |
-| `AclService` | 授权管理：grant / revoke / list，写入前校验当前用户 EDIT | `permission/domain/service/` |
-| `UserGroupService` | 组成员解析（身份侧）：`groupIdsOf(userId)` → `{ALL_USERS}`（V2 合并真实组） | `auth/domain/service/` |
-| `ResourceAclDAO` | ACL 持久化：派生查询（枚举参数） | `permission/repository/dao/` |
-| `AclController` | REST：`/v1/acls/{type}/{resourceId}[/...]` | `permission/server/controller/` |
+| `AclPermissionChecker` | 默认实现：用户个体行 → 用户所在组行（`ALL_USERS` 加真实用户组），`anyMatch(covers)` | `permission/domain/service/` |
+| `AclService` | 主题授权管理：grant / revoke / list / 按主体查询 / 按用户列可问主题；只接受 `SUBJECT`，均要求管理员 | `permission/domain/service/` |
+| `UserGroupService` | 组成员解析（身份侧）：`groupIdsOf(userId)` 返回 `{ALL_USERS}` 加该用户所在组，每次查库 | `auth/domain/service/` |
+| `UserGroupAdminService` | 用户组与成员的增删改查；内置「全员」组不能改名、删除或增减成员 | `auth/domain/service/` |
+| `UserAccountService` | 账号列表、新建、修改、停用启用、重置密码与本人改密 | `ext/auth-local/.../domain/service/` |
+| `ResourceAclDAO` | ACL 持久化 | `permission/repository/dao/` |
+| `AclController` | REST：`/v1/acls` | `permission/server/controller/` |
+| `UserGroupController` | REST：`/v1/user-groups` | `auth/server/controller/` |
 
 ## 权限判定链路
 
-### 写操作 / 详情校验（PermissionService）
+### 单条规则（PermissionService.can）
 
 ```
-requireCurrentUser(type, resourceId, permission, ownerId)
+can(principal, type, resourceId, permission)
     │
-    ▼
-┌─────────────────────────────┐
-│ 1. isAdmin(userName)？      │── 是 → 放行（auth.admin-users 配置）
-└─────────────────────────────┘
-    │ 否
-    ▼
-┌─────────────────────────────┐
-│ 2. ownerId == userId？      │── 是 → 放行（创建者自动全权）
-└─────────────────────────────┘
-    │ 否
-    ▼
-┌─────────────────────────────┐
-│ 3. checker.can(userId,...)  │── 是 → 放行；否 → 403 PM001
-└─────────────────────────────┘
+    ├─ 1. principal 是管理员 → true
+    │
+    ├─ 2. principal 为空 → false
+    │
+    └─ 3. 按资源类型：
+          SUBJECT     → permission == VIEW 且 checker.can(userId, SUBJECT, subjectId, VIEW)
+          MCP_SERVICE → permission == VIEW 且线上快照里至少有一个用户可问的主题
+          DATA_SOURCE → false（数据源只有管理员能访问）
 ```
+
+- `requireDataSource`：管理员通过，其余 403 `PM001`。数据源的查看、测试连接、新建、修改、删除、表/列管理、列值抽取与保存、语义包导出全部要求管理员。
+- `requireSubject(id/po, permission)`：管理员通过；普通用户只能以 `VIEW` 访问可问主题，即使传入 `EDIT` 也只在管理员身份下通过。
+- `requireMcpService(id/po, permission)`：管理员通过；普通用户只有 `VIEW` 且线上快照里至少有一个可问主题时通过。**服务是否停用不参与权限判断**：停用服务仍然可读历史回答；服务状态只过滤服务列表（普通用户的开放列表只包含已发布服务）。
+- `requireTable(tableId)`：管理员通过；普通用户的表属于任一可问主题时通过。用于表详情、字段列表和字段取值。
 
 ### ACL 判定（AclPermissionChecker）
 
 ```
-can(userId, type, resourceId, permission)
+can(userId, SUBJECT, subjectId, VIEW)
     │
     ├─ ① 查用户个体行（USER + userId）
-    │    命中且 covers → true（短路）
+    │    命中且 covers(VIEW) → true（短路）
     │
-    └─ ② 解析组成员：groupIdsOf(userId) = {ALL_USERS, ...未来组}
+    └─ ② 解析组成员：groupIdsOf(userId) = {ALL_USERS, ...用户所在组}
          查组行（GROUP + principalId IN groupIds）
-         anyMatch(covers) → true / false
+         anyMatch(covers(VIEW)) → true / false
 ```
 
-主体匹配（个体 / 所在组）是 checker 的内部逻辑，SPI 契约只接受 userId——`principal_type` 是 ACL 表的存储维度，不是判定入参。
+`principal_type` 是 ACL 表的存储维度，SPI 只接受 `userId`。组授权和成员关系不缓存，授权变化或成员变化在下一次请求生效。
 
-### 列表过滤（SQL 层）
+### 普通用户可调用的接口
 
-列表接口（数据源 / 主题 / MCP 服务）不走 checker，由 DAO 的 `*Accessible` 查询内联 EXISTS 子查询静默过滤：
+`AuthInterceptor` 对 `/v1/**` 先认证，再检查 `@OpenToUsers`：接口没有该注解时，非管理员返回 403 `PM001`；有该注解时普通用户可调用。未登录返回 401 `AUTH009`，携带无效凭证返回 401 `AUTH002`，须改密的账号只能访问 `GET /v1/auth/me` 与 `PUT /v1/auth/password`，其余返回 403 `AUTH010`。登录接口 `POST /v1/auth/login` 公开，不经过认证。
 
-```sql
-WHERE d.createdBy = :userId                      -- owner 分支
-   OR EXISTS (SELECT 1 FROM resource_acl a
-              WHERE a.resource_type = 'DATA_SOURCE'
-                AND a.resource_id = d.id
-                AND ((a.principal_type = 'USER'  AND a.principal_id = :userId)
-                     OR (a.principal_type = 'GROUP' AND a.principal_id IN :groupIds)))
+普通用户可调用的接口共 34 个，加上 `PUT /v1/auth/password`：
+
+```text
+登录即可（5）
+GET /v1/auth/me                          GET /v1/system/config
+GET /v1/assistant/capabilities           GET /v1/subjects（只返回可问主题）
+GET /v1/mcp-services（只返回含可问主题的已发布服务）
+
+只能操作自己的数据（13）
+GET|POST /v1/auth/api-keys               DELETE /v1/auth/api-keys/{id}
+GET|POST /v1/assistant/sessions          GET|PATCH|DELETE /v1/assistant/sessions/{id}
+PUT /v1/assistant/messages/{id}/feedback POST /v1/assistant/turns/{turnId}/report-gap
+POST /v1/assistant/chat                  DELETE /v1/assistant/sessions/{id}/active-turn
+POST /v1/assistant/sessions/{id}/turns/{turnId}/queries/{queryId}
+
+对所属主题有「可问数」（16）
+GET /v1/subjects/{id}                    GET /v1/subjects/{id}/tables
+GET /v1/subjects/{subjectId}/metrics     GET /v1/metrics/{id}
+GET /v1/metrics/{id}/join-plan           GET /v1/subjects/{subjectId}/relations
+GET /v1/subjects/{subjectId}/concepts    GET /v1/subjects/{subjectId}/concepts/{id}
+GET /v1/subjects/{subjectId}/concept-relations
+GET /v1/subjects/{subjectId}/concept-relations/{id}
+GET /v1/subjects/{subjectId}/terms       GET /v1/terms/{id}
+GET /v1/subjects/{subjectId}/tables/{tableId}/relation-columns
+GET /v1/data-sources/{datasourceId}/tables/{tableId}
+GET /v1/data-sources/{datasourceId}/tables/{tableId}/columns
+GET /v1/data-sources/{datasourceId}/tables/{tableId}/columns/{columnId}/values
 ```
 
-- `:groupIds` 由 service 层先调 `UserGroupService.groupIdsOf()` 解析后传入（JPQL 无法调 Java，解析必须前置）
-- 管理员走原生的无过滤查询
-- **列表静默过滤（看不到 403），详情与写操作强校验（403）**——两种错误呈现策略
+`EndpointAccessContractTest` 从运行时路由枚举全部 `/v1` 接口，断言开放清单与 `@OpenToUsers` 标注完全一致，其余接口用普通用户的网页令牌和 `sk_` 密钥请求均返回 403。`@OpenToUsers` 由 `HandlerMethod.getMethodAnnotation` 读取，注解直接标在控制器方法上。
 
-## 授权管理 API
+## 列表过滤
 
-| 方法 | 路径 | 描述 |
-|------|------|------|
-| POST | `/v1/acls/{type}/{resourceId}` | 授权（body：`principal_type` / `principal_id` / `permission`，均为枚举绑定，非法值 400） |
-| GET | `/v1/acls/{type}/{resourceId}` | 授权列表（含 `principal_name`，用户已删则 null） |
-| DELETE | `/v1/acls/{type}/{resourceId}/{principalType}/{principalId}` | 撤销 |
-| GET | `/v1/users/search?keyword=` | 用户搜索（授权弹窗选人，最小字段） |
+列表接口不对每条记录返回 403，而是在查询层只取可见记录；详情和写操作再强校验并返回 403 `PM001`。
 
-**写入约束（AclService）**：
-- 授权 / 撤销 / 列表均要求当前用户对资源有 EDIT
-- `GROUP` 主体 V1 仅接受 `ALL_USERS`，且权限仅允许 `VIEW`（全公开只读）
-- `USER` 主体必须真实存在（通过 UserService 校验）
+| 列表 | 管理员 | 普通用户 |
+|------|--------|----------|
+| 业务主题 `GET /v1/subjects` | 全部主题 | 只有可问主题（`SubjectDAO.findAllAccessible`，授权主体为用户、所在用户组或全员） |
+| MCP 服务 `GET /v1/mcp-services` | 全部服务，可按 keyword/status 过滤 | 只返回**已发布**且线上快照里至少含一个可问主题的服务；关键字与分页在内存中完成 |
+| 数据源 `GET /v1/data-sources` | 全部数据源 | 403 `PM001`（接口只对管理员开放） |
 
-**ACL 生命周期**：删除 `DATA_SOURCE` / `SUBJECT` / `MCP_SERVICE` 时，对应删除路径调用 `PermissionService.onResourceDeleted(type, resourceId)` 级联清理 ACL 行，避免孤儿数据；资源删除后 `GET /v1/acls/{type}/{resourceId}` 因资源不存在返回 404。ACL 列表响应包含 `created_by`（授权人 UUID，来自 `resource_acl.created_by`），`ResourceAclMapper` 双向保留 BasePO 审计字段。
+- 服务列表的可见性只看线上快照（`active_version_id` 对应的快照），不看草稿；草稿里加了主题但没有发布的服务，普通用户看不到。
+- 服务详情 `GET /v1/mcp-services/{id}` 只对管理员开放；普通用户即使能问该服务内的主题，也不能读取服务配置。
+- 服务停用后会从普通用户的服务列表中消失；恢复启用后重新出现。停用服务的历史会话仍可查看。
 
-**已知设计问题**：grant 返回 ACL 记录 id，revoke 返回资源 id，响应语义不对称（待统一）。
+## 主题授权与用户组
 
-## 分层与级联权限体系（Cascading Permissions）
+### 接口
 
-平台权限以三大根资源（`DATA_SOURCE`、`SUBJECT`、`MCP_SERVICE`）为锚点。所有子资源的操作鉴权向上级联至其所属的根资源：
+| 方法 | 路径 | 权限 | 说明 |
+|------|------|------|------|
+| POST | `/v1/acls/{type}/{resourceId}` | 管理员 | 授权主题。`type` 只接受 `SUBJECT`；body 为 `principal_type`（`USER`/`GROUP`）与 `principal_id`；权限固定写为 `VIEW`。返回 ACL 记录 id；重复授权覆盖同一条记录并刷新授权人/时间 |
+| DELETE | `/v1/acls/{type}/{resourceId}/{principalType}/{principalId}` | 管理员 | 撤销授权；不存在时幂等返回；返回资源 id |
+| GET | `/v1/acls/{type}/{resourceId}` | 管理员 | 某主题的授权列表：`principal_type`、`principal_id`、`principal_name`、`login_name`、`member_count`、`permission`、`created_by`、`created_by_name`、`created_at`。资源不存在返回 404 |
+| GET | `/v1/acls?principal_type=&principal_id=` | 管理员 | 某个用户、用户组或 `ALL_USERS` 被授予的主题列表 |
+| GET | `/v1/users/{userId}/subjects` | 管理员 | 该用户可问的主题及每个主题的来源（`USER`、`GROUP`、`ALL_USERS`） |
+| GET | `/v1/subjects/{id}/published-services` | 管理员 | 线上快照包含该主题的**已发布**服务；停用和未发布服务不返回，主题不存在返回 404 |
+| GET/POST | `/v1/user-groups` | 管理员 | 列表（内置「全员」排在最前，`built_in=true`，`member_count` 为全部账号数）与新建 |
+| PUT/DELETE | `/v1/user-groups/{id}` | 管理员 | 改名/改说明；删除组时同一事务删除成员关系和该组的全部授权 |
+| GET/POST | `/v1/user-groups/{id}/members` | 管理员 | 成员列表；批量添加（已存在的成员跳过） |
+| DELETE | `/v1/user-groups/{id}/members/{userId}` | 管理员 | 移除成员；成员关系不存在返回 404 |
 
-### 1. 资源鉴权映射表
+### 规则
 
-| 根资源类型 | 覆盖操作 / 子资源 | 所需权限 | 鉴权方法 | 校验位置 |
-|---|---|---|---|---|
-| **DATA_SOURCE** | 数据源详情 / 元数据（schemas / tables）查询 | `VIEW` | `requireDataSource(id, VIEW)` | `DataSourceService` |
-| | 数据源更新 / 删除 / 物理库断开 | `EDIT` | `requireDataSource(po, EDIT)` | `DataSourceService` |
-| | 表查询（`getTables`, `getAddedTableNames`） | `VIEW` | `requireDataSource(dsId, VIEW)` | `TableService` |
-| | 批量加表 / 删表 / 改表元数据 | `EDIT` | `requireDataSource(dsId, EDIT)` | `TableService` |
-| | 列查询（`getColumns`） | `VIEW` | `requireDataSource(dsId, VIEW)` | `ColumnService` |
-| | 列元数据更新 / 列结构同步（`syncColumns`） | `EDIT` | `requireDataSource(dsId, EDIT)` | `ColumnService` |
-| | 列值查询（`getValues`） | `VIEW` | `requireDataSource(dsId, VIEW)` | `ColumnValueService` |
-| | 列值抽取（`extractValues`）/ 列值保存（`saveValues`） | `EDIT` | `requireDataSource(dsId, EDIT)` | `ColumnValueService` |
-| **SUBJECT** | 主题详情 / 列表 / 主题关联表查询 | `VIEW` | `requireSubject(id, VIEW)` | `SubjectService` |
-| | 主题创建（校验关联数据源权限） | `VIEW (DS)` | `requireDataSource(dsId, VIEW)` | `SubjectService` |
-| | 主题更新 / 删除 / 主题关联表增删 | `EDIT` | `requireSubject(po, EDIT)` | `SubjectService` |
-| | 术语详情 / 列表查询 | `VIEW` | `requireSubject(subjectId, VIEW)` | `TermService` |
-| | 术语创建 / 更新 / 删除 / 关联表字段绑定 | `EDIT` | `requireSubject(subjectId, EDIT)` | `TermService` |
-| **MCP_SERVICE** | MCP 服务详情 / 列表 / 运行时协议调用（JSON-RPC Endpoint） | `VIEW` | `requireMcpService(id, VIEW)` / `can` | `McpServiceService`, `McpEndpointService` |
-| | MCP 服务创建 / 更新 | `EDIT` + 传播校验 | `requireCurrentUser` + `requireDataSource/requireSubject(VIEW)` | `McpServiceService` |
-| | 工具列表 / 提示词列表 / 发布快照查询 / 差异对比（getDiff） | `VIEW` | `requireMcpService(po, VIEW)` | `McpToolService`, `McpPromptService`, `McpServicePublishService` |
-| | 工具配置 / 动态工具增删改 / 提示词增删改 / 发布回滚 | `EDIT` | `requireMcpService(po, EDIT)` | `McpToolService`, `McpPromptService`, `McpServicePublishService` |
-| | 工具在线调试测试（`McpToolTestService.test`） | `EDIT` | `requireMcpService(serviceId, EDIT)` | `McpToolTestService` |
-| | 数据范围保存（`saveDataScope`） | `EDIT` + 传播校验 | `requireMcpService(serviceId, EDIT)` + 绑定资源 `VIEW` | `McpServiceDataScopeService` |
+- 授权只接受 `SUBJECT`。给 `DATA_SOURCE` 或 `MCP_SERVICE` 授权返回 400 `CM001`（`INVALID_PARAMETER`）；旧的 `DATA_SOURCE`、`MCP_SERVICE` 授权行保留在表里，不参与任何判断。
+- `USER` 主体必须对应真实账号；`GROUP` 主体必须是 `ALL_USERS` 或存在的用户组，否则 400 `CM001`。
+- 给用户组授权后，组内成员下一次请求即可问该主题；移出组后下一次请求即失去权限。给 `ALL_USERS` 授权即全员公开，可在「全员」组里逐条收回。
+- 内置「全员」组不能改名、删除或增减成员，修改它的成员或组信息返回 400 `CM001`；新建用户组不能命名为 `ALL_USERS`（不区分大小写）。
+- 创建者和旧的 `EDIT` 授权不再享有管理权；旧 `EDIT` 行按 `covers(VIEW)` 视为可问数。
+- 授予主题后不需要另外授服务权限；主题没有放进任何已发布服务时，员工仍然问不了，`GET /v1/subjects/{id}/published-services` 返回空列表。
+- 授权、撤销、用户组与成员变更写入管理操作审计（`admin_audit_log`），内容为授权主体与权限值，不记录密码或密钥。
 
-### 2. 双通道数据源访问机制
+## 分层与级联权限
 
-为解决"用户拥有 MCP Service 权限但无底层直属数据源权限时工具无法执行"以及"绕过服务管控直接执行 SQL"的冲突，平台建立了双通道访问架构：
+平台权限以主题为普通用户的锚点；所有子资源的操作按所属主题判断。
 
-- **用户通道**（`DataSourceService.getDataSource`）：
-  - 面向管理端用户交互 API。
-  - 强制执行当前用户针对 `DATA_SOURCE` 资源的 `VIEW` 鉴权与密码脱敏。
-- **内部工具执行通道**（`DataSourceService.getDataSourceInternal`）：
-  - 面向 MCP 运行时执行引擎（如 `ExecuteSqlExecutor`、`ParameterizedSqlExecutor`）。
-  - 解耦对底层数据源的直接用户权限强依赖，由网关在 `MCP_SERVICE` 层做 `VIEW` 鉴权，并在执行期严格由 `DataScope` 限制其可访问的表与数据源，确保权限受控且安全。
+| 根资源 / 能力 | 管理员 | 普通用户（对该主题有可问数） |
+|---|---|---|
+| 数据源全部操作（列表、详情、测试连接、新建、修改、删除、schema/表浏览、加表删表、列同步与元数据、列值抽取与保存、语义包导出/导入、行级策略） | ✓ | ✗（403 `PM001`） |
+| 主题 CRUD、表关系增删改、指标编辑、术语 CRUD、概念 CRUD、字典/工作簿/gitops 导入导出、发布影响、质量校验、主题设置、成员与权限 | ✓ | ✗（403 `PM001`） |
+| 主题详情、主题表清单、指标及其 join-plan、表关系、概念与概念关系、术语、关联字段 | ✓ | ✓ |
+| 表详情、字段列表、字段取值（表属于任一可问主题） | ✓ | ✓；表上启用了行级规则时，字段取值返回空页 |
+| 网页问数（体验对话）选用 MCP 服务、提问、查看历史会话 | ✓ | ✓；只能使用线上快照含可问主题的服务，问数范围按可问主题过滤 |
+| 平台助手模式、受控写操作提案 | ✓ | ✗（403 `PM001`）；降级后的管理员也不能再读取旧的平台会话 |
+| MCP 服务全部管理操作（详情、数据范围、工具、提示词、发布、回滚、版本记录、差异、发布检查、访问密钥、调用统计、调用日志与回放、调用审计、问答记录） | ✓ | ✗（403 `PM001`） |
+| 人员与权限（账号、用户组、授权、登录日志、变更记录、用户属性） | ✓ | ✗（403 `PM001`） |
 
-### 3. 跨资源一致性校验原则
+### 数据源内部通道
 
-所有接收子资源 ID（如 `columnId`）与父资源 ID（如 `datasourceId`）的接口（如 `ColumnValueService.extractValues`），必须在查出子资源后强校验其父级所属关系（`tablePO.getDataSourceId().equals(datasourceId)`），防止利用跨数据源参数组合越权读取或污染索引。
+管理端接口走 `DataSourceService.getDataSource`，要求管理员。MCP 运行时执行引擎（`ExecuteSqlExecutor`、`ParameterizedSqlExecutor` 等）走 `DataSourceService.getDataSourceInternal`，由网关先在服务层按主题权限过滤范围（见下节），执行期严格由 `DataScope` 限制可访问的表与数据源。
 
-**传播校验（防间接泄露）**：创建 / 更新 / 发布 MCP 服务时，校验当前用户对每个绑定的数据源 / 主题至少 VIEW，防止把无权访问的数据打包进服务间接泄露。授权**不反向传播**：服务授权不授予底层数据源权限。
+### MCP 运行入口按人过滤
 
-## 配置项
+`PublishedToolDispatcher.visibleScopes` 和 `McpToolTestService` 共用同一套过滤规则：
 
-```yaml
-auth:
-  admin-users: ${ADMIN_USERS:admin}   # 全局管理员（按登录名，逗号分隔）
-```
+- 带服务密钥标记的调用或管理员：不受限，按服务数据范围执行。
+- 普通用户：只保留可问主题，整库范围全部去掉；指标的权限维度按调用人判断。
+- 既不是服务密钥又没有用户身份：拒绝（`PERMISSION_DENIED`）。
+
+协议层 `McpProtocolHandler` 的结果缓存键包含调用人 id 与姓名、是否不受限、行级授权和排序后的可问主题；授权变化后不会命中旧结果。为无身份调用准备的 `USER_IDENTITY_REQUIRED` 规则保持不变：设置了权限维度的指标、行策略引用 `_attr.*`/`_user.*`、模板引用 `{{_user.*}}` 的工具、指标或提示词在带服务密钥标记的调用中一律报错。
+
+### 跨资源一致性校验
+
+所有同时接收子资源 ID 与父资源 ID 的接口，必须在查出子资源后校验其父级归属（例如 `tablePO.getDataSourceId().equals(datasourceId)`），防止利用跨数据源参数组合越权读取或污染索引。`ColumnValueService.getValues` 先按 `requireTable` 校验表属于可问主题，再按路径校验数据源、表、列的归属。
+
+## 前端
+
+- 前端以 `GET /v1/auth/me` 返回的 `role` 作为角色唯一来源，不再调用逐资源权限探测接口；删除 `GET /v1/assistant/admin/access` 与 `GET /v1/system/network-access/access`。
+- 路由守卫在已登录但用户信息尚未返回时等待 `/v1/auth/me` 再判断角色；无权访问管理页时回到首页。普通用户的侧栏保持固定，数据源、MCP 服务、人员与权限三项置灰且不可聚焦，业务主题与设置可进入。
+- 普通用户打开主题页时只请求可问主题的只读内容，不发送写操作或管理接口请求；主题的「成员与权限」页列出用户、用户组和全员，支持搜索、多选添加、移除，并提供按用户查询能否问数及来源的面板。
+- 页面操作步骤见用户指南；接口规则以本文和 [authentication.md](authentication.md) 为准。
 
 ## 错误码
 
 | 错误码 | HTTP | 说明 |
-|--------|------|------|
-| `PM001` | 403 | 无权限访问该资源（列表已静默过滤，此码出现在详情 / 写操作 / 授权管理） |
-| `INVALID_PARAMETER` | 400 | 非法枚举值（小写或未知的 principal_type / resource type）等 |
+|------|------|------|
+| `PM001` | 403 | 无权限访问该资源；列表静默过滤，详情、写操作、管理接口及未标注 `@OpenToUsers` 的接口返回此码 |
+| `AUTH010` | 403 | 须先修改密码才能使用该功能（只允许 `GET /v1/auth/me`、`PUT /v1/auth/password`） |
+| `AUTH011` | 400 | 本人改密时当前密码不正确 |
+| `AUTH012` | 409 | 不能停用自己、修改自己的角色，或不能让系统没有启用的管理员 |
+| `AUTH013` | 409 | 导入文件有错误行，整批未创建 |
+| `CM001` | 400 | 参数不合法（非法枚举、授权主体不存在、内置全员组被修改、用户组重名、登录名已存在等） |
 
 ## 扩展机制
 
-### V2：真实用户组（团队）
-
-已预埋的扩展点，落地时只改两处，DAO / SQL / 判定逻辑零改动：
-
-1. `UserGroupService.groupIdsOf(userId)`：从常量 `{ALL_USERS}` 改为合并组成员表查询结果
-2. `AclService.grant`：放开 GROUP 主体校验（从"仅 ALL_USERS"扩展为任意存在的组）
-
-### 外部权限中心
-
-实现 `PermissionChecker` 接口并注入容器即可替换本地 ACL 判定，`PermissionService` 及全部业务代码无需改动。
-
-## 前端架构
-
-| 组件 | 职责 | 位置 |
-|------|------|------|
-| `AuthDialog.vue` | 通用授权弹窗：远程搜索用户 + VIEW/EDIT 角色 + 撤销 + 公开开关 | `frontend/src/components/common/` |
-| `permission.ts` | ACL API 封装（list/grant/revoke） | `frontend/src/api/` |
-| `user.ts` | 用户搜索 API | `frontend/src/api/` |
-| 403 拦截 | `http.ts` 拦截器：提示"没有权限"但不登出、不清 token（后端是唯一权威，列表已静默过滤） | `frontend/src/api/http.ts` |
-
-三个列表页（数据源 / MCP 服务 / 主题）共用 `AuthDialog`，通过 `resource-type` / `resource-id` 区分授权对象；公开开关对应 `GROUP/ALL_USERS` 授权（开启有确认弹窗）。
+- **外部权限中心**：实现 `PermissionChecker` 并注入容器即可替换本地 ACL 判定；`PermissionService` 与业务代码不变。
+- **新增普通用户接口**：在控制器方法上标 `@OpenToUsers`，并把该路由加入 `EndpointAccessContractTest.EXPECTED_OPEN`；契约测试会核对注解与清单一致。未标注的接口默认只对管理员开放。
+- **新增资源类型授权**：目前只对主题授权；扩展时在 `AclService` 放开 `requireSubjectType`，并在 `PermissionService.can` 增加对应分支。
 
 ## 测试覆盖
 
-- **单元 / 集成**：`AclServiceTest`、`AclPermissionCheckerTest`、`PermissionServiceTest`、`ResourceAclRepositoryTest`、`UserGroupServiceTest`、三个 `*AccessibleTest`（列表过滤 SQL）
-- **E2E**：`e2e-tests/test-cases/permission.md`（12 个用例：主线共享 ds-1 + 分支自包含；覆盖授权升降级、撤销、传播校验、管理员、全公开只读、枚举契约）
+- **单元 / 集成**：`PermissionServiceTest`、`AclServiceTest`、`AclPermissionCheckerTest`、`ResourceAclRepositoryTest`、`UserGroupServiceTest`、`*AccessibleTest`（列表过滤）、`EndpointAccessContractTest`（全部接口开放清单）、`PermissionRulesHttpTest`、`UserAccountIntegrationTest`、`UserImportIntegrationTest`、`PasswordChangeIntegrationTest`。
+- **E2E**：`e2e-tests/test-cases/permission.md`、`user-management.md`、`auth.md`、`api-key.md`。
 
 ## 参考
 
 - 认证架构：[authentication.md](authentication.md)
 - 行级权限：[row-permission.md](row-permission.md)
-- 后端代码位置：`backend/src/main/java/com/dati/permission/`、`backend/src/main/java/com/dati/auth/domain/service/UserGroupService.java`
-- E2E 用例：`e2e-tests/test-cases/permission.md`
+- 后端代码位置：`backend/core/src/main/java/com/dati/permission/`、`backend/core/src/main/java/com/dati/auth/`、`backend/ext/auth-local/src/main/java/com/dati/auth/`
+- E2E 用例：`e2e-tests/test-cases/permission.md`、`e2e-tests/test-cases/user-management.md`

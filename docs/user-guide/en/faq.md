@@ -1,5 +1,11 @@
 # FAQ
 
+## Accounts & Sign-in
+
+### Q: What if I forgot my password or my account is locked?
+
+Ask an administrator to reset the password under **People & Permissions**. After a reset you must change the password at first sign-in, and existing web sign-ins and API keys stop working at once. Five consecutive wrong passwords lock the account for 15 minutes; wait for the lock to expire. Existing web sign-ins and API keys are not affected by the lock. See [Accounts & Passwords](/en/account) for the full rules.
+
 ## Data Source Connection
 
 ### Q: Connection test failed?
@@ -41,7 +47,7 @@ Requests must carry the `MCP-Protocol-Version: 2025-11-25` header and the servic
 
 ### Q: What if a service key leaks or calls are rejected?
 
-An editor of the service regenerates the key under **Access → Service key**; the old key stops working at once. Then replace the environment variable in your clients with the new key. HTTP 401 means the key is missing or is not the service's current key; 403 means the source IP is outside the allowlist under **Access control**; 503 means the service is disabled.
+An administrator regenerates the key under **Access → Service key**; the old key stops working at once. Then replace the environment variable in your clients with the new key. HTTP 401 means the key is missing or is not the service's current key; 403 means the source IP is outside the allowlist under **Access control**; 503 means the service is disabled.
 
 ### Q: What is the difference between Tool and Prompt?
 

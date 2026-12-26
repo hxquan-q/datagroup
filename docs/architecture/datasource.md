@@ -66,29 +66,30 @@ backend/src/main/java/com/dati/datasource/
 | PUT | `/v1/data-sources/{id}` | 更新数据源（null 字段不覆盖） |
 | DELETE | `/v1/data-sources/{id}` | 删除数据源（级联清理表/列/ES索引） |
 | GET | `/v1/data-sources` | 分页查询数据源列表，keyword 匹配名称 / ID；`%` / `_` 按字面匹配 |
-| GET | `/v1/data-sources/{id}/schemas` | 获取数据库 Schema 列表（校验 VIEW 权限） |
-| GET | `/v1/data-sources/{id}/schemas/{schema}/tables` | 获取表列表（校验 VIEW 权限） |
+| GET | `/v1/data-sources/{id}/schemas` | 获取数据库 Schema 列表（仅管理员） |
+| GET | `/v1/data-sources/{id}/schemas/{schema}/tables` | 获取表列表（仅管理员） |
 
 #### 2.2.2 表管理（TableController，前缀 `/v1/data-sources/{datasourceId}`）
 
 | 方法 | 路径 | 说明 |
 |------|------|------|
-| GET | `/v1/data-sources/{datasourceId}/tables` | 分页查询已添加的表列表，keyword 匹配表名 / 表别名（字面匹配，校验 VIEW 权限） |
-| GET | `/v1/data-sources/{datasourceId}/tables/added-names` | 获取已添加的表名列表（校验 VIEW 权限） |
-| POST | `/v1/data-sources/{datasourceId}/tables/batch` | 批量添加表（从数据库同步表+列+ES索引，校验 EDIT 权限） |
-| DELETE | `/v1/data-sources/{datasourceId}/tables/{tableId}` | 删除表（级联删列+ES索引，校验 EDIT 权限） |
-| PUT | `/v1/data-sources/{datasourceId}/tables/{tableId}` | 更新表元数据（别名、描述）并同步 ES（校验 EDIT 权限） |
+| GET | `/v1/data-sources/{datasourceId}/tables` | 分页查询已添加的表列表，keyword 匹配表名 / 表别名（字面匹配，仅管理员） |
+| GET | `/v1/data-sources/{datasourceId}/tables/{tableId}` | 表详情；普通用户要求表属于任一可问主题（`requireTable`），管理员全部可读 |
+| GET | `/v1/data-sources/{datasourceId}/tables/added-names` | 获取已添加的表名列表（仅管理员） |
+| POST | `/v1/data-sources/{datasourceId}/tables/batch` | 批量添加表（从数据库同步表+列+ES索引，仅管理员） |
+| DELETE | `/v1/data-sources/{datasourceId}/tables/{tableId}` | 删除表（级联删列+ES索引，仅管理员） |
+| PUT | `/v1/data-sources/{datasourceId}/tables/{tableId}` | 更新表元数据（别名、描述）并同步 ES（仅管理员） |
 
 #### 2.2.3 列管理（ColumnController，前缀 `/v1/data-sources/{datasourceId}/tables/{tableId}/columns`）
 
 | 方法 | 路径 | 说明 |
 |------|------|------|
-| GET | `.../columns` | 分页查询列列表，keyword 匹配列名 / 列别名（字面匹配，校验 VIEW 权限） |
-| PUT | `.../columns/{id}` | 更新列元数据（别名、描述、值匹配开关，校验 EDIT 权限） |
-| POST | `.../columns/sync` | 从数据库同步最新列信息（校验 EDIT 权限） |
-| POST | `.../columns/{columnId}/values/extract` | 从数据库抽取列去重值写入 ES（强校验所属数据源一致性 + EDIT 权限） |
-| GET | `.../columns/{columnId}/values` | 分页查询列值列表，keyword 匹配值与同义词（ES keywords，校验 VIEW 权限） |
-| PUT | `.../columns/{columnId}/values` | 保存列值（增/删/改同义词，校验 EDIT 权限） |
+| GET | `.../columns` | 分页查询列列表，keyword 匹配列名 / 列别名（字面匹配，表属于任一可问主题时普通用户可读） |
+| PUT | `.../columns/{id}` | 更新列元数据（别名、描述、值匹配开关，仅管理员） |
+| POST | `.../columns/sync` | 从数据库同步最新列信息（仅管理员） |
+| POST | `.../columns/{columnId}/values/extract` | 从数据库抽取列去重值写入 ES（强校验所属数据源一致性，仅管理员） |
+| GET | `.../columns/{columnId}/values` | 分页查询列值列表，keyword 匹配值与同义词（表属于任一可问主题时普通用户可读；表上启用了行级规则时普通用户返回空页） |
+| PUT | `.../columns/{columnId}/values` | 保存列值（增/删/改同义词，仅管理员） |
 
 ### 2.3 核心领域模型
 
@@ -121,32 +122,33 @@ backend/src/main/java/com/dati/datasource/
 - `resolveCurrentSchema(connector, dbType)`: 探测连接的默认 schema。先由 `JdbcUrl.parse()` 校验 URL 前缀是否与所选类型匹配、host/port 是否合法，再由 `JdbcConnections.withConnection()` 依次做 DNS 解析、TCP 可达性检查、DriverManager 建连并执行 `DbClient.getCurrentSchema(Connection)`；整段探测有 10s 上限，虚线程执行，避免黑洞地址挂住 HTTP 请求。连接失败由 `JdbcFailures.translate()` 映射为可操作的错误码（见 2.5）
 
 **DataSourceService**: 数据源核心业务逻辑与双通道访问
-- `testConnection(DataSource, existingId)`: 与创建/更新共用同一探测流程，成功返回 true；失败抛出与保存时完全一致的错误。请求带 `id` 且未填密码时，用**已存连接**探测：此时请求的 type/jdbc_url/username 必须与已存值一致，否则返回 `DS020` 要求填密码——已存密码绝不会被发往请求方指定的地址；该路径校验 `DATA_SOURCE (VIEW)` 权限
-- `addDataSource(DataSource)`: **持久化前**探测真实 `defaultSchema`（忽略客户端传入值），探测失败转换为明确业务异常不落库；保存成功密码加密存储
-- `updateDataSource(id, DataSource)`: 校验 `DATA_SOURCE (EDIT)`；非 null 覆盖；仅连接变更时重新探测并关闭旧连接池。**url/username/type 任一变化时必须显式提供 password**（否则 `DS021`），避免把已存密码发往请求方指定的新地址
-- `deleteDataSource(id)`: 校验 `DATA_SOURCE (EDIT)`；关闭连接池 → 清理关联 Column → Table → ES 语义索引
-- `listDataSources(keyword, pageable)`: 分页查询（SQL 层按 owner / ACL 静默过滤）
-- `getDataSource(id)`: **用户通道** — 查询并强制执行当前用户针对数据源的 `VIEW` 鉴权，密码脱敏返回
+- `testConnection(DataSource, existingId)`: 仅管理员调用。与创建/更新共用同一探测流程，成功返回 true；失败抛出与保存时完全一致的错误。请求带 `id` 且未填密码时，用**已存连接**探测：此时请求的 type/jdbc_url/username 必须与已存值一致，否则返回 `DS020` 要求填密码——已存密码绝不会被发往请求方指定的地址
+- `addDataSource(DataSource)`: 仅管理员调用。**持久化前**探测真实 `defaultSchema`（忽略客户端传入值），探测失败转换为明确业务异常不落库；保存成功密码加密存储
+- `updateDataSource(id, DataSource)`: 仅管理员调用；非 null 覆盖；仅连接变更时重新探测并关闭旧连接池。**url/username/type 任一变化时必须显式提供 password**（否则 `DS021`），避免把已存密码发往请求方指定的新地址
+- `deleteDataSource(id)`: 仅管理员调用；关闭连接池 → 清理关联 Column → Table → ES 语义索引
+- `listDataSources(keyword, pageable)`: 仅管理员调用；分页查询全部数据源
+- `getDataSource(id)`: **管理端通道** — 仅管理员可调用，密码脱敏返回
 - `getDataSourceInternal(id)`: **内部通道** — 供 MCP 工具执行引擎等内部组件使用，解耦用户级数据源直属权限，由 MCP 服务层 DataScope 统一管控访问范围
-- `getSchemas(id, catalog)` / `getTables(id, catalog, schema)`: 校验 `DATA_SOURCE (VIEW)` 权限后查询元数据
+- `getSchemas(id, catalog)` / `getTables(id, catalog, schema)`: 仅管理员可调用，查询元数据
 - `getDataSourceNameMap(ids)` / `getDataSourceBriefs(ids)`: 批量轻量查询
 
 **TableService**: 表管理 + ES 语义索引同步（级联校验所属数据源权限）
-- `getTables(pageReq, datasourceId, keyword)`: 分页查询表列表（校验 `requireDataSource(dsId, VIEW)`）
-- `getAddedTableNames(datasourceId)`: 获取已添加表名（校验 `requireDataSource(dsId, VIEW)`）
-- `batchAddTables(datasourceId, tables)`: **事务方法** — 校验 `requireDataSource(dsId, EDIT)` → 保存 Table PO → JDBC 获取列信息 → 保存 Column PO → 批量构建 TABLE + FIELD 写入 ES
-- `deleteTable(tableId)` / `deleteTables(tableIds)`: 校验所属数据源 `EDIT` 权限 → 级联删除列 + 清理 ES
-- `updateTable(tableId, tableInfo)`: 校验所属数据源 `EDIT` 权限 → 更新别名/描述 → 同步 ES
+- `getTables(pageReq, datasourceId, keyword)`: 分页查询表列表（仅管理员）
+- `getAddedTables(datasourceId)`: 获取已添加表名（仅管理员）
+- `getTable(datasourceId, tableId)`: 表详情（校验 `requireTable(tableId)`：管理员或表属于任一可问主题）
+- `batchAddTables(datasourceId, tables)`: **事务方法**（仅管理员） — 保存 Table PO → JDBC 获取列信息 → 保存 Column PO → 批量构建 TABLE + FIELD 写入 ES
+- `deleteTable(tableId)` / `deleteTables(tableIds)`: 仅管理员 → 级联删除列 + 清理 ES
+- `updateTable(tableId, tableInfo)`: 仅管理员 → 更新别名/描述 → 同步 ES
 
 **ColumnService**: 列管理（级联校验所属数据源权限）
-- `getColumns(pageReq, tableId, keyword)`: 分页查询列列表（反查 table 所属数据源校验 `VIEW` 权限）
-- `updateColumn(id, columnInfo)`: 更新列元数据 → 校验所属数据源 `EDIT` 权限 → 同步 ES
-- `syncColumns(datasourceId, tableId, overwriteExisting)`: 校验 `requireDataSource(dsId, EDIT)` → 从 JDBC 获取最新列 → 增量同步 PO 与 ES 文档（保留未消失列的用户编辑同义词与配置）
+- `getColumns(pageReq, datasourceId, tableId, keyword)`: 分页查询列列表（校验路径归属与 `requireTable(tableId)`：管理员或表属于任一可问主题）
+- `updateColumn(id, columnInfo)`: 更新列元数据 → 仅管理员 → 同步 ES
+- `syncColumns(datasourceId, tableId, overwriteExisting)`: 仅管理员 → 从 JDBC 获取最新列 → 增量同步 PO 与 ES 文档（保留未消失列的用户编辑同义词与配置）
 
 **ColumnValueService**: 列值抽取与管理（NEW）
-- `extractValues(datasourceId, columnId, overwrite)`: 强校验 `columnId` 所属表与传入 `datasourceId` 一致性 → 校验所属数据源 `EDIT` 权限 → 执行 `SELECT DISTINCT {column} FROM {table} LIMIT N` → 写入 ES `FIELD_VALUE` 文档
-- `saveValues(columnId, values, deletedIds)`: 校验所属数据源 `EDIT` 权限 → 手动增/删/改列值同义词并更新 ES
-- `getValues(columnId, pageReq, keyword)`: 校验所属数据源 `VIEW` 权限 → 分页查询列值同义词
+- `extractValues(datasourceId, columnId, overwrite)`: 仅管理员；强校验 `columnId` 所属表与传入 `datasourceId` 一致性 → 执行 `SELECT DISTINCT {column} FROM {table} LIMIT N` → 写入 ES `FIELD_VALUE` 文档
+- `saveValues(columnId, values, deletedIds)`: 仅管理员；手动增/删/改列值同义词并更新 ES
+- `getValues(datasourceId, tableId, columnId, pageReq, keyword)`: 校验路径归属与 `requireTable(tableId)` → 表上启用了行级规则且调用人不是管理员时返回空页 → 分页查询列值同义词
 
 ### 2.5 连接探测与错误分类
 

@@ -20,6 +20,7 @@ XIAOAI, an intelligent data Q&A platform, publishes databases as **semantically 
 ## Next Steps
 
 - Go to [Quick Start](/en/quickstart) to publish your first XIAOAI service
+- Read about [Accounts & Passwords](/en/account): sign-in, password change, lockout and API keys
 - Learn about [Template Syntax](/en/template-syntax)
 - Browse [FAQ](/en/faq)
 - Visit the <a :href="$frontmatter.repoUrl" target="_blank" rel="noopener noreferrer">GitHub Repository</a> to explore the source code, report issues, or contribute

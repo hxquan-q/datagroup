@@ -50,7 +50,7 @@ The packaged default profile is `prod`. `backend/app/pom.xml` sets `spring-boot.
 The `dev` profile provides:
 - **PostgreSQL metadata database**: Defaults to `jdbc:postgresql://127.0.0.1:5432/dati` and username `dati`; there is no default password. Flyway migrates the schema at startup; Hibernate validates it. Automated tests use in-memory H2.
 - **API Documentation (Swagger)**: Available at `http://localhost:8085/swagger-ui.html`.
-- **Security & Admin**: `application-dev.yaml` generates a random `JWT_SECRET` per process when the variable is unset, so dev login tokens do not survive restarts; set `JWT_SECRET` to keep them across restarts. Other profiles such as `prod` require `JWT_SECRET` at startup. Every profile rejects the example secrets that were previously published in this repository. Default admin identifier is `admin` (`ADMIN_USERS=admin`).
+- **Security & Admin**: `application-dev.yaml` generates a random `JWT_SECRET` per process when the variable is unset, so dev login tokens do not survive restarts; set `JWT_SECRET` to keep them across restarts. Other profiles such as `prod` require `JWT_SECRET` at startup. Every profile rejects the example secrets that were previously published in this repository. `ADMIN_USERS` (default `admin`) names the first administrator to create on an empty database, or the existing accounts to promote once when accounts exist without an administrator; once an administrator exists, the role stored in the database is authoritative.
 - **Credential encryption key**: Stored data source passwords and MCP service keys are encrypted with a key derived from `DATI_ENCRYPTION_KEY`, or from the file named by `DATI_ENCRYPTION_KEY_FILE` when that variable is unset (the file is created on first use). `mvn -pl app spring-boot:run` sets `DATI_ENCRYPTION_KEY_FILE` to `${project.basedir}/db/.encryption-key`, that is `backend/app/db/.encryption-key`. IDE runs must set one of the two variables, in addition to `SPRING_PROFILES_ACTIVE=dev`. Before Flyway runs, the application decrypts existing encrypted credentials and refuses to start when the key does not match.
 - **MCP Endpoint**: `dati.mcp.endpoint-base-url` automatically resolves to `http://localhost:8085`.
 
@@ -143,6 +143,6 @@ pnpm typecheck && pnpm lint && pnpm format:check && pnpm test && pnpm build
 
 1. **Initial Administrator Setup**
    - In Docker Compose / production (`prod` profile), set `ADMIN_PASSWORD` in `.env` so the first startup bootstraps the `admin` account automatically.
-   - In local `dev` profile, set `ADMIN_PASSWORD` (and optionally `ADMIN_USERS`) to bootstrap the first administrator; there is no self-registration endpoint.
+   - In local `dev` profile, set `ADMIN_PASSWORD` (and optionally `ADMIN_USERS`) to bootstrap the first administrator on an empty database. Accounts cannot be created from the sign-in page; an administrator creates them in the console or imports them from Excel.
 2. **JSON Naming Convention**
    - The dev environment uses `SNAKE_CASE` JSON naming globally. Write `camelCase` in Java code and DTO fields; serialization automatically converts them to `snake_case`.
