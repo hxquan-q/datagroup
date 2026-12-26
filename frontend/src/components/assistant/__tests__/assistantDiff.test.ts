@@ -405,6 +405,39 @@ describe("assistant proposal diffs", () => {
     expect(result.warnings).toEqual([]);
   });
 
+  it("does not present a publish without a current snapshot as a first release", () => {
+    const components = ["BASIC_INFO", "TOOLS"];
+    const proposed = JSON.stringify({
+      release_note: "",
+      changes: components,
+      warnings: [],
+    });
+    const missing = mapAssistantDiff({
+      kind: "mcp_publish",
+      target_name: "sales-mcp",
+      field: "publish",
+      proposed_value: proposed,
+      reason: "",
+    });
+    expect(missing.fields.map(({ field }) => field)).toEqual(["release_note", "changes"]);
+    expect(missing.fields[1]?.afterItems?.map(({ key }) => key)).toEqual([
+      "mcpService.release.components.BASIC_INFO",
+      "mcpService.release.components.TOOLS",
+    ]);
+    const malformed = mapAssistantDiff({
+      kind: "mcp_publish",
+      target_name: "sales-mcp",
+      field: "publish",
+      current_value: "not-json",
+      proposed_value: proposed,
+      reason: "",
+    });
+    expect(malformed.fields[1]?.afterItems?.map(({ key }) => key)).toEqual([
+      "mcpService.release.components.BASIC_INFO",
+      "mcpService.release.components.TOOLS",
+    ]);
+  });
+
   it("labels each secret kind and asks for nothing when a proposal has none", () => {
     expect(secretLabel("api_key")).toBe("assistantChat.secret.api_key");
     expect(secretLabel("database_password")).toBe("assistantChat.secret.database_password");

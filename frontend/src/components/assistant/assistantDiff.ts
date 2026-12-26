@@ -210,7 +210,11 @@ export function mapAssistantDiff(change: ReviewProposal["change"], current?: str
   const remove = deleteActions.has(change.field);
   const after = parseObject(change.proposed_value);
   const before = parseObject(change.current_value);
-  const firstRelease = change.kind === "mcp_publish" && before?.active_version == null;
+  const firstRelease =
+    change.kind === "mcp_publish" &&
+    before !== undefined &&
+    Object.hasOwn(before, "active_version") &&
+    before.active_version == null;
   const cascade = cascadeActions.has(change.field) && before ? countCascade(before) : [];
   const warnings =
     after?.warnings && Array.isArray(after.warnings) ? after.warnings.map(displayValue) : [];
