@@ -3,6 +3,8 @@ package com.dati.mcp.domain.service;
 import com.dati.datasource.domain.model.DataSource;
 import com.dati.datasource.domain.service.DataSourceService;
 import com.dati.db.DbType;
+import com.dati.db.HikariPoolManager;
+import com.dati.db.JdbcConnector;
 import com.dati.mcp.domain.model.McpDataScopeType;
 import com.dati.mcp.domain.model.McpResolvedTable;
 import com.dati.mcp.domain.model.McpServiceDataScope;
@@ -13,13 +15,18 @@ import com.dati.mcp.domain.model.param.SearchObjectsArgs;
 import com.dati.semantic.repository.dao.SubjectDAO;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.MockedStatic;
 
+import java.sql.SQLException;
 import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
 @DisplayName("SearchObjectsExecutor validation tests")
@@ -107,6 +114,40 @@ class SearchObjectsExecutorTest {
         scope.setResolvedTables(List.of(new McpResolvedTable("ds-1", " erp ", "orders")));
 
         assertThatThrownBy(() -> executor.execute(ctx(args("ds-1", "routine", "erp"), List.of(scope))))
+            .isInstanceOfSatisfying(ToolExecuteException.class, e -> {
+                assertThat(e.getToolError()).isEqualTo(ToolError.SCOPE_VIOLATION);
+                assertThat(e.getMessage()).contains("erp").contains("data scope");
+            });
+    }
+
+    @Test
+    @DisplayName("matches a requested schema with surrounding whitespace against a frozen table schema")
+    void allowsRequestSchemaWithSurroundingWhitespace() {
+        when(dataSources.getDataSourceInternal("ds-1")).thenReturn(Optional.of(source(DbType.MYSQL)));
+        var scope = new McpServiceDataScope();
+        scope.setScopeType(McpDataScopeType.DATA_SOURCE);
+        scope.setReferenceId("ds-1");
+        scope.setResolvedTables(List.of(new McpResolvedTable("ds-1", "erp", "orders")));
+
+        try (MockedStatic<HikariPoolManager> pool = mockStatic(HikariPoolManager.class)) {
+            pool.when(() -> HikariPoolManager.getQueryConnection(anyString(), any(JdbcConnector.class)))
+                .thenThrow(new SQLException("connection refused", "08001"));
+            assertThatThrownBy(() -> executor.execute(ctx(args("ds-1", "routine", " erp "), List.of(scope))))
+                .isInstanceOfSatisfying(ToolExecuteException.class,
+                    e -> assertThat(e.getToolError()).isEqualTo(ToolError.DATA_SOURCE_UNAVAILABLE));
+        }
+    }
+
+    @Test
+    @DisplayName("rejects when both the requested and frozen schemas carry surrounding whitespace")
+    void rejectsWhenRequestAndFrozenSchemaBothCarryWhitespace() {
+        when(dataSources.getDataSourceInternal("ds-1")).thenReturn(Optional.of(source(DbType.MYSQL)));
+        var scope = new McpServiceDataScope();
+        scope.setScopeType(McpDataScopeType.DATA_SOURCE);
+        scope.setReferenceId("ds-1");
+        scope.setResolvedTables(List.of(new McpResolvedTable("ds-1", " erp ", "orders")));
+
+        assertThatThrownBy(() -> executor.execute(ctx(args("ds-1", "routine", " erp "), List.of(scope))))
             .isInstanceOfSatisfying(ToolExecuteException.class, e -> {
                 assertThat(e.getToolError()).isEqualTo(ToolError.SCOPE_VIOLATION);
                 assertThat(e.getMessage()).contains("erp").contains("data scope");

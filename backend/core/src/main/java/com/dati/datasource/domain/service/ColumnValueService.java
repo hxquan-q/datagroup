@@ -14,6 +14,7 @@ import com.dati.permission.domain.model.Permission;
 import com.dati.permission.domain.service.PermissionService;
 import com.dati.common.HashUtils;
 import com.dati.common.JsonUtils;
+import com.dati.common.LikePattern;
 import com.dati.permission.domain.service.RowPolicyService;
 import com.dati.semantic.domain.model.MetadataIndexRefreshedEvent;
 import com.dati.semantic.domain.service.SemanticIndexUpdates;
@@ -254,7 +255,7 @@ public class ColumnValueService {
         }
 
         return columnValueDAO.searchByColumnId(columnId,
-            keyword == null || keyword.isBlank() ? null : keyword, pageReq.toPageRequest())
+            keyword == null || keyword.isBlank() ? null : LikePattern.escape(keyword), pageReq.toPageRequest())
             .map(ColumnValueService::toValueItem);
     }
 

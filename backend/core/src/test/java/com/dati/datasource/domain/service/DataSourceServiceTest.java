@@ -652,6 +652,37 @@ class DataSourceServiceTest {
     }
 
     @Test
+    @DisplayName("Test connection - audit name lookup warning strips control characters and truncates the failure message")
+    void testConnection_sanitizesLookupFailureMessageInAuditNameWarning() throws SQLException {
+        testDataSource.setName(null);
+        String forged = "safe\nforged-prefix\u0000" + "x".repeat(80) + "\r";
+        when(dataSourceDAO.findById(TestFixtures.TEST_DATASOURCE_ID))
+            .thenThrow(new RuntimeException(forged));
+        when(jdbcMetaService.resolveCurrentSchema(any(JdbcConnector.class), eq(DbType.MYSQL)))
+            .thenReturn("test_db");
+        Logger logger = (Logger) LoggerFactory.getLogger(DataSourceService.class);
+        Level previous = logger.getLevel();
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+        logger.setLevel(Level.WARN);
+        try {
+            boolean result = dataSourceService.testConnection(testDataSource, TestFixtures.TEST_DATASOURCE_ID);
+            assertThat(result).isTrue();
+        } finally {
+            logger.detachAppender(appender);
+            logger.setLevel(previous);
+            appender.stop();
+        }
+
+        String expectedMessage = ColumnText.fitWithoutControls(forged, 64);
+        assertThat(expectedMessage).doesNotContain("\n", "\r", "\u0000");
+        assertThat(appender.list).anySatisfy(event -> assertThat(event.getFormattedMessage())
+            .isEqualTo("Could not look up the saved data source name for audit target "
+                + TestFixtures.TEST_DATASOURCE_ID + ": " + expectedMessage));
+    }
+
+    @Test
     @DisplayName("Test connection - stored connection requires VIEW permission")
     void testConnection_shouldRequireViewPermission_whenUsingStoredConnection() throws SQLException {
         when(dataSourceDAO.findById(TestFixtures.TEST_DATASOURCE_ID)).thenReturn(Optional.of(testDataSourcePO));

@@ -117,7 +117,8 @@ public class DataSourceService {
             return dataSourceDAO.findById(existingId).map(DataSourcePO::getName).orElse(null);
         } catch (RuntimeException lookupFailure) {
             log.warn("Could not look up the saved data source name for audit target {}: {}",
-                ColumnText.fitWithoutControls(existingId, AUDIT_TARGET_ID_LIMIT), lookupFailure.getMessage());
+                ColumnText.fitWithoutControls(existingId, AUDIT_TARGET_ID_LIMIT),
+                ColumnText.fitWithoutControls(lookupFailure.getMessage(), AUDIT_TARGET_ID_LIMIT));
             return null;
         }
     }

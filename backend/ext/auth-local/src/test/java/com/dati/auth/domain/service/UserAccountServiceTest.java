@@ -317,6 +317,87 @@ class UserAccountServiceTest {
     }
 
     @Test
+    @DisplayName("A lock set while the update runs returns AUTH011 and records a LOCKED login log")
+    void changeOwnPasswordReportsConcurrentlyLockedAccount() {
+        RequestContext.setUser(userModel("u-1", "alice", UserRole.USER));
+        Instant lockedUntil = Instant.parse("2026-12-26T10:15:00Z");
+        UserPO active = user("u-1", "alice", UserRole.USER, UserStatus.ACTIVE);
+        active.setPassword("old-hash");
+        active.setCredentialVersion(2);
+        UserPO locked = user("u-1", "alice", UserRole.USER, UserStatus.ACTIVE);
+        locked.setPassword("old-hash");
+        locked.setCredentialVersion(2);
+        locked.setLockedUntil(lockedUntil);
+        when(userRepository.findById("u-1")).thenReturn(Optional.of(active), Optional.of(locked));
+        when(passwordEncoder.matches("OldPass123", "old-hash")).thenReturn(true);
+        when(passwordEncoder.encode("NewPass123")).thenReturn("new-hash");
+        when(userRepository.changePassword(eq("u-1"), eq("new-hash"), eq(2), any(Instant.class))).thenReturn(0);
+        when(loginAttempts.isLocked(any())).thenAnswer(invocation -> invocation.getArgument(0) == locked);
+
+        DatiException ex = assertThrows(DatiException.class,
+                () -> service.changeOwnPassword("OldPass123", "NewPass123"));
+
+        assertThat(ex.getCode()).isEqualTo(ErrorCode.AUTH_CURRENT_PASSWORD_INCORRECT);
+        verify(loginAttempts).record(eq(LoginResult.LOCKED), eq("alice"), eq("u-1"), any(LoginContext.class));
+        verifyNoInteractions(adminAuditService, jwtTokenHelper);
+        verify(userRepository, never()).save(any());
+        assertThat(locked.getLockedUntil()).isEqualTo(lockedUntil);
+        assertThat(locked.getCredentialVersion()).isEqualTo(2);
+        assertThat(locked.getPassword()).isEqualTo("old-hash");
+    }
+
+    @Test
+    @DisplayName("An account missing after the update returns AUTH002 without an audit or login log")
+    void changeOwnPasswordRejectsAccountMissingAfterUpdate() {
+        RequestContext.setUser(userModel("u-1", "alice", UserRole.USER));
+        UserPO stored = user("u-1", "alice", UserRole.USER, UserStatus.ACTIVE);
+        stored.setPassword("old-hash");
+        stored.setCredentialVersion(2);
+        when(userRepository.findById("u-1")).thenReturn(Optional.of(stored), Optional.empty());
+        when(passwordEncoder.matches("OldPass123", "old-hash")).thenReturn(true);
+        when(passwordEncoder.encode("NewPass123")).thenReturn("new-hash");
+        when(userRepository.changePassword(eq("u-1"), eq("new-hash"), eq(2), any(Instant.class))).thenReturn(0);
+
+        DatiException ex = assertThrows(DatiException.class,
+                () -> service.changeOwnPassword("OldPass123", "NewPass123"));
+
+        assertThat(ex.getCode()).isEqualTo(ErrorCode.AUTH_TOKEN_INVALID);
+        verify(loginAttempts, never()).record(any(), any(), any(), any());
+        verifyNoInteractions(adminAuditService, jwtTokenHelper);
+        verify(userRepository, never()).save(any());
+        assertThat(stored.getLockedUntil()).isNull();
+        assertThat(stored.getCredentialVersion()).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("A self-service password change succeeds when the update changes one row")
+    void changeOwnPasswordSucceedsWhenOneRowUpdated() {
+        RequestContext.setUser(userModel("u-1", "alice", UserRole.USER));
+        UserPO stored = user("u-1", "alice", UserRole.USER, UserStatus.ACTIVE);
+        stored.setPassword("old-hash");
+        stored.setCredentialVersion(2);
+        stored.setMustChangePassword(true);
+        when(userRepository.findById("u-1")).thenReturn(Optional.of(stored));
+        when(passwordEncoder.matches("OldPass123", "old-hash")).thenReturn(true);
+        when(passwordEncoder.encode("NewPass123")).thenReturn("new-hash");
+        when(userRepository.changePassword(eq("u-1"), eq("new-hash"), eq(2), any(Instant.class))).thenReturn(1);
+        when(jwtTokenHelper.generateToken("u-1", 3)).thenReturn("new-token");
+
+        String token = service.changeOwnPassword("OldPass123", "NewPass123");
+
+        assertThat(token).isEqualTo("new-token");
+        verify(userRepository).findById("u-1");
+        verify(userRepository).changePassword(eq("u-1"), eq("new-hash"), eq(2), any(Instant.class));
+        verify(userRepository, never()).save(any());
+        verify(loginAttempts, never()).record(any(), any(), any(), any());
+        assertThat(stored.getLockedUntil()).isNull();
+        ArgumentCaptor<Object> newValue = ArgumentCaptor.forClass(Object.class);
+        verify(adminAuditService).record(eq(AuditTargetType.USER), eq("u-1"), eq("alice"),
+                eq(AuditAction.CHANGE_PASSWORD), isNull(), newValue.capture());
+        assertThat(String.valueOf(newValue.getValue())).contains("must_change_password", "false");
+    }
+
+    @Test
     @DisplayName("Changing your own password rejects an over-long new password and keeps the session intact")
     void changeOwnPasswordRejectsInvalidNewPassword() {
         RequestContext.setUser(userModel("u-1", "alice", UserRole.USER));

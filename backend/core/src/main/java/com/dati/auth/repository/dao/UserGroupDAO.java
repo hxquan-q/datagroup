@@ -2,6 +2,8 @@ package com.dati.auth.repository.dao;
 
 import com.dati.auth.repository.po.UserGroupPO;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
@@ -15,5 +17,11 @@ public interface UserGroupDAO extends JpaRepository<UserGroupPO, String> {
 
     List<UserGroupPO> findAllByOrderByNameAsc();
 
-    List<UserGroupPO> findByNameContainingIgnoreCaseOrderByNameAsc(String keyword);
+    /** Groups whose name contains the keyword case-insensitively; the caller escapes LIKE wildcards with {@code !}. */
+    @Query("""
+        SELECT g FROM UserGroupPO g
+        WHERE lower(g.name) LIKE lower(concat('%', :keyword, '%')) ESCAPE '!'
+        ORDER BY g.name
+        """)
+    List<UserGroupPO> findByNameContainingIgnoreCaseOrderByNameAsc(@Param("keyword") String keyword);
 }

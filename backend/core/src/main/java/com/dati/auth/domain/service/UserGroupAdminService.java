@@ -11,6 +11,7 @@ import com.dati.auth.server.pojo.UserGroupVO;
 import com.dati.base.RequestContext;
 import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
+import com.dati.common.LikePattern;
 import com.dati.permission.domain.model.AuditAction;
 import com.dati.permission.domain.model.AuditTargetType;
 import com.dati.permission.domain.model.PrincipalType;
@@ -62,7 +63,7 @@ public class UserGroupAdminService {
         permissionService.requireAdmin();
         List<UserGroupPO> groups = keyword == null || keyword.isBlank()
                 ? userGroupDAO.findAllByOrderByNameAsc()
-                : userGroupDAO.findByNameContainingIgnoreCaseOrderByNameAsc(keyword.trim());
+                : userGroupDAO.findByNameContainingIgnoreCaseOrderByNameAsc(LikePattern.escape(keyword.trim()));
         Map<String, Long> memberCounts = memberCounts(groups.stream().map(UserGroupPO::getId).toList());
         List<UserGroupVO> result = new ArrayList<>();
         result.add(builtInGroup());

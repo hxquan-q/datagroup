@@ -276,6 +276,16 @@ class SemanticPackageHttpTest {
     @Test
     void exportsValuesForTablesWhoseRowPolicyIsDisabled() throws Exception {
         Fixture source = source("policy-off");
+        String regionId = columnId(source.dataSourceId(), "customers", "region");
+        String customersId = jdbc.queryForObject("select table_id from column_info where id = ?", String.class,
+            regionId);
+        signIn();
+        try {
+            valueService.saveValues(source.dataSourceId(), customersId, regionId,
+                List.of(value("EAST", List.of("华东"))), null);
+        } finally {
+            RequestContext.clear();
+        }
         insertRowPolicy(source.dataSourceId(), "mes", "orders", false);
 
         JsonNode exported = export(source.dataSourceId());
@@ -283,7 +293,9 @@ class SemanticPackageHttpTest {
         JsonNode values = column(exported, "orders", "status").path("values");
         assertThat(values).hasSize(2);
         assertThat(named(values, "value", "PAID").path("synonyms").get(0).asText()).isEqualTo("已支付");
-        assertThat(column(exported, "customers", "region").path("values")).isEmpty();
+        JsonNode regionValues = column(exported, "customers", "region").path("values");
+        assertThat(regionValues).hasSize(1);
+        assertThat(named(regionValues, "value", "EAST").path("synonyms").get(0).asText()).isEqualTo("华东");
     }
 
     @Test
