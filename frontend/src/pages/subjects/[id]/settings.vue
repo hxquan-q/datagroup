@@ -1,3 +1,8 @@
+<route lang="yaml">
+meta:
+  admin: true
+</route>
+
 <script setup lang="ts">
 import { computed, ref, useId, watch } from "vue";
 import SubjectAliasEditor from "~/components/subject/SubjectAliasEditor.vue";

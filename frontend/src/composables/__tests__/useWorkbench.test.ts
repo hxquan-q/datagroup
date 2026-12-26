@@ -87,5 +87,7 @@ describe("workbench attention items", () => {
     expect(items.map(({ kind, key }) => ({ kind, key }))).toEqual([
       { kind: "serviceDraft", key: "draft-PUBLISHED" },
     ]);
+    expect(items[0]).not.toHaveProperty("version");
+    expect(items[0]).not.toHaveProperty("count");
   });
 });

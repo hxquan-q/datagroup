@@ -69,7 +69,7 @@ function trendPoints(index: number) {
         <ArrowUpRight v-else :size="16" :stroke-width="1.75" aria-hidden="true" />
       </div>
       <p class="mcp-card-code font-mono" :title="service.code">{{ service.code }}</p>
-      <McpDirectoryStatus :status="service.status" :version="service.active_version_number" />
+      <McpDirectoryStatus :status="service.status" />
 
       <div class="card-stat-row card-stat-row--split mcp-card-telemetry">
         <div class="card-count-block" :title="t('mcpService.stats.scopeNote')">

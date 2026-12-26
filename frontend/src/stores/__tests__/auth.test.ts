@@ -95,4 +95,17 @@ describe("auth store user loading", () => {
     expect(mocks.routerPush).not.toHaveBeenCalled();
     expect(mocks.toastError).toHaveBeenCalledTimes(1);
   });
+
+  it("derives administrator access from the account role", async () => {
+    mocks.apiMe.mockResolvedValue({ id: "u1", name: "root", role: "ADMIN" });
+    const admin = useAuthStore();
+    await admin.fetchUser();
+    expect(admin.isAdmin).toBe(true);
+
+    setActivePinia(createPinia());
+    mocks.apiMe.mockResolvedValue({ id: "u2", name: "alice", role: "USER" });
+    const member = useAuthStore();
+    await member.fetchUser();
+    expect(member.isAdmin).toBe(false);
+  });
 });

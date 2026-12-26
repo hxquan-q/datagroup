@@ -121,7 +121,7 @@ async function fixture(
     if (url.origin !== origin.origin) return route.abort();
     if (!pathname.startsWith("/v1/")) return route.continue();
     const json = (data) => route.fulfill({ json: data });
-    if (pathname === "/v1/auth/me") return json({ id: "test", name: "Tester" });
+    if (pathname === "/v1/auth/me") return json({ id: "test", name: "Tester", role: "ADMIN" });
     if (pathname === "/v1/subjects/quality") return json(topic);
     if (pathname === "/v1/acls/SUBJECT/quality" && method === "HEAD") {
       if (waitForAccess) await waitForAccess;

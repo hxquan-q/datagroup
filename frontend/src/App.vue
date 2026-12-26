@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useEventBus, useLocalStorage, useMediaQuery } from "@vueuse/core";
+import { useEventBus, useMediaQuery } from "@vueuse/core";
 import { computed, defineAsyncComponent, nextTick, provide, ref, shallowRef, watch } from "vue";
 import { Menu } from "@lucide/vue";
 import { useRoute } from "vue-router";
@@ -83,12 +83,6 @@ const assistantOwnsContent = computed(
 watch([dock.open, dock.mobile], () => (assistantReading.value = false));
 const isPhone = useMediaQuery("(width < 768px)");
 const navigationOpen = ref(false);
-const collapsed = useLocalStorage("xiaoai.sidebar.collapsed", false);
-const compactDesktop = useMediaQuery("(width < 1280px)");
-const rail = computed(
-  () => !isPhone.value && (compactDesktop.value || collapsed.value || isAskDataPage.value),
-);
-const canCollapse = computed(() => !compactDesktop.value && !isAskDataPage.value);
 const shell = ref<InstanceType<typeof AppShell>>();
 provide(workspaceBreadcrumbs, shallowRef([]));
 
@@ -108,10 +102,7 @@ watch(isPhone, () => (navigationOpen.value = false));
 watch(
   () => authStore.isLoggedIn,
   (loggedIn) => {
-    if (loggedIn) {
-      systemStore.loadConfig();
-      authStore.fetchUser();
-    }
+    if (loggedIn) systemStore.loadConfig();
   },
   { immediate: true },
 );
@@ -128,12 +119,11 @@ watch(
         class="skip-link"
         >{{ t("common.skipToContent") }}</a
       >
-      <AppShell ref="shell" :rail="rail" :content-paused="assistantOwnsContent">
+      <AppShell ref="shell" :content-paused="assistantOwnsContent">
         <template #header>
           <Sheet v-model:open="navigationOpen">
             <BaseHeader
               :mobile-navigation="isPhone"
-              :rail="rail"
               :assistant-available="assistantAvailable"
               :assistant-open="dock.open.value"
               :content-paused="assistantOwnsContent"
@@ -165,13 +155,7 @@ watch(
           </Sheet>
         </template>
         <template #navigation>
-          <BaseSide
-            v-if="!isPhone"
-            :rail="rail"
-            :can-collapse="canCollapse"
-            :collapsed="collapsed"
-            @toggle="collapsed = !collapsed"
-          />
+          <BaseSide v-if="!isPhone" />
         </template>
         <RouterView :key="'id' in route.params ? route.params.id : ''" />
         <template #auxiliary>

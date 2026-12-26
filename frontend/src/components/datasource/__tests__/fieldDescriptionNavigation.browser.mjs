@@ -71,7 +71,8 @@ async function fixture(t, mobile, locale = mobile ? "zh" : "en", options = {}) {
       writes.push(pathname);
       return route.fulfill({ status: 405, json: {} });
     }
-    if (pathname === "/v1/auth/me") return json({ id: "operator", name: "Operator" });
+    if (pathname === "/v1/auth/me")
+      return json({ id: "operator", name: "Operator", role: "ADMIN" });
     if (pathname === "/v1/system/config") return json({});
     if (pathname === "/v1/data-sources")
       return json({

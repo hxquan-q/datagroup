@@ -65,7 +65,8 @@ async function fixture(
     const url = new URL(req.url());
     const { pathname } = url;
     const json = (data) => route.fulfill({ json: data });
-    if (pathname === "/v1/auth/me") return json({ id: "operator", name: "Operator" });
+    if (pathname === "/v1/auth/me")
+      return json({ id: "operator", name: "Operator", role: "ADMIN" });
     if (pathname === "/v1/system/config") return json({});
     if (pathname === root) return json({ id: "plant", name: "Plant", default_schema: "sample" });
     if (pathname === `${root}/tables`) return json({ data: tableRows, total: tableRows.length });

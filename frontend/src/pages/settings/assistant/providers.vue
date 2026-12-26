@@ -1,3 +1,8 @@
+<route lang="yaml">
+meta:
+  admin: true
+</route>
+
 <script setup lang="ts">
 import { Box, ChevronDown, ChevronRight, Plus } from "@lucide/vue";
 import { ElMessage, type FormInstance, type FormRules } from "element-plus";

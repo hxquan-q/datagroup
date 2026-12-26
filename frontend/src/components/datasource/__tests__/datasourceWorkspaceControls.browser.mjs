@@ -70,7 +70,7 @@ async function fixture(t, width, lang) {
     const reply = (json) => intercept.fulfill({ json });
     switch (url.pathname) {
       case "/v1/auth/me":
-        return reply({ id: "tester", name: "Tester" });
+        return reply({ id: "tester", name: "Tester", role: "ADMIN" });
       case "/v1/system/config":
         return reply({});
       case source:

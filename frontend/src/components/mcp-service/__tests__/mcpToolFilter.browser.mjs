@@ -99,7 +99,7 @@ async function setup(t, mobile, query = "") {
       return route.fulfill({ json: tools });
     }
     const rows = {
-      "/v1/auth/me": { id: "tester", name: "Tester" },
+      "/v1/auth/me": { id: "tester", name: "Tester", role: "ADMIN" },
       "/v1/system/config": {},
       "/v1/assistant/access": { admin: false },
       [base]: {

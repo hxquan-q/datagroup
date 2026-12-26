@@ -2,7 +2,6 @@
 import { computed, defineAsyncComponent, ref, useId, watch } from "vue";
 import { createReusableTemplate, useMediaQuery } from "@vueuse/core";
 import { useQuery } from "@tanstack/vue-query";
-import { useRoute } from "vue-router";
 import { useI18n } from "vue-i18n";
 import { get, normalizeError } from "~/api/http";
 import { maxCatalogPage } from "~/utils/catalog-query";
@@ -23,9 +22,8 @@ import DataTableSkeleton from "~/components/common/DataTableSkeleton.vue";
 
 const SqlViewer = defineAsyncComponent(() => import("~/components/common/editors/SqlViewer.vue"));
 
-// The detail page passes service props to every tab; this tab reads the route instead.
 defineOptions({ inheritAttrs: false });
-const route = useRoute("/mcp-services/[id]/audit");
+const props = defineProps<{ serviceId: string }>();
 const { t, te } = useI18n();
 const page = ref(1);
 const pageSize = 10;
@@ -39,13 +37,12 @@ const selectedSql = ref<string>();
 type AuditPage = components["schemas"]["PageResponseMcpAuditEvent"];
 type AuditEvent = components["schemas"]["McpAuditEvent"];
 const [DefineDetails, ReuseDetails] = createReusableTemplate<{ row: AuditEvent }>();
-const serviceId = computed(() => route.params.id);
+const serviceId = computed(() => props.serviceId);
 const formId = useId();
 const dateStartId = formId + "-start";
 const dateEndId = formId + "-end";
 const panel = ref<HTMLElement>();
 const compact = useMediaQuery("(width < 768px)");
-const bounded = useMediaQuery("(min-width: 768px) and (min-height: 30rem)");
 const from = computed(() => time.value?.[0]?.toISOString());
 const to = computed(() => time.value?.[1]?.toISOString());
 const filtered = computed(() => Boolean(tool.value || status.value !== "all" || from.value));
@@ -200,14 +197,8 @@ function retry() {
       </template>
     </InfoList>
   </DefineDetails>
-  <ListPageShell :fill-available="bounded" class="audit-workspace !p-0">
-    <template #heading>
-      <PageSection
-        :title="t('mcpService.tab.audit')"
-        :description="t('mcpService.audit.scopeNote')"
-        compact-heading
-      />
-    </template>
+  <div class="audit-workspace">
+    <p class="audit-scope-note">{{ t("mcpService.audit.scopeNote") }}</p>
     <DataTableShell
       :loading="isFetching && !isPending && !isError"
       :total="total"
@@ -379,25 +370,38 @@ function retry() {
         </el-table>
       </div>
     </DataTableShell>
-  </ListPageShell>
-  <Dialog
-    :open="!!selectedSql"
-    @update:open="
-      (open) => {
-        if (!open) selectedSql = undefined;
-      }
-    "
-  >
-    <DialogContent :aria-describedby="undefined" class="max-w-[calc(100%-2rem)] sm:max-w-2xl">
-      <DialogTitle>SQL</DialogTitle>
-      <SqlViewer v-if="selectedSql" :value="selectedSql" label="SQL" />
-    </DialogContent>
-  </Dialog>
+    <Dialog
+      :open="!!selectedSql"
+      @update:open="
+        (open) => {
+          if (!open) selectedSql = undefined;
+        }
+      "
+    >
+      <DialogContent :aria-describedby="undefined" class="max-w-[calc(100%-2rem)] sm:max-w-2xl">
+        <DialogTitle>SQL</DialogTitle>
+        <SqlViewer v-if="selectedSql" :value="selectedSql" label="SQL" />
+      </DialogContent>
+    </Dialog>
+  </div>
 </template>
 
 <style scoped>
 .audit-workspace {
-  gap: 0;
+  display: flex;
+  flex: 1 1 0;
+  min-block-size: 0;
+  min-inline-size: 0;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.audit-scope-note {
+  margin: 0;
+  color: var(--ink-secondary);
+  font-size: var(--font-size-support);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
 }
 
 .audit-filters {

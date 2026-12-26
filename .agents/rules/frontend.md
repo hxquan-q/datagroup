@@ -230,7 +230,13 @@ export const useXxxStore = defineStore('xxx', () => {
 
 ## Routing
 
-**Auth guard** in `main.ts`: public paths are `/login` and `/register`. Authenticated users on public paths redirect to `/`, unauthenticated users elsewhere redirect to `/login`.
+The auth guard lives in `plugins/route-guard.ts` and is installed from `main.ts` (`installRouteGuard(router)`). Public paths are `/login`. Authenticated users on public paths redirect to `/`, unauthenticated users elsewhere redirect to `/login`.
+
+The guard reads the role from the account returned by `/v1/auth/me` (`authStore.fetchUser()`, stored in `stores/auth.ts`). When the session is logged in but the user is not loaded yet, the guard waits for that request before judging access, so refreshing an admin page stays on the page. A failed user request shows a retry toast and cancels the navigation instead of treating the visitor as an ordinary user.
+
+Mark administrator-only routes with `<route lang="yaml">meta: { admin: true }</route>` (for example `datasources`, `mcp-services`, `settings/assistant/*`, `settings/network-access`, `people`, and the subject `dictionary`, `relations`, `validation`, `impact`, `settings`, `members` and editor routes). Vue Router merges parent and child meta, but each admin child page still declares the flag on its own file. The guard returns `/` for a non-administrator. Components test the role with `authStore.isAdmin`, which is derived from `user.role === "ADMIN"`.
+
+Sidebar navigation lives in `components/layouts/workspaceNavigation.ts`; entries carry `admin: true` so `BaseSide` renders them greyed out and unfocusable for non-administrators. `useIdlePrefetch` prefetches only shared directories for non-administrators.
 
 ## i18n
 
@@ -247,10 +253,11 @@ export const useXxxStore = defineStore('xxx', () => {
 
 ## Layout
 
-- Auth pages (`/login`, `/register`): `RouterView` directly, no layout
+- Auth pages (`/login`): `RouterView` directly, no layout
 - All other pages: `BaseHeader` + `BaseSide` + `RouterView`
 - Sidebar active state: driven by route `meta.activeMenu`
-- Height: `calc(100vh - var(--ep-menu-item-height) - 4px)`
+- Sidebar width is fixed at `216px` (`--console-sidebar-size`) with no collapse; below 768px it opens as a sheet. The Q&A history column lives inside `ConversationWorkspaceShell`, not the sidebar.
+- Height: `100vh` grid rows (fixed header, remaining body) owned by `AppShell`
 
 ## Error Handling
 

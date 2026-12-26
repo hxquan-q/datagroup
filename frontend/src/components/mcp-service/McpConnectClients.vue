@@ -257,7 +257,7 @@ watch(
               <template v-else-if="serviceKey">
                 <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
                   <McpServiceKeyField v-model:revealed="revealed" :value="serviceKey" />
-                  <RouterLink :to="sectionTo('key')" class="surface-link">
+                  <RouterLink :to="sectionTo('access')" class="surface-link">
                     {{ t("mcpService.connect.manageKey") }}
                   </RouterLink>
                 </div>

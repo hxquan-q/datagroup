@@ -136,7 +136,8 @@ async function fixture(t, { width = 1440, mobile = false, blank = false, fail = 
       return json({ id: inspection.id });
     }
     if (url.pathname === "/v1/subjects/" + inspection.id) return json(inspection);
-    if (url.pathname === "/v1/auth/me") return json({ id: "tester", name: "Tester" });
+    if (url.pathname === "/v1/auth/me")
+      return json({ id: "tester", name: "Tester", role: "ADMIN" });
     if (url.pathname === "/v1/data-sources") {
       return json({ data: [{ id: "source-a", name: "Manufacturing analytics" }], total: 1 });
     }

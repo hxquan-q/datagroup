@@ -45,7 +45,7 @@ async function fixture(t, mobile, requestedTable) {
       writes.push(pathname);
       return route.fulfill({ status: 405, json: {} });
     }
-    if (pathname === "/v1/auth/me") return json({ id: "reader", name: "Reader" });
+    if (pathname === "/v1/auth/me") return json({ id: "reader", name: "Reader", role: "ADMIN" });
     if (pathname === "/v1/system/config") return json({});
     if (pathname === source) {
       reads.detail++;

@@ -27,18 +27,18 @@ The product uses one consistent shell for authenticated pages:
 │ Header — 52px desktop / 56px mobile                      │
 ├───────────┬────────────────────────────────────────────────┤
 │ Sidebar   │ Main workspace — scoped scrolling, not the body │
-│ 208/64px  │                                                │
+│   216px   │                                                │
 └───────────┴────────────────────────────────────────────────┘
 ```
 
 Rules:
 
-- `AppShell` supplies the production app frame using Element Plus Container/Main; its main landmark and `resetContent({ preserveAnchor })` keep routing out of the layout. Fill `#header`, `#navigation`, the default route body and optional `#auxiliary`; `rail` is visual and `contentPaused` makes only the body inactive. The rail uses the installed Element Plus Aside and its native Scrollbar ([Container](https://element-plus.org/en-US/component/container.html), [Scrollbar](https://element-plus.org/en-US/component/scrollbar.html)). Route links and workspace spacing tokens stay local; the mobile dialog comes from the existing shadcn-vue/Reka Sheet.
-- Keep the header and app navigation frames fixed, full height regardless of links. The desktop top bar stays 52px on every non-chat route and page titles render on the canvas (never teleported into `#workspace-title`), so the sidebar never changes height between workbench, catalogs, detail pages and settings. A short desktop does not collapse groups or turn links into a flyout. Only a navigation list whose links exceed the available height scrolls; its header and footer stay fixed. Ordinary content scrolls in `.app-main`; a bounded workspace uses its own body instead.
+- `AppShell` supplies the production app frame using Element Plus Container/Main; its main landmark and `resetContent({ preserveAnchor })` keep routing out of the layout. Fill `#header`, `#navigation`, the default route body and optional `#auxiliary`; `contentPaused` makes only the body inactive. The rail uses the installed Element Plus Aside and its native Scrollbar ([Container](https://element-plus.org/en-US/component/container.html), [Scrollbar](https://element-plus.org/en-US/component/scrollbar.html)). Route links and workspace spacing tokens stay local; the mobile dialog comes from the existing shadcn-vue/Reka Sheet.
+- Keep the header and app navigation frames fixed, full height regardless of links. The desktop top bar stays 52px on every route and page titles render on the canvas (never teleported into `#workspace-title`), so the sidebar never changes height between workbench, catalogs, detail pages, Q&A and settings. A short desktop does not collapse groups or turn links into a flyout. Only a navigation list whose links exceed the available height scrolls; its header and footer stay fixed. Ordinary content scrolls in `.app-main`; a bounded workspace uses its own body instead.
 - An open Platform Assistant has fixed controls and paged history. Its full conversation is an explicit content view: reading it suspends scrolling and keyboard interaction in the page underneath until the user returns to the workspace. Do not put two vertical reading panes side by side.
-- Sidebar width is `208px` expanded and `64px` collapsed. Persist the collapsed state.
-- Sidebar navigation uses Lucide icons. Labels are hidden when collapsed; every item keeps a `title`.
-- Sidebar order: 问数, 工作台, 数据源, 业务主题, MCP 服务; 设置 (API 密钥, 助手, 网络访问) sits at the bottom with the collapse control. 问数 (`/chat`) always shows the icon rail so the conversation history gets the room.
+- Sidebar width is fixed at `216px` (`--console-sidebar-size`) at every desktop width from 1024px up; there is no collapse control and no rail state. The Q&A conversation history lives in the content area (`ConversationWorkspaceShell`), not in the sidebar. On phones the same navigation opens in a full-height sheet.
+- Sidebar navigation uses Lucide icons. Every item keeps a `title` and an accessible label.
+- Sidebar order: 问数; 数据源, 业务主题, MCP 服务, 人员与权限; 设置 (API 密钥, 管理员另有模型服务, 助手行为, 网络访问) sits at the bottom. Entries marked `admin` show as greyed-out text (`aria-disabled="true"`, not focusable) for non-administrators; the remaining entries stay clickable.
 - Use the shared focus and selection tokens for active navigation, not gradients.
 - Do not place page content inside extra nested white frames. Pages should sit directly on the canvas.
 - Compose dedicated table pages with `ListPageShell`, `DataTableShell` and the shared toolbar slot. Desktop filters and pagination sit against single dividers, not separate cards; keep mobile wrapping and touch sizing.
@@ -141,7 +141,7 @@ Shape and elevation:
 
 - Use 8px for controls, 12px for object cards, work surfaces and dialogs, 6px for read-only status badges, and fully round ends for status dots. In Tailwind `rounded-sm` maps to `--radius-control`, `rounded-md` / `rounded-lg` to `--radius-panel` and `rounded-xl` to `--radius-card`; ESLint rejects `rounded-2xl` and larger, which fall outside the scale.
 - Collection pages (home, service cards, subject and data source cards) use object cards: white, 12px radius and a single outline. Interactive cards highlight the border on hover without adding a shadow.
-- Work pages (detail, editor, tree-and-table) use one work surface: 12px radius, 1px hairline, no shadow. Do not nest cards inside it. The workbench KPI band (`HeaderFacts size="large"`) is one continuous framed strip with 1px vertical dividers between metrics.
+- Work pages (detail, editor, tree-and-table) use one work surface: 12px radius, 1px hairline, no shadow. Do not nest cards inside it. The workbench KPI band (`.workbench-facts`) is one continuous framed strip with 1px vertical dividers between metrics.
 - Overlays use `--shadow-overlay`. Dialogs (Reka `DialogContent` / `DialogScrollContent` and Element Plus `el-dialog` / `ElMessageBox`) use 12px radius, `--surface-default` background and a 1px `--stroke-default` border; close buttons share the same ghost hover and visible focus ring. Dialog footers align actions right with 12px gaps and at most one filled primary button; dialog inputs stay on white background with 1px stroke and 8px radius. Do not use Tailwind `shadow-*` utilities or literal shadows.
 - `components/ui` overlays take their z-index from Element Plus's counter when they open (`useOverlayZIndex` in `lib/overlay.ts`), so mixed Reka and Element Plus stacks layer in opening order. Do not give them `z-*` classes. Inside a Reka dialog, sheet or popover, Element Plus popper controls (date picker, cascader, tree select) need `:teleported="false"`: a teleported panel lands outside the Reka focus trap and, under a modal, cannot take clicks. Keep such controls out of scrolling containers there, which would clip the panel.
 - Motion uses `--xiaoai-motion` and respects `prefers-reduced-motion`.
@@ -153,7 +153,7 @@ Shape and elevation:
 
 ### 6.1 Header
 
-- Brand lockup on the left: logo, product name, tagline, and version badge.
+- Brand lockup on the left: logo, product name and tagline. The product version shows only in the account menu.
 - Breadcrumbs (`WorkspaceBreadcrumbs`) after the brand on detail pages; below 768px the detail header shows them instead.
 - Actions on the right: platform assistant, theme, locale, help/docs, user menu.
 - Use quiet ghost buttons for icon actions with `aria-label` and `title`.
@@ -161,9 +161,7 @@ Shape and elevation:
 ### 6.2 Sidebar
 
 - The sidebar is a white navigation rail in light mode and a dark slate rail in dark mode; the active item uses a `--brand-soft` rounded fill with `--brand-link` label and icon.
-- Hide the workspace caption when the sidebar is an icon rail.
-- 设置 and the collapse control sit at the bottom; the control has an accessible label.
-- Icons should remain legible in both expanded and collapsed states.
+- 设置 sits at the bottom. Icons and labels stay legible in both themes.
 
 ### 6.3 Workbench (home)
 
@@ -190,14 +188,15 @@ Only show what the API can back. Stats are per natural day, so the runtime card 
 
 - Start with a flat breadcrumb/title/action header directly on the canvas. Do not wrap it in a card.
 - MCP service, subject and settings routes mount `WorkspaceShell`: `#header` or `catalogTitle` reuses the existing heading, `#navigation` supplies authorized links, and the default slot gives the active section its one body. When the resource is unavailable, set `ready=false` and render `#state` without a navigation or phantom scrollbar.
-- Sections are links in `SectionNav` rendered as a tab strip at the top of `.section-layout`; each section is its own route segment and the active one has `aria-current="page"`. On desktop, non-grouped pages flatten the groups into one row above the body taking the full content lane, and overflowing links scroll horizontally inside the strip only. Grouped navigation, used by the MCP service and subject detail pages, puts group links first on a single non-wrapping 40px row: a single-page group shows its page name, and a multi-page group shows the group name, links to its first page (or to the current page while active), and marks `aria-current="true"` while one of its pages is active. Group links render as plain text links (active group in `--ink-heading` at weight 600, no pill fill and no underline) followed by a 1px vertical divider; when the active group has several pages, underline page tabs with their badges sit on the strip's bottom hairline to the right of the divider (active underline and label in `--brand-link`), scrolling horizontally inside their own list when the lane is too narrow instead of wrapping, so the nav height stays constant across sections. Below 768px opening navigation displays the same grouped plain links in a full-height sheet. The workspace header and navigation do not move with `[data-section-scroll]`. On short viewports (height below 40rem) the tab strip compresses to 32px and the layout gap to 8px; below 30rem the workspace detail header drops its secondary fact row and further compresses spacing so a list keeps its first full row visible.
+- Sections are links in `SectionNav` rendered as one flat row of sibling tabs at the top of `.section-layout` on a 40px strip above the body taking the full content lane; each section is its own route segment and the active one has `aria-current="page"` (underline and label in `--brand-link`). There are no groups, hover flyouts or count/preview badges. Overflowing links scroll horizontally inside the strip only. The strip fits every tab on one row at 1366px on the MCP service, subject and settings pages. Below 768px opening navigation displays the same flat links in a full-height sheet. The workspace header and navigation do not move with `[data-section-scroll]`. On short viewports (height below 40rem) the tab strip compresses to 32px and the layout gap to 8px; below 30rem the workspace detail header drops its secondary fact row and further compresses spacing so a list keeps its first full row visible.
 - `SegmentedTabs` is for in-panel switches: use the shared blue underline and Reka UI roving focus for arrow-key navigation.
 - Complex edits of a child object (metric, validation case, prompt, custom tool) open as a nested route with a breadcrumb and back link, not in a dialog or a card.
 - Content panels are independent quiet surfaces; avoid multiple nested frames and avoid colored gradient panel borders.
-- MCP service detail sections: 概览; 服务配置 (基本信息, 数据范围, Tools, Prompts); 发布与运行 (验证调试, 发布与版本, 运行观测, 调用审计). `/mcp-services/:id` opens 概览. Publishing, release check and rollback live only on 发布与版本, which also owns the page's single primary button; enable/disable (`Power`/`PowerOff`) live in 基本信息 under service availability. Tool tests use `Play`.
-- Semantic subject workspace sections: 概览; 语义资产 (表, 指标, 术语, 概念, 字典导入); 建模与校验 (关系建模, 质量校验); 发布与设置 (发布影响, 主题设置). `/subjects/:id` opens 概览: asset counts, the validation summary and the services using the subject. Metrics use three columns (object list | definition | release check and services using the metric) with the selection in `?metric=`; edits open the nested metric route. 发布影响 lists each referencing service's live version and draft changes and links to its 发布与版本 tab; publishing itself stays on the service. The header's 运行校验 is the page's single primary button.
+- MCP service detail sections (11): 概览, 连接客户端, 访问控制, 基本信息, 数据范围, 工具, 提示词, 验证调试, 发布与版本, 运行观测, 问答记录. `/mcp-services/:id` opens 概览. The service key panel and access policy form share 访问控制; 运行观测 switches inline between 运行概况 and 调用审计 with `SegmentedTabs` and remembers the choice in `?view=audit`. `/mcp-services/:id/key` and `/mcp-services/:id/audit` routes do not exist. Publishing, release check and rollback live only on 发布与版本, which also owns the page's single primary button; enable/disable (`Power`/`PowerOff`) live in 基本信息 under service availability. Tool tests use `Play`.
+- Semantic subject workspace sections: non-administrators see 概览, 表, 指标, 术语, 概念; administrators also see 字典导入, 关系建模, 质量校验, 发布影响, 成员与权限, 主题设置. `/subjects/:id` opens 概览: asset counts, the validation summary and the services using the subject. Metrics use three columns (object list | definition | release check and services using the metric) with the selection in `?metric=`; edits open the nested metric route. 发布影响 lists each referencing service's status and links to its 发布与版本 tab; publishing itself stays on the service. The header's 运行校验 is the page's single primary button.
+- Detail headers carry only the title, status, actions and the constraints a reader needs; they do not repeat the title as a description or show version numbers or draft-change counts. Versions and draft counts live only on 发布与版本 and 问答记录; lists show 已发布 / 未发布 / 已停用.
 - Release-check lists (MCP 发布与版本, subject 发布影响, metric evidence) share the global `.check-list` / `.check-row` / `.check-lines` / `.check-fix` classes; placeholder and empty states use `.surface-placeholder` / `.surface-empty`.
-- Page-level section navigation (settings, detail pages) is one `SectionNav`. Do not add a second section nav or a page-level tab rail inside a section. The MCP service and subject detail headers show only the title, status, facts and actions; their descriptions render as the first block of the overview section so every section has the same header height.
+- Page-level section navigation (settings, detail pages) is one `SectionNav`. Do not add a second section nav or a page-level tab rail inside a section. Settings sections: 我的账号, API 密钥; administrators also get 模型服务, 助手行为, 网络访问. The MCP service and subject detail headers show only the title, status and actions; their descriptions render as the first block of the overview section so every section has the same header height.
 
 ### Route layout ownership
 
@@ -210,7 +209,7 @@ Only show what the API can back. Stats are per natural day, so the runtime card 
 | Subject, MCP service and settings sections | Parent `WorkspaceShell` with `SectionNav` | Sections inherit the parent header and scroll region. Lists use `DataTableShell`, forms use `PageSection` and `FormActionBar`, overviews use `WorkspaceColumns` and `WorkSurface`. |
 | Subject metrics and concepts | `MasterDetailWorkspace` inside the subject section | Independent list and detail bodies; narrow screens select a record and return to the list. |
 | Metric, validation case, tool and prompt editors | `EditorPageShell` | Fields, optional aside, save and cancel actions |
-| Data Q&A and MCP playground | `ConversationPane` | Toolbar, transcript and composer. Q&A adds `ConversationWorkspaceShell` for history and artifact preview; the playground inherits its service section. |
+| Data Q&A and MCP playground | `ConversationPane` | Toolbar, transcript and composer. Q&A adds `ConversationWorkspaceShell`: above 960px its 260px history column sits at the start of the content area, and from 1280px the artifact preview joins as a third column; the playground inherits its service section. |
 
 Redirect routes use the destination's template.
 

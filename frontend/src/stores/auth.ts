@@ -13,8 +13,10 @@ export const useAuthStore = defineStore("auth", () => {
   const token = ref<string | null>(localStorage.getItem("access_token"));
   const user = ref<User | null>(null);
   const loading = ref(false);
+  let pendingUser: Promise<boolean> | null = null;
 
   const isLoggedIn = computed(() => !!token.value);
+  const isAdmin = computed(() => user.value?.role === "ADMIN");
   async function login(name: string, password: string) {
     loading.value = true;
     try {
@@ -29,15 +31,26 @@ export const useAuthStore = defineStore("auth", () => {
     }
   }
 
-  /** A 401 ends the session; any other failure keeps it and is reported once. */
-  async function fetchUser() {
-    if (!token.value) return;
-    try {
-      user.value = await me();
-    } catch (error) {
-      if (normalizeError(error).status === 401) logout();
-      else notifyError(error, i18n.global.t("common.loadFailed"));
-    }
+  /**
+   * Loads the signed-in account once; concurrent callers share one request. A 401 ends the
+   * session. Any other failure keeps it and is reported unless the caller asked for quiet.
+   */
+  async function fetchUser(options: { quiet?: boolean } = {}): Promise<boolean> {
+    if (!token.value) return false;
+    if (user.value) return true;
+    pendingUser ??= (async () => {
+      try {
+        user.value = await me();
+        return true;
+      } catch (error) {
+        if (normalizeError(error).status === 401) logout();
+        else if (!options.quiet) notifyError(error, i18n.global.t("common.loadFailed"));
+        return false;
+      }
+    })().finally(() => {
+      pendingUser = null;
+    });
+    return pendingUser;
   }
 
   function logout(redirectPath = "/login") {
@@ -53,6 +66,7 @@ export const useAuthStore = defineStore("auth", () => {
     user,
     loading,
     isLoggedIn,
+    isAdmin,
     login,
     fetchUser,
     logout,

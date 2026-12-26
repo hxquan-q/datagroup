@@ -28,7 +28,7 @@ async function fixture(t, handlers) {
     const json = (data) => route.fulfill({ json: data });
     switch (pathname) {
       case "/v1/auth/me":
-        return json({ id: "tester", name: "Tester" });
+        return json({ id: "tester", name: "Tester", role: "ADMIN" });
       case "/v1/system/config":
         return json({});
       case "/v1/assistant/capabilities":

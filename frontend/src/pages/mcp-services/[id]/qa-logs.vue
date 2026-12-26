@@ -1,3 +1,8 @@
+<route lang="yaml">
+meta:
+  admin: true
+</route>
+
 <script lang="ts">
 import type {
   McpQaLogVO,

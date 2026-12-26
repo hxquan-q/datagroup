@@ -1,11 +1,8 @@
 <script setup lang="ts">
-import { useQuery } from "@tanstack/vue-query";
 import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 import { definePage } from "vue-router/experimental";
-import { assistantAccess } from "~/api/assistantChat";
-import { networkAdminAccess } from "~/api/network-access";
-import type { SectionNavGroup, SectionNavItem } from "~/components/common/SectionNav.vue";
+import type { SectionNavItem } from "~/components/common/SectionNav.vue";
 import WorkspaceShell from "~/components/common/WorkspaceShell.vue";
 import { useAuthStore } from "~/stores/auth";
 
@@ -16,59 +13,28 @@ const { t } = useI18n();
 const route = useRoute();
 const authStore = useAuthStore();
 
-// Each section checks its own admin list; a user only sees the sections they can manage.
-const adminAccess = (key: string, queryFn: () => Promise<{ admin: boolean }>) =>
-  useQuery({
-    queryKey: computed(() => [key, authStore.user?.id]),
-    queryFn,
-    enabled: computed(() => !!authStore.user),
-    retry: false,
-  });
-const assistantAdmin = adminAccess("assistant-admin-access", assistantAccess);
-const networkAdmin = adminAccess("network-admin-access", networkAdminAccess);
-
 const link = (path: string, label: string): SectionNavItem => ({ key: path, label, to: path });
 
-const groups = computed<SectionNavGroup[]>(() => [
-  {
-    key: "account",
-    label: t("settings.nav.account"),
-    items: [link("/settings/api-keys", t("settings.nav.apiKeys"))],
-  },
-  ...(assistantAdmin.data.value?.admin
+const tabs = computed<SectionNavItem[]>(() => [
+  link("/settings/api-keys", t("settings.nav.apiKeys")),
+  ...(authStore.isAdmin
     ? [
-        {
-          key: "assistant",
-          label: t("settings.nav.assistant"),
-          items: [
-            link("/settings/assistant/providers", t("assistantSettings.tab_providers")),
-            link("/settings/assistant/behavior", t("assistantSettings.tab_behavior")),
-          ],
-        },
-      ]
-    : []),
-  ...(networkAdmin.data.value?.admin
-    ? [
-        {
-          key: "system",
-          label: t("settings.nav.system"),
-          items: [link("/settings/network-access", t("settings.nav.networkAccess"))],
-        },
+        link("/settings/assistant/providers", t("settings.nav.models")),
+        link("/settings/assistant/behavior", t("settings.nav.behavior")),
+        link("/settings/network-access", t("settings.nav.networkAccess")),
       ]
     : []),
 ]);
 
 const active = computed(
-  () =>
-    groups.value.flatMap((group) => group.items).find((item) => route.path.startsWith(item.key))
-      ?.key ?? "",
+  () => tabs.value.find((item) => route.path.startsWith(item.key))?.key ?? "",
 );
 </script>
 
 <template>
   <WorkspaceShell :catalog-title="t('settings.nav.title')">
     <template #navigation>
-      <SectionNav :groups="groups" :active="active" :label="t('settings.nav.title')" />
+      <SectionNav :items="tabs" :active="active" :label="t('settings.nav.title')" />
     </template>
     <RouterView />
   </WorkspaceShell>

@@ -2,7 +2,8 @@ import { onScopeDispose, watch } from "vue";
 import { useRouter } from "vue-router";
 import { useAuthStore } from "~/stores/auth";
 
-export const DEFAULT_PREFETCH_PATHS = ["/datasources", "/subjects", "/mcp-services"] as const;
+export const DEFAULT_PREFETCH_PATHS = ["/subjects"] as const;
+export const ADMIN_PREFETCH_PATHS = ["/datasources", "/mcp-services"] as const;
 
 interface RouteRecordLike {
   components?: Record<string, unknown> | null;
@@ -14,6 +15,7 @@ export interface RouterLike {
 
 export interface IdlePrefetchDeps {
   isLoggedIn: () => boolean;
+  isAdmin?: () => boolean;
   router: RouterLike;
   schedule: (callback: () => void) => unknown;
   cancel: (handle: unknown) => void;
@@ -47,7 +49,6 @@ export function prefetchRouteComponent(router: RouterLike, path: string): void {
 
 /** Schedules one idle route-code prefetch per login session and cancels it if the session ends first. */
 export function createIdlePrefetch(deps: IdlePrefetchDeps): IdlePrefetchController {
-  const paths = deps.paths ?? DEFAULT_PREFETCH_PATHS;
   let handle: unknown;
   let scheduled = false;
   let completed = false;
@@ -65,6 +66,10 @@ export function createIdlePrefetch(deps: IdlePrefetchDeps): IdlePrefetchControll
     handle = undefined;
     if (completed || !deps.isLoggedIn()) return;
     completed = true;
+    const paths = deps.paths ?? [
+      ...DEFAULT_PREFETCH_PATHS,
+      ...(deps.isAdmin?.() ? ADMIN_PREFETCH_PATHS : []),
+    ];
     for (const path of paths) prefetchRouteComponent(deps.router, path);
   };
 
@@ -109,6 +114,7 @@ export function useIdlePrefetch(): void {
 
   const controller = createIdlePrefetch({
     isLoggedIn: () => authStore.isLoggedIn,
+    isAdmin: () => authStore.isAdmin,
     router: {
       resolve: (location) => router.resolve({ path: location.path }),
     },

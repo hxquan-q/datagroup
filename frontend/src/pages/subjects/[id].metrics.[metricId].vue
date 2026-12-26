@@ -1,6 +1,7 @@
 <route lang="yaml">
 meta:
   activeMenu: /subjects
+  admin: true
 </route>
 
 <script setup lang="ts">

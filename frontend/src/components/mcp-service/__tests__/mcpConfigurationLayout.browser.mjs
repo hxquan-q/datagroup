@@ -127,7 +127,7 @@ async function fixture(
     }
     switch (url.pathname) {
       case "/v1/auth/me":
-        return json({ id: "tester", name: "Tester" });
+        return json({ id: "tester", name: "Tester", role: "ADMIN" });
       case "/v1/system/config":
         return json({});
       case "/v1/assistant/admin/access":
@@ -174,7 +174,7 @@ async function fixture(
         .getByRole("link", { name: ui.mcpService.tab.basic, exact: true })
         .tap();
     } else {
-      await nav.getByRole("link", { name: ui.mcpService.tab.config, exact: true }).press("Enter");
+      await nav.getByRole("link", { name: ui.mcpService.tab.basic, exact: true }).press("Enter");
     }
     await page.waitForURL((url) => url.pathname === servicePath + "/basic");
   };

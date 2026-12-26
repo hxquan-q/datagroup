@@ -155,8 +155,7 @@ html:root {
 
   --workspace-gutter: 24px;
   --workspace-block-space: 20px;
-  --console-sidebar-expanded: 216px;
-  --console-sidebar-rail: 64px;
+  --console-sidebar-size: 216px;
   --console-topbar-size: 52px;
   --xiaoai-canvas: var(--surface-canvas);
   --xiaoai-side-bg: var(--surface-chrome);

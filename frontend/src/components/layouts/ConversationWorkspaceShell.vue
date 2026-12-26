@@ -1,6 +1,6 @@
 <script setup lang="ts">
 defineProps<{
-  dockHistory: boolean;
+  historyOpen: boolean;
   previewOpen: boolean;
 }>();
 
@@ -16,13 +16,10 @@ defineSlots<{
   <el-container
     direction="horizontal"
     class="conversation-workspace"
-    :class="{ 'with-preview': previewOpen }"
+    :class="{ 'with-history': historyOpen, 'with-preview': previewOpen }"
     data-conversation-workspace
   >
-    <Teleport v-if="dockHistory" defer to="#workspace-history">
-      <slot name="history" />
-    </Teleport>
-    <slot v-else name="history" />
+    <slot name="history" />
     <slot />
     <slot name="preview" />
     <slot name="overlays" />
@@ -44,9 +41,19 @@ defineSlots<{
   background: var(--surface-canvas);
 }
 
+@media (width > 960px) {
+  .conversation-workspace.with-history {
+    grid-template-columns: 260px minmax(0, 1fr);
+  }
+}
+
 @media (width >= 1280px) {
   .conversation-workspace.with-preview {
     grid-template-columns: minmax(0, 1fr) minmax(20rem, min(34vw, 38rem));
+  }
+
+  .conversation-workspace.with-history.with-preview {
+    grid-template-columns: 260px minmax(0, 1fr) minmax(20rem, min(34vw, 38rem));
   }
 }
 </style>

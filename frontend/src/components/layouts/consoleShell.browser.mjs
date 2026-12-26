@@ -79,7 +79,7 @@ async function fixture(
     const json = (data) => route.fulfill({ json: data });
     switch (url.pathname) {
       case "/v1/auth/me":
-        return json({ id: "fixture", name: username, display_name: username });
+        return json({ id: "fixture", name: username, display_name: username, role: "ADMIN" });
       case "/v1/system/config":
         return json({});
       case "/v1/dashboard/overview":
@@ -155,7 +155,7 @@ async function fits(page) {
   assert.equal(await page.locator("main").evaluate((el) => el.scrollWidth <= el.clientWidth), true);
 }
 
-test("1440 shell preserves route state and grouped app navigation", async (t) => {
+test("1440 shell preserves route state and fixed app navigation", async (t) => {
   const { page, go, errors, i18n } = await fixture(t, { width: 1440, height: 900 });
   await go("/");
   await page.getByRole("heading", { name: i18n.workbench.title, level: 1 }).waitFor();
@@ -171,11 +171,10 @@ test("1440 shell preserves route state and grouped app navigation", async (t) =>
   await page.goBack();
   await page.getByRole("heading", { name: i18n.workbench.title, level: 1 }).waitFor();
   const nav = page.getByRole("navigation", { name: i18n.layout.side.workspace });
-  const collapse = page.getByRole("button", { name: i18n.layout.side.collapse });
-  await collapse.click();
-  await page.getByRole("button", { name: i18n.layout.side.expand }).waitFor();
+  assert.equal(await page.locator(".app-sidebar button").count(), 0);
+  assert.equal(Math.round((await page.locator(".app-sidebar").boundingBox()).width), 216);
   await page.reload({ waitUntil: "domcontentloaded" });
-  await page.getByRole("button", { name: i18n.layout.side.expand }).click();
+  await page.getByRole("heading", { name: i18n.workbench.title, level: 1 }).waitFor();
   const datasourceLink = nav.getByRole("link", { name: i18n.layout.side.dataSources });
   await datasourceLink.click();
   await page.waitForURL(/\/datasources$/);
@@ -224,14 +223,15 @@ test("breadcrumbs stay inside their bar after widening past the 390px compact la
   assert.deepEqual(errors, []);
 });
 
-test("1024 rail leaves content room and header menus work by keyboard", async (t) => {
+test("1024 sidebar leaves content room and header menus work by keyboard", async (t) => {
   const { page, go, i18n, errors } = await fixture(t, { width: 1024, height: 768 });
   await go("/mcp-services/mcp");
   await page.getByRole("heading", { name: service.name, level: 1 }).waitFor();
   await page.locator(".ep-loading-mask:visible").first().waitFor({ state: "hidden" });
   await capture(page, "mcp-1024");
   if (beforeChange) return;
-  assert.equal(await page.locator(".brand-name").isVisible(), false);
+  assert.equal(await page.locator(".brand-name").isVisible(), true);
+  assert.equal(Math.round((await page.locator(".app-sidebar").boundingBox()).width), 216);
   const menu = page.getByRole("button", { name: i18n.layout.header.accountMenu });
   await menu.focus();
   await page.keyboard.press("Enter");
@@ -286,6 +286,13 @@ test("390 dark mobile uses one modal navigation with focus restoration and no ov
   await go("/chat?session=x");
   await trigger.click();
   const ask = sheet.getByRole("link", { name: i18n.layout.side.askData });
+  await page.waitForFunction(
+    ({ label, href }) =>
+      [...document.querySelectorAll('[role="dialog"] a')].some(
+        (link) => link.getAttribute("aria-label") === label && link.getAttribute("href") === href,
+      ),
+    { label: i18n.layout.side.askData, href: "/chat?session=x" },
+  );
   assert.equal(await ask.getAttribute("href"), "/chat?session=x");
   await ask.click();
   await sheet.waitFor({ state: "hidden" });

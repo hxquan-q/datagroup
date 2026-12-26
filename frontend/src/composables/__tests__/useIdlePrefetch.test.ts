@@ -3,8 +3,8 @@ import { createIdlePrefetch, type IdlePrefetchDeps } from "../useIdlePrefetch";
 
 const ROUTE_PATHS = ["/datasources", "/subjects", "/mcp-services"] as const;
 
-function createHarness(initialLoggedIn = true) {
-  const state = { loggedIn: initialLoggedIn };
+function createHarness(initialLoggedIn = true, admin = true) {
+  const state = { loggedIn: initialLoggedIn, admin };
   const loaders = new Map<string, ReturnType<typeof vi.fn>>(
     ROUTE_PATHS.map((path) => [path, vi.fn(async () => ({ default: {} }))]),
   );
@@ -24,6 +24,7 @@ function createHarness(initialLoggedIn = true) {
   };
   const deps: IdlePrefetchDeps = {
     isLoggedIn: () => state.loggedIn,
+    isAdmin: () => state.admin,
     router,
     schedule,
     cancel,
@@ -108,6 +109,17 @@ describe("createIdlePrefetch", () => {
     for (const path of ROUTE_PATHS) {
       expect(harness.loaders.get(path)).toHaveBeenCalledTimes(1);
     }
+  });
+
+  it("prefetches only the shared subject directory for a non-administrator", () => {
+    const harness = createHarness(true, false);
+
+    harness.controller.setLoggedIn(true);
+    harness.runIdleTask();
+
+    expect(harness.loaders.get("/subjects")).toHaveBeenCalledTimes(1);
+    expect(harness.loaders.get("/datasources")).not.toHaveBeenCalled();
+    expect(harness.loaders.get("/mcp-services")).not.toHaveBeenCalled();
   });
 
   it("schedules at most one idle task per login session", () => {

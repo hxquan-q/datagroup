@@ -1,3 +1,8 @@
+<route lang="yaml">
+meta:
+  admin: true
+</route>
+
 <script setup lang="ts">
 import type { McpServiceVO } from "~/api/mcp-service";
 import ToolsTab from "~/components/mcp-service/ToolsTab.vue";

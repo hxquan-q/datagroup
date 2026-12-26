@@ -1,6 +1,7 @@
 <route lang="yaml">
 meta:
   activeMenu: /mcp-services
+  admin: true
 </route>
 
 <script setup lang="ts">

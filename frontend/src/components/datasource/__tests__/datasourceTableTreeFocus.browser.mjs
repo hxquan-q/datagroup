@@ -35,7 +35,8 @@ async function workbench(t, { mobile = false, active = "east", seededTables = ta
   await page.route("**/v1/**", (route) => {
     const { pathname } = new URL(route.request().url());
     const json = (body) => route.fulfill({ json: body });
-    if (pathname === "/v1/auth/me") return json({ id: "operator", name: "Operator" });
+    if (pathname === "/v1/auth/me")
+      return json({ id: "operator", name: "Operator", role: "ADMIN" });
     if (pathname === "/v1/system/config") return json({});
     if (pathname === source)
       return json({ id: "plant", name: "Plant", default_schema: "finance_west" });

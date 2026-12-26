@@ -14,7 +14,6 @@ import CustomToolList from "./CustomToolList.vue";
 import McpToolDiscoveryGuide from "./McpToolDiscoveryGuide.vue";
 import type { ToolDraftAccess } from "./tool-draft-access";
 import { MCP_TOOL_DISCOVERY_ANCHOR, toolGuideConnectionLocation } from "./mcp-tool-discovery-route";
-import { serviceVersionText } from "./serviceVersion";
 
 const { t } = useI18n();
 const route = useRoute();
@@ -73,26 +72,7 @@ const subTabs = computed(() => [
   },
 ]);
 
-const liveVersion = computed(() => {
-  const version = props.service?.active_version_number;
-  return props.service?.status === "PUBLISHED" &&
-    typeof version === "number" &&
-    Number.isSafeInteger(version) &&
-    version > 0
-    ? version
-    : null;
-});
-
-const liveStatus = computed(() => {
-  if (props.service?.status === "DRAFT") return t("mcpService.tool.catalog.notPublished");
-  if (props.service?.status === "DISABLED") {
-    return serviceVersionText(t, "DISABLED", props.service.active_version_number);
-  }
-  if (liveVersion.value !== null) {
-    return t("mcpService.tool.catalog.liveVersion", { version: liveVersion.value });
-  }
-  return t("mcpService.tool.catalog.liveUnknown");
-});
+const livePublished = computed(() => props.service?.status === "PUBLISHED");
 
 async function loadTools() {
   controller?.abort();
@@ -132,19 +112,12 @@ onBeforeUnmount(() => controller?.abort());
 
 <template>
   <PageSection :title="t('mcpService.tool.catalog.title')" class="tool-catalog">
-    <template #actions>
-      <StatusBadge variant="tag">{{ t("mcpService.tool.catalog.draft") }}</StatusBadge>
-      <StatusBadge variant="tag">{{ liveStatus }}</StatusBadge>
-    </template>
     <div class="tool-catalog-context">
-      <div class="tool-catalog-help">
-        <p>{{ t("mcpService.tool.catalog.draftNotice") }}</p>
-        <RouterLink class="surface-link" :to="section('scope', t('mcpService.tab.dataScope')).to">
-          {{ t("mcpService.tool.catalog.viewScope") }}
-        </RouterLink>
-      </div>
+      <RouterLink class="surface-link" :to="section('scope', t('mcpService.tab.dataScope')).to">
+        {{ t("mcpService.tool.catalog.viewScope") }}
+      </RouterLink>
       <McpToolDiscoveryGuide
-        v-if="liveVersion !== null"
+        v-if="livePublished"
         v-model:open="discoveryOpen"
         :focus-on-return="route.hash === MCP_TOOL_DISCOVERY_ANCHOR"
         :connection-to="toolGuideConnectionLocation(serviceId, route.query)"
@@ -235,20 +208,6 @@ onBeforeUnmount(() => controller?.abort());
 }
 .tool-catalog > :deep(.page-section-header .page-section-heading) {
   flex-basis: auto;
-}
-.tool-catalog-help {
-  display: flex;
-  flex: 1 1 25rem;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 12px;
-}
-.tool-catalog-help p {
-  min-width: 0;
-  margin: 0;
-  color: var(--ink-secondary);
-  font-size: var(--font-size-support);
-  line-height: 1.5;
 }
 .tool-catalog-context {
   display: flex;

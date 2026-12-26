@@ -1,9 +1,8 @@
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import { computed, ref, watch, type Component } from "vue";
 import { useI18n } from "vue-i18n";
-import { RouterLink } from "vue-router";
+import { RouterLink, type RouteLocationRaw } from "vue-router";
 import { ChevronRight, Database, Layers, PlugZap, RotateCw } from "@lucide/vue";
-import type { HeaderFact } from "~/components/common/HeaderFacts.vue";
 import { useRelativeDay } from "~/composables/datetime";
 import {
   recentVisitPath,
@@ -26,6 +25,14 @@ const VISIT_ICONS: Record<RecentVisitType, typeof Database> = {
   subject: Layers,
   "mcp-service": PlugZap,
 };
+
+interface WorkbenchFact {
+  key: string;
+  label: string;
+  value: string | number;
+  icon: Component;
+  to: RouteLocationRaw;
+}
 
 const { t, te, locale } = useI18n();
 const auth = useAuthStore();
@@ -59,7 +66,7 @@ const rightTabs = computed(() => [
 ]);
 
 /** The published count opens the MCP directory filtered to published services. */
-const facts = computed<HeaderFact[]>(() => [
+const facts = computed<WorkbenchFact[]>(() => [
   {
     key: "ds",
     label: t("workbench.facts.datasources"),
@@ -142,7 +149,6 @@ const attentionText = (item: AttentionItem) => {
   const params = {
     name: item.name ?? "",
     count: item.count ?? 0,
-    version: item.version ?? "",
   };
   // Named objects lead with the object; the kind explains what needs doing underneath.
   const summaryKey = `workbench.attention.kinds.${item.kind}.summary`;
@@ -181,13 +187,7 @@ const formatCount = (value: number) => value.toLocaleString(locale.value);
     <p v-if="failed" class="workbench-alert" role="alert">{{ t("workbench.loadFailed") }}</p>
 
     <nav class="workbench-facts" :aria-label="t('workbench.title')">
-      <component
-        :is="item.to ? RouterLink : 'div'"
-        v-for="item in facts"
-        :key="item.key"
-        v-bind="item.to ? { to: item.to } : {}"
-        class="workbench-fact"
-      >
+      <RouterLink v-for="item in facts" :key="item.key" :to="item.to" class="workbench-fact">
         <component
           :is="item.icon"
           v-if="item.icon"
@@ -204,7 +204,7 @@ const formatCount = (value: number) => value.toLocaleString(locale.value);
           :stroke-width="1.75"
           aria-hidden="true"
         />
-      </component>
+      </RouterLink>
     </nav>
 
     <!-- Both column wrappers share one stretched row height; cards inside keep their natural height. -->
@@ -355,7 +355,7 @@ const formatCount = (value: number) => value.toLocaleString(locale.value);
             <p v-else-if="!releases.length" class="card-empty">
               {{ t("workbench.releases.empty") }}
             </p>
-            <!-- Two-line rows give the service name the panel width and keep version and date together. -->
+            <!-- Two-line rows give the service name the panel width and keep its release date together. -->
             <ul v-else class="release-list">
               <li v-for="row in releases" :key="row.service.id" class="release-item">
                 <RouterLink
@@ -365,9 +365,7 @@ const formatCount = (value: number) => value.toLocaleString(locale.value);
                 >
                   {{ row.service.name }}
                 </RouterLink>
-                <span class="release-meta">
-                  v{{ row.latest.version_number }} · {{ relativeDay(row.latest.created_at) }}
-                </span>
+                <span class="release-meta">{{ relativeDay(row.latest.created_at) }}</span>
               </li>
             </ul>
           </template>

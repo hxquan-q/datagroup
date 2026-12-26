@@ -42,7 +42,7 @@ const columns = computed(() => getMcpListColumns(width.value));
             :to="to(service.id)"
           />
           <div class="mcp-mobile-meta">
-            <McpDirectoryStatus :status="service.status" :version="service.active_version_number" />
+            <McpDirectoryStatus :status="service.status" />
             <span v-if="service.tool_count != null">{{
               t("mcpService.directory.toolTotal", { count: service.tool_count })
             }}</span>
@@ -79,7 +79,7 @@ const columns = computed(() => getMcpListColumns(width.value));
       </el-table-column>
       <el-table-column :label="t('mcpService.status.label')" min-width="112">
         <template #default="{ row }">
-          <McpDirectoryStatus :status="row.status" :version="row.active_version_number" />
+          <McpDirectoryStatus :status="row.status" />
         </template>
       </el-table-column>
       <el-table-column :label="t('mcpService.directory.endpoint')" min-width="220">

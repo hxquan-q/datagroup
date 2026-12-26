@@ -93,7 +93,7 @@ async function openOverview(
       ...servicePatch,
     };
     const rows = {
-      "/v1/auth/me": { id: "tester", name: "Tester" },
+      "/v1/auth/me": { id: "tester", name: "Tester", role: "ADMIN" },
       "/v1/system/config": {},
       "/v1/assistant/access": { admin: false },
       [api]: service,

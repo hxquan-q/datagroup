@@ -1,3 +1,8 @@
+<route lang="yaml">
+meta:
+  admin: true
+</route>
+
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import { useLocalStorage } from "@vueuse/core";

@@ -42,7 +42,8 @@ async function fixture(t, mobile, status = 200) {
       writes.push(pathname);
       return route.fulfill({ status: 405, json: {} });
     }
-    if (pathname === "/v1/auth/me") return json({ id: "operator", name: "Operator" });
+    if (pathname === "/v1/auth/me")
+      return json({ id: "operator", name: "Operator", role: "ADMIN" });
     if (pathname === "/v1/system/config") return json({});
     if (pathname.startsWith("/v1/data-sources/")) reads.push(pathname);
     if (pathname === source)

@@ -64,7 +64,9 @@ async function setup(t, width, responses) {
     }
     switch (url.pathname) {
       case "/v1/auth/me":
-        return route.fulfill({ json: { id: "fixture-editor", name: "Fixture editor" } });
+        return route.fulfill({
+          json: { id: "fixture-editor", name: "Fixture editor", role: "ADMIN" },
+        });
       case "/v1/system/config":
         return route.fulfill({ json: {} });
       case "/v1/acls/MCP_SERVICE/" + serviceId:

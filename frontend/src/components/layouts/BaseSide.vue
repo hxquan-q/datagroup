@@ -5,30 +5,28 @@ import {
   Layers,
   LayoutDashboard,
   MessageSquareText,
-  PanelLeftClose,
-  PanelLeftOpen,
   PlugZap,
   Settings,
+  Users,
 } from "@lucide/vue";
 import { useI18n } from "vue-i18n";
 import { useRoute } from "vue-router";
-import { Button } from "~/components/ui/button";
 import { Separator } from "~/components/ui/separator";
+import { useAuthStore } from "~/stores/auth";
 import { settingsNavigation, workspaceCurrent, workspaceNavigation } from "./workspaceNavigation";
 
-const props = withDefaults(
-  defineProps<{ drawer?: boolean; rail?: boolean; canCollapse?: boolean; collapsed?: boolean }>(),
-  { drawer: false, rail: false, canCollapse: false, collapsed: false },
-);
-const emit = defineEmits<{ navigate: []; toggle: [] }>();
+withDefaults(defineProps<{ drawer?: boolean }>(), { drawer: false });
+const emit = defineEmits<{ navigate: [] }>();
 const { t } = useI18n();
 const route = useRoute();
+const auth = useAuthStore();
 const icons = {
   askData: MessageSquareText,
   overview: LayoutDashboard,
   dataSources: Database,
   subjects: Layers,
   mcpServices: PlugZap,
+  people: Users,
   settings: Settings,
 };
 
@@ -44,19 +42,17 @@ const groups = computed(() =>
           ? route.fullPath
           : item.path,
       label: t(`layout.side.${item.key}`),
+      disabled: Boolean(item.admin) && Boolean(auth.user) && !auth.isAdmin,
     })),
   })),
 );
 const current = (path: string) => workspaceCurrent(route.path, path);
-const collapseText = computed(() =>
-  t(props.collapsed ? "layout.side.expand" : "layout.side.collapse"),
-);
 </script>
 
 <template>
   <el-aside
     class="app-sidebar"
-    :class="{ 'is-rail': rail, 'is-drawer': drawer }"
+    :class="{ 'is-drawer': drawer }"
     :width="drawer ? '100%' : 'var(--console-sidebar-size)'"
   >
     <nav class="sidebar-navigation" :aria-label="t('layout.side.workspace')">
@@ -74,15 +70,30 @@ const collapseText = computed(() =>
           role="group"
           :aria-label="group.label"
         >
-          <p v-if="!rail" class="sidebar-caption" aria-hidden="true">{{ group.label }}</p>
+          <p class="sidebar-caption" aria-hidden="true">{{ group.label }}</p>
           <ul class="sidebar-links">
             <li v-for="item in group.items" :key="item.path">
+              <span
+                v-if="item.disabled"
+                class="sidebar-link is-disabled"
+                aria-disabled="true"
+                :aria-label="item.label"
+                :title="item.label"
+              >
+                <component
+                  :is="icons[item.key]"
+                  :size="16"
+                  :stroke-width="1.75"
+                  aria-hidden="true"
+                />
+                <span class="sidebar-label">{{ item.label }}</span>
+              </span>
               <RouterLink
+                v-else
                 :to="item.to"
                 class="sidebar-link"
                 :data-current="current(item.path)"
                 :aria-current="current(item.path)"
-                :title="rail ? item.label : undefined"
                 :aria-label="item.label"
                 @click="emit('navigate')"
               >
@@ -92,14 +103,12 @@ const collapseText = computed(() =>
                   :stroke-width="1.75"
                   aria-hidden="true"
                 />
-                <span v-if="!rail" class="sidebar-label">{{ item.label }}</span>
+                <span class="sidebar-label">{{ item.label }}</span>
               </RouterLink>
             </li>
           </ul>
         </div>
       </el-scrollbar>
-
-      <div v-if="!drawer" id="workspace-history" />
 
       <div class="sidebar-footer">
         <Separator />
@@ -108,28 +117,12 @@ const collapseText = computed(() =>
           class="sidebar-link"
           :data-current="current(settingsNavigation.path)"
           :aria-current="current(settingsNavigation.path)"
-          :title="rail ? t('layout.side.settings') : undefined"
           :aria-label="t('layout.side.settings')"
           @click="emit('navigate')"
         >
           <Settings :size="16" :stroke-width="1.75" aria-hidden="true" />
           <span class="sidebar-label">{{ t("layout.side.settings") }}</span>
         </RouterLink>
-        <Button
-          v-if="canCollapse"
-          type="button"
-          variant="ghost"
-          :size="rail ? 'icon' : 'default'"
-          class="sidebar-toggle"
-          :aria-label="collapseText"
-          :title="collapseText"
-          :aria-expanded="!rail"
-          @click="emit('toggle')"
-        >
-          <PanelLeftOpen v-if="rail" :size="16" :stroke-width="1.75" aria-hidden="true" />
-          <PanelLeftClose v-else :size="16" :stroke-width="1.75" aria-hidden="true" />
-          <span v-if="!rail">{{ collapseText }}</span>
-        </Button>
       </div>
     </nav>
   </el-aside>
@@ -145,7 +138,6 @@ const collapseText = computed(() =>
   background: var(--xiaoai-side-bg);
   color: var(--ink-secondary);
   overflow: clip;
-  transition: width var(--xiaoai-motion);
 }
 .sidebar-navigation {
   display: flex;
@@ -205,6 +197,13 @@ const collapseText = computed(() =>
   background: var(--nav-hover);
   color: var(--ink-primary);
 }
+.sidebar-link.is-disabled,
+.sidebar-link.is-disabled:hover {
+  background: none;
+  color: var(--ink-secondary);
+  cursor: not-allowed;
+  opacity: 0.42;
+}
 .sidebar-link[data-current] {
   background: var(--brand-soft);
   color: var(--brand-link);
@@ -231,88 +230,6 @@ const collapseText = computed(() =>
   flex-shrink: 0;
   gap: 2px;
   margin-block-start: auto;
-}
-.sidebar-toggle {
-  width: 100%;
-  height: 32px;
-  min-height: 32px;
-  justify-content: flex-start;
-  gap: 10px;
-  padding-inline: 10px;
-  color: var(--ink-muted);
-  font-size: var(--font-size-support);
-  font-weight: 400;
-}
-.sidebar-toggle:hover {
-  color: var(--ink-primary);
-}
-.is-rail .sidebar-navigation {
-  padding-inline: 6px;
-}
-.is-rail .sidebar-scroll :deep(.sidebar-groups) {
-  gap: 10px;
-}
-.is-rail .sidebar-group + .sidebar-group {
-  padding-block-start: 6px;
-  border-block-start: 1px solid var(--stroke-default);
-}
-.is-rail .sidebar-link {
-  justify-content: center;
-  padding-inline: 0;
-}
-.is-rail:not(:has([data-docked-history])) .sidebar-footer .sidebar-label {
-  display: none;
-}
-.is-rail .sidebar-toggle {
-  width: 30px;
-  height: 30px;
-  min-height: 30px;
-  justify-self: center;
-  padding: 0;
-}
-
-/* Workspace shortcuts sit above the docked history. */
-.app-sidebar:has([data-docked-history]) {
-  .sidebar-navigation {
-    padding-inline: 12px;
-  }
-  .sidebar-scroll {
-    flex: none;
-    height: auto;
-  }
-  .sidebar-scroll :deep(.sidebar-groups) {
-    flex-direction: row;
-    justify-content: space-between;
-    gap: 4px;
-  }
-  .sidebar-group + .sidebar-group {
-    padding-block-start: 0;
-    border-block-start: 0;
-  }
-  .sidebar-links {
-    display: flex;
-    gap: 4px;
-  }
-  .sidebar-link {
-    width: 40px;
-  }
-  .sidebar-footer .sidebar-link {
-    width: 100%;
-    justify-content: flex-start;
-    padding-inline: 10px;
-  }
-}
-
-#workspace-history:empty {
-  display: none;
-}
-
-#workspace-history:has([data-docked-history]) {
-  display: flex;
-  flex: 1 1 0;
-  flex-direction: column;
-  min-height: 0;
-  border-block-start: 1px solid var(--stroke-default);
 }
 .app-sidebar.is-drawer {
   width: 100%;

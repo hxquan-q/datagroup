@@ -620,14 +620,13 @@ async function submitFeedbackDialog(submission: ChatFeedbackSubmission) {
 </script>
 
 <template>
-  <ConversationWorkspaceShell :dock-history="!compactHistory" :preview-open="!!artifact">
+  <ConversationWorkspaceShell :history-open="historyVisible" :preview-open="!!artifact">
     <template #history>
       <ChatHistory
         v-show="historyVisible"
         ref="historyPanel"
         v-model="search"
         class="chat-history"
-        :data-docked-history="!compactHistory && historyVisible ? '' : undefined"
         :class="{ 'is-open': historyOpen }"
         :inert="previewOnly"
         :items="history.data.value ?? []"
@@ -877,9 +876,13 @@ async function submitFeedbackDialog(submission: ChatFeedbackSubmission) {
 </template>
 
 <style scoped>
-.chat-history[data-docked-history] {
-  flex: 1 1 0;
-  padding: 8px 2px;
+.chat-history {
+  min-height: 0;
+}
+@media (width > 960px) {
+  .chat-history {
+    border-inline-end: 1px solid var(--stroke-default);
+  }
 }
 
 .chat-main {

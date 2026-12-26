@@ -143,7 +143,7 @@ async function fixture(
     }
     switch (url.pathname) {
       case "/v1/auth/me":
-        return json({ id: "tester", name: "Tester" });
+        return json({ id: "tester", name: "Tester", role: "ADMIN" });
       case "/v1/system/config":
         return json({});
       case "/v1/subjects/quality":

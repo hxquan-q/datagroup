@@ -92,7 +92,7 @@ async function toolCatalog(
       return route.fulfill({ json: reply?.data ?? { prebuilt: [], custom: [boardTool] } });
     }
     const data = {
-      "/v1/auth/me": { id: "tester", name: "Tester" },
+      "/v1/auth/me": { id: "tester", name: "Tester", role: "ADMIN" },
       "/v1/system/config": {},
       "/v1/assistant/access": { admin: false },
       [api]: {
@@ -200,8 +200,7 @@ for (const mobile of [false, true]) {
       });
       const state = locale.mcpService.tool.catalog;
       await page.getByRole("heading", { name: state.emptyPrebuilt }).waitFor();
-      await page.getByText(state.draftNotice, { exact: true }).waitFor();
-      await page.getByText(state.liveVersion.replace("{version}", "4"), { exact: true }).waitFor();
+      assert.equal(await page.getByRole("link", { name: state.viewScope }).count(), 1);
       assert.equal(await page.getByRole("button", { name: state.retry }).count(), 0);
       assert.equal(
         await page.getByRole("button", { name: locale.mcpService.tool.readOnlyPreset }).count(),
@@ -303,7 +302,7 @@ for (const mobile of [false, true]) {
   );
 }
 
-test("the laptop catalog keeps the notice, scopes and discovery beside the tool list", async (t) => {
+test("the laptop catalog keeps the scope link and discovery beside the tool list", async (t) => {
   const { page, locale, effects } = await toolCatalog(t, {
     mobile: false,
     width: 1366,
@@ -313,16 +312,13 @@ test("the laptop catalog keeps the notice, scopes and discovery beside the tool 
   });
   const tool = page.getByText(boardTool.title, { exact: true }).first();
   await tool.waitFor();
-  const notice = page.getByText(locale.mcpService.tool.catalog.draftNotice, { exact: true });
-  assert.ok(
-    await notice.evaluate(
-      (node) =>
-        node.scrollHeight <= node.clientHeight + 1 && node.scrollWidth <= node.clientWidth + 1,
-    ),
-  );
-  const scope = page.getByRole("link", { name: locale.mcpService.tool.catalog.viewScope });
-  const guide = page.getByRole("button", { name: locale.mcpService.tool.discovery.show });
-  assert.ok((await scope.boundingBox()).y < (await tool.boundingBox()).y);
+  const context = page.locator(".tool-catalog-context");
+  const scope = context.getByRole("link", { name: locale.mcpService.tool.catalog.viewScope });
+  const guide = context.getByRole("button", { name: locale.mcpService.tool.discovery.show });
+  for (const control of [scope, guide]) {
+    const box = await control.boundingBox();
+    assert.ok(box.y < (await tool.boundingBox()).y);
+  }
   assert.ok((await tool.boundingBox()).y < 768);
   await guide.press("Enter");
   await page.getByText(locale.mcpService.tool.discovery.description, { exact: true }).waitFor();
@@ -331,12 +327,8 @@ test("the laptop catalog keeps the notice, scopes and discovery beside the tool 
   checkEffects(effects, 1);
 });
 
-test("draft, disabled and unconfirmed releases have no generated live discovery example", async (t) => {
-  for (const service of [
-    { status: "DRAFT" },
-    { status: "DISABLED" },
-    { active_version_number: null },
-  ]) {
+test("draft and disabled services have no generated live discovery example", async (t) => {
+  for (const service of [{ status: "DRAFT" }, { status: "DISABLED" }]) {
     const { page, locale, effects } = await toolCatalog(t, { mobile: false, service });
     await page.getByText(boardTool.title, { exact: true }).waitFor();
     assert.equal(
@@ -506,7 +498,6 @@ test(
     await card.getByText(prebuiltInventory.name, { exact: true }).waitFor();
     await card.getByText(labels.card.prebuilt, { exact: true }).waitFor();
     await card.getByText(labels.card.draftEnabled, { exact: true }).waitFor();
-    await page.getByText(labels.catalog.draftNotice, { exact: true }).waitFor();
     checkEffects(effects, 1);
   },
 );

@@ -1,6 +1,7 @@
 <route lang="yaml">
 meta:
   activeMenu: /mcp-services
+  admin: true
 </route>
 
 <script setup lang="ts">
@@ -19,9 +20,8 @@ import {
   getMcpServiceDiff,
 } from "~/api/mcp-service";
 import { normalizeError, notifyError } from "~/api/http";
-import { subjectKeys, workbenchKeys } from "~/api/query-keys";
+import { mcpPromptKeys, subjectKeys, workbenchKeys } from "~/api/query-keys";
 import { resolveToolDraftAccess } from "~/components/mcp-service/tool-draft-access";
-import { serviceVersionText } from "~/components/mcp-service/serviceVersion";
 import McpOverviewGuide from "~/components/mcp-service/McpOverviewGuide.vue";
 import McpRuntimeOverview from "~/components/mcp-service/McpRuntimeOverview.vue";
 import {
@@ -31,13 +31,9 @@ import {
 import { useDetailTabs } from "~/composables/useWorkspaceRoute";
 import { assistantWorkspaceChange } from "~/composables/useAssistantDock";
 import { useMcpServiceEditAccess } from "~/composables/useMcpServiceEditAccess";
-import { useMcpPrompts } from "~/composables/useMcpPrompts";
 import { useRecordVisit } from "~/composables/useRecentVisits";
-import { countDraftChanges } from "~/composables/useSubjectWorkbench";
-import { assistantAccess } from "~/api/assistantChat";
 import { useAuthStore } from "~/stores/auth";
-import type { HeaderFact } from "~/components/common/HeaderFacts.vue";
-import type { SectionNavGroup } from "~/components/common/SectionNav.vue";
+import type { SectionNavItem } from "~/components/common/SectionNav.vue";
 import WorkspaceShell from "~/components/common/WorkspaceShell.vue";
 import type { StatusTone } from "~/components/common/StatusBadge.vue";
 
@@ -46,13 +42,6 @@ import { mcpDirectoryLocation } from "~/utils/mcp-directory";
 const { t } = useI18n();
 const route = useRoute("/mcp-services/[id]");
 const auth = useAuthStore();
-const admin = ref(false);
-void assistantAccess()
-  .then((access) => (admin.value = access.admin))
-  .catch(() => {});
-const canReadAudit = computed(
-  () => admin.value || (!!auth.user?.id && auth.user.id === service.value?.created_by),
-);
 
 const serviceId = route.params.id;
 const { query: editAccessQuery, editable: serviceEditable } = useMcpServiceEditAccess(serviceId);
@@ -66,6 +55,10 @@ const toolDraftAccess = computed(() =>
 const serviceRead = ref<"loading" | "loaded" | "failed" | "inaccessible">("loading");
 let serviceReadController: AbortController | undefined;
 const service = ref<McpServiceVO | null>(null);
+// The call audit is readable by administrators and by the service creator.
+const canReadAudit = computed(
+  () => auth.isAdmin || (!!auth.user?.id && auth.user.id === service.value?.created_by),
+);
 useRecordVisit("mcp-service", serviceId, () => service.value?.name);
 const overviewRead = computed<McpOverviewRead>(() => {
   if (serviceRead.value === "loading") return "loading";
@@ -75,10 +68,6 @@ const diff = ref<McpServiceDiffVO | null>(null);
 /** The last diff request failed; the release tab shows that instead of waiting. */
 const diffFailed = ref(false);
 const statusChanging = ref(false);
-const promptQuery = useMcpPrompts(serviceId);
-const promptCount = computed(() =>
-  promptQuery.isSuccess.value ? promptQuery.data.value?.length : undefined,
-);
 /** A confirmed live release shows its runtime; other states keep the next-step guide. */
 const showRuntime = computed(
   () =>
@@ -92,44 +81,18 @@ const showRuntime = computed(
 
 const { tab: segment, section } = useDetailTabs("/mcp-services", { indexTab: "overview" });
 
-const sections = computed<SectionNavGroup[]>(() => [
-  { key: "overview", items: [section("overview", t("mcpService.tab.overview"))] },
-  {
-    key: "access",
-    label: t("mcpService.groups.access"),
-    items: [
-      section("connect", t("mcpService.tab.connect")),
-      // The key and the access policy are readable with EDIT permission only; the links stay
-      // while that permission is rechecked, and the pages show their own permission state.
-      ...(editAccessQuery.data.value === true
-        ? [
-            section("key", t("mcpService.tab.serviceKey")),
-            section("access", t("mcpService.tab.accessControl")),
-          ]
-        : []),
-    ],
-  },
-  {
-    key: "config",
-    label: t("mcpService.tab.config"),
-    items: [
-      section("basic", t("mcpService.tab.basic")),
-      section("scope", t("mcpService.tab.dataScope")),
-      section("tools", t("mcpService.tab.tools"), service.value?.tool_count ?? 0),
-      section("prompts", t("mcpService.tab.prompts"), promptCount.value),
-    ],
-  },
-  {
-    key: "release",
-    label: t("mcpService.groups.release"),
-    items: [
-      section("playground", t("mcpService.tab.playground")),
-      section("version", t("mcpService.tab.version")),
-      section("stats", t("mcpService.tab.usageStats")),
-      section("qa-logs", t("mcpService.tab.qaLogs")),
-      ...(canReadAudit.value ? [section("audit", t("mcpService.tab.audit"))] : []),
-    ],
-  },
+const sections = computed<SectionNavItem[]>(() => [
+  section("overview", t("mcpService.tab.overview")),
+  section("connect", t("mcpService.tab.connect")),
+  section("access", t("mcpService.tab.accessControl")),
+  section("basic", t("mcpService.tab.basic")),
+  section("scope", t("mcpService.tab.dataScope")),
+  section("tools", t("mcpService.tab.tools")),
+  section("prompts", t("mcpService.tab.prompts")),
+  section("playground", t("mcpService.tab.playground")),
+  section("version", t("mcpService.tab.version")),
+  section("stats", t("mcpService.tab.usageStats")),
+  section("qa-logs", t("mcpService.tab.qaLogs")),
 ]);
 
 const directoryLocation = computed(() => mcpDirectoryLocation(route.query));
@@ -160,23 +123,6 @@ const statusTone = (status?: string): StatusTone => {
   return "neutral";
 };
 
-const versionText = computed(() =>
-  serviceVersionText(t, service.value?.status, service.value?.active_version_number),
-);
-
-const draftText = computed(() => {
-  if (diffFailed.value) return t("common.loadFailed");
-  if (!diff.value) return "–";
-  if (!service.value?.active_version_number) return t("mcpService.release.firstRelease");
-  return diff.value.has_changes
-    ? t("mcpService.draftCount", { count: countDraftChanges(diff.value) })
-    : t("mcpService.noDraftChanges");
-});
-
-const headerFacts = computed<HeaderFact[]>(() => [
-  { key: "version", label: t("mcpService.facts.activeVersion"), value: versionText.value },
-  { key: "draft", label: t("mcpService.facts.draft"), value: draftText.value },
-]);
 const availabilityId = "service-availability";
 
 const loadService = async () => {
@@ -212,15 +158,17 @@ const loadDiff = async () => {
 };
 
 const refreshAll = async () => {
-  await Promise.all([loadService(), loadDiff(), promptQuery.refetch()]);
+  await Promise.all([loadService(), loadDiff()]);
 };
 
 const queryClient = useQueryClient();
 // Edits, releases, rollbacks and status changes alter what the workbench and subject
-// release-impact tabs list for this service: its status, live version and draft.
+// release-impact tabs list for this service: its status, live version and draft. Prompt
+// activation and deletion refresh the prompt directory mounted by its own section.
 const afterChange = () => {
   void queryClient.invalidateQueries({ queryKey: subjectKeys.all });
   void queryClient.invalidateQueries({ queryKey: workbenchKeys.all });
+  void queryClient.invalidateQueries({ queryKey: mcpPromptKeys.list(serviceId) });
   return refreshAll();
 };
 
@@ -300,19 +248,10 @@ onBeforeUnmount(() => serviceReadController?.abort());
             {{ statusLabel(service.status) }}
           </StatusBadge>
         </template>
-
-        <template v-if="service" #meta>
-          <HeaderFacts :items="headerFacts" />
-        </template>
       </DetailPageShell>
     </template>
     <template #navigation>
-      <SectionNav
-        :groups="sections"
-        :active="segment"
-        :label="t('mcpService.sectionsLabel')"
-        grouped
-      />
+      <SectionNav :items="sections" :active="segment" :label="t('mcpService.sectionsLabel')" />
     </template>
     <div v-if="segment === 'overview'" class="mcp-overview">
       <p
@@ -347,6 +286,7 @@ onBeforeUnmount(() => serviceReadController?.abort());
           :diff="diff"
           :diff-failed="diffFailed"
           :draft-access="toolDraftAccess"
+          :can-read-audit="canReadAudit"
           v-bind="segment === 'basic' || segment === 'connect' ? { serviceRead } : {}"
           @refresh="afterChange"
           @retry="loadService"

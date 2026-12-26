@@ -24,7 +24,6 @@ import { activeWorkspaceEntry } from "./workspaceNavigation";
 
 defineProps<{
   mobileNavigation: boolean;
-  rail: boolean;
   assistantAvailable: boolean;
   assistantOpen: boolean;
   contentPaused: boolean;
@@ -51,7 +50,7 @@ function setLanguage(value: AppLang) {
 </script>
 
 <template>
-  <header class="app-header" :class="{ 'header-is-rail': rail }">
+  <header class="app-header">
     <div class="header-brand-region">
       <slot name="navigation-trigger" />
       <RouterLink to="/" class="brand-lockup" :aria-label="t('layout.header.brand')">
@@ -189,7 +188,6 @@ function setLanguage(value: AppLang) {
   align-items: center;
   border-block-end: 1px solid var(--stroke-default);
   background: var(--xiaoai-header-bg);
-  transition: grid-template-columns var(--xiaoai-motion);
 }
 .header-brand-region {
   display: flex;
@@ -285,25 +283,6 @@ function setLanguage(value: AppLang) {
   font-family: var(--font-mono);
   font-size: var(--font-size-support);
   font-weight: 400;
-}
-.header-is-rail .header-brand-region {
-  justify-content: center;
-  padding-inline: 0;
-}
-.header-is-rail .brand-name {
-  display: none;
-}
-.app-shell:has([data-docked-history]) .header-brand-region {
-  justify-content: flex-start;
-  padding-inline: 20px;
-}
-.app-shell:has([data-docked-history]) .brand-name {
-  display: block;
-}
-@media (prefers-reduced-motion: reduce) {
-  .app-header {
-    transition: none;
-  }
 }
 @media (width < 1100px) {
   .account-name {

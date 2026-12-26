@@ -91,7 +91,7 @@ async function fixture(t, width, { readOnly = false, fail = false } = {}) {
     if (!["GET", "HEAD"].includes(req.method())) return route.fulfill({ status: 405, json: {} });
     switch (url.pathname) {
       case "/v1/auth/me":
-        return json({ id: "fixture", name: "Local reviewer" });
+        return json({ id: "fixture", name: "Local reviewer", role: "ADMIN" });
       case "/v1/assistant/admin/access":
         return json({ admin: !readOnly });
       case "/v1/assistant/capabilities":

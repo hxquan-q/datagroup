@@ -123,7 +123,7 @@ async function fixture(t, width, { changes = true, relative = false, locale = "e
       return json({ total_calls: 2, success_rate: 100, daily_trend: [] });
     switch (requestPath) {
       case "/v1/auth/me":
-        return json({ id: "editor", name: "Local editor" });
+        return json({ id: "editor", name: "Local editor", role: "ADMIN" });
       case "/v1/system/config":
         return json({});
       case "/v1/system/network-access":

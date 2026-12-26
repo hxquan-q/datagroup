@@ -127,7 +127,7 @@ async function fixture(t, { width, height, locale = "en", status = service.statu
     }
     switch (url.pathname) {
       case "/v1/auth/me":
-        return json({ id: "tester", name: "Tester" });
+        return json({ id: "tester", name: "Tester", role: "ADMIN" });
       case "/v1/system/config":
         return json({});
       case "/v1/assistant/access":
@@ -247,8 +247,8 @@ if (!baseline) {
       const previous = await nav.boundingBox();
       assert.equal(await f.page.locator("[data-section-navigation-tabs]").count(), 1);
       assert.equal(await nav.getByRole("button").count(), 0);
-      assert.equal(await nav.getByRole("link").count(), 9);
-      assert.equal(await primary.getByRole("link").count(), 6);
+      assert.equal(await nav.getByRole("link").count(), 11);
+      assert.equal(await primary.getByRole("link").count(), 7);
       await f.capture(`short-${height}-top`);
 
       await wheel(f.page, await f.content.boundingBox(), 280);
@@ -267,11 +267,11 @@ if (!baseline) {
       assert.equal(await scrollOf(f.content), rightTop);
 
       // A tab past the visible edge reveals itself inside the strip without moving the page.
-      const audit = nav.getByRole("link", { name: f.labels.mcpService.tab.audit });
-      await audit.focus();
-      assert.equal(await audit.evaluate((element) => document.activeElement === element), true);
+      const lastTab = nav.getByRole("link", { name: f.labels.mcpService.tab.qaLogs });
+      await lastTab.focus();
+      assert.equal(await lastTab.evaluate((element) => document.activeElement === element), true);
       const strip = await nav.boundingBox();
-      const tab = await audit.boundingBox();
+      const tab = await lastTab.boundingBox();
       assert.ok(
         tab.x >= strip.x - 1 && tab.x + tab.width <= strip.x + strip.width + 1,
         JSON.stringify({ strip, tab }),
@@ -340,16 +340,11 @@ if (!baseline) {
         await nav.getByRole("button").press("Enter");
         await f.page.getByRole("dialog").getByRole("link", version).press("Enter");
       } else {
-        await nav
-          .getByRole("link", { name: f.labels.mcpService.groups.release, exact: true })
-          .press("Enter");
-        await f.page.waitForURL((url) => url.pathname === source + "/playground");
         await nav.getByRole("link", version).press("Enter");
       }
       await f.page.waitForURL((url) => url.pathname === release);
       await f.page.getByText("Synthetic quality release 32", { exact: true }).waitFor();
       await f.page.goBack();
-      if (width !== 390) await f.page.goBack();
       await f.page.waitForURL(new URL(initial, origin).href);
       await f.page.waitForFunction(
         (el) => document.activeElement === el,

@@ -57,8 +57,8 @@ const longSouth = {
   name: longPrefix + " South line",
   status: "DISABLED",
 };
-/** A disabled service keeps its released version, marked disabled. */
-const disabledVersion = (labels) => labels.mcpService.versionDisabled.replace("{version}", "4");
+/** A disabled service shows its status without a version number. */
+const disabledStatus = (labels) => labels.mcpService.status.disabled;
 const rows = [
   primary,
   readOnly,
@@ -186,7 +186,7 @@ async function fixture(
       return route.fulfill({ status: 503, json: {} });
     }
     const fixed = {
-      "/v1/auth/me": { id: "tester", name: "Tester" },
+      "/v1/auth/me": { id: "tester", name: "Tester", role: "ADMIN" },
       "/v1/system/config": {},
       "/v1/mcp-services/production-qa": primary,
       "/v1/mcp-services/production-qa/diff": { has_changes: false, changes: [] },
@@ -250,7 +250,7 @@ for (const config of [{ vw: 1440 }, { vw: 1024, h: 768 }, { vw: 390, h: 844, mob
       await page.getByRole("columnheader", { name: labels.common.createdBy }).count(),
       config.vw >= 1440 ? 1 : 0,
     );
-    await page.getByText(disabledVersion(labels), { exact: true }).waitFor();
+    await page.getByText(disabledStatus(labels), { exact: true }).waitFor();
     const copyLabel = (name) => labels.mcpService.directory.copyEndpoint.replace("{name}", name);
     assert.equal(await page.getByRole("button", { name: copyLabel(readOnly.name) }).count(), 0);
     await page.getByRole("button", { name: copyLabel(primary.name), exact: true }).click();
@@ -464,7 +464,7 @@ if (!baseline) {
       }
       assert.ok(await page.locator("main").evaluate((el) => el.scrollWidth <= el.clientWidth));
       await page.getByText(labels.mcpService.status.draft, { exact: true }).waitFor();
-      await page.getByText(disabledVersion(labels), { exact: true }).waitFor();
+      await page.getByText(disabledStatus(labels), { exact: true }).waitFor();
       await page.getByText(labels.mcpService.status.published, { exact: true }).waitFor();
       const search = page.getByRole("searchbox", { name: labels.mcpService.searchPlaceholder });
       await search.fill(longPrefix);

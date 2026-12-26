@@ -1,3 +1,8 @@
+<route lang="yaml">
+meta:
+  admin: true
+</route>
+
 <script setup lang="ts">
 import { useLeaveGuard } from "~/composables/useWorkspaceRoute";
 import { computed, onMounted, ref } from "vue";

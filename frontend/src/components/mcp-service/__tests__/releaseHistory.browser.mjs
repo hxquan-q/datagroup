@@ -110,7 +110,7 @@ async function setup(t, { mobile = false, response, disabled = false } = {}) {
       return route.fulfill({ json: data[tail] ?? {} });
     }
     const data = {
-      "/v1/auth/me": { id: "operator", name: "Operator" },
+      "/v1/auth/me": { id: "operator", name: "Operator", role: "ADMIN" },
       "/v1/system/config": {},
       "/v1/assistant/access": { admin: false },
     };

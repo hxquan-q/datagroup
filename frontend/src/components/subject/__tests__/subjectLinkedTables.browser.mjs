@@ -94,7 +94,7 @@ async function fixture(t, options = {}) {
     if (url.origin !== origin.origin) return route.abort();
     if (!reqPath.startsWith("/v1/")) return route.continue();
     const json = (data) => route.fulfill({ json: data });
-    if (reqPath === "/v1/auth/me") return json({ id: "tester", name: "Tester" });
+    if (reqPath === "/v1/auth/me") return json({ id: "tester", name: "Tester", role: "ADMIN" });
     if (reqPath === "/v1/acls/SUBJECT/quality" && method === "HEAD") {
       return route.fulfill({
         status: readOnly ? 403 : 200,

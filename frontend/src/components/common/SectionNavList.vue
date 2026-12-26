@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { nextTick, useTemplateRef, watch } from "vue";
 import type { ScrollbarInstance } from "element-plus";
-import type { SectionNavGroup } from "./SectionNav.vue";
+import type { SectionNavItem } from "./SectionNav.vue";
 
 const props = defineProps<{
-  groups: SectionNavGroup[];
+  items: SectionNavItem[];
   active: string;
   label: string;
 }>();
@@ -14,7 +14,7 @@ const scroll = useTemplateRef<ScrollbarInstance>("scroll");
 // Reveal a route reached through Back, a deep link, or a different entry point.
 // Adjust just Element Plus' native scrolling wrapper, never a viewport ancestor.
 watch(
-  [() => props.active, () => props.groups, scroll],
+  [() => props.active, () => props.items, scroll],
   async () => {
     await nextTick();
     const wrap = scroll.value?.wrapRef;
@@ -41,30 +41,18 @@ watch(
       wrap-class="section-navigation-scroll-body"
       view-class="section-navigation-groups"
     >
-      <div
-        v-for="group in groups"
-        :key="group.key"
-        class="section-nav-group"
-        :role="group.label ? 'group' : undefined"
-        :aria-label="group.label"
-      >
-        <p v-if="group.label" class="section-nav-caption" aria-hidden="true">{{ group.label }}</p>
-        <ul class="section-nav-group-items">
-          <li v-for="item in group.items" :key="item.key">
-            <RouterLink
-              :to="item.to"
-              class="section-nav-link"
-              :aria-current="item.key === active ? 'page' : undefined"
-              @click="emit('navigate')"
-            >
-              <span class="section-nav-label">{{ item.label }}</span>
-              <span v-if="item.badge !== undefined" class="section-nav-badge">{{
-                item.badge
-              }}</span>
-            </RouterLink>
-          </li>
-        </ul>
-      </div>
+      <ul class="section-nav-group-items">
+        <li v-for="item in items" :key="item.key">
+          <RouterLink
+            :to="item.to"
+            class="section-nav-link"
+            :aria-current="item.key === active ? 'page' : undefined"
+            @click="emit('navigate')"
+          >
+            <span class="section-nav-label">{{ item.label }}</span>
+          </RouterLink>
+        </li>
+      </ul>
     </el-scrollbar>
   </nav>
 </template>
@@ -96,18 +84,12 @@ watch(
   padding: 8px;
 }
 
-.section-nav-group,
 .section-nav-group-items {
   display: grid;
   gap: 2px;
-}
-
-.section-nav-caption {
-  padding: 4px 8px 2px;
-  color: var(--ink-muted);
-  font-size: var(--font-size-support);
-  font-weight: 400;
-  letter-spacing: 0.01em;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
 .section-nav-link {
@@ -140,10 +122,6 @@ watch(
   font-weight: 600;
 }
 
-.section-nav-link[aria-current="page"] .section-nav-badge {
-  color: var(--brand-link);
-}
-
 .section-nav-link:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: -2px;
@@ -154,13 +132,6 @@ watch(
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.section-nav-badge {
-  flex: 0 0 auto;
-  color: var(--ink-muted);
-  font-size: var(--font-size-support);
-  font-variant-numeric: tabular-nums;
 }
 
 @media (width < 768px) {

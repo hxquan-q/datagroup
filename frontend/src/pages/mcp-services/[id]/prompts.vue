@@ -1,3 +1,8 @@
+<route lang="yaml">
+meta:
+  admin: true
+</route>
+
 <script setup lang="ts">
 import PromptsTab from "~/components/mcp-service/PromptsTab.vue";
 import type { ToolDraftAccess } from "~/components/mcp-service/tool-draft-access";

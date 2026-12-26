@@ -73,7 +73,8 @@ async function fixture(t, { width, locale = "en", responses = [200] }) {
       return route.abort();
     }
     const json = (data) => route.fulfill({ json: data });
-    if (url.pathname === "/v1/auth/me") return json({ id: "tester", name: "Tester" });
+    if (url.pathname === "/v1/auth/me")
+      return json({ id: "tester", name: "Tester", role: "ADMIN" });
     if (url.pathname === "/v1/subjects/quality") {
       const code = responses[Math.min(detail++, responses.length - 1)];
       reads.push("detail:start");
@@ -163,7 +164,7 @@ for (const [width, locale, code] of [
       await f.page.keyboard.press("Enter");
       await f.page.getByRole("heading", { name: subject.name }).waitFor();
       await nav.waitFor();
-      await f.page.getByText(subject.datasource_name, { exact: true }).waitFor();
+      await f.page.getByText(subject.description, { exact: true }).waitFor();
       await capture(f.page, `${width}-recovered`);
       assert.equal(f.reads.filter((entry) => entry === "detail:start").length, 2);
       assert.ok(f.reads.indexOf("detail:200") < f.reads.indexOf("edit"), JSON.stringify(f.reads));

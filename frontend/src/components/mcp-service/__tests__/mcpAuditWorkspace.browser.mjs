@@ -95,7 +95,7 @@ async function open(
     if (url.pathname === api + "/stats" && statsRead)
       return interception.fulfill(await statsRead());
     const fixtures = {
-      "/v1/auth/me": { id: "tester", name: "Tester" },
+      "/v1/auth/me": { id: "tester", name: "Tester", role: "ADMIN" },
       "/v1/system/config": {},
       "/v1/assistant/access": { admin: true, authenticated: true },
       "/v1/assistant/capabilities": { mcp_enabled: false, models: [] },
@@ -116,7 +116,7 @@ async function open(
     };
     return interception.fulfill({ json: fixtures[url.pathname] ?? {} });
   });
-  const pathname = base + (external ? "/stats" : "/audit");
+  const pathname = base + (external ? "/stats" : "/stats?view=audit");
   await page.goto(new URL(pathname, origin).href);
   await page.getByRole("heading", { name: "Synthetic audit service" }).waitFor();
   t.after(() => {
@@ -738,10 +738,13 @@ test("audit pagination forgets the previous count when filters or read access ch
   await page.route("**" + api + "/audit-logs?**", (route) =>
     route.fulfill({ status: 503, json: {} }),
   );
-  const overview = page.locator(`a[href="${base}"]`).first();
-  await overview.click();
-  await page.getByRole("link", { name: labels.groups.release, exact: true }).click();
-  await page.getByRole("link", { name: labels.tab.audit, exact: true }).click();
+  const nav = page.getByRole("navigation", { name: labels.sectionsLabel });
+  await nav.getByRole("link", { name: labels.tab.overview, exact: true }).click();
+  await page.waitForURL((url) => url.pathname === base);
+  await nav.getByRole("link", { name: labels.tab.usageStats, exact: true }).click();
+  await page.waitForURL(
+    (url) => url.pathname === base + "/stats" && url.searchParams.get("view") === "audit",
+  );
   await failure.waitFor();
   assert.equal(await footer.count(), 0);
   assert.equal(await table.getByText("fixture_tool_1", { exact: true }).count(), 0);

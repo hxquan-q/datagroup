@@ -113,7 +113,7 @@ async function fixture(t, width, height) {
     }
     const json =
       url.pathname === "/v1/auth/me"
-        ? { id: "fixture-user", name: "Fixture user" }
+        ? { id: "fixture-user", name: "Fixture user", role: "ADMIN" }
         : url.pathname === "/v1/assistant/capabilities"
           ? { models: [], commands_enabled: false, mcp_enabled: false }
           : {};

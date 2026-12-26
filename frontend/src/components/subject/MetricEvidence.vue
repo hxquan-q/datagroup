@@ -15,7 +15,6 @@ import {
   useSubjectValidations,
   type SubjectService,
 } from "~/composables/useSubjectWorkbench";
-import { serviceVersionText } from "~/components/mcp-service/serviceVersion";
 import { checkMessageText, checkState } from "./validation-workbench-state";
 
 const props = defineProps<{ subjectId: string; metric: MetricVO }>();
@@ -157,14 +156,8 @@ function retryEvidence() {
   void Promise.all([check.refetch(), validations.refetch()]);
 }
 const releaseText = (entry: SubjectService) => {
+  if (entry.service.status === "DISABLED") return t("mcpService.status.disabled");
   const state = metricReleaseState(props.metric.code, entry);
-  const disabled = entry.service.status === "DISABLED";
-  if (state.kind === "live") {
-    return disabled
-      ? serviceVersionText(t, "DISABLED", state.version)
-      : t("subjectWorkspace.metrics.release.live", { version: state.version });
-  }
-  if (state.kind === "unpublished" && disabled) return serviceVersionText(t, "DISABLED", null);
   return t(`subjectWorkspace.metrics.release.${state.kind}`);
 };
 </script>

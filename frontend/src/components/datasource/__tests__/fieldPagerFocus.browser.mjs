@@ -41,7 +41,8 @@ async function fixture(t, nextDescription, { holdRefresh = false } = {}) {
     const request = route.request();
     const { pathname } = new URL(request.url());
     const json = (body) => route.fulfill({ json: body });
-    if (pathname === "/v1/auth/me") return json({ id: "operator", name: "Operator" });
+    if (pathname === "/v1/auth/me")
+      return json({ id: "operator", name: "Operator", role: "ADMIN" });
     if (pathname === "/v1/system/config") return json({});
     if (pathname === source)
       return json({ id: "plant", name: "Inventory", default_schema: "warehouse" });

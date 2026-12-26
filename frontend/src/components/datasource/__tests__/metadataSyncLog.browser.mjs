@@ -55,7 +55,8 @@ async function fixture(t, { failure = false } = {}) {
     if (req.method() === "HEAD" && pathname.startsWith("/v1/acls/DATA_SOURCE/"))
       return route.fulfill({ status: 403 });
     if (req.method() !== "GET") writes.push(pathname);
-    if (pathname === "/v1/auth/me") return json({ id: "operator", name: "Operator" });
+    if (pathname === "/v1/auth/me")
+      return json({ id: "operator", name: "Operator", role: "ADMIN" });
     if (pathname === "/v1/system/config") return json({});
     if (pathname === root) return json({ id: "plant", name: "Plant", default_schema: "sample" });
     if (pathname === `${root}/tables`) return json({ data: [], total: 0 });

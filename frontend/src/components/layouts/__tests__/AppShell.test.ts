@@ -13,7 +13,7 @@ async function renderShell(contentPaused = false) {
         default: () =>
           h(
             AppShell,
-            { rail: true, contentPaused },
+            { contentPaused },
             {
               header: () => h("header", { id: "fixture-header" }, "Header"),
               navigation: () => h("nav", { id: "fixture-navigation" }, "Navigation"),
@@ -44,5 +44,12 @@ describe("AppShell", () => {
     const html = await renderShell(true);
     expect(html).toMatch(/<main[^>]*id="main-content"[^>]*\binert\b/);
     expect(html).not.toMatch(/<aside[^>]*\binert\b/);
+  });
+
+  it("has a single fixed shell state with no rail toggle", async () => {
+    const html = await renderShell();
+    expect(html).not.toMatch(/console-rail/);
+    expect(html).not.toMatch(/\brail=/);
+    expect(html).not.toMatch(/sidebar-toggle/);
   });
 });

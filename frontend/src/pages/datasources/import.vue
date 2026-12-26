@@ -1,6 +1,7 @@
 <route lang="yaml">
 meta:
   activeMenu: /datasources
+  admin: true
 </route>
 
 <script setup lang="ts">

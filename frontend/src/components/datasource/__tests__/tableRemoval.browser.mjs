@@ -41,7 +41,8 @@ async function fixture(t) {
     const req = route.request();
     const { pathname } = new URL(req.url());
     const json = (data) => route.fulfill({ json: data });
-    if (pathname === "/v1/auth/me") return json({ id: "operator", name: "Operator" });
+    if (pathname === "/v1/auth/me")
+      return json({ id: "operator", name: "Operator", role: "ADMIN" });
     if (pathname === "/v1/system/config") return json({});
     if (pathname === "/v1/data-sources")
       return json({ data: [{ id: "source-a", name: "source-a", type: "POSTGRESQL" }], total: 1 });

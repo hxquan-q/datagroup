@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { activeWorkspaceEntry, workspaceCurrent } from "./workspaceNavigation";
+import { activeWorkspaceEntry, workspaceCurrent, workspaceNavigation } from "./workspaceNavigation";
 
 describe("workspace navigation", () => {
   it("distinguishes page and descendant semantics", () => {
@@ -12,7 +12,25 @@ describe("workspace navigation", () => {
   it("never selects the workbench for all paths and keeps settings a distinct destination", () => {
     expect(activeWorkspaceEntry("/")?.key).toBe("overview");
     expect(activeWorkspaceEntry("/subjects/quality/metrics")?.key).toBe("subjects");
+    expect(activeWorkspaceEntry("/people")?.key).toBe("people");
     expect(activeWorkspaceEntry("/settings/api-keys")?.key).toBe("settings");
     expect(activeWorkspaceEntry("/login")).toBeUndefined();
+  });
+
+  it("marks only administrator destinations as admin entries", () => {
+    const entries = workspaceNavigation.flatMap((group) => [...group.entries]);
+    expect(entries.filter((entry) => entry.admin).map((entry) => entry.key)).toEqual([
+      "dataSources",
+      "mcpServices",
+      "people",
+    ]);
+    expect(entries.map((entry) => entry.key)).toEqual([
+      "askData",
+      "overview",
+      "dataSources",
+      "subjects",
+      "mcpServices",
+      "people",
+    ]);
   });
 });

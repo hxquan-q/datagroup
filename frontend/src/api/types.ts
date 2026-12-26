@@ -38,6 +38,7 @@ export interface User {
   id: string;
   name: string;
   display_name?: string;
+  role: "ADMIN" | "USER";
 }
 
 export interface AclEntry {

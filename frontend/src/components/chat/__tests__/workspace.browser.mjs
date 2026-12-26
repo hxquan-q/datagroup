@@ -81,7 +81,7 @@ async function workspace(
     const json = (data) => route.fulfill({ json: data });
     switch (pathname) {
       case "/v1/auth/me":
-        return json({ id: "tester", name: "Tester" });
+        return json({ id: "tester", name: "Tester", role: "ADMIN" });
       case "/v1/system/config":
         return json({});
       case "/v1/assistant/capabilities":
@@ -532,7 +532,8 @@ test("the Chinese workspace handles long session names and an empty published se
   const input = page.locator('textarea[name="message"]');
   await input.fill("Keep my draft");
   await page.setViewportSize({ width: 1366, height: 768 });
-  await page.locator(".app-sidebar #chat-history").waitFor();
+  await page.locator("#chat-history").waitFor();
+  assert.equal(await page.locator(".app-sidebar #chat-history").count(), 0);
   await page.locator(".app-header #chat-title").waitFor();
   assert.equal(await page.locator("header header").count(), 0);
   assert.equal(await input.inputValue(), "Keep my draft");

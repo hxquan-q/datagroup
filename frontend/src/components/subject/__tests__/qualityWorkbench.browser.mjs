@@ -188,7 +188,8 @@ async function fixture(
     if (url.origin !== origin.origin) return route.abort();
     if (!url.pathname.startsWith("/v1/")) return route.continue();
     const json = (data) => route.fulfill({ json: data });
-    if (url.pathname === "/v1/auth/me") return json({ id: "tester", name: "Tester" });
+    if (url.pathname === "/v1/auth/me")
+      return json({ id: "tester", name: "Tester", role: "ADMIN" });
     if (url.pathname === "/v1/subjects/quality") return json(topic);
     if (url.pathname === "/v1/acls/SUBJECT/quality" && method === "HEAD")
       return route.fulfill({ status: viewer ? 403 : 200, contentType: "application/json" });
@@ -933,19 +934,12 @@ test("release viewers may inspect and return, but cannot trigger subject-wide or
   assert.deepEqual(f.writes, []);
 });
 
-test("never-run checks count as needing work and a disabled service keeps its version marked", async (t) => {
+test("never-run checks count as needing work and a disabled service is listed without a version", async (t) => {
   const f = await fixture(t, { disabledService: true });
   const { page, locale } = f;
-  const facts = locale.subjectWorkspace.facts;
   const filters = locale.validation.workbench.filters;
   await f.open();
   await f.row().waitFor();
-  const headerText = [
-    facts.validationPassed.replace("{passed}", "0").replace("{checked}", "3"),
-    facts.validationStale.replace("{count}", "1"),
-    facts.validationPending.replace("{count}", "1"),
-  ].join(" · ");
-  await page.getByText(headerText, { exact: true }).waitFor();
   const issues = page
     .locator(".quality-summary > div")
     .filter({ has: page.getByText(filters.ISSUES, { exact: true }) })
@@ -954,9 +948,12 @@ test("never-run checks count as needing work and a disabled service keeps its ve
   await f.open("?case_status=ISSUES");
   await page.getByRole("button", { name: "New pilot-line check", exact: true }).waitFor();
 
-  const disabledVersion = locale.mcpService.versionDisabled.replace("{version}", "2");
   await f.openImpact();
-  await page.getByText(disabledVersion, { exact: true }).waitFor();
+  const impactService = page
+    .locator(".impact-services > li")
+    .filter({ hasText: "Production Quality Review for International Pilot Lines" });
+  await impactService.getByText(locale.mcpService.status.disabled, { exact: true }).waitFor();
+  assert.equal(await impactService.getByText(/\bv\d+/).count(), 0);
 
   await page.goto(new URL("/subjects/quality/metrics?metric=m1&metric_view=evidence", origin).href);
   const caseLabel = (name) =>
@@ -966,10 +963,10 @@ test("never-run checks count as needing work and a disabled service keeps its ve
     .waitFor();
   assert.equal(await caseLabel("New pilot-line check").textContent(), filters.PENDING);
   assert.equal(await caseLabel(restricted.name).textContent(), filters.RESTRICTED);
-  // The metric is modified in the disabled service's draft, so its draft state wins over the version.
+  // A disabled service reports its status even when the metric is modified in its draft.
   await page
     .locator(".service-list")
-    .getByText(locale.subjectWorkspace.metrics.release.modified, { exact: true })
+    .getByText(locale.mcpService.status.disabled, { exact: true })
     .waitFor();
   assert.deepEqual(f.writes, []);
   assert.deepEqual(f.errors, []);

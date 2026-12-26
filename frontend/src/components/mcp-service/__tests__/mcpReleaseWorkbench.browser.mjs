@@ -153,7 +153,7 @@ async function fixture(
       if (!admitted) return fail(429);
       if (url.pathname.includes("/extra-")) return send({ blockers: [], warnings: [] });
     }
-    if (url.pathname === "/v1/auth/me") return send({ id: "test", name: "Tester" });
+    if (url.pathname === "/v1/auth/me") return send({ id: "test", name: "Tester", role: "ADMIN" });
     if (url.pathname === "/v1/mcp-services/multi") return send(service);
     if (url.pathname === "/v1/mcp-services/multi/diff")
       return send({

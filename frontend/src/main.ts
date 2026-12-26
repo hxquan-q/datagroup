@@ -20,7 +20,7 @@ import { createRouter, createWebHistory } from "vue-router";
 import { pinia } from "./stores";
 import { setupLazyLoadRecovery } from "~/plugins/lazy-load";
 import { setupVueQuery } from "~/plugins/query";
-import { useAuthStore } from "~/stores/auth";
+import { installRouteGuard } from "~/plugins/route-guard";
 
 const app = createApp(App);
 
@@ -34,22 +34,7 @@ const router = createRouter({
   history: createWebHistory(),
   routes,
 });
-
-const publicPaths = ["/login"];
-
-router.beforeEach((to) => {
-  const authStore = useAuthStore();
-
-  if (authStore.isLoggedIn && publicPaths.includes(to.path)) {
-    return "/";
-  }
-
-  if (!authStore.isLoggedIn && !publicPaths.includes(to.path)) {
-    return "/login";
-  }
-
-  return true;
-});
+installRouteGuard(router);
 
 // Lazy scripts are only replaced in deployed builds; development keeps Vue's component traces.
 if (import.meta.env.PROD) setupLazyLoadRecovery(app, router);

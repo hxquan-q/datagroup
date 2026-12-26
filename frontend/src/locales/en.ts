@@ -115,8 +115,8 @@ export default {
         },
         serviceDraft: {
           title: "Unpublished draft changes",
-          detail: "{name} · {count} changes · v{version} is still live",
-          summary: "{count} unpublished draft changes · v{version} is still live",
+          detail: "{name} · Changes waiting to be published",
+          summary: "Changes waiting to be published",
           action: "Review changes",
         },
       },
@@ -124,9 +124,6 @@ export default {
     releases: {
       title: "Recent releases",
       empty: "No service has been published yet.",
-      service: "Service",
-      version: "Version",
-      publishedAt: "Published",
     },
     runtime: {
       title: "Service activity · today",
@@ -171,11 +168,10 @@ export default {
   settings: {
     nav: {
       title: "Settings",
-      networkAccess: "Network",
       apiKeys: "API Keys",
-      account: "Account",
-      assistant: "Assistant",
-      system: "System",
+      models: "Model services",
+      behavior: "Assistant behavior",
+      networkAccess: "Network",
     },
   },
 
@@ -389,6 +385,8 @@ export default {
       "Refreshing clears anything not yet sent or applied in the platform assistant and Ask Data. Finish it first.",
     systemConfigLoadFailed:
       "Could not load system settings. Some options, such as database types, may be missing. Refresh to try again.",
+    accountLoadFailed: "Could not load your account. Try again.",
+    retryLoadAccount: "Retry",
   },
 
   layout: {
@@ -403,16 +401,20 @@ export default {
     },
     side: {
       drawerDescription: "Go to Ask Data, the workbench, data assets, MCP services or settings.",
-      groups: { start: "Workspace", data: "Data assets", delivery: "Delivery" },
+      groups: {
+        start: "Workspace",
+        data: "Data assets",
+        delivery: "Delivery",
+        manage: "Administration",
+      },
       askData: "Ask Data",
       overview: "Workbench",
       workspace: "Workspace",
       openNavigation: "Open navigation",
-      expand: "Expand",
-      collapse: "Collapse",
       mcpServices: "MCP Services",
       subjects: "Data Subjects",
       dataSources: "Data Sources",
+      people: "People & Permissions",
       settings: "Settings",
     },
   },
@@ -610,10 +612,6 @@ export default {
       impact: "Release impact",
       settings: "Settings",
     },
-    groups: {
-      modeling: "Modeling & checks",
-      release: "Release & settings",
-    },
     sectionsLabel: "Subject sections",
     detail: {
       title: "Subject workspace",
@@ -642,16 +640,6 @@ export default {
       dictionary: "Dictionary import",
     },
     facts: {
-      datasource: "Data source",
-      services: "Services",
-      pending: "Pending release",
-      pendingServices: "{count} services",
-      pendingNone: "None",
-      validation: "Validation",
-      validationPassed: "{passed}/{checked} passed",
-      validationStale: "{count} need a rerun",
-      validationPending: "{count} not run",
-      validationNotRun: "Not run",
       validationEmpty: "No cases",
     },
     runValidation: "Run validation",
@@ -714,7 +702,7 @@ export default {
       release: {
         added: "Added in next release",
         modified: "Changed in draft",
-        live: "Live v{version}",
+        live: "Published",
         unpublished: "Not published",
       },
     },
@@ -766,10 +754,6 @@ export default {
       },
       servicesTitle: "Services using this subject",
       servicesSubtitle: "Subject drafts take effect when each service is next published",
-      service: "Service",
-      status: "Status",
-      liveVersion: "Live version",
-      draft: "Draft",
       goPublish: "Go to release",
       servicesEmpty: "No MCP service includes this subject in its data scope.",
       note: "Releases happen on the service page; each service gets its own version.",
@@ -1945,7 +1929,7 @@ export default {
       mergeHint: "Merge into your existing config; keep other server entries.",
       clientDocs: "{client} docs",
       verifyTitle: "External connection check",
-      snapshot: "Published v{version}",
+      snapshot: "Published",
       needsEndpoint:
         "Choose the trusted service origin used by your external agent to prepare its check.",
       needsVersion:
@@ -2103,7 +2087,6 @@ export default {
       copyEndpoint: "Copy endpoint reference for {name}",
       configuredTools: "Configured tools",
       toolTotal: "{count} configured tools",
-      activeVersion: "Live version",
       statusFilter: "Status: {status}",
       manageOnly: "Can manage",
       manageHint: "Show services you can edit, grant access to or delete.",
@@ -2123,8 +2106,6 @@ export default {
       loadingUsage: "Loading usage",
       usageUnavailable: "Usage unavailable",
     },
-    notPublished: "Not published",
-    versionDisabled: "v{version} (disabled)",
     disable: "Disable",
     enable: "Enable",
     publishSuccess: "Published successfully!",
@@ -2151,13 +2132,6 @@ export default {
     rollbackConfirmMsg:
       "Are you sure you want to roll back the service configuration to v{version}? Any unpublished draft changes will be replaced with v{version}, and a new version snapshot will be created.",
     emptyVersionHistory: "No version history snapshots",
-    draftCount: "{count} changes",
-    noDraftChanges: "No changes",
-    facts: {
-      activeVersion: "Live version",
-      draft: "Draft",
-      endpoint: "Endpoint",
-    },
     overviewGuide: {
       title: "Next step",
       loading: "Checking the service details…",
@@ -2340,7 +2314,6 @@ export default {
       connect: "Connect clients",
       serviceKey: "Service key",
       accessControl: "Access control",
-      config: "Configuration",
       basic: "Basic Info",
       dataScope: "Data Scope",
       tools: "Tools",
@@ -2350,10 +2323,6 @@ export default {
       qaLogs: "QA records",
       audit: "Call audit",
       playground: "Debug",
-    },
-    groups: {
-      access: "Access",
-      release: "Release & operations",
     },
     sectionsLabel: "Service sections",
     audit: {
@@ -2506,6 +2475,7 @@ export default {
     },
     stats: {
       title: "Usage Stats",
+      viewOverview: "Usage overview",
       scopeNote:
         "Usage stats count only calls from external MCP clients to the service endpoint over the last 15 days. Playground chat, tool tests and platform assistant calls appear in the audit log only.",
       totalCalls: "Calls, last 15 days",
@@ -2644,13 +2614,7 @@ export default {
       },
       catalog: {
         title: "Tool directory",
-        draft: "Draft configuration",
-        draftNotice:
-          "These are draft tools. Clients use the active release. A tool can cover multiple data scopes.",
         viewScope: "View configured scopes",
-        liveVersion: "Live version v{version}",
-        notPublished: "Not published",
-        liveUnknown: "Live version unconfirmed",
         loading: "Loading draft tools…",
         failed: "Couldn’t load tools",
         failedHint:

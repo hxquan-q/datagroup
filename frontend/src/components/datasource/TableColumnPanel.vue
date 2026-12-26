@@ -735,23 +735,24 @@ function openValues(column: TableColumnVO) {
   font-size: var(--font-size-support);
 }
 
-/* Keep the data viewport readable on short desktops. The search can give its
-   extra width to the tabs rather than making an entire second toolbar row. */
+/* Keep the data viewport readable on short desktops. The toolbar stays on one
+   row: the search narrows and the tabs scroll inside their own strip. */
 @media (width >= 768px) and (height < 650px) {
   .panel-head {
     padding-block: 12px 4px;
   }
 
   .panel-toolbar {
+    flex-wrap: nowrap;
     gap: 8px;
     padding-block: 8px;
   }
 
   .panel-search {
     width: auto;
-    min-width: min(100%, 170px);
+    min-width: min(100%, 128px);
     max-width: 260px;
-    flex: 1 1 170px;
+    flex: 1 1 128px;
   }
 }
 

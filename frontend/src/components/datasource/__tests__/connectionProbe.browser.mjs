@@ -27,7 +27,7 @@ async function fixture(t, respond) {
     const req = route.request();
     const { pathname } = new URL(req.url());
     const json = (data) => route.fulfill({ json: data });
-    if (pathname === "/v1/auth/me") return json({ id: "editor", name: "Editor" });
+    if (pathname === "/v1/auth/me") return json({ id: "editor", name: "Editor", role: "ADMIN" });
     if (pathname === "/v1/system/config")
       return json({ supported_database_types: [{ type: "MYSQL", label: "MySQL" }] });
     if (pathname === "/v1/data-sources/test-connection" && req.method() === "POST") {

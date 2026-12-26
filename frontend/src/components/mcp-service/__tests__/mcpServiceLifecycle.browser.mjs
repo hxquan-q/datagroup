@@ -103,7 +103,8 @@ async function fixture(t, { mobile = false, manager = true, failFirstSave = fals
       }
       return json({ message: "Unexpected write in the local fixture" }, 405);
     }
-    if (path === "/v1/auth/me") return json({ id: "fixture-reader", name: "QA operator" });
+    if (path === "/v1/auth/me")
+      return json({ id: "fixture-reader", name: "QA operator", role: "ADMIN" });
     if (path === "/v1/system/config") return json({});
     if (path === "/v1/assistant/access") return json({ admin: false });
     if (path === "/v1/auth/api-keys") return json([]);

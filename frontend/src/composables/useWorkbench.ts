@@ -15,7 +15,6 @@ import { listMetadataSyncLogs, type MetadataSyncLogVO } from "~/api/metadata-syn
 import { workbenchKeys } from "~/api/query-keys";
 import { listSubjects, type SubjectVO } from "~/api/subject";
 import { getSubjectPublishCheck, type PublishCheck } from "~/api/validation-case";
-import { countDraftChanges } from "~/composables/useSubjectWorkbench";
 
 /** Objects read per collection; the backend caps a page at 100. */
 export const WORKBENCH_LIMIT = 20;
@@ -43,7 +42,6 @@ export interface AttentionItem {
   tone: AttentionTone;
   name?: string;
   count?: number;
-  version?: number;
   to: string;
   createdBy?: string | null;
 }
@@ -183,8 +181,6 @@ export function buildAttentionItems(input: {
         ...base,
         key: `draft-${service.id}`,
         kind: "serviceDraft",
-        count: countDraftChanges(diff),
-        version: service.active_version_number,
         to: servicePath(service.id, "version"),
       });
     }

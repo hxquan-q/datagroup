@@ -1,3 +1,8 @@
+<route lang="yaml">
+meta:
+  admin: true
+</route>
+
 <script setup lang="ts">
 import { ArrowRight, ChevronDown, RefreshCw } from "@lucide/vue";
 import { computed, nextTick, ref, watch } from "vue";
@@ -7,7 +12,6 @@ import { normalizeError } from "~/api/error";
 import type { StatusTone } from "~/components/common/StatusBadge.vue";
 import { Button } from "~/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "~/components/ui/collapsible";
-import { serviceVersionText } from "~/components/mcp-service/serviceVersion";
 import {
   activeQualityReason,
   PREFLIGHT_QUALITY_ANCHOR,
@@ -144,14 +148,6 @@ const statusOf = (entry: SubjectService): { tone: StatusTone; text: string } => 
     default:
       return { tone: "neutral", text: t("mcpService.status.draft") };
   }
-};
-const versionOf = (entry: SubjectService) =>
-  entry.diff.active_version_number ?? entry.service.active_version_number;
-const draftText = (entry: SubjectService) => {
-  if (!versionOf(entry)) return t("mcpService.release.firstRelease");
-  return entry.changes
-    ? t("mcpService.draftCount", { count: entry.changes })
-    : t("mcpService.noDraftChanges");
 };
 </script>
 
@@ -347,16 +343,6 @@ const draftText = (entry: SubjectService) => {
               <RouterLink :to="servicePath(entry)">{{ entry.service.name }}</RouterLink>
               <StatusBadge :tone="statusOf(entry).tone">{{ statusOf(entry).text }}</StatusBadge>
             </div>
-            <dl class="impact-service-facts">
-              <div>
-                <dt>{{ t("subjectWorkspace.impact.liveVersion") }}</dt>
-                <dd>{{ serviceVersionText(t, entry.service.status, versionOf(entry)) }}</dd>
-              </div>
-              <div>
-                <dt>{{ t("subjectWorkspace.impact.draft") }}</dt>
-                <dd>{{ draftText(entry) }}</dd>
-              </div>
-            </dl>
             <RouterLink
               v-if="entry.editable"
               :to="`${servicePath(entry)}/version`"
@@ -554,18 +540,5 @@ const draftText = (entry: SubjectService) => {
   color: var(--brand-link);
   font-weight: 600;
   overflow-wrap: anywhere;
-}
-.impact-service-facts {
-  display: grid;
-  gap: 4px;
-  font-size: var(--font-size-support);
-}
-.impact-service-facts > div {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-.impact-service-facts dt {
-  color: var(--ink-secondary);
 }
 </style>

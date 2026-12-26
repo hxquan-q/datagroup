@@ -3,7 +3,6 @@ import { useTemplateRef, type ComponentPublicInstance } from "vue";
 import { responsiveTable as vResponsiveTable } from "~/composables/responsiveTable";
 
 defineProps<{
-  rail?: boolean;
   /** The assistant currently owns the reading surface. Keep the workspace at the same position. */
   contentPaused?: boolean;
 }>();
@@ -32,7 +31,7 @@ defineExpose({ resetContent });
     v-responsive-table
     direction="vertical"
     class="app-shell"
-    :class="{ 'console-rail': rail, 'assistant-content-active': contentPaused }"
+    :class="{ 'assistant-content-active': contentPaused }"
     data-app-shell
   >
     <slot name="header" />
@@ -54,7 +53,6 @@ defineExpose({ resetContent });
 
 <style>
 .app-shell {
-  --console-sidebar-size: var(--console-sidebar-expanded);
   display: flex;
   height: 100dvh;
   flex-direction: column;
@@ -67,14 +65,6 @@ defineExpose({ resetContent });
   flex: 1;
   min-height: 0;
   overflow: clip;
-}
-
-.app-shell.console-rail {
-  --console-sidebar-size: var(--console-sidebar-rail);
-}
-
-.app-shell:has([data-docked-history]) {
-  --console-sidebar-size: 272px;
 }
 
 .app-main.ep-main {
