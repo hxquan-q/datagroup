@@ -98,6 +98,17 @@ http.interceptors.response.use(
       return Promise.reject(apiError);
     }
 
+    if (apiError.status === 403 && apiError.code === "AUTH010") {
+      // The stored session belongs to an account that must change its password first (for
+      // example, another tab signed in with such an account). Reload so the route guard
+      // re-reads the account and shows the change-password page; suppress the caller's toast.
+      apiError.handled = true;
+      if (typeof window !== "undefined") {
+        window.location.assign("/change-password");
+      }
+      return Promise.reject(apiError);
+    }
+
     if (apiError.status === 401) {
       const url = error?.config?.url as string | undefined;
       if (!isAuthEntryUrl(url)) {
@@ -107,7 +118,7 @@ http.interceptors.response.use(
       return Promise.reject(apiError);
     }
 
-    // 403 and other errors are shown by the caller through notifyError() so the
+    // Other 403 and API failures are shown by the caller through notifyError() so the
     // precise backend code/message is preserved.
     return Promise.reject(apiError);
   },

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { AxiosError } from "axios";
 import type { AxiosResponse, InternalAxiosRequestConfig } from "axios";
 
 vi.mock("vue-sonner", () => ({ toast: { error: vi.fn(), warning: vi.fn() } }));
@@ -9,7 +10,7 @@ import zh from "~/locales/zh";
 import { decideAssistantProposal } from "../assistantChat";
 import { saveColumnMetadata } from "../column";
 import { ApiError } from "../error";
-import { acceptLanguageHeader, http, isAuthEntryUrl, isHandledError } from "../http";
+import { acceptLanguageHeader, http, isAuthEntryUrl, isHandledError, notifyError } from "../http";
 import { applySemanticWorkbook } from "../semantic-workbook";
 
 const originalAdapter = http.defaults.adapter;
@@ -22,6 +23,18 @@ function adapterReturning(data: unknown) {
     headers: {},
     config,
   });
+}
+
+function adapterFailing(status: number, code: string, message: string) {
+  return async (config: InternalAxiosRequestConfig): Promise<AxiosResponse> => {
+    throw new AxiosError(message, "ERR_BAD_REQUEST", config, undefined, {
+      data: { code, message },
+      status,
+      statusText: status === 403 ? "Forbidden" : "Unauthorized",
+      headers: {},
+      config,
+    });
+  };
 }
 
 beforeEach(() => {
@@ -206,5 +219,73 @@ describe("http interceptors", () => {
     await decideAssistantProposal("proposal-1", "apply");
 
     expect(toast.warning).not.toHaveBeenCalled();
+  });
+
+  it("sends a 403 AUTH010 failure to the change-password page and marks it handled", async () => {
+    const assign = vi.fn();
+    vi.stubGlobal("window", { location: { assign } });
+    const { toast } = await import("vue-sonner");
+    http.defaults.adapter = adapterFailing(
+      403,
+      "AUTH010",
+      "Change your password before continuing",
+    );
+
+    const failure = await http.get("/v1/system/config").catch((error) => error);
+
+    expect(failure).toBeInstanceOf(ApiError);
+    expect(failure.code).toBe("AUTH010");
+    expect(failure.handled).toBe(true);
+    expect(assign).toHaveBeenCalledTimes(1);
+    expect(assign).toHaveBeenCalledWith("/change-password");
+    notifyError(failure, "fallback");
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it("does not navigate or mark other 403 failures as handled", async () => {
+    const assign = vi.fn();
+    vi.stubGlobal("window", { location: { assign } });
+    http.defaults.adapter = adapterFailing(403, "PM001", "No permission");
+
+    const failure = await http.get("/v1/users").catch((error) => error);
+
+    expect(failure).toBeInstanceOf(ApiError);
+    expect(failure.code).toBe("PM001");
+    expect(failure.handled).toBe(false);
+    expect(isHandledError(failure)).toBe(false);
+    expect(assign).not.toHaveBeenCalled();
+  });
+
+  it("keeps a 401 failure redirecting to the login page outside auth entries", async () => {
+    const locations: string[] = [];
+    const timeouts: Array<() => void> = [];
+    vi.stubGlobal("window", {
+      location: {
+        pathname: "/",
+        assign: (value: string) => locations.push(`assign:${value}`),
+        get href() {
+          return "";
+        },
+        set href(value: string) {
+          locations.push(`href:${value}`);
+        },
+      },
+      setTimeout: (callback: () => void) => {
+        timeouts.push(callback);
+        return timeouts.length;
+      },
+    });
+    const { toast } = await import("vue-sonner");
+    http.defaults.adapter = adapterFailing(401, "AUTH002", "Unauthorized");
+
+    const failure = await http.get("/v1/subjects").catch((error) => error);
+
+    expect(failure.handled).toBe(true);
+    expect(localStorage.removeItem).toHaveBeenCalledWith("access_token");
+    expect(toast.error).toHaveBeenCalledTimes(1);
+    timeouts.forEach((callback) => callback());
+    expect(locations).toEqual(["href:/login"]);
+    notifyError(failure, "fallback");
+    expect(toast.error).toHaveBeenCalledTimes(1);
   });
 });

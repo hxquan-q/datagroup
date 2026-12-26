@@ -627,3 +627,49 @@ test("a disabled account's open page returns to the login page on its next reque
   assert.equal(await page.locator("[data-app-shell], .app-sidebar, #main-content").count(), 0);
   assert.deepEqual(errors, []);
 });
+
+test("a 403 AUTH010 failure reloads the page into the change-password page", async (t) => {
+  const { page, errors } = await context(t, { token: "member-token" });
+  const consoleErrors = [];
+  page.on("console", (message) => {
+    if (message.type() !== "error") return;
+    // The rejected system config request logs its 403 resource failure before the reload.
+    if (message.text().includes("Failed to load resource")) return;
+    consoleErrors.push(message.text());
+  });
+  await page.addInitScript(() => {
+    const loads = Number(sessionStorage.getItem("b14g-loads") || 0) + 1;
+    sessionStorage.setItem("b14g-loads", String(loads));
+  });
+  let meCalls = 0;
+  let configCalls = 0;
+  await page.route("**/v1/**", (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname === "/v1/auth/me") {
+      meCalls += 1;
+      return json(route, { ...member, password_change_required: meCalls > 1 });
+    }
+    if (url.pathname === "/v1/system/config") {
+      configCalls += 1;
+      return json(
+        route,
+        { code: "AUTH010", message: "Change your password before continuing" },
+        403,
+      );
+    }
+    if (url.pathname === "/v1/subjects") return json(route, subjectPage(subjects));
+    if (url.pathname === "/v1/assistant/sessions") return json(route, sessions);
+    return json(route, { code: "TEST_UNEXPECTED", message: url.pathname }, 403);
+  });
+
+  await page.goto(new URL("/", origin).href, { waitUntil: "domcontentloaded" });
+  await page.waitForURL((url) => url.pathname === "/change-password", { timeout: 10000 });
+  await page.getByRole("heading", { level: 1, name: en.account.changePage.title }).waitFor();
+  assert.equal(await page.locator("[data-app-shell]").count(), 0);
+  assert.equal(await page.getByText(en.error.systemConfigLoadFailed, { exact: true }).count(), 0);
+  assert.equal(meCalls, 2);
+  assert.equal(configCalls, 1);
+  assert.equal(await page.evaluate(() => sessionStorage.getItem("b14g-loads")), "2");
+  assert.deepEqual(errors, []);
+  assert.deepEqual(consoleErrors, []);
+});
