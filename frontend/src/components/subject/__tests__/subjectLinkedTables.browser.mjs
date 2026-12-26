@@ -56,8 +56,6 @@ async function fixture(t, options = {}) {
   const {
     vw = 1440,
     mobile = false,
-    readOnly = false,
-    aclUnknown = false,
     sourceDenied = false,
     firstListError = false,
     empty = false,
@@ -74,6 +72,7 @@ async function fixture(t, options = {}) {
   const requests = [];
   const writes = [];
   const errors = [];
+  const aclProbes = [];
   const linked = new Set(empty ? [] : ["existing"]);
   let failList = firstListError;
   let failCalibration = partial;
@@ -95,11 +94,9 @@ async function fixture(t, options = {}) {
     if (!reqPath.startsWith("/v1/")) return route.continue();
     const json = (data) => route.fulfill({ json: data });
     if (reqPath === "/v1/auth/me") return json({ id: "tester", name: "Tester", role: "ADMIN" });
-    if (reqPath === "/v1/acls/SUBJECT/quality" && method === "HEAD") {
-      return route.fulfill({
-        status: readOnly ? 403 : 200,
-        contentType: aclUnknown ? "text/html" : "application/json",
-      });
+    if (reqPath.startsWith("/v1/acls/")) {
+      aclProbes.push([method, reqPath]);
+      return route.fulfill({ status: 404, json: {} });
     }
     if (reqPath === "/v1/data-sources/factory/schemas") {
       if (sourceDenied) return route.fulfill({ status: 403, json: {} });
@@ -128,7 +125,6 @@ async function fixture(t, options = {}) {
     if (reqPath === "/v1/subjects/quality/tables" && method === "POST") {
       const id = request.postDataJSON().table_id;
       writes.push(["POST", id]);
-      if (readOnly) return route.fulfill({ status: 403, json: {} });
       if (id === "calibration" && failCalibration) {
         failCalibration = false;
         return route.fulfill({ status: 503, json: { message: "Synthetic write failure" } });
@@ -163,6 +159,27 @@ async function fixture(t, options = {}) {
       );
       return json({ data: rows.slice(0, size), total: rows.length });
     }
+    if (reqPath === "/v1/data-sources/factory/tables/existing/columns")
+      return json({
+        data: [
+          {
+            id: "col-1",
+            name: "station_id",
+            column_type: "varchar",
+            primary_key: true,
+            description: "Inspection station",
+            aliases: ["station"],
+          },
+        ],
+        total: 1,
+        total_pages: 1,
+      });
+    if (reqPath === "/v1/data-sources/factory/tables/existing/columns/col-1/values")
+      return json({
+        data: [{ id: "value-1", value: "PACK-01", synonyms: ["pack line"] }],
+        total: 1,
+        total_pages: 1,
+      });
     if (reqPath === "/v1/system/config") return json({});
     return json({ data: [], total: 0 });
   });
@@ -173,6 +190,7 @@ async function fixture(t, options = {}) {
     requests,
     writes,
     errors,
+    aclProbes,
     retryListFailure() {
       failList = true;
     },
@@ -280,35 +298,33 @@ if (!base) {
     assert.deepEqual(f.writes.at(-1), ["DELETE", "existing"]);
   });
 
-  test("read-only and unknown edit access are distinct; source browsing needs its own permission", async (t) => {
-    for (const options of [{ readOnly: true }, { aclUnknown: true }, { sourceDenied: true }]) {
-      const f = await fixture(t, options);
-      await f.open();
-      const labels = f.i18n.subject.linkedTables;
-      await f.page.getByText(longName, { exact: true }).first().waitFor();
-      if (options.sourceDenied) {
-        await f.openPicker();
-        await f.picker().getByText(labels.sourceDenied, { exact: true }).waitFor();
-      } else {
-        await f.page
-          .getByText(options.readOnly ? labels.readOnly : labels.accessUnknown, { exact: true })
-          .waitFor();
-        assert.equal(
-          await f.page.getByRole("button", { name: f.i18n.subject.addTable, exact: true }).count(),
-          0,
-        );
-        assert.equal(
-          await f.page
-            .getByRole("button", {
-              name: labels.removeNamed.replace("{name}", longName),
-              exact: true,
-            })
-            .count(),
-          0,
-        );
-      }
-      assert.deepEqual(f.writes, []);
-    }
+  test("source browsing needs its own permission", async (t) => {
+    const f = await fixture(t, { sourceDenied: true });
+    await f.open();
+    const labels = f.i18n.subject.linkedTables;
+    await f.page.getByText(longName, { exact: true }).first().waitFor();
+    await f.openPicker();
+    await f.picker().getByText(labels.sourceDenied, { exact: true }).waitFor();
+    assert.deepEqual(f.writes, []);
+    assert.deepEqual(f.aclProbes, []);
+  });
+
+  test("clicking a linked table opens its field list, values and row-policy note", async (t) => {
+    const f = await fixture(t);
+    const { page, i18n } = f;
+    const labels = i18n.subject.tableColumns;
+    await f.open();
+    await page.getByRole("button", { name: longName, exact: true }).click();
+    const sheet = page.getByRole("dialog", { name: longName, exact: true });
+    await sheet.waitFor();
+    await sheet.getByText("station_id", { exact: true }).waitFor();
+    await sheet.getByText("Inspection station", { exact: true }).waitFor();
+    await sheet.getByText(labels.rowPolicyNote, { exact: true }).waitFor();
+    await sheet.getByRole("button", { name: labels.viewValues, exact: true }).click();
+    await sheet.getByText("PACK-01", { exact: true }).waitFor();
+    assert.deepEqual(f.writes, []);
+    assert.deepEqual(f.aclProbes, []);
+    assert.deepEqual(f.errors, []);
   });
 
   test("linked list retries, searches aliases and preserves independent directory query", async (t) => {

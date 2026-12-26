@@ -1,0 +1,224 @@
+// Run against a loopback preview with node --test.
+// An administrator looks up whether a person can ask, grants all users, then removes that grant.
+import assert from "node:assert/strict";
+import { after, before, test } from "node:test";
+import { chromium } from "playwright";
+import zh from "../../../locales/zh.ts";
+
+const origin = new URL(process.env.SUBJECT_MEMBERS_ORIGIN || "http://127.0.0.1:5173");
+assert.ok(["127.0.0.1", "localhost", "[::1]"].includes(origin.hostname));
+const labels = zh.subjectWorkspace.members;
+const subject = {
+  id: "quality",
+  name: "质量管理",
+  description: "质量检验、异常与改进。",
+  datasource_id: "ds1",
+  datasource_name: "制造数据库",
+};
+const service = {
+  id: "reporting",
+  code: "reporting",
+  name: "质量问数服务",
+  description: "已发布的质量主题服务。",
+  status: "PUBLISHED",
+  endpoint_path: "/reporting/mcp",
+  active_version_number: 1,
+  tool_count: 0,
+};
+const users = [
+  { id: "u1", name: "admin", display_name: "管理员", role: "ADMIN", status: "ACTIVE" },
+  {
+    id: "u2",
+    name: "b12-employee",
+    display_name: "B12 员工",
+    role: "USER",
+    status: "ACTIVE",
+    org: "质量部",
+    dept: "质量部",
+  },
+];
+const groups = [
+  { id: "ALL_USERS", name: "ALL_USERS", built_in: true, member_count: 2 },
+  { id: "g1", name: "质量组", member_count: 2 },
+];
+const pageOf = (data = [], total = data.length) => ({
+  data,
+  total,
+  page: 1,
+  size: 20,
+  total_pages: total ? 1 : 0,
+});
+let browser;
+before(async () => {
+  browser = await chromium.launch({ executablePath: process.env.SUBJECT_MEMBERS_CHROMIUM });
+});
+after(() => browser?.close());
+
+async function fixture(t) {
+  const context = await browser.newContext({
+    viewport: { width: 1366, height: 768 },
+    reducedMotion: "reduce",
+  });
+  t.after(() => context.close());
+  const page = await context.newPage();
+  page.setDefaultTimeout(12000);
+  const errors = [];
+  const writes = [];
+  let members = [
+    {
+      id: "acl-user",
+      principal_type: "USER",
+      principal_id: "u2",
+      principal_name: "B12 员工",
+      login_name: "b12-employee",
+      member_count: null,
+      created_by_name: "admin",
+      created_at: "2026-12-26T06:32:05.430712Z",
+    },
+  ];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.addInitScript(() => {
+    localStorage.setItem("access_token", "admin-fixture");
+    localStorage.setItem("locale", "zh");
+  });
+  await page.route("**/*", async (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    if (url.origin !== origin.origin) return route.abort();
+    if (!url.pathname.startsWith("/v1/")) return route.continue();
+    const json = (data, status = 200) => route.fulfill({ status, json: data });
+    if (request.method() === "POST" && url.pathname === "/v1/acls/SUBJECT/quality") {
+      const body = request.postDataJSON();
+      writes.push(["POST", url.pathname, body]);
+      members = [
+        ...members,
+        {
+          id: "acl-all",
+          principal_type: body.principal_type,
+          principal_id: body.principal_id,
+          principal_name: body.principal_id,
+          login_name: null,
+          member_count: 2,
+          created_by_name: "admin",
+          created_at: "2026-12-26T06:35:00.000000Z",
+        },
+      ];
+      return json({ id: "acl-all" });
+    }
+    if (
+      request.method() === "DELETE" &&
+      url.pathname === "/v1/acls/SUBJECT/quality/GROUP/ALL_USERS"
+    ) {
+      writes.push(["DELETE", url.pathname]);
+      members = members.filter(
+        (entry) => !(entry.principal_type === "GROUP" && entry.principal_id === "ALL_USERS"),
+      );
+      return json({ id: "acl-all" });
+    }
+    if (request.method() !== "GET") return json({ code: "PM001", message: "forbidden" }, 403);
+    if (url.pathname === "/v1/auth/me")
+      return json({ id: "u1", name: "admin", display_name: "管理员", role: "ADMIN" });
+    if (url.pathname === "/v1/system/config") return json({});
+    if (url.pathname === "/v1/subjects/quality") return json(subject);
+    if (url.pathname === "/v1/subjects/quality/published-services") return json([service]);
+    if (url.pathname === "/v1/acls/SUBJECT/quality") return json(members);
+    if (url.pathname === "/v1/users") {
+      const keyword = (url.searchParams.get("keyword") || "").trim().toLowerCase();
+      const matched = keyword
+        ? users.filter((user) =>
+            [user.name, user.display_name].some((text) => text.toLowerCase().includes(keyword)),
+          )
+        : users;
+      return json(pageOf(matched));
+    }
+    if (url.pathname === "/v1/user-groups") return json(groups);
+    if (url.pathname === "/v1/users/u2/subjects")
+      return json([
+        {
+          subject_id: "quality",
+          subject_name: subject.name,
+          sources: [{ principal_type: "USER", principal_id: "u2", principal_name: "B12 员工" }],
+        },
+      ]);
+    if (url.pathname === "/v1/assistant/capabilities")
+      return json({ mcp_enabled: false, models: [] });
+    if (url.pathname === "/v1/assistant/admin/access")
+      return json({ code: "MS001", message: "not found" }, 404);
+    return json(pageOf([]));
+  });
+  return {
+    page,
+    errors,
+    writes,
+    open: (path) => page.goto(new URL(path, origin).href),
+  };
+}
+
+test("an administrator grants all users, removes the grant and checks who can ask", async (t) => {
+  const f = await fixture(t);
+  const { page } = f;
+
+  await f.open("/subjects/quality/members");
+  await page.getByText(labels.title, { exact: true }).first().waitFor();
+  const workspace = page.locator(".members-workspace");
+  const employeeRow = workspace.locator("tr").filter({ hasText: "B12 员工" }).first();
+  await employeeRow.waitFor();
+  await employeeRow.getByText("b12-employee", { exact: true }).waitFor();
+  assert.deepEqual(f.writes, []);
+
+  // Permission query: the employee is an individual grantee of this subject.
+  const query = page.locator(".permission-query");
+  await query.locator(".ep-select__wrapper").click();
+  await query.locator("input").first().fill("B12");
+  const personOption = page.getByRole("option", { name: /B12 员工/ }).first();
+  await personOption.waitFor();
+  await personOption.click();
+  await query.getByText(labels.permissionCanAsk, { exact: true }).waitFor();
+  await query.getByText(labels.permissionSourceUser, { exact: true }).waitFor();
+
+  // Grant all users: the option list opens inside the dialog and its options are clickable.
+  await page.getByRole("button", { name: labels.add, exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: labels.addTitle, exact: true });
+  await dialog.waitFor();
+  await dialog.getByRole("combobox").click();
+  const allOption = dialog.getByRole("option", { name: new RegExp(labels.allUsers) }).first();
+  await allOption.waitFor();
+  await allOption.click();
+  await dialog.getByText(labels.addTitle, { exact: true }).click();
+  await dialog.getByRole("button", { name: labels.addConfirm, exact: true }).click();
+  await dialog.waitFor({ state: "hidden" });
+  const allRow = workspace.locator("tr").filter({ hasText: labels.allUsers }).first();
+  await allRow.waitFor();
+  await allRow.getByText(labels.memberCount.replace("{count}", "2"), { exact: true }).waitFor();
+  assert.deepEqual(f.writes, [
+    ["POST", "/v1/acls/SUBJECT/quality", { principal_type: "GROUP", principal_id: "ALL_USERS" }],
+  ]);
+
+  // Remove the grant again through the confirmation dialog.
+  await allRow
+    .getByRole("button", {
+      name: labels.removeNamed.replace("{name}", labels.allUsers),
+      exact: true,
+    })
+    .click();
+  const confirmDialog = page.getByRole("alertdialog", { name: labels.removeTitle, exact: true });
+  await confirmDialog.getByText(labels.removeDescriptionAll, { exact: true }).waitFor();
+  await confirmDialog.getByRole("button", { name: labels.remove, exact: true }).click();
+  await allRow.waitFor({ state: "detached" });
+  assert.deepEqual(f.writes, [
+    ["POST", "/v1/acls/SUBJECT/quality", { principal_type: "GROUP", principal_id: "ALL_USERS" }],
+    ["DELETE", "/v1/acls/SUBJECT/quality/GROUP/ALL_USERS"],
+  ]);
+  assert.equal(
+    await workspace.locator("tr").filter({ hasText: labels.allUsers }).count(),
+    0,
+    "the all-users grant is gone",
+  );
+  assert.equal(
+    await workspace
+      .getByRole("button", { name: labels.removeNamed.replace("{name}", "B12 员工"), exact: true })
+      .count(),
+    1,
+  );
+  assert.deepEqual(f.errors, []);
+});

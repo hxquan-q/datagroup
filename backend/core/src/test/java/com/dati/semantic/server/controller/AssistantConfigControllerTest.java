@@ -7,7 +7,6 @@ import com.dati.base.ClientAddressResolver;
 import com.dati.base.RequestContext;
 import com.dati.base.exception.GlobalExceptionHandler;
 import com.dati.config.Interceptor.AuthInterceptor;
-import com.dati.permission.domain.service.PermissionService;
 import com.dati.semantic.domain.model.AssistantReasoningEffort;
 import com.dati.semantic.domain.service.AssistantConfigService;
 import com.dati.semantic.repository.dao.AssistantModelDAO;
@@ -49,7 +48,6 @@ class AssistantConfigControllerTest {
     private AssistantProviderDAO providers;
     private AssistantConfigService config;
     private AssistantSettingsPO settings;
-    private PermissionService permission;
     private AuthenticationService authenticationService;
 
     @BeforeEach
@@ -57,8 +55,6 @@ class AssistantConfigControllerTest {
         models = mock(AssistantModelDAO.class);
         providers = mock(AssistantProviderDAO.class);
         var settingsDAO = mock(AssistantSettingsDAO.class);
-        permission = mock(PermissionService.class);
-        when(permission.isAdmin(any(User.class))).thenReturn(true);
         authenticationService = mock(AuthenticationService.class);
         when(authenticationService.authenticate(any())).thenReturn(Optional.of(user("operator", UserRole.ADMIN)));
         model = new AssistantModelPO();
@@ -72,7 +68,7 @@ class AssistantConfigControllerTest {
         settings = new AssistantSettingsPO();
         when(settingsDAO.findById("default")).thenReturn(Optional.of(settings));
         config = spy(new AssistantConfigService(providers, models, settingsDAO, "http://localhost/v1", "", "fallback"));
-        mvc = MockMvcBuilders.standaloneSetup(new AssistantConfigController(providers, models, settingsDAO, config, permission))
+        mvc = MockMvcBuilders.standaloneSetup(new AssistantConfigController(providers, models, settingsDAO, config))
             .addInterceptors(new AuthInterceptor(authenticationService,
                 new ClientAddressResolver(new MockEnvironment())))
             .setControllerAdvice(new GlobalExceptionHandler()).build();
@@ -81,6 +77,11 @@ class AssistantConfigControllerTest {
     @AfterEach
     void clearUser() {
         RequestContext.clear();
+    }
+
+    @Test
+    void accessProbeIsRemoved() throws Exception {
+        mvc.perform(get("/v1/assistant/admin/access")).andExpect(status().isNotFound());
     }
 
     @Test

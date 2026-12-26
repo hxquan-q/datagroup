@@ -43,7 +43,7 @@ const isAuthPage = computed(() => route.path === "/login" || route.path === "/ch
 // Ask Data has its own conversation, so the platform assistant dock stays closed there.
 const isAskDataPage = computed(() => route.path === "/chat");
 const assistantAvailable = computed(
-  () => authStore.isLoggedIn && !isAuthPage.value && !isAskDataPage.value,
+  () => authStore.isLoggedIn && authStore.isAdmin && !isAuthPage.value && !isAskDataPage.value,
 );
 const dock = useAssistantDock(assistantAvailable);
 const AssistantDock = defineAsyncComponent(

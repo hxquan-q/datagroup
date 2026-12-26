@@ -441,7 +441,7 @@ import {
   assistantDockLaunch,
   type AssistantDockLaunchPayload,
 } from "~/composables/useAssistantDock";
-import { useMcpServiceEditAccess } from "~/composables/useMcpServiceEditAccess";
+import { useAuthStore } from "~/stores/auth";
 import type { InfoListItem } from "~/components/common/InfoList.vue";
 import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
@@ -470,12 +470,13 @@ const route = useRoute("/mcp-services/[id]/qa-logs");
 const { t, te, locale } = useI18n();
 const queryClient = useQueryClient();
 const assistantBus = useEventBus<AssistantDockLaunchPayload>(assistantDockLaunch);
+const auth = useAuthStore();
 
 const serviceId = computed(() => {
   const id = route.params.id;
   return Array.isArray(id) ? (id[0] ?? "") : id;
 });
-const { editable } = useMcpServiceEditAccess(serviceId);
+const editable = computed(() => auth.isAdmin);
 const pageSize = 10;
 const total = ref(0);
 const page = ref(1);

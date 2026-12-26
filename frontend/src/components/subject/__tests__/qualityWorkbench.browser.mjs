@@ -129,7 +129,6 @@ async function fixture(
   t,
   {
     mobile = false,
-    viewer = false,
     blank = false,
     failed = false,
     runFailure = false,
@@ -191,8 +190,16 @@ async function fixture(
     if (url.pathname === "/v1/auth/me")
       return json({ id: "tester", name: "Tester", role: "ADMIN" });
     if (url.pathname === "/v1/subjects/quality") return json(topic);
-    if (url.pathname === "/v1/acls/SUBJECT/quality" && method === "HEAD")
-      return route.fulfill({ status: viewer ? 403 : 200, contentType: "application/json" });
+    if (url.pathname === "/v1/subjects/quality/published-services")
+      return json([
+        {
+          id: "qc-review",
+          name: "Production Quality Review for International Pilot Lines",
+          code: "quality-review",
+          status: disabledService ? "DISABLED" : "PUBLISHED",
+          active_version_number: 2,
+        },
+      ]);
     if (url.pathname === "/v1/subjects/quality/publish-check") {
       reads.push(url.pathname);
       if (preflightFailure)
@@ -454,20 +461,19 @@ if (!baseline) {
     assert.equal(f.writes.length, 2);
   });
 
-  test("initial API failures are retryable and empty/viewer states do not imply success or write access", async (t) => {
-    const f = await fixture(t, { viewer: true, failed: true, blank: true });
+  test("initial API failures are retryable and an empty list does not imply success", async (t) => {
+    const f = await fixture(t, { failed: true, blank: true });
     const l = f.locale.validation.workbench;
     await f.open();
     await f.page.getByRole("heading", { name: l.loadFailed }).waitFor();
     f.allowReads();
     await f.page.getByRole("button", { name: l.retry, exact: true }).click();
     await f.page.getByRole("heading", { name: f.locale.validation.emptyList }).waitFor();
-    await f.page.getByText(f.locale.subject.linkedTables.readOnly, { exact: true }).waitFor();
     assert.equal(
       await f.page
         .getByRole("button", { name: f.locale.validation.createButton, exact: true })
         .count(),
-      0,
+      1,
     );
     assert.deepEqual(f.writes, []);
   });
@@ -636,8 +642,8 @@ if (!baseline) {
     });
   }
 
-  test("view-only users may examine a definition but receive no edit or rerun control", async (t) => {
-    const f = await fixture(t, { viewer: true });
+  test("administrators can edit the metric and rerun the check from the evidence sheet", async (t) => {
+    const f = await fixture(t);
     const labels = f.locale.validation;
     await f.open("?case_selected=rejects");
     const detail = f.sheet();
@@ -645,11 +651,11 @@ if (!baseline) {
     await detail.getByRole("link", { name: labels.evidenceView.openMetric, exact: true }).waitFor();
     assert.equal(
       await detail.getByRole("link", { name: labels.recheck.editMetric, exact: true }).count(),
-      0,
+      1,
     );
     assert.equal(
       await detail.getByRole("button", { name: labels.recheck.runAgain, exact: true }).count(),
-      0,
+      1,
     );
     assert.deepEqual(f.writes, []);
   });
@@ -657,7 +663,7 @@ if (!baseline) {
 
 for (const mobile of [false, true]) {
   test(`release preflight distinguishes causes and returns from the authorized quality list at ${mobile ? 390 : 1440}px`, async (t) => {
-    const f = await fixture(t, { mobile, preflight: true, viewer: true });
+    const f = await fixture(t, { mobile, preflight: true });
     const { page, locale } = f;
     const impact = locale.subjectWorkspace.impact;
     const action = impact.preflight;
@@ -737,7 +743,7 @@ if (!preflightBefore) {
 
 for (const mobile of [false, true]) {
   test(`release preflight opens only the verified case from a typed report at ${mobile ? 390 : 1440}px`, async (t) => {
-    const f = await fixture(t, { mobile, viewer: true, typedPreflight: true });
+    const f = await fixture(t, { mobile, typedPreflight: true });
     const { page, locale } = f;
     const action = locale.subjectWorkspace.impact.preflight;
     await f.openImpact("?q=topic-catalog");
@@ -783,12 +789,9 @@ for (const mobile of [false, true]) {
     const detail = f.sheet();
     await detail.getByText(baseCase.last_message, { exact: true }).waitFor();
     assert.equal(new URL(page.url()).searchParams.get("case_selected"), "rejects");
-    assert.equal(
-      await detail
-        .getByRole("link", { name: locale.validation.recheck.editMetric, exact: true })
-        .count(),
-      0,
-    );
+    await detail
+      .getByRole("link", { name: locale.validation.recheck.editMetric, exact: true })
+      .waitFor();
     await page.keyboard.press("Escape");
     await detail.waitFor({ state: "hidden" });
     assert.equal(await page.getByText("Other subject fixture", { exact: true }).count(), 0);
@@ -800,7 +803,7 @@ for (const mobile of [false, true]) {
 }
 
 test("release preflight restores exact evidence links only after a transient subject-list read recovers", async (t) => {
-  const f = await fixture(t, { typedPreflight: true, viewer: true, qualityOffline: true });
+  const f = await fixture(t, { typedPreflight: true, qualityOffline: true });
   const copy = f.locale.subjectWorkspace.impact.preflight;
   await f.openImpact();
   const retry = f.page.getByRole("button", { name: copy.retryQuality, exact: true });
@@ -904,8 +907,8 @@ test("release preflight lists a dangling table relation by name and opens that r
   assert.deepEqual(f.errors, []);
 });
 
-test("release viewers may inspect and return, but cannot trigger subject-wide or individual runs", async (t) => {
-  const f = await fixture(t, { viewer: true, typedPreflight: true });
+test("release impact links into verified evidence and back, with run controls for administrators", async (t) => {
+  const f = await fixture(t, { typedPreflight: true });
   const { page, locale } = f;
   const impact = locale.subjectWorkspace.impact.preflight;
   await f.openImpact();
@@ -918,7 +921,7 @@ test("release viewers may inspect and return, but cannot trigger subject-wide or
     exact: true,
   });
   await evidence.waitFor();
-  assert.equal(await runAll.count(), 0);
+  await runAll.waitFor();
   await evidence.press("Enter");
   const detail = f.sheet();
   await detail.getByRole("link", { name: impact.back, exact: true }).waitFor();
@@ -926,11 +929,11 @@ test("release viewers may inspect and return, but cannot trigger subject-wide or
     await detail
       .getByRole("button", { name: locale.validation.recheck.runAgain, exact: true })
       .count(),
-    0,
+    1,
   );
   await detail.getByRole("link", { name: impact.back, exact: true }).press("Enter");
   await evidence.waitFor();
-  assert.equal(await runAll.count(), 0);
+  assert.equal(await runAll.count(), 1);
   assert.deepEqual(f.writes, []);
 });
 

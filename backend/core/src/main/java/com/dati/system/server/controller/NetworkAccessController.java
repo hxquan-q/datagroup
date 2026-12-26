@@ -1,7 +1,5 @@
 package com.dati.system.server.controller;
 
-import com.dati.base.RequestContext;
-import com.dati.permission.domain.service.PermissionService;
 import com.dati.system.domain.service.McpConnectivityProbe;
 import com.dati.system.domain.service.NetworkAccessService;
 import com.dati.system.domain.service.NetworkAccessService.AccessScope;
@@ -17,24 +15,14 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/v1/system/network-access")
 public class NetworkAccessController {
-    public record AdminAccess(boolean admin) {}
     public record SettingsRequest(String publicBaseUrl, AccessScope accessScope) {}
 
     private final NetworkAccessService settings;
     private final McpConnectivityProbe probe;
-    private final PermissionService permissionService;
 
-    public NetworkAccessController(NetworkAccessService settings, McpConnectivityProbe probe,
-                                   PermissionService permissionService) {
+    public NetworkAccessController(NetworkAccessService settings, McpConnectivityProbe probe) {
         this.settings = settings;
         this.probe = probe;
-        this.permissionService = permissionService;
-    }
-
-    @GetMapping("/access")
-    public AdminAccess access() {
-        var user = RequestContext.getUser();
-        return new AdminAccess(permissionService.isAdmin(user));
     }
 
     @GetMapping

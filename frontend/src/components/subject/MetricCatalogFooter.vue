@@ -3,7 +3,14 @@ import { Plus, Upload } from "@lucide/vue";
 import { useI18n } from "vue-i18n";
 import { Button } from "~/components/ui/button";
 
-defineProps<{ pending: boolean; failed: boolean; page: number; size: number; total: number }>();
+defineProps<{
+  pending: boolean;
+  failed: boolean;
+  page: number;
+  size: number;
+  total: number;
+  editable: boolean;
+}>();
 const emit = defineEmits<{ page: [page: number]; create: []; importDbt: [] }>();
 const { t } = useI18n();
 </script>
@@ -20,7 +27,7 @@ const { t } = useI18n();
     class="justify-center"
     @update:current-page="emit('page', $event)"
   />
-  <div class="catalog-actions">
+  <div v-if="editable" class="catalog-actions">
     <Button type="button" variant="outline" size="sm" @click="emit('create')">
       <Plus :size="15" :stroke-width="1.75" aria-hidden="true" />
       {{ t("metric.createButton") }}

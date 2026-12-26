@@ -305,6 +305,7 @@ declare module 'vue-router/auto-routes' {
       | '/subjects/[id]/concepts'
       | '/subjects/[id]/dictionary'
       | '/subjects/[id]/impact'
+      | '/subjects/[id]/members'
       | '/subjects/[id]/metrics'
       | '/subjects/[id]/relations'
       | '/subjects/[id]/settings'
@@ -336,6 +337,13 @@ declare module 'vue-router/auto-routes' {
     '/subjects/[id]/impact': RouteRecordInfo<
       '/subjects/[id]/impact',
       '/subjects/:id/impact',
+      { id: ParamValue<true> },
+      { id: ParamValue<false> },
+      | never
+    >,
+    '/subjects/[id]/members': RouteRecordInfo<
+      '/subjects/[id]/members',
+      '/subjects/:id/members',
       { id: ParamValue<true> },
       { id: ParamValue<false> },
       | never
@@ -722,6 +730,7 @@ declare module 'vue-router/auto-routes' {
         | '/subjects/[id]/concepts'
         | '/subjects/[id]/dictionary'
         | '/subjects/[id]/impact'
+        | '/subjects/[id]/members'
         | '/subjects/[id]/metrics'
         | '/subjects/[id]/relations'
         | '/subjects/[id]/settings'
@@ -760,6 +769,14 @@ declare module 'vue-router/auto-routes' {
     'src/pages/subjects/[id]/impact.vue': {
       routes:
         | '/subjects/[id]/impact'
+      views:
+        | never
+      pathParamNames:
+        | never
+    }
+    'src/pages/subjects/[id]/members.vue': {
+      routes:
+        | '/subjects/[id]/members'
       views:
         | never
       pathParamNames:

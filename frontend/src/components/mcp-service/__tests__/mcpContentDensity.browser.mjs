@@ -116,9 +116,6 @@ async function fixture(t, width, { changes = true, relative = false, locale = "e
     )
       return json(listed([]));
     if (requestPath.endsWith("/publish-check")) return json({ blockers: [], warnings: [] });
-    if (requestPath.endsWith("/access") && requestPath !== api + "/access")
-      return json({ admin: true });
-    if (requestPath.startsWith("/v1/acls/")) return json([]);
     if (requestPath.endsWith("/stats"))
       return json({ total_calls: 2, success_rate: 100, daily_trend: [] });
     switch (requestPath) {
@@ -318,7 +315,7 @@ test(
   },
 );
 
-test("compact subject settings preserve aliases, save and the permissions action", async (t) => {
+test("compact subject settings preserve aliases and save", async (t) => {
   const { page, errors, writes } = await fixture(t, 390);
   await page.goto(new URL("/subjects/assembly/settings", origin).href);
   const settings = page.locator(".app-main .settings-column");
@@ -330,7 +327,7 @@ test("compact subject settings preserve aliases, save and the permissions action
     0,
     "only one frame groups the settings",
   );
-  assert.equal(await settings.getByRole("region").count(), 3);
+  assert.equal(await settings.getByRole("region").count(), 2);
   assert.ok(await save.isDisabled());
 
   await editor.getByRole("button", { name: en.common.addAlias }).click();
@@ -344,12 +341,6 @@ test("compact subject settings preserve aliases, save and the permissions action
   await save.click();
   await page.getByRole("heading", { name: "Reviewed assembly", exact: true }).waitFor();
   assert.ok(await save.isDisabled());
-
-  await settings.getByRole("button", { name: en.permission.button, exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: en.permission.title, exact: true });
-  await dialog.getByText(en.permission.empty, { exact: true }).waitFor();
-  await page.keyboard.press("Escape");
-  await dialog.waitFor({ state: "hidden" });
 
   assert.deepEqual(writes, [
     [

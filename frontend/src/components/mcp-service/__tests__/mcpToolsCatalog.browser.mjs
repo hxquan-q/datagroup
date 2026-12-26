@@ -37,7 +37,6 @@ async function toolCatalog(
     width = mobile ? 390 : 1440,
     height = 900,
     replies = [],
-    aclStatus = 200,
     service: servicePatch = {},
     suffix = "/tools?kind=custom&tool_q=Inventory",
   },
@@ -77,9 +76,6 @@ async function toolCatalog(
       return route.abort();
     }
     if (!url.pathname.startsWith("/v1/")) return route.continue();
-    if (url.pathname === "/v1/acls/MCP_SERVICE/qa-tools") {
-      return route.fulfill({ status: aclStatus, json: [] });
-    }
     const api = "/v1" + base;
     if (url.pathname === api + "/tools") {
       const reply = replies[effects.catalogReads++];
@@ -94,7 +90,6 @@ async function toolCatalog(
     const data = {
       "/v1/auth/me": { id: "tester", name: "Tester", role: "ADMIN" },
       "/v1/system/config": {},
-      "/v1/assistant/access": { admin: false },
       [api]: {
         id: "qa-tools",
         name: "Fixture warehouse",
@@ -586,39 +581,22 @@ for (const [width, mobile] of [
   });
 }
 
-test("a viewer or uncertain access is not offered an EDIT-only test or mutation", async (t) => {
-  for (const aclStatus of [403, 503]) {
-    const { page, locale, effects } = await toolCatalog(t, {
-      mobile: aclStatus === 403,
-      aclStatus,
-      suffix: "/tools",
-      replies: [{ data: { prebuilt: [prebuiltInventory], custom: [customLongTool] } }],
-    });
-    const labels = locale.mcpService.tool;
-    const card = page.getByRole("article", { name: labels.type.LIST_TABLES });
-    await card.waitFor();
-    if (beforeCardActions) {
-      assert.equal(await card.getByRole("button", { name: locale.common.test }).isEnabled(), true);
-      assert.equal(await card.getByRole("switch").count(), 1);
-    } else {
-      await page
-        .getByRole("status")
-        .filter({
-          hasText: aclStatus === 403 ? labels.actions.readOnly : labels.actions.unconfirmed,
-        })
-        .waitFor();
-      assert.equal(await card.getByRole("button").count(), 0);
-      assert.equal(await card.getByRole("switch").count(), 0);
-      assert.equal(await page.getByRole("button", { name: labels.readOnlyPreset }).count(), 0);
-    }
-    await page.getByRole("tab", { name: labels.customTitle }).press("Enter");
-    await page.getByRole("article", { name: customLongTitle }).waitFor();
-    assert.equal(
-      await page.getByRole("button", { name: labels.addCustom }).count(),
-      beforeCardActions ? 1 : 0,
-    );
-    checkEffects(effects, 1);
-  }
+test("administrators keep edit-only test and mutation controls on the tool catalog", async (t) => {
+  const { page, locale, effects } = await toolCatalog(t, {
+    mobile: false,
+    suffix: "/tools",
+    replies: [{ data: { prebuilt: [prebuiltInventory], custom: [customLongTool] } }],
+  });
+  const labels = locale.mcpService.tool;
+  const card = page.getByRole("article", { name: labels.type.LIST_TABLES });
+  await card.waitFor();
+  assert.equal(await card.getByRole("button", { name: locale.common.test }).count(), 1);
+  assert.equal(await card.getByRole("switch").count(), 1);
+  assert.equal(await page.getByRole("button", { name: labels.readOnlyPreset }).count(), 1);
+  await page.getByRole("tab", { name: labels.customTitle }).press("Enter");
+  await page.getByRole("article", { name: customLongTitle }).waitFor();
+  assert.equal(await page.getByRole("button", { name: labels.addCustom }).count(), 1);
+  checkEffects(effects, 1);
 });
 
 test("metric results label null group keys without changing null measures", async (t) => {

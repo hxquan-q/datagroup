@@ -9,8 +9,12 @@ import ListCellText from "~/components/common/ListCellText.vue";
 import ListIdentityCell from "~/components/common/ListIdentityCell.vue";
 import SubjectRowActions from "./SubjectRowActions.vue";
 
-defineProps<{ data: SubjectVO[]; to: (subject: SubjectVO) => RouteLocationRaw }>();
-const emit = defineEmits<{ edit: [SubjectVO]; delete: [SubjectVO]; authorize: [SubjectVO] }>();
+defineProps<{
+  data: SubjectVO[];
+  to: (subject: SubjectVO) => RouteLocationRaw;
+  editable: boolean;
+}>();
+const emit = defineEmits<{ edit: [SubjectVO]; delete: [SubjectVO] }>();
 
 const { t } = useI18n();
 const mobile = useMediaQuery("(width < 768px)");
@@ -58,10 +62,9 @@ function subjectSummary(subject: SubjectVO): string {
           </p>
         </div>
         <SubjectRowActions
-          :id="subject.id"
+          v-if="editable"
           :name="subject.name"
           @edit="emit('edit', subject)"
-          @authorize="emit('authorize', subject)"
           @delete="emit('delete', subject)"
         />
       </li>
@@ -110,6 +113,7 @@ function subjectSummary(subject: SubjectVO): string {
       </el-table-column>
       <!-- @vue-generic {SubjectVO} -->
       <el-table-column
+        v-if="editable"
         class-name="console-action-column"
         :label="t('common.actions')"
         :width="64"
@@ -118,10 +122,8 @@ function subjectSummary(subject: SubjectVO): string {
       >
         <template #default="{ row }">
           <SubjectRowActions
-            :id="row.id"
             :name="row.name"
             @edit="emit('edit', row)"
-            @authorize="emit('authorize', row)"
             @delete="emit('delete', row)"
           />
         </template>

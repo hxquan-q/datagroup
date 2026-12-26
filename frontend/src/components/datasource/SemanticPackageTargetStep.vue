@@ -21,7 +21,7 @@ import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "~/components/ui/radio-group";
 import { Textarea } from "~/components/ui/textarea";
-import { useDatasourceDetail, useDatasourceEditAccess } from "~/composables/useDatasourceTables";
+import { useDatasourceDetail } from "~/composables/useDatasourceTables";
 import { toTypedSchema } from "~/lib/form-schema";
 
 const props = defineProps<{
@@ -173,12 +173,6 @@ const selectedDetail = useDatasourceDetail(
   () => dataSourceId.value,
   () => Boolean(dataSourceId.value) && !listed.value,
 );
-const { query: access } = useDatasourceEditAccess(() =>
-  mode.value === "EXISTING" ? dataSourceId.value : "",
-);
-const accessDenied = computed(() => access.data.value === false && !access.isFetching.value);
-const accessChecking = computed(() => Boolean(dataSourceId.value) && access.isFetching.value);
-const accessUnknown = computed(() => access.isError.value && !access.isFetching.value);
 
 watch(dataSourceId, () => (pickerError.value = ""));
 
@@ -198,7 +192,6 @@ function submit() {
     pickerError.value = t("semanticPackage.target.pickRequired");
     return;
   }
-  if (accessDenied.value || accessChecking.value) return;
   emit(
     "submit",
     toSemanticPackageTarget({
@@ -348,20 +341,6 @@ function submit() {
         <p v-if="pickerError" role="alert" class="m-0 text-xs text-destructive">
           {{ pickerError }}
         </p>
-        <p v-else-if="accessChecking" role="status" class="target-note">
-          <LoaderCircle
-            :size="14"
-            class="animate-spin motion-reduce:animate-none"
-            aria-hidden="true"
-          />
-          {{ t("semanticPackage.target.checkingAccess") }}
-        </p>
-        <p v-else-if="accessDenied" role="alert" class="m-0 text-xs text-destructive">
-          {{ t("semanticPackage.target.noAccess") }}
-        </p>
-        <p v-else-if="accessUnknown" role="status" class="target-note">
-          {{ t("semanticPackage.target.accessUnknown") }}
-        </p>
       </div>
 
       <FormActionBar class="mt-0!">
@@ -383,11 +362,7 @@ function submit() {
           />
           {{ t("common.testConnection") }}
         </Button>
-        <Button
-          type="submit"
-          :disabled="previewing || (mode === 'EXISTING' && (accessDenied || accessChecking))"
-          :aria-busy="previewing || undefined"
-        >
+        <Button type="submit" :disabled="previewing" :aria-busy="previewing || undefined">
           <LoaderCircle
             v-if="previewing"
             class="animate-spin motion-reduce:animate-none"

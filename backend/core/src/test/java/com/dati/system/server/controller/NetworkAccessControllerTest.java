@@ -3,7 +3,6 @@ package com.dati.system.server.controller;
 import com.dati.auth.authentication.User;
 import com.dati.auth.domain.model.UserRole;
 import com.dati.auth.domain.service.AuthenticationService;
-import com.dati.permission.domain.service.PermissionService;
 import com.dati.system.domain.service.McpConnectivityProbe;
 import com.dati.system.domain.service.NetworkAccessService;
 import org.junit.jupiter.api.AfterEach;
@@ -44,9 +43,6 @@ class NetworkAccessControllerTest {
     private McpConnectivityProbe probe;
 
     @MockitoBean
-    private PermissionService permissionService;
-
-    @MockitoBean
     private AuthenticationService authenticationService;
 
     @BeforeEach
@@ -57,6 +53,13 @@ class NetworkAccessControllerTest {
     @AfterEach
     void clearUser() {
         com.dati.base.RequestContext.clear();
+    }
+
+    @Test
+    void accessProbeIsRemoved() throws Exception {
+        when(authenticationService.authenticate(any())).thenReturn(Optional.of(user(UserRole.ADMIN)));
+        mockMvc.perform(get("/v1/system/network-access/access").header(HttpHeaders.AUTHORIZATION, "Bearer test"))
+            .andExpect(status().isNotFound());
     }
 
     @Test

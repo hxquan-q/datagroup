@@ -21,7 +21,6 @@ import {
   X,
 } from "@lucide/vue";
 import {
-  assistantAccess,
   listAssistantCapabilities,
   listAssistantConversations,
   type AssistantProposal,
@@ -73,12 +72,6 @@ const props = defineProps<{ mobile: boolean; width: number; maxWidth: number }>(
 const open = defineModel<boolean>("open", { default: false });
 const reading = defineModel<boolean>("reading", { default: false });
 const emit = defineEmits<{ resize: [width: number] }>();
-const isAdmin = ref(false);
-assistantAccess()
-  .then((result) => {
-    isAdmin.value = result.admin;
-  })
-  .catch(() => {});
 const page = computed(() => assistantPage(route.path, route.params, route.query));
 const context = computed(() => page.value.context);
 const subjectId = computed(() => context.value?.subject_id);
@@ -570,12 +563,7 @@ function openSettings() {
               >
                 <History :size="16" aria-hidden="true" />
               </el-button>
-              <el-button
-                v-if="isAdmin"
-                link
-                :aria-label="t('assistantChat.settings')"
-                @click="openSettings"
-              >
+              <el-button link :aria-label="t('assistantChat.settings')" @click="openSettings">
                 <Settings :size="16" aria-hidden="true" />
               </el-button>
               <el-button link :aria-label="t('assistantChat.close')" @click="closePanel">

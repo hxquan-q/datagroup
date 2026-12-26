@@ -19,7 +19,6 @@ defineProps<{
 }>();
 
 const emit = defineEmits<{
-  authorize: [service: McpServiceVO];
   delete: [service: McpServiceVO];
 }>();
 
@@ -61,7 +60,6 @@ const columns = computed(() => getMcpListColumns(width.value));
         <McpDirectoryActions
           v-if="manageable"
           :name="service.name"
-          @authorize="emit('authorize', service)"
           @delete="emit('delete', service)"
         />
       </li>
@@ -122,12 +120,7 @@ const columns = computed(() => getMcpListColumns(width.value));
         align="right"
       >
         <template #default="{ row }">
-          <McpDirectoryActions
-            v-if="manageable"
-            :name="row.name"
-            @authorize="emit('authorize', row)"
-            @delete="emit('delete', row)"
-          />
+          <McpDirectoryActions v-if="manageable" :name="row.name" @delete="emit('delete', row)" />
           <McpTableRowActions v-else :id="row.id" :name="row.name" />
         </template>
       </el-table-column>

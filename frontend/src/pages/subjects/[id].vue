@@ -22,13 +22,20 @@ import { useRecordVisit } from "~/composables/useRecentVisits";
 import {
   summarizeValidations,
   useSubjectDetail,
-  useSubjectEditAccess,
   useSubjectValidations,
 } from "~/composables/useSubjectWorkbench";
 import { useDetailTabs, workspaceListLocation } from "~/composables/useWorkspaceRoute";
 import { useAuthStore } from "~/stores/auth";
 
-const SURFACE_TABS = ["overview", "metrics", "concepts", "dictionary", "impact", "settings"];
+const SURFACE_TABS = [
+  "overview",
+  "metrics",
+  "concepts",
+  "dictionary",
+  "impact",
+  "members",
+  "settings",
+];
 
 const { t } = useI18n();
 const route = useRoute("/subjects/[id]");
@@ -42,8 +49,11 @@ const inaccessible = computed(
 );
 const subject = computed(() => (inaccessible.value ? undefined : detail.data.value));
 const subjectReady = computed(() => Boolean(subject.value));
-const validations = useSubjectValidations(subjectId, subjectReady);
-const { editable: validationEditable } = useSubjectEditAccess(subjectId, subjectReady);
+const validationEditable = computed(() => auth.isAdmin);
+const validations = useSubjectValidations(
+  subjectId,
+  computed(() => subjectReady.value && validationEditable.value),
+);
 useRecordVisit("subject", subjectId, () => subject.value?.name);
 
 const refresh = () =>
@@ -70,6 +80,7 @@ const sections = computed<SectionNavItem[]>(() => {
     section("relations", t("subjectWorkspace.tabs.relations")),
     section("validation", t("subjectWorkspace.tabs.validation")),
     section("impact", t("subjectWorkspace.tabs.impact")),
+    section("members", t("subjectWorkspace.tabs.members")),
     section("settings", t("subjectWorkspace.tabs.settings")),
   ];
 });
@@ -218,7 +229,7 @@ async function runValidations() {
       data-section-workspace-view
       :class="[
         SURFACE_TABS.includes(segment) ? 'surface-tab' : 'scope-panel',
-        { 'fill-section': ['impact', 'concepts', 'validation'].includes(segment) },
+        { 'fill-section': ['impact', 'concepts', 'validation', 'members'].includes(segment) },
       ]"
     >
       <RouterView v-slot="{ Component }">

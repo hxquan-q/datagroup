@@ -1693,22 +1693,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/system/network-access/access": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["access"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/v1/system/config": {
         parameters: {
             query?: never;
@@ -2200,22 +2184,6 @@ export interface paths {
             cookie?: never;
         };
         get: operations["getAssistantCapabilities"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/assistant/admin/access": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["access_1"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4193,9 +4161,6 @@ export interface components {
             subject_id?: string;
             aliases?: string[];
             relations?: components["schemas"]["TermRelationVO"][];
-        };
-        AdminAccess: {
-            admin?: boolean;
         };
         DatabaseTypeVO: {
             /** @enum {string} */
@@ -8968,26 +8933,6 @@ export interface operations {
             };
         };
     };
-    access: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["AdminAccess"];
-                };
-            };
-        };
-    };
     getConfig: {
         parameters: {
             query?: never;
@@ -9724,28 +9669,6 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["Capabilities"];
-                };
-            };
-        };
-    };
-    access_1: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": {
-                        [key: string]: boolean;
-                    };
                 };
             };
         };

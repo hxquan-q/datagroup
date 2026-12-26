@@ -14,6 +14,14 @@ const state = vi.hoisted(() => ({
   total: 0,
 }));
 
+vi.mock("~/stores/auth", () => ({
+  useAuthStore: () => ({
+    get isAdmin() {
+      return state.editable;
+    },
+  }),
+}));
+
 vi.mock("vue-router", () => ({
   useRoute: () => ({ params: { id: "svc-1" } }),
 }));
@@ -21,13 +29,9 @@ vi.mock("vue-router", () => ({
 vi.mock("@tanstack/vue-query", async () => {
   const { computed } = await import("vue");
   return {
-    useQuery: (options: { queryKey?: { value?: unknown } }) => {
-      const key = options?.queryKey?.value;
-      const isEditAccess = Array.isArray(key) && key.includes("edit-access");
+    useQuery: () => {
       return {
-        data: computed(() =>
-          isEditAccess ? state.editable : { data: state.rows, total: state.total },
-        ),
+        data: computed(() => ({ data: state.rows, total: state.total })),
         isPending: computed(() => false),
         isFetching: computed(() => false),
         isError: computed(() => false),

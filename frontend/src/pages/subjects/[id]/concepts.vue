@@ -33,6 +33,7 @@ import EmptyDescription from "~/components/ui/empty/EmptyDescription.vue";
 import EmptyHeader from "~/components/ui/empty/EmptyHeader.vue";
 import { Skeleton } from "~/components/ui/skeleton";
 import { confirm } from "~/composables/confirm";
+import { useAuthStore } from "~/stores/auth";
 import { qualifiedTableName } from "~/utils/table-name";
 
 const ConceptGraph = defineAsyncComponent(() => import("~/components/subject/ConceptGraph.vue"));
@@ -41,6 +42,8 @@ defineOptions({ inheritAttrs: false });
 const props = defineProps<{ subjectId: string }>();
 const emit = defineEmits<{ refresh: [] }>();
 const { t } = useI18n();
+const auth = useAuthStore();
+const admin = computed(() => auth.isAdmin);
 const route = useRoute();
 const desktop = useMediaQuery("(min-width: 1024px)");
 const client = useQueryClient();
@@ -129,7 +132,7 @@ function missingColumn(column: string) {
 /** Opens the mapped table, and `column` in it, on its data source page. */
 function tableLink(column?: string) {
   const table = activeTable.value;
-  if (!table || (column && missingColumn(column))) return undefined;
+  if (!admin.value || !table || (column && missingColumn(column))) return undefined;
   return {
     path: `/datasources/${encodeURIComponent(table.datasource_id)}/tables`,
     query: { table: table.id, column },
@@ -303,12 +306,14 @@ async function remove(kind: "concept" | "relation", id: string) {
           @click="refresh()"
         />
         <el-button
+          v-if="admin"
           :icon="Plus"
           :disabled="loading || failed || (createMode === 'relation' && !tableRelations.length)"
           @click="drawer = { mode: createMode }"
           >{{ createLabel }}</el-button
         >
         <el-select
+          v-if="admin"
           model-value=""
           filterable
           class="w-48!"
@@ -335,7 +340,7 @@ async function remove(kind: "concept" | "relation", id: string) {
             />
           </el-option-group>
         </el-select>
-        <el-button :disabled="loading || failed" @click="templateImportOpen = true">
+        <el-button v-if="admin" :disabled="loading || failed" @click="templateImportOpen = true">
           {{ t("ontology.template.title") }}
         </el-button>
       </template>
@@ -398,7 +403,7 @@ async function remove(kind: "concept" | "relation", id: string) {
               :title="active.name"
               class="concept-detail"
             >
-              <template #actions>
+              <template v-if="admin" #actions>
                 <el-button
                   link
                   type="primary"
@@ -523,6 +528,7 @@ async function remove(kind: "concept" | "relation", id: string) {
                       {{ item.definition }}
                     </p>
                     <RouterLink
+                      v-if="admin"
                       class="concept-link inline-flex min-w-0 items-center gap-1 text-xs"
                       :to="{
                         path: `/subjects/${encodeURIComponent(subjectId)}/relations`,
@@ -538,8 +544,11 @@ async function remove(kind: "concept" | "relation", id: string) {
                         physicalRelationName(item.table_relation_id)
                       }}</span>
                     </RouterLink>
+                    <span v-else class="break-all font-mono text-xs">{{
+                      physicalRelationName(item.table_relation_id)
+                    }}</span>
                   </div>
-                  <div class="entity-actions">
+                  <div v-if="admin" class="entity-actions">
                     <el-button
                       link
                       type="primary"
@@ -610,12 +619,13 @@ async function remove(kind: "concept" | "relation", id: string) {
     </div>
 
     <OntologyTemplateDrawer
+      v-if="admin"
       v-model:open="templateImportOpen"
       :subject-id="subjectId"
       @imported="refresh()"
     />
     <OntologyEditorDrawer
-      v-if="drawer"
+      v-if="admin && drawer"
       :subject-id="subjectId"
       :mode="drawer.mode"
       :concept="drawer.concept"

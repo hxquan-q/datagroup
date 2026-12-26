@@ -37,7 +37,7 @@ function pageOf(data) {
   return { data, total: data.length, total_pages: 1 };
 }
 
-async function fixture(t, { mobile = false, manager = true, failFirstSave = false } = {}) {
+async function fixture(t, { mobile = false, failFirstSave = false } = {}) {
   const context = await browser.newContext({
     viewport: { width: mobile ? 390 : 1440, height: mobile ? 844 : 900 },
     isMobile: mobile,
@@ -48,7 +48,7 @@ async function fixture(t, { mobile = false, manager = true, failFirstSave = fals
   t.after(() => context.close());
   const page = await context.newPage();
   page.setDefaultTimeout(6000);
-  const services = new Map([[active.id, { ...active, editable: manager }]]);
+  const services = new Map([[active.id, { ...active, editable: true }]]);
   const effects = { writes: [], external: [], pageErrors: [] };
   let rejectNextSave = failFirstSave;
   page.on("pageerror", (error) => effects.pageErrors.push(error.message));
@@ -72,16 +72,9 @@ async function fixture(t, { mobile = false, manager = true, failFirstSave = fals
       ? path.slice(servicesApi.length + 1).split("/")
       : [];
     const [id, section] = suffix;
-    if (path.startsWith("/v1/acls/MCP_SERVICE/") && method === "HEAD") {
-      return route.fulfill({
-        status: manager ? 200 : 403,
-        headers: { "Content-Type": "application/json" },
-      });
-    }
     if (method !== "GET") {
       const payload = request.postDataJSON();
       effects.writes.push({ method, path, payload });
-      if (!manager) return json({ message: "Read-only fixture" }, 403);
       if (method === "POST" && path === servicesApi) {
         services.set(draftId, {
           id: draftId,
@@ -106,7 +99,6 @@ async function fixture(t, { mobile = false, manager = true, failFirstSave = fals
     if (path === "/v1/auth/me")
       return json({ id: "fixture-reader", name: "QA operator", role: "ADMIN" });
     if (path === "/v1/system/config") return json({});
-    if (path === "/v1/assistant/access") return json({ admin: false });
     if (path === "/v1/auth/api-keys") return json([]);
     if (path === "/v1/data-sources") return json(pageOf([source]));
     if (path === "/v1/subjects") return json(pageOf([]));
@@ -236,29 +228,23 @@ test("a keyboard basic edit keeps the draft after a failed save, then persists t
   });
 });
 
-test("a read-only mobile basic deep link never offers editable fields or a save action", async (t) => {
-  const { page, effects, open } = await fixture(t, { mobile: true, manager: false });
+test("a mobile basic deep link allows editing and keeps the route query", async (t) => {
+  const { page, effects, open } = await fixture(t, { mobile: true });
   const target = directory + "/" + active.id + "/basic";
-  const checked = page.waitForResponse(
-    (response) =>
-      response.request().method() === "HEAD" &&
-      new URL(response.url()).pathname === "/v1/acls/MCP_SERVICE/" + active.id &&
-      response.status() === 403,
-  );
   await open(target + "?q=Quality&page=2&size=10");
-  await checked;
   await page.getByRole("heading", { name: active.name, exact: true }).waitFor();
   await page
     .getByRole("heading", { name: en.mcpService.nameAndDescription, exact: true })
     .or(page.getByRole("heading", { name: en.mcpService.tab.basic, exact: true }))
     .waitFor();
-  await page.getByText(active.description, { exact: true }).first().waitFor();
   const name = box(page, en.common.name);
   const description = box(page, en.common.description);
-  for (const field of [name, description]) {
-    if (await field.count()) assert.equal(await field.isEditable(), false);
-  }
-  assert.equal(await page.getByRole("button", { name: en.common.save, exact: true }).count(), 0);
+  await name.waitFor();
+  assert.equal(await name.inputValue(), active.name);
+  assert.equal(await description.inputValue(), active.description);
+  assert.equal(await name.isEditable(), true);
+  assert.equal(await description.isEditable(), true);
+  assert.equal(await page.getByRole("button", { name: en.common.save, exact: true }).count(), 1);
   assert.equal(currentPath(page), target);
   assert.deepEqual(Object.fromEntries(new URL(page.url()).searchParams), {
     q: "Quality",
@@ -269,7 +255,7 @@ test("a read-only mobile basic deep link never offers editable fields or a save 
 });
 
 test("a stored published connection deep link copies the exact endpoint without calling it", async (t) => {
-  const { page, effects, open } = await fixture(t, { manager: false });
+  const { page, effects, open } = await fixture(t);
   const target = directory + "/" + active.id + "/connect";
   await open(target + "?q=Quality&page=2&size=10#mcp-service-client-setup");
   const copy = page.getByRole("button", { name: endpointCopy, exact: true });

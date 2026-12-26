@@ -42,7 +42,7 @@ before(async () => {
 });
 after(() => browser?.close());
 
-async function fixture(t, width, { readOnly = false, fail = false } = {}) {
+async function fixture(t, width, { fail = false } = {}) {
   const mobile = width === 390;
   const context = await browser.newContext({
     viewport: { width, height: mobile ? 844 : 900 },
@@ -83,7 +83,7 @@ async function fixture(t, width, { readOnly = false, fail = false } = {}) {
         scoped[scope] = { ...scoped[scope], ...body };
         return json(scoped[scope]);
       }
-      if (url.pathname === serviceApi && !readOnly) {
+      if (url.pathname === serviceApi) {
         current = { ...current, ...body };
         return json({ id: service.id });
       }
@@ -92,8 +92,6 @@ async function fixture(t, width, { readOnly = false, fail = false } = {}) {
     switch (url.pathname) {
       case "/v1/auth/me":
         return json({ id: "fixture", name: "Local reviewer", role: "ADMIN" });
-      case "/v1/assistant/admin/access":
-        return json({ admin: !readOnly });
       case "/v1/assistant/capabilities":
         return json({ models: [], commands_enabled: false, mcp_enabled: false });
       case "/v1/assistant/admin/settings":
@@ -102,8 +100,6 @@ async function fixture(t, width, { readOnly = false, fail = false } = {}) {
           return route.fulfill({ status: 503, json: {} });
         }
         return json(scoped[scope]);
-      case "/v1/acls/MCP_SERVICE/native-form":
-        return route.fulfill({ status: readOnly ? 403 : 200, contentType: "application/json" });
       case "/v1/mcp-services":
         return json({ data: [current], total: 1, total_pages: 1 });
       case serviceApi:
@@ -328,7 +324,7 @@ for (const width of [1440, 390])
     assert.deepEqual(errors, []);
   });
 
-test("MCP edit and read-only views preserve their original access and payload", async (t) => {
+test("MCP basic form edits with its original payload", async (t) => {
   if (olderLayout) return;
   const a = await fixture(t, 390);
   await a.open(servicePath + "/basic");
@@ -340,17 +336,7 @@ test("MCP edit and read-only views preserve their original access and payload", 
   assert.deepEqual(a.writes, [
     [serviceApi, "chat", { name: "Reviewed synthetic service", description: service.description }],
   ]);
-  const b = await fixture(t, 1024, { readOnly: true });
-  await b.open(servicePath + "/basic");
-  await b.page.getByRole("heading", { name: b.ui.mcpService.tab.basic, exact: true }).waitFor();
-  assert.equal(
-    await b.page.getByRole("textbox", { name: b.ui.common.name, exact: true }).count(),
-    0,
-  );
-  await b.open(settingsPage);
-  await b.page.getByText(b.ui.common.noPermission, { exact: true }).waitFor();
-  assert.deepEqual(b.writes, []);
-  assert.deepEqual([...a.errors, ...b.errors], []);
+  assert.deepEqual(a.errors, []);
 });
 
 for (const width of [1366, 390]) {

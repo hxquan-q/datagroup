@@ -13,7 +13,6 @@ import { listMcpServices, type McpServiceVO } from "~/api/mcp-service";
 import {
   checkMcpConnectivity,
   getNetworkAccess,
-  networkAdminAccess,
   saveNetworkAccess,
   type AccessScope,
   type ConnectivityResult,
@@ -36,7 +35,6 @@ const services = ref<McpServiceVO[]>([]);
 const loading = ref(true);
 const servicesLoading = ref(false);
 const servicesError = ref<ApiError>();
-const denied = ref(false);
 const saving = ref(false);
 const checking = ref(false);
 const publicBaseUrl = ref("");
@@ -95,11 +93,6 @@ function syncSettings(value: NetworkAccessSettings) {
 async function loadSettings() {
   loading.value = true;
   try {
-    const { admin } = await networkAdminAccess();
-    if (!admin) {
-      denied.value = true;
-      return;
-    }
     syncSettings(await getNetworkAccess());
     void loadServices();
   } catch (error) {
@@ -169,12 +162,7 @@ async function check() {
 
 <template>
   <WorkSurface v-loading="loading" fill-available density="compact">
-    <Empty v-if="denied" class="min-h-[240px]">
-      <EmptyHeader>
-        <EmptyTitle>{{ t("common.noPermission") }}</EmptyTitle>
-      </EmptyHeader>
-    </Empty>
-    <template v-else-if="settings">
+    <template v-if="settings">
       <PageSection
         :title="t('networkAccess.advertisedAddress')"
         :description="t('networkAccess.advertisedAddressHint')"

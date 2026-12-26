@@ -20,6 +20,7 @@ import { readMetricListQuery } from "~/components/subject/metricCatalogState";
 import { Button } from "~/components/ui/button";
 import { Skeleton } from "~/components/ui/skeleton";
 import { useSubjectMetric } from "~/composables/useSubjectWorkbench";
+import { useAuthStore } from "~/stores/auth";
 
 defineOptions({ inheritAttrs: false });
 const props = defineProps<{ subjectId: string }>();
@@ -28,6 +29,8 @@ const { t } = useI18n();
 const route = useRoute();
 const router = useRouter();
 const queryClient = useQueryClient();
+const auth = useAuthStore();
+const admin = computed(() => auth.isAdmin);
 
 const filters = computed(() => readMetricListQuery(route.query));
 const keyword = ref(filters.value.q);
@@ -40,10 +43,12 @@ watch(
 const explicitId = computed(() =>
   typeof route.query.metric === "string" ? route.query.metric || undefined : undefined,
 );
-const view = computed(() => (route.query.metric_view === "evidence" ? "evidence" : "definition"));
+const view = computed(() =>
+  admin.value && route.query.metric_view === "evidence" ? "evidence" : "definition",
+);
 const panels = computed(() => [
   { key: "definition", label: t("subjectWorkspace.metrics.definitionView") },
-  { key: "evidence", label: t("subjectWorkspace.metrics.evidenceView") },
+  ...(admin.value ? [{ key: "evidence", label: t("subjectWorkspace.metrics.evidenceView") }] : []),
 ]);
 
 function search(q: string) {
@@ -215,6 +220,7 @@ async function onDeleted(metricId: string) {
           :page="filters.page"
           :size="filters.size"
           :total="total"
+          :editable="admin"
           @page="selectPage"
           @create="createMetric"
           @import-dbt="dbtImportVisible = true"
@@ -240,7 +246,7 @@ async function onDeleted(metricId: string) {
               :key="current.id"
               :subject-id="subjectId"
               :metric="current"
-              :actions="view === 'definition'"
+              :actions="admin && view === 'definition'"
               @deleted="onDeleted"
             />
             <TabsList
@@ -268,7 +274,7 @@ async function onDeleted(metricId: string) {
           <TabsContent value="definition" class="metric-tab-panel">
             <MetricDefinition :key="current.id" :metric="current" />
           </TabsContent>
-          <TabsContent value="evidence" class="metric-detail-state metric-tab-panel">
+          <TabsContent v-if="admin" value="evidence" class="metric-detail-state metric-tab-panel">
             <MetricEvidence :key="current.id" :subject-id="subjectId" :metric="current" />
           </TabsContent>
         </template>
@@ -307,6 +313,7 @@ async function onDeleted(metricId: string) {
   </TabsRoot>
 
   <DbtImportDialog
+    v-if="admin"
     v-model:visible="dbtImportVisible"
     :subject-id="subjectId"
     @applied="emit('refresh')"

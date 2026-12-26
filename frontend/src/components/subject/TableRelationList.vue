@@ -7,8 +7,6 @@ import { ElMessage, ElMessageBox } from "element-plus";
 import { LoaderCircle, Plus, RefreshCw, WandSparkles } from "@lucide/vue";
 import { getSubjectTables } from "~/api/subject";
 import { useElementSize, useMediaQuery } from "@vueuse/core";
-import { canManageSubject } from "~/api/permission";
-import { normalizeError } from "~/api/error";
 import type { TableRelationRecommendationVO, TableRelationVO } from "~/api/table-relation";
 import {
   createTableRelation,
@@ -17,7 +15,7 @@ import {
   listTableRelations,
 } from "~/api/table-relation";
 import { allPages, notifyError } from "~/api/http";
-import { ontologyKeys, relationColumnKeys, subjectKeys } from "~/api/query-keys";
+import { ontologyKeys, relationColumnKeys } from "~/api/query-keys";
 import type { StatusTone } from "~/components/common/StatusBadge.vue";
 import { formatDateTime } from "~/composables/datetime";
 import { Button } from "~/components/ui/button";
@@ -29,12 +27,15 @@ import { REL_CARDINALITIES } from "./relation-editor-state";
 import { tableRelationLabel } from "./conceptGraphLogic";
 import { relationColumnRoute } from "./relationTableRoute";
 import { qualifiedTableNameById } from "~/utils/table-name";
+import { useAuthStore } from "~/stores/auth";
 
 const TableRelationGraph = defineAsyncComponent(() => import("./TableRelationGraph.vue"));
 
 const props = defineProps<{ subjectId: string; datasourceId: string }>();
 const emit = defineEmits<{ refresh: [] }>();
 const { t, te } = useI18n();
+const auth = useAuthStore();
+const editable = computed(() => auth.isAdmin);
 const route = useRoute();
 const router = useRouter();
 const queryClient = useQueryClient();
@@ -86,29 +87,6 @@ const graph = useQuery({
   ),
   meta: { inlineError: true },
 });
-const access = useQuery({
-  queryKey: computed(() => subjectKeys.tableAccess(props.subjectId)),
-  queryFn: async ({ queryKey: [, subjectId], signal }) => {
-    try {
-      return (await canManageSubject(subjectId, signal)) ? "editor" : "unknown";
-    } catch (error) {
-      if (normalizeError(error).status === 403) return "viewer";
-      throw error;
-    }
-  },
-  meta: { inlineError: true },
-  staleTime: 0,
-});
-const editable = computed(
-  () => access.data.value === "editor" && !access.isFetching.value && !access.isError.value,
-);
-const accessLabel = computed(() => {
-  if (access.isPending.value || access.isFetching.value)
-    return "subject.linkedTables.checkingAccess";
-  if (access.isError.value || access.data.value === "unknown")
-    return "subject.linkedTables.accessUnknown";
-  return access.data.value === "viewer" ? "subject.linkedTables.readOnly" : "";
-});
 const relations = computed(() => list.data.value?.data ?? []);
 const total = computed(() => list.data.value?.total ?? 0);
 const graphRelations = computed(() => graph.data.value ?? []);
@@ -156,7 +134,7 @@ function relationsChanged() {
 
 function refreshAll() {
   void queryClient.invalidateQueries({ queryKey: relationColumnKeys.subject(props.subjectId) });
-  void access.refetch().then(() => loadRecommendations());
+  if (editable.value) void loadRecommendations();
   if (viewMode.value === "table") void list.refetch();
   else void graph.refetch();
   void tablesResource.refetch();
@@ -351,9 +329,6 @@ async function remove(row: TableRelationVO) {
       <div class="relation-views">
         <SegmentedTabs v-model="viewMode" :tabs="tabs" :aria-label="t('relation.title')" />
         <div class="relation-secondary">
-          <span v-if="accessLabel" class="text-xs text-muted-foreground" role="status">{{
-            t(accessLabel)
-          }}</span>
           <Button v-if="editable" type="button" variant="outline" @click="openRecommendations">
             <WandSparkles :size="16" :stroke-width="1.75" aria-hidden="true" />
             {{ t("relation.recommendButton") }}

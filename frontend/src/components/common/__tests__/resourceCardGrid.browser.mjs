@@ -106,8 +106,6 @@ async function fixture(t, width) {
         return json(paged(subjects));
       case "/v1/data-sources":
         return json(paged(datasources));
-      case "/v1/assistant/admin/access":
-        return json({ admin: false });
       case "/v1/assistant/capabilities":
         return json({ models: [], configured: false, llm_configured: false });
       case "/v1/assistant/sessions":

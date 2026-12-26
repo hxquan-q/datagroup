@@ -114,31 +114,33 @@ async function removeMetric() {
         <span v-for="item in meta" :key="item">{{ item }}</span>
       </p>
     </div>
-    <div v-if="actions" class="definition-actions">
+    <div class="definition-actions">
       <Button type="button" variant="outline" @click="openJoinPlan">{{
         t("metric.joinPlan")
       }}</Button>
-      <DropdownMenu>
-        <DropdownMenuTrigger as-child>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            :title="t('subjectWorkspace.metrics.moreActions')"
-            :aria-label="t('subjectWorkspace.metrics.moreActions')"
-          >
-            <Ellipsis :size="16" :stroke-width="1.75" aria-hidden="true" />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
-          <DropdownMenuItem class="text-destructive" @select="removeMetric">{{
-            t("common.delete")
-          }}</DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
-      <Button type="button" @click="router.push({ path: metricPath, query: route.query })">{{
-        t("common.edit")
-      }}</Button>
+      <template v-if="actions">
+        <DropdownMenu>
+          <DropdownMenuTrigger as-child>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              :title="t('subjectWorkspace.metrics.moreActions')"
+              :aria-label="t('subjectWorkspace.metrics.moreActions')"
+            >
+              <Ellipsis :size="16" :stroke-width="1.75" aria-hidden="true" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem class="text-destructive" @select="removeMetric">{{
+              t("common.delete")
+            }}</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+        <Button type="button" @click="router.push({ path: metricPath, query: route.query })">{{
+          t("common.edit")
+        }}</Button>
+      </template>
     </div>
   </div>
 

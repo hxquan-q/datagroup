@@ -21,7 +21,6 @@ import {
 } from "~/api/mcp-service";
 import { normalizeError, notifyError } from "~/api/http";
 import { mcpPromptKeys, subjectKeys, workbenchKeys } from "~/api/query-keys";
-import { resolveToolDraftAccess } from "~/components/mcp-service/tool-draft-access";
 import McpOverviewGuide from "~/components/mcp-service/McpOverviewGuide.vue";
 import McpRuntimeOverview from "~/components/mcp-service/McpRuntimeOverview.vue";
 import {
@@ -30,7 +29,6 @@ import {
 } from "~/components/mcp-service/mcp-overview-destinations";
 import { useDetailTabs } from "~/composables/useWorkspaceRoute";
 import { assistantWorkspaceChange } from "~/composables/useAssistantDock";
-import { useMcpServiceEditAccess } from "~/composables/useMcpServiceEditAccess";
 import { useRecordVisit } from "~/composables/useRecentVisits";
 import { useAuthStore } from "~/stores/auth";
 import type { SectionNavItem } from "~/components/common/SectionNav.vue";
@@ -44,14 +42,7 @@ const route = useRoute("/mcp-services/[id]");
 const auth = useAuthStore();
 
 const serviceId = route.params.id;
-const { query: editAccessQuery, editable: serviceEditable } = useMcpServiceEditAccess(serviceId);
-const toolDraftAccess = computed(() =>
-  resolveToolDraftAccess(
-    editAccessQuery.data.value,
-    editAccessQuery.isFetching.value,
-    editAccessQuery.isError.value,
-  ),
-);
+const serviceEditable = computed(() => auth.isAdmin);
 const serviceRead = ref<"loading" | "loaded" | "failed" | "inaccessible">("loading");
 let serviceReadController: AbortController | undefined;
 const service = ref<McpServiceVO | null>(null);
@@ -284,7 +275,6 @@ onBeforeUnmount(() => serviceReadController?.abort());
           :service="service"
           :diff="diff"
           :diff-failed="diffFailed"
-          :draft-access="toolDraftAccess"
           :can-read-audit="canReadAudit"
           v-bind="segment === 'basic' || segment === 'connect' ? { serviceRead } : {}"
           @refresh="afterChange"

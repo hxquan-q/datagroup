@@ -11,18 +11,21 @@ import {
   useSubjectServices,
   useSubjectValidations,
 } from "~/composables/useSubjectWorkbench";
+import { useAuthStore } from "~/stores/auth";
 
 defineOptions({ inheritAttrs: false });
 const props = defineProps<{ subjectId: string }>();
 
 const { t } = useI18n();
 const route = useRoute();
+const auth = useAuthStore();
+const admin = computed(() => auth.isAdmin);
 // The workspace page already loads these; the overview reads the same cached queries.
 const detail = useSubjectDetail(() => props.subjectId);
 const subject = computed(() => detail.data.value);
 const counts = useSubjectCounts(() => props.subjectId);
-const validations = useSubjectValidations(() => props.subjectId);
-const services = useSubjectServices(() => props.subjectId);
+const validations = useSubjectValidations(() => props.subjectId, admin);
+const services = useSubjectServices(() => props.subjectId, admin);
 
 const sectionTo = (tab: string) => ({
   path: `/subjects/${encodeURIComponent(props.subjectId)}/${tab}`,
@@ -86,7 +89,11 @@ const validationFacts = computed<InfoListItem[]>(() => [
     >
       {{ subject.description }}
     </p>
-    <WorkSurface :title="t('subjectWorkspace.tabs.assets')" class="asset-surface self-stretch">
+    <WorkSurface
+      :title="t('subjectWorkspace.tabs.assets')"
+      :data-span="admin ? undefined : 'full'"
+      class="asset-surface self-stretch"
+    >
       <div class="asset-stats">
         <RouterLink
           v-for="stat in assetStats"
@@ -100,7 +107,7 @@ const validationFacts = computed<InfoListItem[]>(() => [
       </div>
     </WorkSurface>
 
-    <WorkSurface :title="t('subjectWorkspace.tabs.validation')" class="self-stretch">
+    <WorkSurface v-if="admin" :title="t('subjectWorkspace.tabs.validation')" class="self-stretch">
       <template #actions>
         <RouterLink :to="sectionTo('validation')" class="surface-link">
           {{ t("subjectWorkspace.overview.viewAll") }}
@@ -117,7 +124,7 @@ const validationFacts = computed<InfoListItem[]>(() => [
       <InfoList v-else :items="validationFacts" layout="inline" />
     </WorkSurface>
 
-    <WorkSurface :title="t('subjectWorkspace.impact.servicesTitle')" data-span="full">
+    <WorkSurface v-if="admin" :title="t('subjectWorkspace.impact.servicesTitle')" data-span="full">
       <template #actions>
         <RouterLink :to="sectionTo('impact')" class="surface-link">
           {{ t("subjectWorkspace.tabs.impact") }}

@@ -27,10 +27,6 @@ export interface ConnectivityResult {
 
 const path = "/v1/system/network-access";
 
-export function networkAdminAccess() {
-  return get<{ admin: boolean }>(`${path}/access`);
-}
-
 export function getNetworkAccess() {
   return get<NetworkAccessSettings>(path);
 }

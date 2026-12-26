@@ -120,16 +120,9 @@ async function fixture(t, { width = 1440, mobile = false, blank = false, fail = 
         size,
       });
     }
-    if (url.pathname.startsWith("/v1/acls/SUBJECT/")) {
-      const id = url.pathname.split("/").at(-1);
-      permissions.push([method, id]);
-      if (method === "HEAD") {
-        await new Promise((resolve) => setTimeout(resolve, 100));
-        if (id === stock.id) return route.fulfill({ status: 403, contentType: "application/json" });
-        if (id === routine.id) return route.fulfill({ status: 200, contentType: "text/html" });
-        return route.fulfill({ status: 200, contentType: "application/json" });
-      }
-      return json([]);
+    if (url.pathname.startsWith("/v1/acls/")) {
+      permissions.push([method, url.pathname]);
+      return route.fulfill({ status: 403, contentType: "application/json" });
     }
     if (method === "DELETE" && url.pathname === "/v1/subjects/" + inspection.id) {
       removed.add(inspection.id);
@@ -261,13 +254,14 @@ if (!baseline) {
     assert.equal(new URL(page.url()).search, "");
   });
 
-  test("only server-confirmed edit access exposes actions, including in cards", async (t) => {
+  test("admin row actions expose edit and delete without ACL probes, including in cards", async (t) => {
     const { page, open, topic, menu, messages, permissions, writes } = await fixture(t);
     await open();
     await topic().waitFor();
     await menu(stock).press("Enter");
-    await page.getByText(messages.subject.directory.access.denied, { exact: true }).waitFor();
-    assert.equal(await page.getByRole("menuitem", { name: messages.common.edit }).count(), 0);
+    await page.getByRole("menuitem", { name: messages.common.edit }).waitFor();
+    await page.getByRole("menuitem", { name: messages.common.delete }).waitFor();
+    assert.equal(await page.getByRole("menuitem", { name: messages.permission.button }).count(), 0);
     await page.keyboard.press("Escape");
     // The dropdown's exit animation delays returning focus to the menu button.
     const stockMenu = await menu(stock).elementHandle();
@@ -278,8 +272,7 @@ if (!baseline) {
       await stockMenu.dispose();
     }
     await menu(routine).click();
-    await page.getByText(messages.subject.directory.access.error, { exact: true }).waitFor();
-    assert.equal(await page.getByRole("menuitem", { name: messages.common.delete }).count(), 0);
+    await page.getByRole("menuitem", { name: messages.common.edit }).waitFor();
     await page.keyboard.press("Escape");
     await page.getByRole("radio", { name: messages.common.viewCards }).click();
     await topic().waitFor();
@@ -288,26 +281,18 @@ if (!baseline) {
     await card.getByText("8 linked tables", { exact: true }).waitFor();
     await capture(page, "cards-1440");
     await menu().click();
+    const items = page.getByRole("menuitem");
+    assert.deepEqual(
+      await items.allTextContents().then((text) => text.map((label) => label.trim())),
+      [messages.common.edit, messages.common.delete],
+    );
     await page.getByRole("menuitem", { name: messages.common.edit }).click();
     const edit = page.getByRole("dialog", { name: messages.subject.editTitle });
     await edit.waitFor();
     assert.equal(await edit.getByRole("textbox").first().inputValue(), inspection.name);
     await page.keyboard.press("Escape");
     await edit.waitFor({ state: "hidden" });
-    await menu().click();
-    await page.getByRole("menuitem", { name: messages.permission.button }).click();
-    const auth = page.getByRole("dialog", { name: messages.permission.title });
-    await auth.waitFor();
-    await auth.getByText(messages.permission.empty, { exact: true }).waitFor();
-    assert.deepEqual(permissions.slice(0, 5), [
-      ["HEAD", stock.id],
-      ["HEAD", routine.id],
-      ["HEAD", inspection.id],
-      ["HEAD", inspection.id],
-      ["GET", inspection.id],
-    ]);
-    await page.keyboard.press("Escape");
-    await auth.waitFor({ state: "hidden" });
+    assert.deepEqual(permissions, []);
     await menu().click();
     await page.getByRole("menuitem", { name: messages.common.delete }).click();
     const confirm = page.getByRole("alertdialog", { name: messages.subject.directory.deleteTitle });

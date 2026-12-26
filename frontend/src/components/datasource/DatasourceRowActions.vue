@@ -1,6 +1,5 @@
 <script setup lang="ts">
-import { Download, Ellipsis, LoaderCircle, Pencil, Shield, Table2, Trash2 } from "@lucide/vue";
-import { ref } from "vue";
+import { Download, Ellipsis, Pencil, Table2, Trash2 } from "@lucide/vue";
 import { useI18n } from "vue-i18n";
 import type { RouteLocationRaw } from "vue-router";
 import { Button } from "~/components/ui/button";
@@ -11,23 +10,18 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "~/components/ui/dropdown-menu";
-import { useDatasourceEditAccess } from "~/composables/useDatasourceTables";
 
-const props = defineProps<{
-  id: string;
+defineProps<{
   destination: RouteLocationRaw;
   name: string;
   exporting?: boolean;
 }>();
-const emit = defineEmits<{ edit: []; authorize: []; export: []; delete: [] }>();
+const emit = defineEmits<{ edit: []; export: []; delete: [] }>();
 const { t } = useI18n();
-const open = ref(false);
-// Export needs EDIT; the check runs when the menu opens, so the list loads no per-row requests.
-const { query: access, editable } = useDatasourceEditAccess(() => (open.value ? props.id : ""));
 </script>
 
 <template>
-  <DropdownMenu v-model:open="open">
+  <DropdownMenu>
     <DropdownMenuTrigger as-child>
       <Button
         type="button"
@@ -49,15 +43,7 @@ const { query: access, editable } = useDatasourceEditAccess(() => (open.value ? 
       <DropdownMenuItem @select="emit('edit')"
         ><Pencil aria-hidden="true" />{{ t("common.edit") }}</DropdownMenuItem
       >
-      <DropdownMenuItem @select="emit('authorize')"
-        ><Shield aria-hidden="true" />{{ t("permission.button") }}</DropdownMenuItem
-      >
-      <DropdownMenuItem v-if="access.isFetching.value" disabled
-        ><LoaderCircle class="animate-spin motion-reduce:animate-none" aria-hidden="true" />{{
-          t("semanticPackage.export.action")
-        }}</DropdownMenuItem
-      >
-      <DropdownMenuItem v-else-if="editable" :disabled="exporting" @select="emit('export')"
+      <DropdownMenuItem :disabled="exporting" @select="emit('export')"
         ><Download aria-hidden="true" />{{ t("semanticPackage.export.action") }}</DropdownMenuItem
       >
       <DropdownMenuSeparator />

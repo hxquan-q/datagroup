@@ -26,7 +26,7 @@ import ValidationEvidence from "./ValidationEvidence.vue";
 import { editMetricFromCheck } from "./validation-recheck-route";
 import { returnToReleaseImpact } from "./subject-preflight-quality";
 import { returnToMcpRelease } from "~/components/mcp-service/mcp-release-quality-route";
-import { useSubjectEditAccess } from "~/composables/useSubjectWorkbench";
+import { useAuthStore } from "~/stores/auth";
 import { Button } from "~/components/ui/button";
 import {
   Select,
@@ -58,6 +58,8 @@ import {
 const props = defineProps<{ subjectId: string }>();
 const emit = defineEmits<{ refresh: [] }>();
 const { t } = useI18n();
+const auth = useAuthStore();
+const editable = computed(() => auth.isAdmin);
 const route = useRoute();
 const router = useRouter();
 const client = useQueryClient();
@@ -78,18 +80,10 @@ const metricsQuery = useQuery({
     allPages((page) => listMetrics(subjectId, page, 100, undefined, signal)),
   meta: { inlineError: true },
 });
-const { query: access, editable } = useSubjectEditAccess(() => props.subjectId);
 const backToMcpRelease = computed(() => returnToMcpRelease(props.subjectId, route.query));
 const backToImpact = computed(
   () => backToMcpRelease.value ?? returnToReleaseImpact(props.subjectId, route.query),
 );
-const accessLabel = computed(() => {
-  if (access.isPending.value || access.isFetching.value)
-    return "subject.linkedTables.checkingAccess";
-  if (access.data.value === "viewer" && !access.isError.value)
-    return "subject.linkedTables.readOnly";
-  return editable.value ? "" : "subject.linkedTables.accessUnknown";
-});
 const metrics = computed(
   () => new Map((metricsQuery.data.value ?? []).map((metric) => [metric.id, metric])),
 );
@@ -231,7 +225,6 @@ function clear(all = false) {
 function refresh() {
   void list.refetch();
   void metricsQuery.refetch();
-  void access.refetch();
 }
 function showDetails(row: ValidationCaseVO) {
   opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -473,9 +466,6 @@ const detailFacts = computed<InfoListItem[]>(() => {
             </template>
           </ListToolbar>
         </template>
-        <p v-if="accessLabel" role="status" class="px-3 py-2 text-xs text-muted-foreground">
-          {{ t(accessLabel) }}
-        </p>
         <DataTableSkeleton v-if="list.isPending.value" />
         <CollectionFeedback
           v-else-if="list.isError.value && !stale"

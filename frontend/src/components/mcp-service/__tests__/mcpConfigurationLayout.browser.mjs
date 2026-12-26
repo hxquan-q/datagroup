@@ -53,10 +53,7 @@ before(async () => {
 });
 after(() => browser?.close());
 
-async function fixture(
-  t,
-  { width, editable = false, status = "PUBLISHED", uncertain = false, cards = false },
-) {
+async function fixture(t, { width, status = "PUBLISHED", cards = false }) {
   const mobile = width === 390;
   const context = await browser.newContext({
     viewport: { width, height: mobile ? 820 : 900 },
@@ -96,17 +93,13 @@ async function fixture(
     if (!url.pathname.startsWith("/v1/")) return route.continue();
     const method = request.method();
     const json = (data) => route.fulfill({ json: data });
-    if (url.pathname === api && method === "PUT" && editable) {
+    if (url.pathname === api && method === "PUT") {
       const body = request.postDataJSON();
       writes.push([method, url.pathname, body]);
       record = { ...record, ...body };
       return json({ id: record.id });
     }
-    if (
-      editable &&
-      method === "POST" &&
-      [api + "/enable", api + "/disable"].includes(url.pathname)
-    ) {
+    if (method === "POST" && [api + "/enable", api + "/disable"].includes(url.pathname)) {
       writes.push([method, url.pathname]);
       record = { ...record, status: url.pathname.endsWith("/enable") ? "PUBLISHED" : "DISABLED" };
       return json({ id: record.id });
@@ -130,13 +123,6 @@ async function fixture(
         return json({ id: "tester", name: "Tester", role: "ADMIN" });
       case "/v1/system/config":
         return json({});
-      case "/v1/assistant/admin/access":
-        return json({ admin: false });
-      case "/v1/acls/MCP_SERVICE/quality":
-        return route.fulfill({
-          status: uncertain ? 503 : editable ? 200 : 403,
-          contentType: "application/json",
-        });
       case "/v1/mcp-services":
         return json({ data: [record, ...variants.slice(1)], total: 3, total_pages: 1 });
       case api:
@@ -190,7 +176,7 @@ async function fixture(
 
 for (const width of [1440, 1024, 390]) {
   test(`real service directory, overview and basic workspace at ${width}px`, async (t) => {
-    const f = await fixture(t, { width, editable: width !== 390 });
+    const f = await fixture(t, { width });
     const labels = f.ui.mcpService;
     await f.open("/mcp-services" + query);
     const serviceLink = f.page.getByRole("link", { name: service.name, exact: true }).first();
@@ -237,26 +223,20 @@ for (const width of [1440, 1024, 390]) {
     } else {
       await f.page.getByRole("heading", { name: labels.configuration.identity }).waitFor();
       const settings = f.page.getByRole("region", { name: labels.tab.basic });
-      if (width === 390) {
-        await settings.getByText(labels.configuration.view).waitFor();
-        assert.equal(await settings.getByRole("textbox").count(), 0);
-        assert.equal(await settings.getByRole("button", { name: f.ui.common.save }).count(), 0);
-      } else {
-        await settings.getByRole("textbox", { name: f.ui.common.name, exact: true }).waitFor();
-        assert.equal(
-          await settings.getByRole("button", { name: f.ui.common.save, exact: true }).isDisabled(),
-          true,
-        );
-      }
+      await settings.getByRole("textbox", { name: f.ui.common.name, exact: true }).waitFor();
+      assert.equal(
+        await settings.getByRole("button", { name: f.ui.common.save, exact: true }).isDisabled(),
+        true,
+      );
       const actions = f.page.getByRole("region", { name: labels.configuration.availability });
       await actions.waitFor();
       assert.equal(
         await actions.getByRole("button", { name: labels.disable, exact: true }).count(),
-        width === 390 ? 0 : 1,
+        1,
       );
       await f.noOverflow();
     }
-    await f.capture(width === 390 ? "read-only" : "basic");
+    await f.capture("basic");
     assert.deepEqual(f.writes, []);
     assert.deepEqual(f.errors, []);
     assert.deepEqual(f.unknown, []);
@@ -265,7 +245,7 @@ for (const width of [1440, 1024, 390]) {
 
 if (!beforeFix) {
   test("editable settings validate and save from the keyboard without replacing the route", async (t) => {
-    const f = await fixture(t, { width: 1440, editable: true });
+    const f = await fixture(t, { width: 1440 });
     const labels = f.ui.mcpService;
     await f.open(servicePath + "/basic" + query);
     const settings = f.page.getByRole("region", { name: labels.tab.basic });
@@ -300,12 +280,10 @@ if (!beforeFix) {
     assert.deepEqual(f.errors, []);
   });
 
-  test("unknown edit access presents facts and keeps service identifiers copyable", async (t) => {
-    const f = await fixture(t, { width: 1024, uncertain: true });
+  test("service identifiers stay copyable from the basic workspace", async (t) => {
+    const f = await fixture(t, { width: 1024 });
     const labels = f.ui.mcpService;
     await f.open(servicePath + "/basic" + query);
-    await f.page.getByText(labels.configuration.unconfirmed).waitFor();
-    assert.equal(await f.page.getByRole("textbox").count(), 0);
     const code = f.page.getByRole("button", {
       name: f.ui.common.copyNamed.replace("{name}", labels.serviceCode),
       exact: true,
@@ -341,7 +319,7 @@ if (!beforeFix) {
   });
 
   test("published endpoint settings remain separate from service availability on short screens", async (t) => {
-    const f = await fixture(t, { width: 390, editable: true, status: "DISABLED" });
+    const f = await fixture(t, { width: 390, status: "DISABLED" });
     const labels = f.ui.mcpService;
     await f.open(servicePath + "/connect" + query);
     assert.equal(await f.page.getByRole("button", { name: labels.enable, exact: true }).count(), 0);

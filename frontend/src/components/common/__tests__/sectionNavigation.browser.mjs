@@ -87,6 +87,8 @@ async function fixture(
         return json(subject);
       case "/v1/subjects/quality/publish-check":
         return json({ blockers: [], warnings: [] });
+      case "/v1/subjects/quality/published-services":
+        return json([service]);
       case "/v1/mcp-services/reporting":
         return json(service);
       case "/v1/mcp-services/reporting/stats":
@@ -110,9 +112,6 @@ async function fixture(
       case "/v1/mcp-services/reporting/playground/sessions":
       case "/v1/auth/api-keys":
         return json([]);
-      case "/v1/system/network-access/access":
-      case "/v1/assistant/admin/access":
-        return json({ admin });
       case "/v1/assistant/capabilities":
         return json({ mcp_enabled: false, models: [] });
       case "/v1/system/config":
@@ -185,6 +184,7 @@ function subjectLabels(i18n) {
     labels.tabs.relations,
     labels.tabs.validation,
     labels.tabs.impact,
+    labels.tabs.members,
     labels.tabs.settings,
   ];
 }

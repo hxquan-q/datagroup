@@ -42,7 +42,6 @@ import {
   type ReleaseCardHeights,
   type ReleaseCardKey,
 } from "~/components/mcp-service/releaseLayout";
-import { useMcpServiceEditAccess } from "~/composables/useMcpServiceEditAccess";
 import {
   buildDraftChanges,
   loadServiceReleaseCheck,
@@ -51,6 +50,7 @@ import {
   type ServiceReleaseProgress,
   type DraftChange,
 } from "~/composables/useServiceRelease";
+import { useAuthStore } from "~/stores/auth";
 
 defineOptions({ inheritAttrs: false });
 const props = defineProps<{
@@ -63,6 +63,7 @@ const emit = defineEmits<{ refresh: [] }>();
 
 const { t } = useI18n();
 const route = useRoute();
+const auth = useAuthStore();
 watch(
   () => route.hash,
   async (hash) => {
@@ -104,7 +105,7 @@ const check = useQuery({
   gcTime: 0,
   meta: { inlineError: true },
 });
-const { query: access, editable } = useMcpServiceEditAccess(() => props.serviceId);
+const editable = computed(() => auth.isAdmin);
 
 const retryingSubjects = ref(false);
 const requiresFullRefresh = ref(false);
@@ -134,7 +135,7 @@ watch(
 async function refreshPreflight() {
   stopScopedRetry();
   const target = props.serviceId;
-  const [result] = await Promise.all([check.refetch(), access.refetch()]);
+  const result = await check.refetch();
   if (props.serviceId === target && result.isSuccess && result.data.complete) {
     requiresFullRefresh.value = false;
   }
@@ -223,8 +224,6 @@ const layoutSettled = computed(
     !check.isFetching.value &&
     !snapshots.isPending.value &&
     !snapshots.isFetching.value &&
-    !access.isPending.value &&
-    !access.isFetching.value &&
     (props.diff !== null || props.diffFailed),
 );
 
@@ -408,8 +407,6 @@ const canPublish = computed(
 );
 
 const hint = computed<{ tone: StatusTone; text: string }>(() => {
-  if (access.isPending.value || access.isFetching.value)
-    return { tone: "neutral", text: t("mcpService.release.workbench.checkingAccess") };
   if (!editable.value) return { tone: "neutral", text: t("mcpService.release.workbench.noEdit") };
   if (check.isPending.value || check.isFetching.value)
     return { tone: "neutral", text: t("mcpService.release.workbench.checking") };

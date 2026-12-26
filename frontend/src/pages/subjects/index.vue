@@ -15,7 +15,6 @@ import type { SubjectVO } from "~/api/subject";
 import { deleteSubject, getSubject, listSubjects } from "~/api/subject";
 import { notifyError } from "~/api/http";
 import { subjectKeys, workbenchKeys } from "~/api/query-keys";
-import AuthDialog from "~/components/common/AuthDialog.vue";
 import CollectionFeedback from "~/components/common/CollectionFeedback.vue";
 import ListToolbar from "~/components/common/ListToolbar.vue";
 import ViewModeToggle from "~/components/common/ViewModeToggle.vue";
@@ -23,6 +22,7 @@ import SubjectCardGrid from "~/components/subject/SubjectCardGrid.vue";
 import SubjectTable from "~/components/subject/SubjectTable.vue";
 import { Button } from "~/components/ui/button";
 import { confirm } from "~/composables/confirm";
+import { useAuthStore } from "~/stores/auth";
 import {
   maxCatalogPage,
   readSimpleCatalogQuery,
@@ -34,12 +34,12 @@ const { t } = useI18n();
 const route = useRoute();
 const router = useRouter();
 const queryClient = useQueryClient();
+const auth = useAuthStore();
+const canManage = computed(() => auth.isAdmin);
 
 const viewMode = useLocalStorage<"table" | "cards">("xiaoai.subjects.view", "table");
 const dialogVisible = ref(false);
 const currentSubject = ref<SubjectVO | null>(null);
-const authDialogVisible = ref(false);
-const authResourceId = ref("");
 
 const filters = computed(() => readSimpleCatalogQuery(route.query));
 const searchKeyword = ref(filters.value.q);
@@ -122,11 +122,6 @@ function prefetchSubjectFromLink(event: Event) {
   });
 }
 
-function authorize(subject: SubjectVO) {
-  authResourceId.value = subject.id;
-  authDialogVisible.value = true;
-}
-
 function openEditor(subject?: SubjectVO) {
   currentSubject.value = subject ? { ...subject } : null;
   dialogVisible.value = true;
@@ -177,7 +172,7 @@ function saved() {
         :title="t('subject.title')"
       >
         <template #actions>
-          <Button type="button" @click="openEditor()">
+          <Button v-if="canManage" type="button" @click="openEditor()">
             <Plus :size="16" :stroke-width="1.75" aria-hidden="true" />
             {{ t("subject.createButton") }}
           </Button>
@@ -249,6 +244,9 @@ function saved() {
         <Button v-if="filters.q" type="button" variant="outline" @click="clearSearch">
           {{ t("common.clearSearch") }}
         </Button>
+        <Button v-else-if="canManage" type="button" variant="outline" @click="openEditor()">
+          {{ t("subject.createButton") }}
+        </Button>
       </CollectionFeedback>
       <template v-else>
         <div v-if="stale" class="subject-stale" role="status">
@@ -270,27 +268,22 @@ function saved() {
           v-if="viewMode === 'cards'"
           :subjects="subjects"
           :to="subjectPath"
+          :editable="canManage"
           @edit="openEditor"
-          @authorize="authorize"
           @delete="remove"
         />
         <SubjectTable
           v-else
           :data="subjects"
           :to="subjectPath"
+          :editable="canManage"
           @edit="openEditor"
-          @authorize="authorize"
           @delete="remove"
         />
       </template>
     </DataTableShell>
 
     <SubjectDialog v-model="dialogVisible" :subject="currentSubject" @success="saved" />
-    <AuthDialog
-      v-model:visible="authDialogVisible"
-      resource-type="SUBJECT"
-      :resource-id="authResourceId"
-    />
   </ListPageShell>
 </template>
 

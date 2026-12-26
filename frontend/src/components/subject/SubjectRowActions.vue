@@ -1,9 +1,6 @@
 <script setup lang="ts">
-import { Ellipsis, Pencil, Shield, Trash2 } from "@lucide/vue";
-import { onBeforeUnmount, ref, watch } from "vue";
+import { Ellipsis, Pencil, Trash2 } from "@lucide/vue";
 import { useI18n } from "vue-i18n";
-import { canManageSubject } from "~/api/permission";
-import { normalizeError } from "~/api/error";
 import { Button } from "~/components/ui/button";
 import {
   DropdownMenu,
@@ -13,38 +10,13 @@ import {
   DropdownMenuTrigger,
 } from "~/components/ui/dropdown-menu";
 
-const props = defineProps<{ id: string; name: string }>();
-const emit = defineEmits<{ edit: []; authorize: []; delete: [] }>();
+defineProps<{ name: string }>();
+const emit = defineEmits<{ edit: []; delete: [] }>();
 const { t } = useI18n();
-const state = ref<"loading" | "allowed" | "denied" | "error">("loading");
-let request: AbortController | undefined;
-
-function cancelCheck() {
-  request?.abort();
-  request = undefined;
-  state.value = "loading";
-}
-
-async function check(open: boolean) {
-  cancelCheck();
-  if (!open) return;
-  const current = new AbortController();
-  request = current;
-  try {
-    const allowed = await canManageSubject(props.id, current.signal);
-    if (request === current) state.value = allowed ? "allowed" : "error";
-  } catch (error) {
-    if (request === current)
-      state.value = normalizeError(error).status === 403 ? "denied" : "error";
-  }
-}
-
-watch(() => props.id, cancelCheck);
-onBeforeUnmount(cancelCheck);
 </script>
 
 <template>
-  <DropdownMenu @update:open="check">
+  <DropdownMenu>
     <DropdownMenuTrigger as-child>
       <Button
         type="button"
@@ -57,21 +29,13 @@ onBeforeUnmount(cancelCheck);
       </Button>
     </DropdownMenuTrigger>
     <DropdownMenuContent align="end" class="min-w-40">
-      <template v-if="state === 'allowed'">
-        <DropdownMenuItem @select="emit('edit')">
-          <Pencil aria-hidden="true" />{{ t("common.edit") }}
-        </DropdownMenuItem>
-        <DropdownMenuItem @select="emit('authorize')">
-          <Shield aria-hidden="true" />{{ t("permission.button") }}
-        </DropdownMenuItem>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem class="text-destructive" @select="emit('delete')">
-          <Trash2 aria-hidden="true" />{{ t("common.delete") }}
-        </DropdownMenuItem>
-      </template>
-      <div v-else class="px-2 py-1 text-xs text-[var(--ink-secondary)]" role="status">
-        {{ t(`subject.directory.access.${state}`) }}
-      </div>
+      <DropdownMenuItem @select="emit('edit')">
+        <Pencil aria-hidden="true" />{{ t("common.edit") }}
+      </DropdownMenuItem>
+      <DropdownMenuSeparator />
+      <DropdownMenuItem class="text-destructive" @select="emit('delete')">
+        <Trash2 aria-hidden="true" />{{ t("common.delete") }}
+      </DropdownMenuItem>
     </DropdownMenuContent>
   </DropdownMenu>
 </template>

@@ -1,8 +1,36 @@
-import { del, get, http, post } from "./http";
+import { del, get, post } from "./http";
 import type { AclEntry, GrantRequest, IdResponse } from "./types";
 
-export function listAcl(resourceType: string, resourceId: string): Promise<AclEntry[]> {
-  return get<AclEntry[]>(`/v1/acls/${resourceType}/${encodeURIComponent(resourceId)}`);
+export interface UserGroupVO {
+  id: string;
+  name: string;
+  description?: string;
+  member_count?: number;
+  built_in?: boolean;
+}
+
+export interface UserSubjectSourceVO {
+  principal_type: "USER" | "GROUP";
+  principal_id: string;
+  principal_name?: string;
+}
+
+export interface UserSubjectVO {
+  subject_id: string;
+  subject_name: string;
+  sources?: UserSubjectSourceVO[];
+}
+
+export function listAcl(
+  resourceType: string,
+  resourceId: string,
+  signal?: AbortSignal,
+): Promise<AclEntry[]> {
+  return get<AclEntry[]>(
+    `/v1/acls/${resourceType}/${encodeURIComponent(resourceId)}`,
+    undefined,
+    signal,
+  );
 }
 
 export function grantAcl(
@@ -20,34 +48,21 @@ export function revokeAcl(
   resourceType: string,
   resourceId: string,
   principalId: string,
-  principalType = "USER",
+  principalType: "USER" | "GROUP" = "USER",
 ): Promise<IdResponse> {
   return del<IdResponse>(
     `/v1/acls/${resourceType}/${encodeURIComponent(resourceId)}/${principalType}/${encodeURIComponent(principalId)}`,
   );
 }
 
-/** Checks the EDIT-gated ACL route without downloading the resource's grant list. */
-function canManage(
-  type: "DATA_SOURCE" | "SUBJECT" | "MCP_SERVICE",
-  id: string,
-  signal: AbortSignal,
-): Promise<boolean> {
-  return http.head<unknown, boolean>(`/v1/acls/${type}/${encodeURIComponent(id)}`, {
+export function listUserGroups(keyword?: string, signal?: AbortSignal): Promise<UserGroupVO[]> {
+  return get<UserGroupVO[]>("/v1/user-groups", keyword ? { keyword } : undefined, signal);
+}
+
+export function listUserSubjects(userId: string, signal?: AbortSignal): Promise<UserSubjectVO[]> {
+  return get<UserSubjectVO[]>(
+    `/v1/users/${encodeURIComponent(userId)}/subjects`,
+    undefined,
     signal,
-    transformResponse: (_body, headers, status) =>
-      status === 200 && /^application\/json(?:\s*;|$)/i.test(String(headers.get("content-type"))),
-  });
-}
-
-export function canManageDataSource(id: string, signal: AbortSignal) {
-  return canManage("DATA_SOURCE", id, signal);
-}
-
-export function canManageSubject(id: string, signal: AbortSignal) {
-  return canManage("SUBJECT", id, signal);
-}
-
-export function canManageMcpService(id: string, signal: AbortSignal) {
-  return canManage("MCP_SERVICE", id, signal);
+  );
 }

@@ -131,7 +131,7 @@ for (const [width, lang] of [
     const actionBoxes = await toolbar
       .getByRole("button")
       .evaluateAll((buttons) => buttons.map((button) => button.getBoundingClientRect().toJSON()));
-    assert.equal(actionBoxes.length, width === 1440 ? 3 : 2);
+    assert.equal(actionBoxes.length, width === 1440 ? 4 : 2);
     assert.ok(
       Math.max(...actionBoxes.map((box) => box.y)) - Math.min(...actionBoxes.map((box) => box.y)) <=
         2,
@@ -159,9 +159,9 @@ for (const [width, lang] of [
       await f.page.keyboard.press("Enter");
       const menu = f.page.getByRole("menu");
       await menu.getByRole("menuitem", history).waitFor();
-      assert.equal(await menu.getByRole("menuitem").count(), 2);
+      assert.equal(await menu.getByRole("menuitem").count(), 4);
       await f.capture("menu");
-      await f.page.keyboard.press("End");
+      await f.page.keyboard.press("ArrowDown");
       await f.page.keyboard.press("Enter");
     }
 

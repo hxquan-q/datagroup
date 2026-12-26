@@ -17,7 +17,6 @@ defineProps<{
 const emit = defineEmits<{
   edit: [datasource: DatasourceVO];
   delete: [datasource: DatasourceVO];
-  authorize: [datasource: DatasourceVO];
   export: [datasource: DatasourceVO];
 }>();
 
@@ -56,12 +55,10 @@ function sourceSummary(source: DatasourceVO): string {
         </p>
       </div>
       <DatasourceRowActions
-        :id="item.id"
         :name="item.name"
         :destination="to(item)"
         :exporting="Boolean(exporting)"
         @edit="emit('edit', item)"
-        @authorize="emit('authorize', item)"
         @export="emit('export', item)"
         @delete="emit('delete', item)"
       />
@@ -109,12 +106,10 @@ function sourceSummary(source: DatasourceVO): string {
     >
       <template #default="{ row }">
         <DatasourceRowActions
-          :id="row.id"
           :name="row.name"
           :destination="to(row)"
           :exporting="Boolean(exporting)"
           @edit="emit('edit', row)"
-          @authorize="emit('authorize', row)"
           @export="emit('export', row)"
           @delete="emit('delete', row)"
         />

@@ -15,7 +15,6 @@ import type { McpServiceVO } from "~/api/mcp-service";
 import { notifyError } from "~/api/http";
 import { deleteMcpService, listMcpServices } from "~/api/mcp-service";
 import { mcpDirectoryKeys, mcpUsageKeys, workbenchKeys } from "~/api/query-keys";
-import AuthDialog from "~/components/common/AuthDialog.vue";
 import CollectionFeedback from "~/components/common/CollectionFeedback.vue";
 import DataTableShell from "~/components/common/DataTableShell.vue";
 import ListToolbar from "~/components/common/ListToolbar.vue";
@@ -36,17 +35,18 @@ import {
   DropdownMenuTrigger,
 } from "~/components/ui/dropdown-menu";
 import { confirm } from "~/composables/confirm";
+import { useAuthStore } from "~/stores/auth";
 import { maxCatalogPage } from "~/utils/catalog-query";
 
 const { t } = useI18n();
 const route = useRoute();
 const router = useRouter();
 const queryClient = useQueryClient();
+const auth = useAuthStore();
 
 const dialogVisible = ref(false);
-const authDialogVisible = ref(false);
-const authResourceId = ref("");
 const viewMode = useLocalStorage<"table" | "cards">("xiaoai.mcpServices.view", "table");
+const canManage = computed(() => auth.isAdmin);
 
 const filters = computed(() => readMcpDirectoryQuery(route.query));
 const searchKeyword = ref(filters.value.q);
@@ -54,16 +54,19 @@ watch(
   () => filters.value.q,
   (keyword) => (searchKeyword.value = keyword),
 );
-const filtered = computed(() =>
-  Boolean(filters.value.q || filters.value.status || filters.value.manage),
-);
+const filtered = computed(() => Boolean(filters.value.q || filters.value.status));
 
-const statusOptions = computed<{ label: string; value: McpDirectoryQuery["status"] }[]>(() => [
-  { label: t("mcpService.status.all"), value: "" },
-  { label: t("mcpService.status.draft"), value: "DRAFT" },
-  { label: t("mcpService.status.published"), value: "PUBLISHED" },
-  { label: t("mcpService.status.disabled"), value: "DISABLED" },
-]);
+const statusOptions = computed<{ label: string; value: McpDirectoryQuery["status"] }[]>(() => {
+  const options: { label: string; value: McpDirectoryQuery["status"] }[] = [
+    { label: t("mcpService.status.all"), value: "" },
+    { label: t("mcpService.status.draft"), value: "DRAFT" },
+    { label: t("mcpService.status.published"), value: "PUBLISHED" },
+    { label: t("mcpService.status.disabled"), value: "DISABLED" },
+  ];
+  return canManage.value
+    ? options
+    : options.filter((option) => option.value === "" || option.value === "PUBLISHED");
+});
 const statusLabel = computed(
   () => statusOptions.value.find((option) => option.value === filters.value.status)?.label,
 );
@@ -86,8 +89,10 @@ const total = computed(() => data.value?.total ?? 0);
 const stale = computed(() => isError.value && services.value.length > 0);
 const lastPage = computed(() => maxCatalogPage(total.value, filters.value.size));
 const invalidPage = computed(() => Boolean(data.value && filters.value.page > lastPage.value));
-// Only a fresh response from the server's EDIT-scoped listing grants directory actions.
-const manageable = computed(() => filters.value.manage && !isFetching.value && !isError.value);
+// The manage toggle reveals row actions while the current list is fresh; it never filters rows.
+const manageable = computed(
+  () => canManage.value && filters.value.manage && !isFetching.value && !isError.value,
+);
 watch(
   [invalidPage, lastPage, isFetching, isError],
   ([invalid, page, fetching, error]) => {
@@ -144,12 +149,6 @@ function detailPath(id: string) {
 function refresh() {
   void queryClient.invalidateQueries({ queryKey: mcpUsageKeys.all });
   void refetch();
-}
-
-function authorize(service: McpServiceVO) {
-  if (!manageable.value) return;
-  authResourceId.value = service.id;
-  authDialogVisible.value = true;
 }
 
 async function remove(service: McpServiceVO) {
@@ -259,6 +258,7 @@ function handleDialogSuccess(id: string) {
                 </DropdownMenuContent>
               </DropdownMenu>
               <Button
+                v-if="canManage"
                 type="button"
                 variant="outline"
                 class="directory-filter"
@@ -338,7 +338,6 @@ function handleDialogSuccess(id: string) {
           :services="services"
           :to="detailPath"
           :manageable="manageable"
-          @authorize="authorize"
           @delete="remove"
         />
         <McpServiceTable
@@ -346,17 +345,11 @@ function handleDialogSuccess(id: string) {
           :data="services"
           :to="detailPath"
           :manageable="manageable"
-          @authorize="authorize"
           @delete="remove"
         />
       </template>
     </DataTableShell>
 
-    <AuthDialog
-      v-model:visible="authDialogVisible"
-      resource-type="MCP_SERVICE"
-      :resource-id="authResourceId"
-    />
     <McpServiceDialog v-model="dialogVisible" @success="handleDialogSuccess" />
   </ListPageShell>
 </template>

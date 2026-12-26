@@ -1,4 +1,5 @@
 import type { BaseResourceVO, IdResponse, PageResponse } from "~/api/types.ts";
+import type { McpServiceVO } from "~/api/mcp-service";
 import type { TableInfoVO } from "~/api/tableinfo";
 import { get, post, put, del } from "./http";
 
@@ -80,6 +81,17 @@ export function listSubjects(
 
 export function getSubject(id: string, signal?: AbortSignal): Promise<SubjectVO> {
   return get<SubjectVO>(`/v1/subjects/${encodeURIComponent(id)}`, undefined, signal);
+}
+
+export function getPublishedServices(
+  subjectId: string,
+  signal?: AbortSignal,
+): Promise<McpServiceVO[]> {
+  return get<McpServiceVO[]>(
+    `/v1/subjects/${encodeURIComponent(subjectId)}/published-services`,
+    undefined,
+    signal,
+  );
 }
 
 export function createSubject(

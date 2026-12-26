@@ -21,12 +21,9 @@ import DatasourceWorkspaceControls from "~/components/datasource/DatasourceWorks
 import ObjectWorkbenchShell from "~/components/layouts/ObjectWorkbenchShell.vue";
 import { Button } from "~/components/ui/button";
 import { assistantWorkspaceChange } from "~/composables/useAssistantDock";
-import {
-  useDatasourceDetail,
-  useDatasourceEditAccess,
-  useDatasourceTables,
-} from "~/composables/useDatasourceTables";
+import { useDatasourceDetail, useDatasourceTables } from "~/composables/useDatasourceTables";
 import { useSemanticPackageExport } from "~/composables/useSemanticPackageExport";
+import { useAuthStore } from "~/stores/auth";
 import { useQueryField, workspaceListLocation } from "~/composables/useWorkspaceRoute";
 import { useRecordVisit } from "~/composables/useRecentVisits";
 
@@ -34,6 +31,7 @@ const { t } = useI18n();
 const queryClient = useQueryClient();
 const route = useRoute("/datasources/[id]/tables/");
 const router = useRouter();
+const auth = useAuthStore();
 const removing = ref(false);
 let mounted = true;
 onScopeDispose(() => (mounted = false));
@@ -45,7 +43,7 @@ const sourceDetailsUnavailable = computed(() => detailQuery.isError.value && !da
 useRecordVisit("datasource", datasourceId, () => datasource.value?.name);
 const tables = computed(() => tablesQuery.data.value ?? []);
 const noImportedTables = computed(() => tablesQuery.data.value?.length === 0);
-const { editable } = useDatasourceEditAccess(() => datasourceId.value);
+const editable = computed(() => auth.isAdmin);
 const { exporting, exportPackage } = useSemanticPackageExport();
 const importTo = computed(() => ({
   path: "/datasources/import",

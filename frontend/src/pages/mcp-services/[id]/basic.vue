@@ -11,17 +11,14 @@ import { notifyError } from "~/api/http";
 import { updateMcpService, type McpServiceVO } from "~/api/mcp-service";
 import type { InfoListItem } from "~/components/common/InfoList.vue";
 import McpServiceIdentityFields from "~/components/mcp-service/McpServiceIdentityFields.vue";
-import type { ToolDraftAccess } from "~/components/mcp-service/tool-draft-access";
 import { Button } from "~/components/ui/button";
 import { Skeleton } from "~/components/ui/skeleton";
-import { formatDateTime } from "~/composables/datetime";
 import { useLeaveGuard } from "~/composables/useWorkspaceRoute";
 
 defineOptions({ inheritAttrs: false });
 const props = defineProps<{
   serviceId: string;
   service: McpServiceVO | null;
-  draftAccess: ToolDraftAccess;
   serviceRead: "loading" | "loaded" | "failed" | "inaccessible";
 }>();
 const emit = defineEmits<{ refresh: []; retry: [] }>();
@@ -45,7 +42,7 @@ const rules = computed<FormRules>(() => ({
 const differs = (service: McpServiceVO) =>
   form.value.name !== service.name ||
   (form.value.description ?? "").trim() !== (service.description || "");
-const canEdit = computed(() => props.serviceRead === "loaded" && props.draftAccess === "edit");
+const canEdit = computed(() => props.serviceRead === "loaded");
 const isDirty = computed(() => !!props.service && differs(props.service));
 useLeaveGuard(isDirty);
 
@@ -63,24 +60,6 @@ const identity = computed<InfoListItem[]>(() => [
     value: props.service?.id,
     mono: true,
     copyable: true,
-  },
-  ...(canEdit.value
-    ? []
-    : [
-        {
-          key: "updated",
-          label: t("mcpService.overview.updatedAt"),
-          value: props.service?.updated_at ? formatDateTime(props.service.updated_at) : null,
-        },
-      ]),
-]);
-const profile = computed<InfoListItem[]>(() => [
-  { key: "name", label: t("common.name"), value: props.service?.name, wrap: true },
-  {
-    key: "description",
-    label: t("common.description"),
-    value: props.service?.description,
-    wrap: true,
   },
 ]);
 
@@ -157,42 +136,34 @@ async function save() {
           {{ t("mcpService.accessConfig.retryDetails") }}
         </Button>
       </CollectionFeedback>
-      <div v-else>
-        <el-form
-          v-if="canEdit"
-          ref="basic-form"
-          :model="form"
-          :rules="rules"
-          class="basic-form"
-          label-position="top"
-          @submit.prevent="save"
-        >
-          <McpServiceIdentityFields
-            ref="identity-fields"
-            v-model:name="form.name"
-            v-model:description="form.description"
-            :disabled="saving"
-            compact
-          />
-          <FormActionBar :dirty="isDirty" :updated-at="service.updated_at ?? null">
-            <el-button
-              type="primary"
-              native-type="submit"
-              round
-              :loading="saving"
-              :disabled="!isDirty"
-            >
-              {{ t("common.save") }}
-            </el-button>
-          </FormActionBar>
-        </el-form>
-        <template v-else>
-          <p role="status" class="basic-access">
-            {{ t(`mcpService.configuration.${draftAccess === "edit" ? "checking" : draftAccess}`) }}
-          </p>
-          <InfoList :items="profile" />
-        </template>
-      </div>
+      <el-form
+        v-else
+        ref="basic-form"
+        :model="form"
+        :rules="rules"
+        class="basic-form"
+        label-position="top"
+        @submit.prevent="save"
+      >
+        <McpServiceIdentityFields
+          ref="identity-fields"
+          v-model:name="form.name"
+          v-model:description="form.description"
+          :disabled="saving"
+          compact
+        />
+        <FormActionBar :dirty="isDirty" :updated-at="service.updated_at ?? null">
+          <el-button
+            type="primary"
+            native-type="submit"
+            round
+            :loading="saving"
+            :disabled="!isDirty"
+          >
+            {{ t("common.save") }}
+          </el-button>
+        </FormActionBar>
+      </el-form>
     </PageSection>
 
     <template v-if="serviceRead === 'loaded' && service">
@@ -207,11 +178,5 @@ async function save() {
 <style scoped>
 .basic-form {
   max-inline-size: 48rem;
-}
-
-.basic-access {
-  margin: 0 0 12px;
-  color: var(--ink-secondary);
-  font-size: var(--font-size-support);
 }
 </style>

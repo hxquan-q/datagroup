@@ -29,19 +29,34 @@ import {
 } from "~/composables/useServiceRelease";
 import {
   useSubjectCheck,
+  useSubjectPublishedServices,
   useSubjectServices,
   useSubjectValidations,
   type SubjectService,
 } from "~/composables/useSubjectWorkbench";
+import { useAuthStore } from "~/stores/auth";
 
 defineOptions({ inheritAttrs: false });
 const props = defineProps<{ subjectId: string }>();
 const { t } = useI18n();
+const auth = useAuthStore();
+const admin = computed(() => auth.isAdmin);
 const route = useRoute();
 const router = useRouter();
-const services = useSubjectServices(() => props.subjectId);
-const check = useSubjectCheck(() => props.subjectId);
-const cases = useSubjectValidations(() => props.subjectId);
+const services = useSubjectServices(
+  () => props.subjectId,
+  () => admin.value,
+);
+const published = useSubjectPublishedServices(() => props.subjectId, admin);
+const check = useSubjectCheck(
+  () => props.subjectId,
+  () => admin.value,
+);
+const cases = useSubjectValidations(
+  () => props.subjectId,
+  () => admin.value,
+);
+const hasPublishedService = computed(() => Boolean(published.data.value?.length));
 
 const snapshot = computed(() => check.data.value);
 const detectedBlockers = computed(() => snapshot.value?.blockers.length ?? 0);
@@ -155,6 +170,7 @@ const statusOf = (entry: SubjectService): { tone: StatusTone; text: string } => 
   <div ref="root" class="impact-workspace">
     <WorkspaceColumns :columns="['minmax(0, 1fr)', 'minmax(260px, 320px)']" :collapse="900">
       <WorkSurface
+        v-if="admin"
         :id="PREFLIGHT_QUALITY_ANCHOR.slice(1)"
         tabindex="-1"
         :title="t('subjectWorkspace.impact.checkTitle')"
@@ -330,29 +346,43 @@ const statusOf = (entry: SubjectService): { tone: StatusTone; text: string } => 
         :title="t('subjectWorkspace.impact.servicesTitle')"
         :description="t('subjectWorkspace.impact.servicesSubtitle')"
       >
-        <div v-if="services.isPending.value" v-loading="true" class="surface-placeholder" />
-        <div v-else-if="services.isError.value && !services.data.value" class="impact-problem">
+        <div v-if="published.isPending.value" v-loading="true" class="surface-placeholder" />
+        <div v-else-if="published.isError.value && !published.data.value" class="impact-problem">
           <p role="alert">{{ t("common.loadFailed") }}</p>
-          <Button type="button" size="sm" variant="outline" @click="services.refetch()">
+          <Button type="button" size="sm" variant="outline" @click="published.refetch()">
             {{ t("common.refresh") }}
           </Button>
         </div>
-        <ul v-else-if="services.data.value?.length" class="impact-services">
-          <li v-for="entry in services.data.value" :key="entry.service.id">
-            <div class="impact-service-name">
-              <RouterLink :to="servicePath(entry)">{{ entry.service.name }}</RouterLink>
-              <StatusBadge :tone="statusOf(entry).tone">{{ statusOf(entry).text }}</StatusBadge>
-            </div>
-            <RouterLink
-              v-if="entry.editable"
-              :to="`${servicePath(entry)}/version`"
-              class="check-fix"
-            >
-              {{ t("subjectWorkspace.impact.goPublish") }}
-            </RouterLink>
-          </li>
-        </ul>
-        <p v-else class="surface-empty">{{ t("subjectWorkspace.impact.servicesEmpty") }}</p>
+        <div v-else-if="!hasPublishedService" class="impact-no-published">
+          <p class="surface-empty">{{ t("subjectWorkspace.impact.noPublishedServices") }}</p>
+          <p class="surface-note">{{ t("subjectWorkspace.impact.noPublishedServicesHint") }}</p>
+        </div>
+        <template v-else>
+          <div v-if="services.isPending.value" v-loading="true" class="surface-placeholder" />
+          <div v-else-if="services.isError.value && !services.data.value" class="impact-problem">
+            <p role="alert">{{ t("common.loadFailed") }}</p>
+            <Button type="button" size="sm" variant="outline" @click="services.refetch()">
+              {{ t("common.refresh") }}
+            </Button>
+          </div>
+          <ul v-else-if="services.data.value?.length" class="impact-services">
+            <li v-for="entry in services.data.value" :key="entry.service.id">
+              <div class="impact-service-name">
+                <RouterLink v-if="admin" :to="servicePath(entry)">{{
+                  entry.service.name
+                }}</RouterLink>
+                <span v-else class="min-w-0 font-semibold text-[var(--ink-heading)]">{{
+                  entry.service.name
+                }}</span>
+                <StatusBadge :tone="statusOf(entry).tone">{{ statusOf(entry).text }}</StatusBadge>
+              </div>
+              <RouterLink v-if="admin" :to="`${servicePath(entry)}/version`" class="check-fix">
+                {{ t("subjectWorkspace.impact.goPublish") }}
+              </RouterLink>
+            </li>
+          </ul>
+          <p v-else class="surface-empty">{{ t("subjectWorkspace.impact.servicesEmpty") }}</p>
+        </template>
         <p class="surface-note">{{ t("subjectWorkspace.impact.note") }}</p>
       </WorkSurface>
     </WorkspaceColumns>

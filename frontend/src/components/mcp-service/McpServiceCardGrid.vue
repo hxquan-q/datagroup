@@ -20,7 +20,6 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{
-  authorize: [service: McpServiceVO];
   delete: [service: McpServiceVO];
 }>();
 
@@ -63,7 +62,6 @@ function trendPoints(index: number) {
         <McpDirectoryActions
           v-if="manageable"
           :name="service.name"
-          @authorize="emit('authorize', service)"
           @delete="emit('delete', service)"
         />
         <ArrowUpRight v-else :size="16" :stroke-width="1.75" aria-hidden="true" />

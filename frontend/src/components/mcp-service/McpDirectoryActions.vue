@@ -1,17 +1,16 @@
 <script setup lang="ts">
-import { Ellipsis, Shield, Trash2 } from "@lucide/vue";
+import { Ellipsis, Trash2 } from "@lucide/vue";
 import { useI18n } from "vue-i18n";
 import { Button } from "~/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "~/components/ui/dropdown-menu";
 
 defineProps<{ name: string }>();
-const emit = defineEmits<{ authorize: []; delete: [] }>();
+const emit = defineEmits<{ delete: [] }>();
 const { t } = useI18n();
 </script>
 
@@ -29,10 +28,6 @@ const { t } = useI18n();
       </Button>
     </DropdownMenuTrigger>
     <DropdownMenuContent align="end">
-      <DropdownMenuItem @select="emit('authorize')"
-        ><Shield aria-hidden="true" />{{ t("permission.button") }}</DropdownMenuItem
-      >
-      <DropdownMenuSeparator />
       <DropdownMenuItem class="text-destructive" @select="emit('delete')"
         ><Trash2 aria-hidden="true" />{{ t("common.delete") }}</DropdownMenuItem
       >

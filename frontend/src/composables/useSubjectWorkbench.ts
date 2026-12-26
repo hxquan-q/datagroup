@@ -1,14 +1,17 @@
 import { computed, toValue, type MaybeRefOrGetter } from "vue";
 import { useQuery } from "@tanstack/vue-query";
 import { allPages } from "~/api/http";
-import { normalizeError } from "~/api/error";
-import { canManageSubject } from "~/api/permission";
 import { getDataScope, getMcpServiceDiff, listMcpServices } from "~/api/mcp-service";
 import type { McpServiceDiffVO, McpServiceVO } from "~/api/mcp-service";
 import { getMetric, listMetrics } from "~/api/metric";
 import { listConcepts } from "~/api/ontology";
 import { subjectKeys } from "~/api/query-keys";
-import { getSubject, getSubjectTables, getTermsBySubject } from "~/api/subject";
+import {
+  getPublishedServices,
+  getSubject,
+  getSubjectTables,
+  getTermsBySubject,
+} from "~/api/subject";
 import type { PageResponse } from "~/api/types";
 import { checkState, type CheckState } from "~/components/subject/validation-workbench-state";
 import {
@@ -49,8 +52,6 @@ export interface SubjectService {
   service: McpServiceVO;
   diff: McpServiceDiffVO;
   changes: number;
-  /** The current user may publish this service. */
-  editable: boolean;
 }
 
 async function* pages<T>(fetchPage: (page: number) => Promise<PageResponse<T>>) {
@@ -67,7 +68,7 @@ export async function loadSubjectServices(
   subjectId: string,
   signal?: AbortSignal,
 ): Promise<SubjectService[]> {
-  const found: Omit<SubjectService, "editable">[] = [];
+  const found: SubjectService[] = [];
   for await (const services of pages((page) =>
     listMcpServices(page, 20, undefined, undefined, signal),
   )) {
@@ -84,13 +85,34 @@ export async function loadSubjectServices(
     );
     for (const match of matches) if (match) found.push(match);
   }
-  if (!found.length) return [];
-  const editable = new Set(
-    (await allPages((page) => listMcpServices(page, 100, undefined, undefined, signal))).map(
-      (service) => service.id,
-    ),
-  );
-  return found.map((entry) => ({ ...entry, editable: editable.has(entry.service.id) }));
+  return found;
+}
+
+/**
+ * Published services that include the subject. Administrators read the authoritative list;
+ * regular users can only see published services containing a queryable subject.
+ */
+export async function loadSubjectPublishedServices(
+  subjectId: string,
+  admin: boolean,
+  signal?: AbortSignal,
+): Promise<McpServiceVO[]> {
+  if (admin) return getPublishedServices(subjectId, signal);
+  const page = await listMcpServices(1, 100, undefined, undefined, signal);
+  return page.data;
+}
+
+export function useSubjectPublishedServices(
+  subjectId: MaybeRefOrGetter<string>,
+  admin: MaybeRefOrGetter<boolean>,
+  enabled: MaybeRefOrGetter<boolean> = true,
+) {
+  const id = subjectIdOf(subjectId);
+  return useQuery({
+    queryKey: computed(() => subjectKeys.publishedServices(id.value)),
+    enabled: computed(() => toValue(enabled)),
+    queryFn: ({ signal }) => loadSubjectPublishedServices(id.value, toValue(admin), signal),
+  });
 }
 
 export type MetricReleaseState =
@@ -139,36 +161,6 @@ export function useSubjectDetail(subjectId: MaybeRefOrGetter<string>) {
   });
 }
 
-/** Reuse the EDIT-gated probe for controls. The mutation still checks authorization. */
-export function useSubjectEditAccess(
-  subjectId: MaybeRefOrGetter<string>,
-  enabled: MaybeRefOrGetter<boolean> = true,
-) {
-  const id = subjectIdOf(subjectId);
-  const query = useQuery({
-    queryKey: computed(() => subjectKeys.tableAccess(id.value)),
-    enabled: computed(() => toValue(enabled)),
-    queryFn: async ({ signal, queryKey: [, subject] }) => {
-      try {
-        return (await canManageSubject(subject, signal)) ? "editor" : "unknown";
-      } catch (error) {
-        if (normalizeError(error).status === 403) return "viewer";
-        throw error;
-      }
-    },
-    meta: { inlineError: true },
-    staleTime: 0,
-  });
-  const editable = computed(
-    () =>
-      toValue(enabled) &&
-      query.data.value === "editor" &&
-      !query.isFetching.value &&
-      !query.isError.value,
-  );
-  return { query, editable };
-}
-
 /** Reads each asset total from a one-item page of its list. */
 export async function loadSubjectCounts(subjectId: string, signal?: AbortSignal) {
   const [tables, metrics, terms, concepts] = await Promise.all([
@@ -210,10 +202,14 @@ export function useSubjectValidations(
 }
 
 /** The gate reads the saved drafts, so each mount re-checks instead of reusing an earlier result. */
-export function useSubjectCheck(subjectId: MaybeRefOrGetter<string>) {
+export function useSubjectCheck(
+  subjectId: MaybeRefOrGetter<string>,
+  enabled: MaybeRefOrGetter<boolean> = true,
+) {
   const id = subjectIdOf(subjectId);
   return useQuery({
     queryKey: computed(() => subjectKeys.check(id.value)),
+    enabled: computed(() => toValue(enabled)),
     queryFn: ({ signal }) => getSubjectPublishCheck(id.value, signal),
     staleTime: 0,
   });

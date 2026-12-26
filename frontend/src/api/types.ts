@@ -49,17 +49,20 @@ export interface User {
 
 export interface AclEntry {
   id: string;
-  principal_type: string;
+  principal_type: "USER" | "GROUP";
   principal_id: string;
   principal_name?: string;
+  login_name?: string;
+  member_count?: number;
   permission: "VIEW" | "EDIT";
-  created_by: string;
+  created_by?: string;
+  created_by_name?: string;
+  created_at?: string;
 }
 
 export interface GrantRequest {
   principal_type: "USER" | "GROUP";
   principal_id: string;
-  permission: "VIEW" | "EDIT";
 }
 
 export interface UserBrief {

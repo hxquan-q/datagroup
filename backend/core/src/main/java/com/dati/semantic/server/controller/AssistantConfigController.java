@@ -4,8 +4,6 @@ import com.dati.base.EncryptionUtils;
 import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
 import com.dati.base.pojo.IdResponse;
-import com.dati.base.RequestContext;
-import com.dati.permission.domain.service.PermissionService;
 import com.dati.semantic.domain.model.AssistantMode;
 import com.dati.semantic.domain.model.AssistantReasoningEffort;
 import com.dati.semantic.domain.service.AssistantConfigService;
@@ -32,7 +30,6 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 
 /**
@@ -93,16 +90,13 @@ public class AssistantConfigController {
     private final AssistantModelDAO modelDAO;
     private final AssistantSettingsDAO settingsDAO;
     private final AssistantConfigService configService;
-    private final PermissionService permissionService;
 
     public AssistantConfigController(AssistantProviderDAO providerDAO, AssistantModelDAO modelDAO,
-                                     AssistantSettingsDAO settingsDAO, AssistantConfigService configService,
-                                     PermissionService permissionService) {
+                                     AssistantSettingsDAO settingsDAO, AssistantConfigService configService) {
         this.providerDAO = providerDAO;
         this.modelDAO = modelDAO;
         this.settingsDAO = settingsDAO;
         this.configService = configService;
-        this.permissionService = permissionService;
     }
 
     private static String normalizeUrl(String url) {
@@ -120,12 +114,6 @@ public class AssistantConfigController {
         return new ProviderVO(po.getId(), po.getName(), po.getBaseUrl(),
             AssistantConfigService.maskKey(EncryptionUtils.decrypt(po.getApiKey())),
             Boolean.TRUE.equals(po.getEnabled()), po.getDescription());
-    }
-
-    /** Reports whether the current user may manage the assistant. */
-    @GetMapping("/access")
-    public Map<String, Boolean> access() {
-        return Map.of("admin", permissionService.isAdmin(RequestContext.getUser()));
     }
 
     @GetMapping("/providers")

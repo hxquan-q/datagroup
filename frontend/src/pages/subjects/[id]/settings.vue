@@ -115,8 +115,6 @@ async function save() {
     saving.value = false;
   }
 }
-
-const authVisible = ref(false);
 </script>
 
 <template>
@@ -168,17 +166,7 @@ const authVisible = ref(false);
         </FormActionBar>
       </form>
     </PageSection>
-
-    <PageSection :title="t('permission.title')">
-      <template #actions>
-        <Button type="button" variant="outline" @click="authVisible = true">
-          {{ t("permission.button") }}
-        </Button>
-      </template>
-    </PageSection>
   </WorkSurface>
-
-  <AuthDialog v-model:visible="authVisible" resource-type="SUBJECT" :resource-id="subjectId" />
 </template>
 
 <style scoped>

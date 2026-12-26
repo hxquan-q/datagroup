@@ -122,18 +122,11 @@ async function fixture(t, { width, height, locale = "en", status = service.statu
       return route.abort();
     }
     const json = (data) => route.fulfill({ json: data });
-    if (method === "HEAD" && url.pathname.startsWith("/v1/acls/")) {
-      return route.fulfill({ status: 403, contentType: "application/json" });
-    }
     switch (url.pathname) {
       case "/v1/auth/me":
         return json({ id: "tester", name: "Tester", role: "ADMIN" });
       case "/v1/system/config":
         return json({});
-      case "/v1/assistant/access":
-      case "/v1/assistant/admin/access":
-      case "/v1/system/network-access/access":
-        return json({ admin: true });
       case "/v1/assistant/sessions":
         return json(conversations);
       case "/v1/assistant/capabilities":
@@ -155,6 +148,8 @@ async function fixture(t, { width, height, locale = "en", status = service.statu
         return json(snapshots);
       case "/v1/subjects/quality":
         return json(subject);
+      case "/v1/subjects/quality/published-services":
+        return json([service]);
       case "/v1/subjects/quality/terms":
         return json(paged(Number(url.searchParams.get("size")) === 1 ? terms.slice(0, 1) : terms));
       case "/v1/subjects/quality/validation-cases":
@@ -1442,18 +1437,18 @@ for (const size of [
   });
 }
 
-test("network configuration and services are never requested after admin access is denied", async (t) => {
+test("non-administrators are redirected away from network configuration before it is requested", async (t) => {
   const { page, open, check } = await fixture(t, { width: 1366, height: 768 });
   const reads = [];
-  await page.route("**/v1/system/network-access/access", (route) =>
-    route.fulfill({ json: { admin: false } }),
+  await page.route("**/v1/auth/me", (route) =>
+    route.fulfill({ json: { id: "viewer", name: "Viewer", role: "USER" } }),
   );
-  await page.route(/\/v1\/(system\/network-access$|mcp-services\?)/, (route) => {
+  await page.route("**/v1/system/network-access**", (route) => {
     reads.push(route.request().url());
     return route.abort();
   });
   await open("/settings/network-access");
-  await page.getByText(en.common.noPermission, { exact: true }).waitFor();
+  await page.waitForURL(new URL("/", origin).href);
   assert.equal(await page.getByLabel(en.networkAccess.baseUrl, { exact: true }).count(), 0);
   assert.deepEqual(reads, []);
   check();

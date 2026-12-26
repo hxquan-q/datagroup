@@ -5,8 +5,6 @@ import { ElMessage } from "element-plus";
 import { useI18n } from "vue-i18n";
 import { useQuery, useQueryClient } from "@tanstack/vue-query";
 import { useElementSize, useMediaQuery } from "@vueuse/core";
-import { canManageSubject } from "~/api/permission";
-import { normalizeError } from "~/api/error";
 import { getSubjectTables, removeTableFromSubject, type TableInfoVO } from "~/api/subject";
 import { subjectKeys } from "~/api/query-keys";
 import { notifyError } from "~/api/http";
@@ -19,17 +17,22 @@ import { Button } from "~/components/ui/button";
 import { confirm } from "~/composables/confirm";
 import { maxCatalogPage } from "~/utils/catalog-query";
 import { useSectionCatalog } from "~/composables/useSectionCatalog";
+import { useAuthStore } from "~/stores/auth";
 import SubjectTablePicker from "./SubjectTablePicker.vue";
+import SubjectTableColumnsSheet from "./SubjectTableColumnsSheet.vue";
 import { invalidateSubjectLinks } from "./subject-table-cache";
 
 const props = defineProps<{ subjectId: string; datasourceId: string }>();
 const { t } = useI18n();
+const auth = useAuthStore();
+const editable = computed(() => auth.isAdmin);
 const client = useQueryClient();
 const mobile = useMediaQuery("(width < 768px)");
 const container = ref<HTMLElement>();
 const { width } = useElementSize(container);
 const picker = ref(false);
 const removing = ref(false);
+const columnsTable = ref<TableInfoVO>();
 const { filters, keyword, navigate } = useSectionCatalog("table");
 
 const tables = useQuery({
@@ -38,20 +41,6 @@ const tables = useQuery({
     getSubjectTables(id, page, size, q || undefined, signal),
   meta: { inlineError: true },
 });
-const access = useQuery({
-  queryKey: computed(() => subjectKeys.tableAccess(props.subjectId)),
-  queryFn: async ({ signal, queryKey: [, id] }) => {
-    try {
-      return (await canManageSubject(id, signal)) ? "editor" : "unknown";
-    } catch (error) {
-      if (normalizeError(error).status === 403) return "viewer";
-      throw error;
-    }
-  },
-  meta: { inlineError: true },
-  staleTime: 0,
-});
-
 const data = computed(() => tables.data.value?.data ?? []);
 const total = computed(() => tables.data.value?.total ?? 0);
 const stale = computed(() => tables.isError.value && data.value.length > 0);
@@ -59,17 +48,6 @@ const lastPage = computed(() => maxCatalogPage(total.value, filters.value.size))
 const invalidPage = computed(() =>
   Boolean(tables.data.value && filters.value.page > lastPage.value),
 );
-const editable = computed(
-  () => access.data.value === "editor" && !access.isFetching.value && !access.isError.value,
-);
-const accessLabel = computed(() => {
-  if (access.isPending.value || access.isFetching.value)
-    return "subject.linkedTables.checkingAccess";
-  if (access.isError.value || access.data.value === "unknown")
-    return "subject.linkedTables.accessUnknown";
-  return access.data.value === "viewer" ? "subject.linkedTables.readOnly" : "";
-});
-
 watch(
   [invalidPage, lastPage, tables.isFetching, tables.isError],
   ([invalid, page, fetching, error]) => {
@@ -105,7 +83,10 @@ function changeSize(size: number) {
 
 function refresh() {
   if (!tables.isFetching.value) void tables.refetch();
-  if (!access.isFetching.value) void access.refetch();
+}
+
+function openColumns(table: TableInfoVO) {
+  columnsTable.value = table;
 }
 
 async function remove(table: TableInfoVO) {
@@ -162,23 +143,22 @@ async function remove(table: TableInfoVO) {
         <ListToolbar
           v-model="keyword"
           catalog
-          :class="{ 'linked-toolbar--editor': !accessLabel }"
+          class="linked-toolbar--editor"
           :placeholder="t('subject.linkedTables.search')"
           @search="submitSearch"
           @clear="clear"
         >
           <template #actions>
-            <span v-if="accessLabel" role="status" class="linked-access">{{ t(accessLabel) }}</span>
             <Button
               type="button"
               size="icon"
               variant="outline"
               :aria-label="t('common.refresh')"
-              :disabled="tables.isFetching.value && access.isFetching.value"
+              :disabled="tables.isFetching.value"
               @click="refresh"
             >
               <LoaderCircle
-                v-if="tables.isFetching.value || access.isFetching.value"
+                v-if="tables.isFetching.value"
                 :size="16"
                 class="animate-spin"
                 aria-hidden="true"
@@ -234,7 +214,12 @@ async function remove(table: TableInfoVO) {
         <ul v-if="mobile" :aria-label="t('subject.linkedTables.title')" class="min-w-0">
           <li v-for="row in data" :key="row.id" class="linked-row">
             <div class="min-w-0">
-              <ListIdentityCell :label="row.name" :identifier="row.id" copyable-label />
+              <ListIdentityCell
+                :label="row.name"
+                :identifier="row.id"
+                copyable-label
+                :on-open="() => openColumns(row)"
+              />
               <p v-if="row.schema || row.description" class="linked-row-meta">
                 <span v-if="row.schema" class="font-mono">{{ row.schema }}</span>
                 <span v-if="row.description" :title="row.description">{{ row.description }}</span>
@@ -265,7 +250,12 @@ async function remove(table: TableInfoVO) {
           <!-- @vue-generic {TableInfoVO} -->
           <el-table-column :label="t('common.tableName')" min-width="200">
             <template #default="{ row }">
-              <ListIdentityCell :label="row.name" :identifier="row.id" copyable-label />
+              <ListIdentityCell
+                :label="row.name"
+                :identifier="row.id"
+                copyable-label
+                :on-open="() => openColumns(row)"
+              />
             </template>
           </el-table-column>
           <el-table-column :label="t('common.schema')" width="120">
@@ -300,6 +290,14 @@ async function remove(table: TableInfoVO) {
         </el-table>
       </template>
     </DataTableShell>
+    <SubjectTableColumnsSheet
+      :open="Boolean(columnsTable)"
+      :datasource-id="datasourceId"
+      :table-id="columnsTable?.id ?? ''"
+      :table-name="columnsTable?.name ?? ''"
+      :table-description="columnsTable?.description"
+      @update:open="columnsTable = $event ? columnsTable : undefined"
+    />
     <SubjectTablePicker
       v-model="picker"
       :subject-id="subjectId"
@@ -310,10 +308,6 @@ async function remove(table: TableInfoVO) {
 </template>
 
 <style scoped>
-.linked-access {
-  color: var(--ink-secondary);
-  font-size: var(--font-size-support);
-}
 .linked-row {
   display: grid;
   min-width: 0;

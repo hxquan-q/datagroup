@@ -6,18 +6,12 @@ meta:
 <script setup lang="ts">
 import type { McpServiceVO } from "~/api/mcp-service";
 import ToolsTab from "~/components/mcp-service/ToolsTab.vue";
-import type { ToolDraftAccess } from "~/components/mcp-service/tool-draft-access";
 
 defineOptions({ inheritAttrs: false });
-defineProps<{ serviceId: string; service: McpServiceVO | null; draftAccess: ToolDraftAccess }>();
+defineProps<{ serviceId: string; service: McpServiceVO | null }>();
 defineEmits<{ refresh: [] }>();
 </script>
 
 <template>
-  <ToolsTab
-    :service-id="serviceId"
-    :service="service"
-    :draft-access="draftAccess"
-    @refresh="$emit('refresh')"
-  />
+  <ToolsTab :service-id="serviceId" :service="service" @refresh="$emit('refresh')" />
 </template>

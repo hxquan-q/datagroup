@@ -133,8 +133,7 @@ async function fixture(
       const p = Number(url.searchParams.get("page")) || 1;
       const size = Number(url.searchParams.get("size")) || 10;
       const status = url.searchParams.get("status") ?? "";
-      const manage = url.searchParams.get("editable") === "true";
-      calls.push({ q, p, size, status, manage });
+      calls.push({ q, p, size, status });
       await new Promise((resolve) => setTimeout(resolve, q ? 550 : 110));
       if (failNext) {
         failNext = false;
@@ -146,7 +145,6 @@ async function fixture(
             (row) =>
               !removed.has(row.id) &&
               (!status || row.status === status) &&
-              (!manage || row.editable) &&
               [row.name, row.code, row.id].some((field) =>
                 field.toLowerCase().includes(q.toLowerCase()),
               ),
@@ -264,8 +262,8 @@ for (const config of [{ vw: 1440 }, { vw: 1024, h: 768 }, { vw: 390, h: 844, mob
       assert.ok((await action.boundingBox()).height >= 44);
       await action.focus();
       await page.keyboard.press("Enter");
-      await page.getByRole("menuitem", { name: labels.permission.button, exact: true }).waitFor();
       await page.getByRole("menuitem", { name: labels.common.delete, exact: true }).waitFor();
+      assert.equal(await page.getByRole("menuitem", { name: labels.permission.button }).count(), 0);
       await page.keyboard.press("Escape");
       await page.waitForFunction(
         (el) => el === document.activeElement,
@@ -318,7 +316,6 @@ if (!baseline) {
       p: 1,
       size: 10,
       status: "PUBLISHED",
-      manage: false,
     });
     await primaryLink().press("Enter");
     await page.getByRole("region", { name: labels.mcpService.runtime.title }).waitFor();
@@ -336,7 +333,7 @@ if (!baseline) {
     assert.equal(new URL(page.url()).search, "");
   });
 
-  test("edit scope is authoritative; ACL, cancel and confirmed delete target the selected service", async (t) => {
+  test("manage toggle reveals delete only and keeps the whole list; confirmed delete targets the selected service", async (t) => {
     const { page, go, labels, calls, writes, acls, primaryLink, menu, failNext } = await fixture(t);
     await go();
     await primaryLink().waitFor();
@@ -344,8 +341,8 @@ if (!baseline) {
     await manage.click();
     await page.waitForURL(/manage=1/);
     await primaryLink().waitFor();
-    assert.equal(await page.getByRole("link", { name: readOnly.name }).count(), 0);
-    assert.equal(calls.at(-1).manage, true);
+    assert.equal(await page.getByRole("link", { name: readOnly.name }).count(), 1);
+    assert.equal(calls.at(-1).q, "");
     await primaryLink().click();
     await page.getByRole("region", { name: labels.mcpService.runtime.title }).waitFor();
     await page
@@ -355,15 +352,10 @@ if (!baseline) {
     await page.waitForURL(/\/mcp-services\?manage=1/);
     assert.equal(await manage.getAttribute("aria-pressed"), "true");
     await menu(primary).click();
-    await page.getByRole("menuitem", { name: labels.permission.button }).click();
-    await page.getByRole("dialog", { name: labels.permission.title }).waitFor();
-    await page.getByText(labels.permission.empty).waitFor();
-    assert.deepEqual(acls, [
-      ["HEAD", "/v1/acls/MCP_SERVICE/production-qa"],
-      ["GET", "/v1/acls/MCP_SERVICE/production-qa"],
-    ]);
+    await page.getByRole("menuitem", { name: labels.common.delete, exact: true }).waitFor();
+    assert.equal(await page.getByRole("menuitem", { name: labels.permission.button }).count(), 0);
     await page.keyboard.press("Escape");
-    await page.getByRole("dialog", { name: labels.permission.title }).waitFor({ state: "hidden" });
+    assert.deepEqual(acls, []);
     failNext();
     await page.getByRole("button", { name: labels.common.refresh, exact: true }).click();
     await page.getByText(labels.mcpService.directory.stale, { exact: true }).waitFor();
@@ -485,14 +477,14 @@ if (!baseline) {
       await nameLink(longSouth).waitFor();
       const selected = menu(longSouth);
       await selected.press("Enter");
-      await page.getByRole("menuitem", { name: labels.permission.button, exact: true }).waitFor();
+      await page.getByRole("menuitem", { name: labels.common.delete, exact: true }).waitFor();
       await page.keyboard.press("Escape");
       if (!process.env.MCP_DIRECTORY_SHORT_BEFORE) {
         await selected.press("Enter");
         const items = page.getByRole("menuitem");
         assert.deepEqual(
           await items.allTextContents().then((text) => text.map((label) => label.trim())),
-          [labels.permission.button, labels.common.delete],
+          [labels.common.delete],
         );
         await page.keyboard.press("Escape");
       }

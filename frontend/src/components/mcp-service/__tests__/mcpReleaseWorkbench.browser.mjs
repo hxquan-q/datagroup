@@ -83,7 +83,6 @@ async function fixture(
   t,
   {
     mobile = false,
-    viewer = false,
     sourceFailed = false,
     blocked = true,
     denied = false,
@@ -208,9 +207,6 @@ async function fixture(
     }
     if (url.pathname === "/v1/mcp-services/multi/tools") return send({ prebuilt: [], custom: [] });
     if (url.pathname === "/v1/mcp-services/multi/prompts") return send([]);
-    if (url.pathname.startsWith("/v1/acls/") && method === "HEAD") {
-      return route.fulfill({ status: viewer ? 403 : 200, contentType: "application/json" });
-    }
     if (url.pathname === "/v1/subjects/assembly/publish-check")
       return send({
         blockers: blocked ? [issue("VALIDATION_FAILED", typed ? "assembly-case" : null)] : [],
@@ -431,15 +427,18 @@ if (!beforeChanges) {
     assert.deepEqual(f.writes, []);
   });
 
-  test("viewers may inspect results but are not offered publish controls even with a complete clean report", async (t) => {
-    const f = await fixture(t, { viewer: true, blocked: false });
+  test("a complete clean report offers publish controls to administrators", async (t) => {
+    const f = await fixture(t, { blocked: false });
     await f.open();
-    await f.page.getByText(f.locale.mcpService.release.workbench.noEdit, { exact: true }).waitFor();
     await f.page.getByRole("button", { name: new RegExp(returns.name) }).waitFor();
     assert.equal(
       await f.page
         .getByRole("button", { name: f.locale.mcpService.release.publishNew, exact: true })
         .count(),
+      1,
+    );
+    assert.equal(
+      await f.page.getByText(f.locale.mcpService.release.workbench.noEdit, { exact: true }).count(),
       0,
     );
     assert.deepEqual(f.writes, []);
@@ -449,7 +448,7 @@ if (!beforeChanges) {
 if (!beforeChanges) {
   for (const mobile of [false, true]) {
     test(`exact service evidence is scoped to the confirmed case and returns to the same service at ${mobile ? 390 : 1440}px`, async (t) => {
-      const f = await fixture(t, { mobile, typed: true, viewer: true });
+      const f = await fixture(t, { mobile, typed: true });
       const { page, locale } = f;
       const copy = locale.mcpService.release.workbench;
       const evidence = page.getByRole("link", {
@@ -483,7 +482,7 @@ if (!beforeChanges) {
         await drawer
           .getByRole("link", { name: locale.validation.recheck.editMetric, exact: true })
           .count(),
-        0,
+        1,
       );
       await drawer.getByRole("link", { name: copy.backToService, exact: true }).press("Enter");
       await returnsGroup.waitFor();
@@ -609,20 +608,20 @@ if (!beforeChanges) {
     assert.deepEqual(f.writes, []);
   });
 
-  test("viewer can read stable versions and refresh but cannot publish, roll back or change live status", async (t) => {
-    const f = await fixture(t, { viewer: true, typed: true });
+  test("administrators can read stable versions, refresh and keep publish and rollback controls", async (t) => {
+    const f = await fixture(t, { typed: true });
     const { page, locale } = f;
     const copy = locale.mcpService.release.workbench;
     await f.open();
-    await page.getByText(copy.noEdit, { exact: true }).waitFor();
+    await page.getByText(copy.noEdit, { exact: true }).waitFor({ state: "hidden" });
     await page.getByText("Prior release", { exact: true }).waitFor();
-    for (const name of [
-      locale.common.rollback,
-      locale.mcpService.disable,
-      locale.mcpService.release.publishNew,
-    ]) {
-      assert.equal(await page.getByRole("button", { name, exact: true }).count(), 0);
-    }
+    await page.getByRole("button", { name: /s6/ }).waitFor();
+    assert.equal(
+      await page
+        .getByRole("button", { name: locale.mcpService.release.publishNew, exact: true })
+        .count(),
+      1,
+    );
     const recent = f.reads.length;
     await page.getByRole("button", { name: copy.refresh, exact: true }).press("Enter");
     await page
@@ -787,7 +786,6 @@ for (const mobile of [false, true]) {
   test(`large-scope coverage keeps exact evidence and keyboard return at ${mobile ? 390 : 1440}px`, async (t) => {
     const f = await fixture(t, {
       mobile,
-      viewer: true,
       typed: true,
       extraSubjects: 12,
       scopeDelay: 90,
@@ -836,7 +834,6 @@ for (const mobile of [false, true]) {
     const f = await fixture(t, {
       mobile,
       typed: true,
-      viewer: true,
       denied: true,
       extraSubjects: 12,
       scopeDelay: 230,

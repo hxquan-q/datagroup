@@ -16,7 +16,6 @@ import { datasourceKeys, workbenchKeys } from "~/api/query-keys";
 import { CircleAlert, FileUp, LoaderCircle, Plus, RefreshCw } from "@lucide/vue";
 import CollectionFeedback from "~/components/common/CollectionFeedback.vue";
 import { Button } from "~/components/ui/button";
-import AuthDialog from "~/components/common/AuthDialog.vue";
 import ListToolbar from "~/components/common/ListToolbar.vue";
 import ViewModeToggle from "~/components/common/ViewModeToggle.vue";
 import DatasourceCardGrid from "~/components/datasource/DatasourceCardGrid.vue";
@@ -52,8 +51,6 @@ function openQuery(next: SourceCatalogQuery, replace = false) {
   return replace ? router.replace(location) : router.push(location);
 }
 
-const authDialogVisible = ref(false);
-const authResourceId = ref("");
 const { exporting, exportPackage } = useSemanticPackageExport();
 
 const datasourceQueryKey = computed(() =>
@@ -90,11 +87,6 @@ watch(
 const invalidateDatasourceLists = () =>
   queryClient.invalidateQueries({ queryKey: datasourceKeys.lists() });
 const invalidateWorkbench = () => queryClient.invalidateQueries({ queryKey: workbenchKeys.all });
-
-const handleAuthorize = (datasource: DatasourceVO) => {
-  authResourceId.value = datasource.id;
-  authDialogVisible.value = true;
-};
 
 const handleSearch = () => {
   const q = searchKeyword.value.trim();
@@ -296,19 +288,12 @@ const handleDelete = async (datasource: DatasourceVO) => {
           :exporting="exporting"
           @edit="handleEdit"
           @delete="handleDelete"
-          @authorize="handleAuthorize"
           @export="exportPackage"
         />
       </template>
     </DataTableShell>
 
     <DatasourceDialog v-model="dialogVisible" :datasource="currentDatasource" />
-
-    <AuthDialog
-      v-model:visible="authDialogVisible"
-      resource-type="DATA_SOURCE"
-      :resource-id="authResourceId"
-    />
   </ListPageShell>
 </template>
 

@@ -82,8 +82,8 @@ async function fixture(t, { width, locale = "en", responses = [200] }) {
       reads.push(`detail:${code}`);
       return route.fulfill({ status: code, json: code === 200 ? subject : {} });
     }
-    if (url.pathname === "/v1/acls/SUBJECT/quality") {
-      reads.push("edit");
+    if (url.pathname.startsWith("/v1/acls/")) {
+      reads.push("acl-probe");
       return route.fulfill({ status: 403, contentType: "application/json" });
     }
     if (url.pathname.startsWith("/v1/subjects/quality/")) {
@@ -167,7 +167,11 @@ for (const [width, locale, code] of [
       await f.page.getByText(subject.description, { exact: true }).waitFor();
       await capture(f.page, `${width}-recovered`);
       assert.equal(f.reads.filter((entry) => entry === "detail:start").length, 2);
-      assert.ok(f.reads.indexOf("detail:200") < f.reads.indexOf("edit"), JSON.stringify(f.reads));
+      assert.equal(f.reads.includes("acl-probe"), false, JSON.stringify(f.reads));
+      assert.ok(
+        f.reads.indexOf("detail:200") < f.reads.indexOf("services"),
+        JSON.stringify(f.reads),
+      );
       await f.page.waitForFunction(
         (name) =>
           document.activeElement?.tagName === "H1" &&

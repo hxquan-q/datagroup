@@ -10,7 +10,6 @@ import zh from "../../../locales/zh.ts";
 const origin = new URL(process.env.RELATION_EDITOR_ORIGIN || "http://127.0.0.1:5173");
 assert.ok(["127.0.0.1", "localhost", "[::1]"].includes(origin.hostname));
 const baseline = Boolean(process.env.RELATION_EDITOR_BEFORE);
-const graphBaseline = process.env.RELATION_GRAPH_BEFORE === "1";
 const shots = process.env.RELATION_EDITOR_SHOTS;
 const topic = {
   id: "quality",
@@ -77,8 +76,6 @@ async function fixture(
   {
     width = 1440,
     mobile = false,
-    viewer = false,
-    waitForAccess,
     waitForRecommendations,
     failList = false,
     failColumns = false,
@@ -102,7 +99,7 @@ async function fixture(
   const calls = [];
   const writes = [];
   const recommendationReads = [];
-  let canEdit = !viewer;
+  const aclProbes = [];
   const rows = [{ ...existing }, ...extraRelations];
   const subjectTables = [...tables, ...extraTables];
   page.on("pageerror", (error) => errors.push(error.message));
@@ -123,19 +120,18 @@ async function fixture(
     const json = (data) => route.fulfill({ json: data });
     if (pathname === "/v1/auth/me") return json({ id: "test", name: "Tester", role: "ADMIN" });
     if (pathname === "/v1/subjects/quality") return json(topic);
-    if (pathname === "/v1/acls/SUBJECT/quality" && method === "HEAD") {
-      if (waitForAccess) await waitForAccess;
-      return route.fulfill({ status: canEdit ? 200 : 403, contentType: "application/json" });
+    if (pathname.startsWith("/v1/acls/")) {
+      aclProbes.push([method, pathname]);
+      return route.fulfill({ status: 404, json: {} });
     }
     if (pathname === "/v1/subjects/quality/relations/recommendations") {
-      const authorized = canEdit;
-      recommendationReads.push({ authorized });
+      recommendationReads.push({ authorized: true });
       if (waitForRecommendations) await waitForRecommendations;
       if (failRecommendations) {
         failRecommendations = false;
         return route.fulfill({ status: 503, json: {} });
       }
-      return authorized ? json(recommendations) : route.fulfill({ status: 403, json: {} });
+      return json(recommendations);
     }
     if (pathname === "/v1/subjects/quality/relations" && method === "GET") {
       const size = Number(url.searchParams.get("size")) || 20;
@@ -161,7 +157,6 @@ async function fixture(
     if (pathname === "/v1/subjects/quality/relations" && method === "POST") {
       const body = request.postDataJSON();
       writes.push(["POST", body]);
-      if (viewer) return route.fulfill({ status: 403, json: {} });
       if (failSave) {
         failSave = false;
         return route.fulfill({
@@ -188,9 +183,7 @@ async function fixture(
     calls,
     writes,
     recommendationReads,
-    revokeEdit: () => {
-      canEdit = false;
-    },
+    aclProbes,
     open: () =>
       page.goto(new URL("/subjects/quality/relations?relation_view=table&q=kept", origin).href),
     dialog: (edit = false) =>
@@ -367,22 +360,22 @@ if (!baseline) {
     assert.equal(f.writes.length, 1);
   });
 
-  test("relation list can retry and a viewer can browse without edit controls", async (t) => {
-    const f = await fixture(t, { viewer: true, failList: true });
+  test("relation list can retry and administrators keep create and edit controls", async (t) => {
+    const f = await fixture(t, { failList: true });
     const { page, locale } = f;
     await f.open();
     await page.getByRole("heading", { name: locale.relation.editor.listFailed }).waitFor();
     await page.getByRole("button", { name: locale.relation.editor.retry, exact: true }).click();
     await page.getByText("customer_id", { exact: true }).first().waitFor();
-    await page.getByText(locale.subject.linkedTables.readOnly, { exact: true }).waitFor();
-    assert.equal(await f.create().count(), 0);
+    assert.equal(await f.create().count(), 1);
     assert.equal(
       await page.getByRole("button", { name: locale.common.edit, exact: true }).count(),
-      0,
+      1,
     );
     await page.getByRole("tab", { name: locale.relation.graphView, exact: true }).click();
     await page.getByText(locale.relation.inspector, { exact: true }).waitFor();
     assert.equal(new URL(page.url()).searchParams.get("q"), "kept");
+    assert.deepEqual(f.aclProbes, []);
   });
 }
 
@@ -450,24 +443,22 @@ test("graph legend hides one edge kind and a column search keeps only edges on t
 });
 
 for (const mobile of [false, true]) {
-  test(`readonly relation graph uses current search and node focus on ${mobile ? 390 : 1440}px`, async (t) => {
-    const { page, locale, calls, writes, errors, recommendationReads } = await fixture(t, {
-      width: mobile ? 390 : 1440,
-      mobile,
-      viewer: true,
-    });
+  test(`relation graph uses current search and node focus on ${mobile ? 390 : 1440}px`, async (t) => {
+    const { page, locale, calls, writes, errors, recommendationReads, aclProbes } = await fixture(
+      t,
+      {
+        width: mobile ? 390 : 1440,
+        mobile,
+      },
+    );
     const width = mobile ? 390 : 1440;
-    const forbiddenRead = graphBaseline
-      ? page.waitForResponse((response) => response.url().includes("/relations/recommendations"))
-      : undefined;
     await page.goto(new URL("/subjects/quality/relations?relation_view=graph", origin).href);
-    await page.getByText(locale.subject.linkedTables.readOnly, { exact: true }).waitFor();
-    if (forbiddenRead) assert.equal((await forbiddenRead).status(), 403);
     const recommend = page.getByRole("button", {
       name: locale.relation.recommendButton,
       exact: true,
     });
-    assert.equal(await recommend.count(), graphBaseline ? 1 : 0);
+    await recommend.waitFor();
+    assert.equal(await recommend.count(), 1);
     const canvas = page.locator(".relation-canvas");
     const allNodes = canvas.locator(".vue-flow__node-table");
     const order = canvas.locator('.vue-flow__node-table[data-id="orders"]');
@@ -505,77 +496,54 @@ for (const mobile of [false, true]) {
       true,
     );
     assert.ok(calls.every((id) => id === "orders" || id === "customers"));
-    assert.deepEqual(recommendationReads, graphBaseline ? [{ authorized: false }] : []);
+    assert.deepEqual(recommendationReads, [{ authorized: true }]);
+    assert.deepEqual(aclProbes, []);
     assert.deepEqual(writes, []);
     assert.deepEqual(errors, []);
-    if (shots) await capture(page, "relation-graph-readonly-" + width);
+    if (shots) await capture(page, "relation-graph-" + width);
   });
 }
 
-if (!graphBaseline) {
-  test("editor graph recommendations start only after EDIT is confirmed and cancel on revocation", async (t) => {
-    const access = Promise.withResolvers();
-    const items = Promise.withResolvers();
-    t.after(() => {
-      access.resolve();
-      items.resolve();
-    });
-    const { page, locale, recommendationReads, revokeEdit, writes, errors } = await fixture(t, {
-      waitForAccess: access.promise,
-      waitForRecommendations: items.promise,
-    });
-    await page.goto(new URL("/subjects/quality/relations?relation_view=graph", origin).href);
-    const graph = page.locator(".relation-canvas");
-    await graph.locator(".vue-flow__edge").first().waitFor();
-    assert.deepEqual(recommendationReads, []);
-    const recommend = page.getByRole("button", {
-      name: locale.relation.recommendButton,
-      exact: true,
-    });
-    assert.equal(await recommend.count(), 0);
-
-    const started = page.waitForRequest((request) =>
-      request.url().includes("/relations/recommendations"),
-    );
-    access.resolve();
-    await started;
-    await recommend.waitFor();
-
-    const aborted = page.waitForEvent("requestfailed", {
-      predicate: (request) => request.url().includes("/relations/recommendations"),
-    });
-    revokeEdit();
-    await page.getByRole("button", { name: locale.common.refresh, exact: true }).click();
-    await page.getByText(locale.subject.linkedTables.readOnly, { exact: true }).waitFor();
-    await aborted;
-    assert.equal(await recommend.count(), 0);
-    assert.deepEqual(recommendationReads, [{ authorized: true }]);
-    items.resolve();
-    await graph.locator(".vue-flow__edge").first().waitFor();
-    assert.deepEqual(writes, []);
-    assert.deepEqual(errors, []);
+test("graph recommendations load for administrators when the graph opens", async (t) => {
+  const items = Promise.withResolvers();
+  t.after(() => items.resolve());
+  const { page, locale, recommendationReads, aclProbes, writes, errors } = await fixture(t, {
+    waitForRecommendations: items.promise,
   });
-
-  test("editor table recommendations load only after opening them", async (t) => {
-    const { page, locale, open, recommendationReads, writes, errors } = await fixture(t);
-    await open();
-    const recommend = page.getByRole("button", {
-      name: locale.relation.recommendButton,
-      exact: true,
-    });
-    await recommend.waitFor();
-    assert.deepEqual(recommendationReads, []);
-    const sent = page.waitForResponse((response) =>
-      response.url().includes("/relations/recommendations"),
-    );
-    await recommend.press("Enter");
-    assert.equal((await sent).status(), 200);
-    await page.getByRole("dialog", { name: locale.relation.recommendTitle }).waitFor();
-    assert.deepEqual(recommendationReads, [{ authorized: true }]);
-    assert.deepEqual(writes, []);
-    assert.deepEqual(errors, []);
+  await page.goto(new URL("/subjects/quality/relations?relation_view=graph", origin).href);
+  const graph = page.locator(".relation-canvas");
+  await graph.locator(".vue-flow__edge").first().waitFor();
+  const recommend = page.getByRole("button", {
+    name: locale.relation.recommendButton,
+    exact: true,
   });
-}
+  await recommend.waitFor();
+  assert.deepEqual(recommendationReads, [{ authorized: true }]);
+  assert.deepEqual(aclProbes, []);
+  items.resolve();
+  assert.deepEqual(writes, []);
+  assert.deepEqual(errors, []);
+});
+
+test("editor table recommendations load only after opening them", async (t) => {
+  const { page, locale, open, recommendationReads, writes, errors } = await fixture(t);
+  await open();
+  const recommend = page.getByRole("button", {
+    name: locale.relation.recommendButton,
+    exact: true,
+  });
+  await recommend.waitFor();
+  assert.deepEqual(recommendationReads, []);
+  const sent = page.waitForResponse((response) =>
+    response.url().includes("/relations/recommendations"),
+  );
+  await recommend.press("Enter");
+  assert.equal((await sent).status(), 200);
+  await page.getByRole("dialog", { name: locale.relation.recommendTitle }).waitFor();
+  assert.deepEqual(recommendationReads, [{ authorized: true }]);
+  assert.deepEqual(writes, []);
+  assert.deepEqual(errors, []);
+});
 
 test("same-named tables in different schemas stay distinct and link to their exact column", async (t) => {
   const { page, locale, errors } = await fixture(t, {
@@ -634,39 +602,37 @@ test("same-named tables in different schemas stay distinct and link to their exa
   assert.deepEqual(errors, []);
 });
 
-if (!graphBaseline) {
-  test("a failed recommendation load shows an error with retry instead of an empty list", async (t) => {
-    const { page, locale, open, recommendationReads, errors } = await fixture(t, {
-      failRecommendations: true,
-      recommendations: [
-        {
-          fact_table_id: "orders",
-          fact_table_name: "orders",
-          fact_column: "alternate_id",
-          dimension_table_id: "customers",
-          dimension_table_name: "customers",
-          dimension_column: "alternate_key",
-          cardinality: "MANY_TO_ONE",
-          source: "FOREIGN_KEY",
-        },
-      ],
-    });
-    await open();
-    await page.getByRole("button", { name: locale.relation.recommendButton, exact: true }).click();
-    const dialog = page.getByRole("dialog", { name: locale.relation.recommendTitle });
-    await dialog.getByRole("heading", { name: locale.relation.recommendationsFailed }).waitFor();
-    assert.equal(await dialog.getByText(locale.relation.emptyRecommendations).count(), 0);
-    assert.equal(await page.locator("[data-sonner-toast]").count(), 0);
-    await capture(page, "recommendations-failed-1440");
-    await dialog.getByRole("button", { name: locale.relation.editor.retry, exact: true }).click();
-    await dialog.getByText("alternate_id", { exact: true }).waitFor();
-    await dialog.getByText("production.orders", { exact: true }).waitFor();
-    await dialog.getByText("reference.customers", { exact: true }).waitFor();
-    assert.equal(
-      await dialog.getByRole("heading", { name: locale.relation.recommendationsFailed }).count(),
-      0,
-    );
-    assert.equal(recommendationReads.length, 2);
-    assert.deepEqual(errors, []);
+test("a failed recommendation load shows an error with retry instead of an empty list", async (t) => {
+  const { page, locale, open, recommendationReads, errors } = await fixture(t, {
+    failRecommendations: true,
+    recommendations: [
+      {
+        fact_table_id: "orders",
+        fact_table_name: "orders",
+        fact_column: "alternate_id",
+        dimension_table_id: "customers",
+        dimension_table_name: "customers",
+        dimension_column: "alternate_key",
+        cardinality: "MANY_TO_ONE",
+        source: "FOREIGN_KEY",
+      },
+    ],
   });
-}
+  await open();
+  await page.getByRole("button", { name: locale.relation.recommendButton, exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: locale.relation.recommendTitle });
+  await dialog.getByRole("heading", { name: locale.relation.recommendationsFailed }).waitFor();
+  assert.equal(await dialog.getByText(locale.relation.emptyRecommendations).count(), 0);
+  assert.equal(await page.locator("[data-sonner-toast]").count(), 0);
+  await capture(page, "recommendations-failed-1440");
+  await dialog.getByRole("button", { name: locale.relation.editor.retry, exact: true }).click();
+  await dialog.getByText("alternate_id", { exact: true }).waitFor();
+  await dialog.getByText("production.orders", { exact: true }).waitFor();
+  await dialog.getByText("reference.customers", { exact: true }).waitFor();
+  assert.equal(
+    await dialog.getByRole("heading", { name: locale.relation.recommendationsFailed }).count(),
+    0,
+  );
+  assert.equal(recommendationReads.length, 2);
+  assert.deepEqual(errors, []);
+});

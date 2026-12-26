@@ -9,8 +9,9 @@ import SubjectRowActions from "./SubjectRowActions.vue";
 defineProps<{
   subjects: SubjectVO[];
   to: (subject: SubjectVO) => RouteLocationRaw;
+  editable: boolean;
 }>();
-const emit = defineEmits<{ edit: [SubjectVO]; delete: [SubjectVO]; authorize: [SubjectVO] }>();
+const emit = defineEmits<{ edit: [SubjectVO]; delete: [SubjectVO] }>();
 const { t } = useI18n();
 </script>
 
@@ -24,10 +25,9 @@ const { t } = useI18n();
           </RouterLink>
         </h2>
         <SubjectRowActions
-          :id="subject.id"
+          v-if="editable"
           :name="subject.name"
           @edit="emit('edit', subject)"
-          @authorize="emit('authorize', subject)"
           @delete="emit('delete', subject)"
         />
       </div>

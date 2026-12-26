@@ -402,7 +402,3 @@ export function updateAssistantSettings(
   const query = scope ? `?scope=${encodeURIComponent(scope)}` : "";
   return put(`/v1/assistant/admin/settings${query}`, data);
 }
-
-export function assistantAccess() {
-  return get<{ admin: boolean }>("/v1/assistant/admin/access");
-}

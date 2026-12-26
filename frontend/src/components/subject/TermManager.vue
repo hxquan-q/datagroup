@@ -30,10 +30,13 @@ import {
 import { normalizeError, resolveErrorMessage } from "~/api/error";
 import { allPages, notifyError } from "~/api/http";
 import { listTableColumns, type TableColumnVO } from "~/api/column";
+import { useAuthStore } from "~/stores/auth";
 import { qualifiedTableName } from "~/utils/table-name";
 
 const { t } = useI18n();
 const { compactActions } = useTableDensity();
+const auth = useAuthStore();
+const editable = computed(() => auth.isAdmin);
 
 interface Props {
   subjectId: string;
@@ -186,7 +189,7 @@ const getRelationDisplayText = (relation: TermRelationVO) => {
 
 /** Opens the related table, and its field for a field relation, on the data source page. */
 const getRelationLink = (relation: TermRelationVO) => {
-  if (!props.datasourceId || !relation.table_name) return undefined;
+  if (!editable.value || !props.datasourceId || !relation.table_name) return undefined;
   return {
     path: `/datasources/${encodeURIComponent(props.datasourceId)}/tables`,
     query: {
@@ -629,7 +632,7 @@ const handleRemoveRelation = async (termId: string, relation: TermRelationVO) =>
           @clear="handleClearSearch"
         >
           <template #actions>
-            <el-button :icon="Plus" @click="handleOpenTermDialog()">{{
+            <el-button v-if="editable" :icon="Plus" @click="handleOpenTermDialog()">{{
               t("subject.addTerm")
             }}</el-button>
           </template>
@@ -657,7 +660,7 @@ const handleRemoveRelation = async (termId: string, relation: TermRelationVO) =>
             <ListIdentityCell
               :label="row.name"
               :identifier="row.id"
-              @open="handleOpenTermDialog(row)"
+              :on-open="editable ? () => handleOpenTermDialog(row) : undefined"
             />
           </template>
         </el-table-column>
@@ -668,7 +671,7 @@ const handleRemoveRelation = async (termId: string, relation: TermRelationVO) =>
               :aliases="row.aliases"
               :owner-name="row.name"
               :max-visible="2"
-              editable
+              :editable="editable"
               @edit="handleOpenTermDialog(row)"
             />
           </template>
@@ -721,6 +724,7 @@ const handleRemoveRelation = async (termId: string, relation: TermRelationVO) =>
                           </div>
                         </div>
                         <el-button
+                          v-if="editable"
                           link
                           type="primary"
                           size="small"
@@ -758,6 +762,7 @@ const handleRemoveRelation = async (termId: string, relation: TermRelationVO) =>
                             >
                           </div>
                           <el-button
+                            v-if="editable"
                             link
                             type="danger"
                             size="small"
@@ -777,6 +782,7 @@ const handleRemoveRelation = async (termId: string, relation: TermRelationVO) =>
         </el-table-column>
         <!-- @vue-generic {TermVO} -->
         <el-table-column
+          v-if="editable"
           class-name="console-action-column"
           fixed="right"
           :label="t('common.actions')"

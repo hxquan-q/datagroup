@@ -21,7 +21,6 @@ import {
 } from "./clientConnection";
 import { MCP_OVERVIEW_ANCHORS, focusMcpOverviewDestination } from "./mcp-overview-destinations";
 import { connectionReturnToToolGuide } from "./mcp-tool-discovery-route";
-import type { ToolDraftAccess } from "./tool-draft-access";
 import McpCodeBlock from "./McpCodeBlock.vue";
 import McpCopyFeedback from "./McpCopyFeedback.vue";
 import McpPublishedVerification from "./McpPublishedVerification.vue";
@@ -31,7 +30,6 @@ const props = defineProps<{
   serviceId: string;
   service: McpServiceVO | null;
   serviceRead: "loading" | "loaded" | "failed" | "inaccessible";
-  draftAccess: ToolDraftAccess;
 }>();
 const emit = defineEmits<{ retry: [] }>();
 
@@ -74,12 +72,11 @@ const blockedMessage = computed(() => {
   }
 });
 
-const editable = computed(() => props.draftAccess === "edit");
 const access = useMcpServiceAccess(
   () => props.serviceId,
-  () => editable.value && props.serviceRead === "loaded",
+  () => props.serviceRead === "loaded",
 );
-const serviceKey = computed(() => (editable.value ? access.data.value?.access_key : undefined));
+const serviceKey = computed(() => access.data.value?.access_key);
 const revealed = ref(false);
 const inlineKey = ref(false);
 watch(serviceKey, () => (revealed.value = false));
@@ -213,20 +210,11 @@ watch(
               </RouterLink>
             </Button>
             <template v-else-if="connection.state === 'disabled'">
-              <Button
-                v-if="editable"
-                as-child
-                variant="outline"
-                size="sm"
-                class="w-fit max-md:min-h-10"
-              >
+              <Button as-child variant="outline" size="sm" class="w-fit max-md:min-h-10">
                 <RouterLink :to="{ ...sectionTo('basic'), hash: '#service-availability' }">
                   {{ t("mcpService.configuration.manageAvailability") }}
                 </RouterLink>
               </Button>
-              <p v-else class="connect-hint">
-                {{ t("mcpService.accessConfig.askServiceManager") }}
-              </p>
             </template>
           </div>
         </div>
@@ -234,68 +222,48 @@ watch(
         <ol v-else class="connect-steps">
           <li>
             <h3 class="connect-step-title">{{ t("mcpService.connect.keyStep") }}</h3>
-            <template v-if="editable">
-              <div v-if="access.isPending.value" class="grid gap-2" role="status">
-                <span class="sr-only">{{ t("mcpService.serviceKey.loading") }}</span>
-                <Skeleton aria-hidden="true" class="h-7 w-72 max-w-full" />
+            <div v-if="access.isPending.value" class="grid gap-2" role="status">
+              <span class="sr-only">{{ t("mcpService.serviceKey.loading") }}</span>
+              <Skeleton aria-hidden="true" class="h-7 w-72 max-w-full" />
+            </div>
+            <div
+              v-else-if="access.isError.value"
+              class="flex flex-wrap items-center gap-2"
+              role="status"
+            >
+              <p class="connect-hint">{{ t("mcpService.serviceKey.loadFailed") }}</p>
+              <Button variant="outline" size="sm" class="max-md:min-h-10" @click="access.refetch()">
+                {{ t("mcpService.serviceKey.retry") }}
+              </Button>
+            </div>
+            <template v-else-if="serviceKey">
+              <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+                <McpServiceKeyField v-model:revealed="revealed" :value="serviceKey" />
+                <RouterLink :to="sectionTo('access')" class="surface-link">
+                  {{ t("mcpService.connect.manageKey") }}
+                </RouterLink>
               </div>
-              <div
-                v-else-if="access.isError.value"
-                class="flex flex-wrap items-center gap-2"
-                role="status"
-              >
-                <p class="connect-hint">{{ t("mcpService.serviceKey.loadFailed") }}</p>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  class="max-md:min-h-10"
-                  @click="access.refetch()"
-                >
-                  {{ t("mcpService.serviceKey.retry") }}
-                </Button>
+              <div class="connect-inline-key">
+                <Checkbox
+                  :id="inlineKeyId"
+                  :model-value="inlineKey"
+                  @update:model-value="inlineKey = $event === true"
+                />
+                <label :for="inlineKeyId">{{ t("mcpService.connect.inlineKey") }}</label>
               </div>
-              <template v-else-if="serviceKey">
-                <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
-                  <McpServiceKeyField v-model:revealed="revealed" :value="serviceKey" />
-                  <RouterLink :to="sectionTo('access')" class="surface-link">
-                    {{ t("mcpService.connect.manageKey") }}
-                  </RouterLink>
-                </div>
-                <div class="connect-inline-key">
-                  <Checkbox
-                    :id="inlineKeyId"
-                    :model-value="inlineKey"
-                    @update:model-value="inlineKey = $event === true"
-                  />
-                  <label :for="inlineKeyId">{{ t("mcpService.connect.inlineKey") }}</label>
-                </div>
-                <p class="connect-hint">
-                  {{
-                    t(
-                      inlineKey
-                        ? "mcpService.connect.inlineKeyHint"
-                        : workbuddy
-                          ? "mcpService.connect.workbuddyKeyHint"
-                          : "mcpService.connect.keyEnvHint",
-                      { env },
-                    )
-                  }}
-                </p>
-              </template>
+              <p class="connect-hint">
+                {{
+                  t(
+                    inlineKey
+                      ? "mcpService.connect.inlineKeyHint"
+                      : workbuddy
+                        ? "mcpService.connect.workbuddyKeyHint"
+                        : "mcpService.connect.keyEnvHint",
+                    { env },
+                  )
+                }}
+              </p>
             </template>
-            <p v-else-if="draftAccess === 'checking'" class="connect-hint" role="status">
-              {{ t("mcpService.configuration.checking") }}
-            </p>
-            <p v-else class="connect-hint">
-              {{
-                t(
-                  workbuddy
-                    ? "mcpService.connect.workbuddyKeyFromManager"
-                    : "mcpService.connect.keyFromManager",
-                  { env },
-                )
-              }}
-            </p>
           </li>
 
           <li>

@@ -30,7 +30,6 @@ async function open(
     width = 1440,
     height = 900,
     lang = "en",
-    acl = 200,
     replies = [],
     rows = [fixture],
     query = "",
@@ -79,9 +78,6 @@ async function open(
       return interception.abort();
     }
     if (!url.pathname.startsWith("/v1/")) return interception.continue();
-    if (url.pathname === "/v1/acls/MCP_SERVICE/fixture-prompts") {
-      return interception.fulfill({ status: acl, json: [] });
-    }
     if (url.pathname === api + "/prompts") {
       const reply = replies[state.reads++];
       if (reply?.wait) await reply.wait;
@@ -95,7 +91,6 @@ async function open(
     const fixtures = {
       "/v1/auth/me": { id: "tester", name: "Tester", role: "ADMIN" },
       "/v1/system/config": {},
-      "/v1/assistant/access": { admin: false },
       [api]: {
         id: "fixture-prompts",
         name: "Synthetic prompt service",
@@ -143,7 +138,6 @@ for (const [width, height, lang] of [
       width,
       height,
       lang,
-      acl: 403,
       query: "?prompt_q=Synthetic",
       replies: [{ status: 503, wait }],
     });
@@ -167,9 +161,8 @@ for (const [width, height, lang] of [
       await area.getByRole("searchbox", { name: labels.searchLabel }).inputValue(),
       "Synthetic",
     );
-    assert.equal(await area.getByText(labels.readOnly, { exact: true }).isVisible(), true);
-    assert.equal(await area.getByRole("link", { name: labels.addPrompt }).count(), 0);
-    assert.equal(await area.getByRole("switch").count(), 0);
+    assert.equal(await area.getByRole("link", { name: labels.addPrompt }).count(), 1);
+    assert.equal(await area.getByRole("switch").count(), 1);
     assert.equal(await area.evaluate((el) => el.contains(document.activeElement)), true);
     assert.equal(await area.evaluate((el) => el.scrollWidth - el.clientWidth), 0);
     assert.deepEqual(edits, []);

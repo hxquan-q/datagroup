@@ -6,10 +6,9 @@ import { useMcpPrompts } from "~/composables/useMcpPrompts";
 import { Button } from "~/components/ui/button";
 import { Skeleton } from "~/components/ui/skeleton";
 import PromptList from "./PromptList.vue";
-import type { ToolDraftAccess } from "./tool-draft-access";
 
 const { t } = useI18n();
-const props = defineProps<{ serviceId: string; draftAccess: ToolDraftAccess }>();
+const props = defineProps<{ serviceId: string }>();
 defineEmits<{ refresh: [] }>();
 const panel = ref<HTMLElement>();
 
@@ -19,18 +18,6 @@ const { data, error, isPending, isError, isFetching, refetch } = useMcpPrompts(
 const denied = computed(() => {
   const status = normalizeError(error.value).status;
   return status === 403 || status === 404;
-});
-const accessNotice = computed(() => {
-  switch (props.draftAccess) {
-    case "checking":
-      return t("mcpService.prompt.checking");
-    case "view":
-      return t("mcpService.prompt.readOnly");
-    case "unconfirmed":
-      return t("mcpService.prompt.unconfirmed");
-    default:
-      return "";
-  }
 });
 
 function retry() {
@@ -63,13 +50,10 @@ function retry() {
         </Button>
       </CollectionFeedback>
       <template v-else-if="data">
-        <p v-if="accessNotice" role="status" class="mb-3 text-xs text-[var(--ink-secondary)]">
-          {{ accessNotice }}
-        </p>
         <PromptList
           :prompts="data"
           :service-id="serviceId"
-          :editable="draftAccess === 'edit'"
+          editable
           :refreshing="isFetching"
           @refresh="$emit('refresh')"
         />
