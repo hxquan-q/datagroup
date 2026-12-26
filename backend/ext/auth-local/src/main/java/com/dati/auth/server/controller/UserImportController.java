@@ -10,7 +10,6 @@ import com.dati.auth.server.pojo.UserImportRowError;
 import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
 import com.dati.base.exception.ErrorMessages;
-import com.dati.permission.domain.service.PermissionService;
 import io.swagger.v3.oas.annotations.Operation;
 import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.http.ContentDisposition;
@@ -37,17 +36,14 @@ public class UserImportController {
         MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
 
     private final UserImportService userImportService;
-    private final PermissionService permissionService;
 
-    public UserImportController(UserImportService userImportService, PermissionService permissionService) {
+    public UserImportController(UserImportService userImportService) {
         this.userImportService = userImportService;
-        this.permissionService = permissionService;
     }
 
     @Operation(summary = "Download the xlsx template for bulk user import")
     @GetMapping("/template")
     public ResponseEntity<byte[]> downloadUserImportTemplate() {
-        permissionService.requireAdmin();
         byte[] template = userImportService.template();
         return ResponseEntity.ok()
             .contentType(XLSX_MEDIA_TYPE)
@@ -60,14 +56,12 @@ public class UserImportController {
     @Operation(summary = "Validate an uploaded user import file without writing")
     @PostMapping(value = "/preview", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public UserImportPreview previewUserImport(@RequestParam("file") MultipartFile file) {
-        permissionService.requireAdmin();
         return userImportService.preview(readFile(file));
     }
 
     @Operation(summary = "Import accounts from an uploaded user import file")
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public UserImportResult importUsers(@RequestParam("file") MultipartFile file) {
-        permissionService.requireAdmin();
         return userImportService.importUsers(readFile(file));
     }
 

@@ -7,7 +7,10 @@ import java.lang.annotation.Target;
 
 /**
  * Marks a controller method that authenticated regular users may call. Every other endpoint under
- * {@code /v1} is limited to administrators by {@link AuthInterceptor}.
+ * {@code /v1} is limited to administrators by {@link AuthInterceptor}, except the public
+ * {@code POST /v1/auth/login}, which requires no login. The interceptor reads this annotation from the controller
+ * handler method itself, so place it on the controller method rather than on an interface default method or a
+ * proxy method.
  */
 @Target(ElementType.METHOD)
 @Retention(RetentionPolicy.RUNTIME)

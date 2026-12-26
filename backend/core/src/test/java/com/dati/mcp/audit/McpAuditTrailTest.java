@@ -2,6 +2,8 @@ package com.dati.mcp.audit;
 
 import com.dati.auth.authentication.User;
 import com.dati.base.RequestContext;
+import com.dati.base.exception.DatiException;
+import com.dati.base.exception.ErrorCode;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -12,6 +14,7 @@ import org.mockito.ArgumentCaptor;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.function.Consumer;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -38,9 +41,20 @@ class McpAuditTrailTest {
     }
 
     @Test
-    @DisplayName("a published-endpoint call without a user is attributed to the service key")
+    @DisplayName("a service-key call without a user is attributed to the service key")
     void serviceKeyPrincipal() {
+        RequestContext.markServiceKeyCall();
         assertThat(principal()).containsExactly("SERVICE_KEY", "svc-1");
+    }
+
+    @Test
+    @DisplayName("a denied call with neither a service key nor a user is not attributed to the service key")
+    void unauthenticatedPrincipal() {
+        McpAuditEvent event = recorded("svc-1", call -> call.failure(new DatiException(ErrorCode.PERMISSION_DENIED)));
+
+        assertThat(event.principalType()).isEqualTo("UNAUTHENTICATED");
+        assertThat(event.principalId()).isNull();
+        assertThat(event.errorCode()).isEqualTo("PM001");
     }
 
     @Test
@@ -101,12 +115,16 @@ class McpAuditTrailTest {
         return List.of(event.principalType(), event.principalId());
     }
 
-    @SuppressWarnings("unchecked")
     private McpAuditEvent recorded(String serviceId) {
+        return recorded(serviceId, call -> call.failure("TOOL_NOT_FOUND", "Unknown tool"));
+    }
+
+    @SuppressWarnings("unchecked")
+    private McpAuditEvent recorded(String serviceId, Consumer<McpAuditTrail.Call> finish) {
         var store = mock(McpAuditStore.class);
         var trail = new McpAuditTrail(store, spool, 30);
         try (var call = trail.begin(serviceId, 1, "MCP_HTTP", null, "query_metric")) {
-            call.failure("TOOL_NOT_FOUND", "Unknown tool");
+            finish.accept(call);
         }
         trail.flush();
         ArgumentCaptor<List<McpAuditEvent>> rows = ArgumentCaptor.forClass(List.class);

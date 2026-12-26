@@ -245,6 +245,23 @@ class EndpointAccessContractTest {
     }
 
     @Test
+    @DisplayName("A password-change-required sk_ key is blocked outside the whitelist and a must-change administrator reaches /v1/auth/me")
+    void passwordChangeRequiredGateCoversApiKeysAndAdministrators() throws Exception {
+        Account apiKeyAccount = account("contract-must-change-key", UserRole.USER, true, true);
+        http.perform(get("/v1/subjects").header(AUTH, apiKeyAccount.apiKeyAuthorization()))
+            .andExpect(status().isForbidden())
+            .andExpect(jsonPath("$.code").value("AUTH010"));
+        http.perform(get("/v1/users").header(AUTH, apiKeyAccount.apiKeyAuthorization()))
+            .andExpect(status().isForbidden())
+            .andExpect(jsonPath("$.code").value("AUTH010"));
+
+        Account admin = account("contract-must-change-admin-profile", UserRole.ADMIN, true, false);
+        http.perform(get("/v1/auth/me").header(AUTH, admin.webAuthorization()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.password_change_required").value(true));
+    }
+
+    @Test
     @DisplayName("A denied request leaves no user in the request context for the next request on the same thread")
     void deniedRequestLeavesNoUserInRequestContext() throws Exception {
         Account account = account("contract-context", UserRole.USER, false, false);

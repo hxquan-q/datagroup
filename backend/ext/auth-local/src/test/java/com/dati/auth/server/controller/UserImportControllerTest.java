@@ -1,17 +1,19 @@
 package com.dati.auth.server.controller;
 
+import com.dati.auth.authentication.User;
 import com.dati.auth.domain.model.UserImportErrorType;
 import com.dati.auth.domain.model.UserRole;
 import com.dati.auth.domain.model.UserStatus;
+import com.dati.auth.domain.service.AuthenticationService;
 import com.dati.auth.domain.service.UserImportRejectedException;
 import com.dati.auth.domain.service.UserImportService;
 import com.dati.auth.server.pojo.UserImportPreview;
 import com.dati.auth.server.pojo.UserImportResult;
 import com.dati.auth.server.pojo.UserImportRow;
 import com.dati.auth.server.pojo.UserImportRowError;
-import com.dati.base.exception.DatiException;
-import com.dati.base.exception.ErrorCode;
-import com.dati.permission.domain.service.PermissionService;
+import com.dati.base.RequestContext;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -26,9 +28,9 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import java.io.IOException;
 import java.util.List;
+import java.util.Optional;
 
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -55,10 +57,20 @@ class UserImportControllerTest {
     private UserImportService userImportService;
 
     @MockitoBean
-    private PermissionService permissionService;
+    private AuthenticationService authenticationService;
+
+    @BeforeEach
+    void setUp() {
+        when(authenticationService.authenticate(any())).thenReturn(Optional.of(user(UserRole.ADMIN)));
+    }
+
+    @AfterEach
+    void clearRequestContext() {
+        RequestContext.clear();
+    }
 
     @Test
-    @DisplayName("Template download returns an attachment xlsx after the admin check")
+    @DisplayName("Template download returns an attachment xlsx to an administrator")
     void templateDownload() throws Exception {
         byte[] bytes = {1, 2, 3, 4};
         when(userImportService.template()).thenReturn(bytes);
@@ -70,7 +82,6 @@ class UserImportControllerTest {
                 "attachment; filename=\"user-import-template.xlsx\""))
             .andExpect(content().bytes(bytes));
 
-        verify(permissionService).requireAdmin();
         verify(userImportService).template();
     }
 
@@ -110,7 +121,6 @@ class UserImportControllerTest {
             .andExpect(jsonPath("$.rows[1].errors[0].type").value("NAME_EXISTS"))
             .andExpect(jsonPath("$.rows[1].errors[0].message").value("Login name already exists"));
 
-        verify(permissionService).requireAdmin();
         verify(userImportService).preview(content);
     }
 
@@ -130,7 +140,6 @@ class UserImportControllerTest {
             .andExpect(jsonPath("$.password_change_required").value(true))
             .andExpect(jsonPath("$.message").value(result.message()));
 
-        verify(permissionService).requireAdmin();
         verify(userImportService).importUsers(content);
     }
 
@@ -160,16 +169,18 @@ class UserImportControllerTest {
     @Test
     @DisplayName("Every endpoint rejects non-administrators before touching the service")
     void nonAdministratorIsRejected() throws Exception {
-        doThrow(new DatiException(ErrorCode.PERMISSION_DENIED)).when(permissionService).requireAdmin();
+        when(authenticationService.authenticate(any())).thenReturn(Optional.of(user(UserRole.USER)));
         MockMultipartFile file = new MockMultipartFile("file", "users.xlsx", XLSX_CONTENT_TYPE, new byte[]{1});
 
-        mockMvc.perform(get("/v1/users/import/template"))
+        mockMvc.perform(get("/v1/users/import/template").header(HttpHeaders.AUTHORIZATION, "Bearer test"))
             .andExpect(status().isForbidden())
             .andExpect(jsonPath("$.code").value("PM001"));
-        mockMvc.perform(multipart("/v1/users/import/preview").file(file))
+        mockMvc.perform(multipart("/v1/users/import/preview").file(file)
+                .header(HttpHeaders.AUTHORIZATION, "Bearer test"))
             .andExpect(status().isForbidden())
             .andExpect(jsonPath("$.code").value("PM001"));
-        mockMvc.perform(multipart("/v1/users/import").file(file))
+        mockMvc.perform(multipart("/v1/users/import").file(file)
+                .header(HttpHeaders.AUTHORIZATION, "Bearer test"))
             .andExpect(status().isForbidden())
             .andExpect(jsonPath("$.code").value("PM001"));
 
@@ -207,5 +218,13 @@ class UserImportControllerTest {
             .andExpect(jsonPath("$.message").value("Request parameter error: Unable to read the uploaded import file"));
 
         verifyNoInteractions(userImportService);
+    }
+
+    private static User user(UserRole role) {
+        User user = new User();
+        user.setId("user-id");
+        user.setName("user");
+        user.setRole(role);
+        return user;
     }
 }

@@ -210,9 +210,19 @@ public class McpAuditTrail {
             this.subjectId = subjectId;
             this.name = McpAuditStore.toolName(name);
             var user = RequestContext.getUser();
-            // Without a user the call came through the published endpoint with the service's access key.
-            principalType = user == null ? "SERVICE_KEY" : user.getApiKeyId() == null ? "USER_JWT" : "API_KEY";
-            principalId = user == null ? serviceId : user.getApiKeyId() == null ? user.getId() : user.getApiKeyId();
+            if (RequestContext.isServiceKeyCall()) {
+                principalType = "SERVICE_KEY";
+                principalId = serviceId;
+            } else if (user == null) {
+                principalType = "UNAUTHENTICATED";
+                principalId = null;
+            } else if (user.getApiKeyId() == null) {
+                principalType = "USER_JWT";
+                principalId = user.getId();
+            } else {
+                principalType = "API_KEY";
+                principalId = user.getApiKeyId();
+            }
             var clientCall = RequestContext.clientCall();
             clientIp = clientCall == null ? null : clientCall.clientIp();
             peerIp = clientCall == null ? null : clientCall.peerIp();
