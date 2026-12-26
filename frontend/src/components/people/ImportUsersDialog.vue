@@ -66,11 +66,11 @@ const {
   onImported: (result) => {
     toast.success(result.message || t("people.import.success", { count: result.created }));
     emit("imported", result);
-    emit("update:modelValue", false);
+    closeAfterSuccess();
   },
 });
 
-const { visible, close } = createDialogModel({
+const { visible, closeAfterSuccess, close } = createDialogModel({
   open: () => props.modelValue,
   busy: () => busy.value,
   update: (value) => emit("update:modelValue", value),

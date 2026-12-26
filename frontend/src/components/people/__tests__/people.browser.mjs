@@ -92,7 +92,13 @@ function createBackend(options = {}) {
       route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
 
     if (!["GET", "HEAD"].includes(method)) {
-      writes.push([method, pathname, request.postDataJSON()]);
+      let body = null;
+      try {
+        body = request.postDataJSON();
+      } catch {
+        body = null;
+      }
+      writes.push([method, pathname, body]);
       if (fail.has(method)) return json({ code: "CM001", message: "模拟失败" }, 500);
     }
 
@@ -141,6 +147,46 @@ function createBackend(options = {}) {
       return json(pageOf([]));
     }
 
+    if (method === "POST" && pathname === "/v1/users/import/preview") {
+      return json({
+        total: 2,
+        valid: 2,
+        invalid: 0,
+        initial_status: "ACTIVE",
+        password_change_required: true,
+        notice: "导入的账号首次登录须改密",
+        rows: [
+          {
+            row_number: 2,
+            name: "imported_user_a",
+            display_name: "批量甲",
+            role: "USER",
+            org: "",
+            dept: "质量部",
+            groups: [],
+            errors: [],
+          },
+          {
+            row_number: 3,
+            name: "imported_user_b",
+            display_name: "批量乙",
+            role: "USER",
+            org: "",
+            dept: "生产部",
+            groups: [],
+            errors: [],
+          },
+        ],
+      });
+    }
+    if (method === "POST" && pathname === "/v1/users/import") {
+      return json({
+        created: 2,
+        initial_status: "ACTIVE",
+        password_change_required: true,
+        message: "已导入 2 个账号；导入的账号首次登录须改密。",
+      });
+    }
     if (method === "POST" && pathname === "/v1/users") {
       const body = request.postDataJSON();
       state.users.push({
@@ -262,6 +308,23 @@ async function waitForDialogClosed(page) {
     .then(() => true)
     .catch(() => false);
   assert.equal(closed, true, "dialog should close after a successful request");
+}
+
+async function openImportDialog(t, options = {}) {
+  const opened = await openPage(t, options);
+  const { page, goto } = opened;
+  await goto("/people");
+  await page.locator(".people-list-panel tbody tr").first().waitFor({ timeout: 10000 });
+  await page.getByRole("button", { name: "导入", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.waitFor();
+  await dialog.locator('input[type="file"]').setInputFiles({
+    name: "b14e-import.xlsx",
+    mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    buffer: Buffer.from("PK-b14e-import-fixture"),
+  });
+  await dialog.locator(".import-summary").waitFor({ timeout: 10000 });
+  return { ...opened, dialog };
 }
 
 async function openGroups(page, rowText = "质量组") {
@@ -550,4 +613,73 @@ test("reset-password dialog stays open on failure", async (t) => {
     true,
     "reset-password dialog should stay open on failure",
   );
+});
+
+test("import dialog closes after a successful import", async (t) => {
+  const { page, backend, dialog } = await openImportDialog(t);
+  await waitForWrite(
+    page,
+    dialog.getByRole("button", { name: "确认导入", exact: true }),
+    "POST",
+    "/v1/users/import",
+  );
+  await waitForDialogClosed(page);
+  await page.locator("[data-sonner-toast]").filter({ hasText: "已导入 2 个账号" }).waitFor();
+  assert.ok(
+    backend.writes.some(([method, path]) => method === "POST" && path === "/v1/users/import"),
+    "import request was sent",
+  );
+});
+
+test("import dialog stays open when the user tries to dismiss it during import", async (t) => {
+  const { page, dialog } = await openImportDialog(t);
+  const gate = Promise.withResolvers();
+  let reached = false;
+  const handler = async (route) => {
+    const request = route.request();
+    if (
+      !reached &&
+      request.method() === "POST" &&
+      new URL(request.url()).pathname === "/v1/users/import"
+    ) {
+      reached = true;
+      await gate.promise;
+    }
+    await route.fallback();
+  };
+  await page.route("**/v1/users/import", handler);
+  try {
+    await dialog.getByRole("button", { name: "确认导入", exact: true }).click();
+    for (let i = 0; i < 100 && !reached; i += 1) await page.waitForTimeout(50);
+    assert.equal(reached, true, "import request should be held while the dialog is busy");
+    await page.waitForFunction(() => {
+      const dialog = document.querySelector('[role="dialog"]');
+      const close = [...(dialog?.querySelectorAll("button") ?? [])].find(
+        (button) => button.textContent?.trim() === "关闭",
+      );
+      return Boolean(close?.disabled);
+    });
+
+    const closeButton = dialog.getByRole("button", { name: "关闭", exact: true });
+    assert.equal(await closeButton.isDisabled(), true, "the close button is disabled while busy");
+    await closeButton.click({ force: true, timeout: 1000 }).catch(() => {});
+    assert.equal(await isDialogVisible(page), true, "the close button must not close the dialog");
+
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(200);
+    assert.equal(await isDialogVisible(page), true, "Escape must not close the dialog");
+
+    await page.mouse.click(6, 6);
+    await page.waitForTimeout(200);
+    assert.equal(await isDialogVisible(page), true, "the overlay must not close the dialog");
+
+    const closeIcon = dialog.getByRole("button", { name: "Close", exact: true });
+    assert.equal(await closeIcon.count(), 1);
+    await closeIcon.click({ timeout: 1000 }).catch(() => {});
+    await page.waitForTimeout(200);
+    assert.equal(await isDialogVisible(page), true, "the close icon must not close the dialog");
+  } finally {
+    gate.resolve();
+  }
+  await waitForDialogClosed(page);
 });
