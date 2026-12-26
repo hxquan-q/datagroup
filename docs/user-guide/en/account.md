@@ -35,6 +35,44 @@ Accounts in XIAOAI are created by an administrator or imported from Excel; accou
 - Changing your own password keeps your API keys. When an administrator resets the password, all API keys of the account are deleted.
 - API keys of a disabled account are rejected; after the account is enabled again, unexpired keys work again.
 
+## People & Permissions: People
+
+Open **People & Permissions** under the **Administration** group in the sidebar. The page has four tabs at the top: **People**, **User groups**, **Login log** and **Change log**; **People** opens by default.
+
+The people list is on the left. Each row shows the name and login name, along with the department, role, status and last login time (never signed in is shown as **Never**). Above the list are the search box **Search name or login name** and the department filter (default **All departments**); the list refreshes as you type a keyword or choose a department. Use the controls at the bottom to change pages or the page size. When filters match nobody, the page shows **No people match the filters**; click **Clear filters** to show everyone again.
+
+**Create an account**: click **New person** at the top right and fill in the dialog:
+
+- Name (required, at most 64 characters)
+- Login name (required, at most 64 characters; case-insensitive, saved in lowercase, cannot be changed after creation)
+- Initial password (required, at least 8 characters and at most 72 UTF-8 bytes)
+- Department and Organization (optional)
+- Role (**User** by default; **Administrator** is the other option)
+- User groups (optional; only non-built-in groups are listed, and a checked group makes the person a member who receives its subject grants)
+
+Click **Create**. On success the page reports **Person created**. New accounts are active and must change their password on first login.
+
+**Edit an account**: click a person in the list. The detail panel on the right shows the name, login name and an **Edit** button at the top. Click **Edit** to change the name, department, organization or role, then click **Save**; on success the page reports **Person saved**. Click **Cancel** to discard the edits. The login name is read-only and cannot be changed, and user groups are not edited here; add or remove members on the **User groups** tab instead. You cannot change your own role: the role selector is disabled and shows **You cannot change your own role.**
+
+**Reset password**: click **Reset password** at the bottom of the detail panel. The dialog is titled **Reset password for <name>** and lists what happens after confirming:
+
+- Existing sign-ins end immediately and the person must sign in with the new password
+- Any account lock is cleared
+- The person must change the password on next sign-in
+- Every `sk_` API key of the person is deleted
+
+Enter **New password** and **Confirm new password** (at least 8 characters and at most 72 UTF-8 bytes; both entries must match) and click **Reset password**. On success the page reports **Password reset for <name>**.
+
+**Disable and enable**: click **Disable** at the bottom of the detail panel. The confirmation is titled **Disable <name>?** and explains that the account cannot sign in once disabled, any open page signs out on its next action, and the old sign-in token and `sk_` API keys are rejected on their next request and work again after the account is re-enabled. Click **Disable** to confirm; the page reports **Disabled <name>**, the status changes to **Disabled**, and the button becomes **Enable**. Click **Enable** to restore the account at once; the page reports **Enabled <name>**. You cannot disable the signed-in account: the button is disabled and shows **You cannot disable the signed-in account.**, and the detail panel notes **You cannot change the role of or disable the account you are signed in with.**
+
+**Excel bulk import**: click **Import** in the list toolbar to open the **Import people** dialog. It has three steps and accepts up to 500 accounts per file:
+
+1. Download template: click **Download template** and fill in the seven columns as the instructions in the template describe: name, login name, initial password, department, organization, role and user groups. The login name and initial password columns are text-formatted; keep them in text format. After the download the page shows **Downloaded**.
+2. Choose file and preview: click **Choose file** and pick a filled `.xlsx` file of at most 10 MB. The preview starts automatically and writes no accounts. The result first shows **N rows: X importable, Y with errors**. When there are errors, the **Rows with errors** table lists each one with row, column and message, followed by **Fix the file and choose it again to preview.** When every row passes, the dialog says **All X rows passed the preview and can be imported.** A file that is not `.xlsx`, is empty or exceeds 10 MB is rejected immediately with **Only .xlsx files can be selected**, **The file is empty** or **The file exceeds 10 MB**, and no preview runs. After fixing the file, choose it again with **Replace file**, or check the same file again with **Preview again**.
+3. Confirm import: once the preview passes, the dialog states **Creates X active accounts. Each account must change its password on first login.** Click **Confirm import**. On success the page reports **Imported X account(s); imported accounts must change their password on first login.** and the dialog closes. Import is blocked while any row has an error or no row can be imported (**Fix the error rows and preview again before importing.**). If new error rows appear at confirmation time (for example, a login name has been created meanwhile), no account is created, the error rows are listed in the table, and you fix the file and preview again before importing. Import only creates accounts and never changes existing ones.
+
+Clicking a row in the list shows the person's name, login name, department, organization, role, status, last login time and user groups in the right panel. Below that, **Askable subjects** lists the subjects the person can ask and where each grant comes from (**Personal grant**, **Group <group name>** or **Everyone**), or **No askable subjects yet** when there are none. With nobody selected, the panel shows **Select a person to view details**.
+
 ## Rules for administrators
 
 - **Create an account**: fill in login name, display name, initial password (at least 8 characters and at most 72 bytes in UTF-8), role (regular user by default), organization, department and user groups. The login name must differ from existing accounts.
