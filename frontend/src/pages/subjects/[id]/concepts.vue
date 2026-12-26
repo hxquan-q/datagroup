@@ -363,7 +363,9 @@ async function remove(kind: "concept" | "relation", id: string) {
       </div>
       <Empty v-else-if="!concepts.length" class="py-6">
         <EmptyHeader>
-          <EmptyDescription>{{ t("ontology.empty") }}</EmptyDescription>
+          <EmptyDescription>{{
+            t(admin ? "ontology.empty" : "ontology.emptyViewer")
+          }}</EmptyDescription>
         </EmptyHeader>
       </Empty>
 

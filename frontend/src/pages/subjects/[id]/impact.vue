@@ -34,28 +34,16 @@ import {
   useSubjectValidations,
   type SubjectService,
 } from "~/composables/useSubjectWorkbench";
-import { useAuthStore } from "~/stores/auth";
 
 defineOptions({ inheritAttrs: false });
 const props = defineProps<{ subjectId: string }>();
 const { t } = useI18n();
-const auth = useAuthStore();
-const admin = computed(() => auth.isAdmin);
 const route = useRoute();
 const router = useRouter();
-const services = useSubjectServices(
-  () => props.subjectId,
-  () => admin.value,
-);
-const published = useSubjectPublishedServices(() => props.subjectId, admin);
-const check = useSubjectCheck(
-  () => props.subjectId,
-  () => admin.value,
-);
-const cases = useSubjectValidations(
-  () => props.subjectId,
-  () => admin.value,
-);
+const services = useSubjectServices(() => props.subjectId);
+const published = useSubjectPublishedServices(() => props.subjectId);
+const check = useSubjectCheck(() => props.subjectId);
+const cases = useSubjectValidations(() => props.subjectId);
 const hasPublishedService = computed(() => Boolean(published.data.value?.length));
 
 const snapshot = computed(() => check.data.value);
@@ -170,7 +158,6 @@ const statusOf = (entry: SubjectService): { tone: StatusTone; text: string } => 
   <div ref="root" class="impact-workspace">
     <WorkspaceColumns :columns="['minmax(0, 1fr)', 'minmax(260px, 320px)']" :collapse="900">
       <WorkSurface
-        v-if="admin"
         :id="PREFLIGHT_QUALITY_ANCHOR.slice(1)"
         tabindex="-1"
         :title="t('subjectWorkspace.impact.checkTitle')"
@@ -368,15 +355,10 @@ const statusOf = (entry: SubjectService): { tone: StatusTone; text: string } => 
           <ul v-else-if="services.data.value?.length" class="impact-services">
             <li v-for="entry in services.data.value" :key="entry.service.id">
               <div class="impact-service-name">
-                <RouterLink v-if="admin" :to="servicePath(entry)">{{
-                  entry.service.name
-                }}</RouterLink>
-                <span v-else class="min-w-0 font-semibold text-[var(--ink-heading)]">{{
-                  entry.service.name
-                }}</span>
+                <RouterLink :to="servicePath(entry)">{{ entry.service.name }}</RouterLink>
                 <StatusBadge :tone="statusOf(entry).tone">{{ statusOf(entry).text }}</StatusBadge>
               </div>
-              <RouterLink v-if="admin" :to="`${servicePath(entry)}/version`" class="check-fix">
+              <RouterLink :to="`${servicePath(entry)}/version`" class="check-fix">
                 {{ t("subjectWorkspace.impact.goPublish") }}
               </RouterLink>
             </li>

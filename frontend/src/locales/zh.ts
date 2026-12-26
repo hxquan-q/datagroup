@@ -250,6 +250,7 @@ export default {
     physicalRelation: "关联表关系",
     filter: "筛选概念",
     empty: "暂无概念。添加概念，将业务实体映射到主题中的表。",
+    emptyViewer: "暂无概念。概念用于将业务实体映射到主题中的表。",
     none: "无",
     loadFailed: "无法加载概念",
     loadFailedHint: "概念、概念关系或主题表请求失败，请重试。",

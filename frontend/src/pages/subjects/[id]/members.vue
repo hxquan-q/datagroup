@@ -52,7 +52,6 @@ import { listUsers, type UserAccount } from "~/api/user";
 import type { AclEntry } from "~/api/types";
 import { subjectKeys, userDirectoryKeys, userGroupKeys } from "~/api/query-keys";
 import { useSubjectPublishedServices } from "~/composables/useSubjectWorkbench";
-import { useAuthStore } from "~/stores/auth";
 import { confirm } from "~/composables/confirm";
 import { formatDateTime } from "~/composables/datetime";
 import { Button } from "~/components/ui/button";
@@ -69,8 +68,6 @@ type UserOption = Pick<UserAccount, "id" | "name" | "display_name" | "org" | "de
 
 const props = defineProps<{ subjectId: string }>();
 const { t } = useI18n();
-const auth = useAuthStore();
-const admin = computed(() => auth.isAdmin);
 const client = useQueryClient();
 
 const membersQuery = useQuery({
@@ -93,7 +90,7 @@ const existingKeys = computed(
     new Set(members.value.map((entry) => principalKey(entry.principal_type, entry.principal_id))),
 );
 
-const published = useSubjectPublishedServices(() => props.subjectId, admin);
+const published = useSubjectPublishedServices(() => props.subjectId);
 const noPublishedService = computed(
   () => published.isSuccess.value && !published.data.value?.length,
 );

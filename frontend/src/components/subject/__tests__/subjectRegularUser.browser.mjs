@@ -81,7 +81,7 @@ before(async () => {
 });
 after(() => browser?.close());
 
-async function fixture(t) {
+async function fixture(t, { emptyConcepts = false } = {}) {
   const context = await browser.newContext({
     viewport: { width: 1366, height: 768 },
     reducedMotion: "reduce",
@@ -141,6 +141,7 @@ async function fixture(t) {
       return json(pageOf([term]));
     }
     if (url.pathname === "/v1/subjects/quality/concepts") {
+      if (emptyConcepts) return json(pageOf([]));
       if (size === 1) return json(pageOf([], 1));
       return json(pageOf([concept]));
     }
@@ -323,6 +324,19 @@ test("a regular user reads the five shared subject sections without write contro
     f.responses.every((entry) => entry.status < 400),
     JSON.stringify(f.responses),
   );
+  assert.deepEqual(f.errors, []);
+});
+
+test("a regular user sees a read-only empty state when a subject has no concepts", async (t) => {
+  const f = await fixture(t, { emptyConcepts: true });
+  await f.open("/subjects/quality/concepts");
+  await f.page.getByText(labels.ontology.emptyViewer, { exact: true }).waitFor();
+  assert.equal(await f.page.getByText(labels.ontology.empty, { exact: true }).count(), 0);
+  assert.equal(
+    await f.page.getByRole("button", { name: labels.ontology.addConcept, exact: true }).count(),
+    0,
+  );
+  assert.deepEqual(f.forbidden, []);
   assert.deepEqual(f.errors, []);
 });
 

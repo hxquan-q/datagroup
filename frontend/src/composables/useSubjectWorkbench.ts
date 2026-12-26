@@ -88,30 +88,16 @@ export async function loadSubjectServices(
   return found;
 }
 
-/**
- * Published services that include the subject. Administrators read the authoritative list;
- * regular users can only see published services containing a queryable subject.
- */
-export async function loadSubjectPublishedServices(
-  subjectId: string,
-  admin: boolean,
-  signal?: AbortSignal,
-): Promise<McpServiceVO[]> {
-  if (admin) return getPublishedServices(subjectId, signal);
-  const page = await listMcpServices(1, 100, undefined, undefined, signal);
-  return page.data;
-}
-
+/** Published services whose data scope includes the subject. */
 export function useSubjectPublishedServices(
   subjectId: MaybeRefOrGetter<string>,
-  admin: MaybeRefOrGetter<boolean>,
   enabled: MaybeRefOrGetter<boolean> = true,
 ) {
   const id = subjectIdOf(subjectId);
   return useQuery({
     queryKey: computed(() => subjectKeys.publishedServices(id.value)),
     enabled: computed(() => toValue(enabled)),
-    queryFn: ({ signal }) => loadSubjectPublishedServices(id.value, toValue(admin), signal),
+    queryFn: ({ signal }) => getPublishedServices(id.value, signal),
   });
 }
 

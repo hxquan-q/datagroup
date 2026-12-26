@@ -254,6 +254,7 @@ export default {
     physicalRelation: "Linked table relation",
     filter: "Filter concepts",
     empty: "No concepts yet. Add a concept to map a business entity to a subject table.",
+    emptyViewer: "No concepts yet. Concepts map business entities to subject tables.",
     none: "None",
     loadFailed: "Could not load concepts",
     loadFailedHint: "Concepts, concept relations or subject tables failed to load. Try again.",
