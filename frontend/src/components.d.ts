@@ -10,6 +10,7 @@ declare module 'vue' {
   export interface GlobalComponents {
     AddGroupMembersDialog: typeof import('./components/people/AddGroupMembersDialog.vue')['default']
     AddTablesDialog: typeof import('./components/datasource/AddTablesDialog.vue')['default']
+    AdminWorkbench: typeof import('./components/workbench/AdminWorkbench.vue')['default']
     AliasOverflowCell: typeof import('./components/common/AliasOverflowCell.vue')['default']
     AliasTagEditor: typeof import('./components/datasource/AliasTagEditor.vue')['default']
     AppShell: typeof import('./components/layouts/AppShell.vue')['default']
@@ -155,6 +156,7 @@ declare module 'vue' {
     McpToolCardActions: typeof import('./components/mcp-service/McpToolCardActions.vue')['default']
     McpToolCatalogCard: typeof import('./components/mcp-service/McpToolCatalogCard.vue')['default']
     McpToolDiscoveryGuide: typeof import('./components/mcp-service/McpToolDiscoveryGuide.vue')['default']
+    MemberWorkbench: typeof import('./components/workbench/MemberWorkbench.vue')['default']
     MetadataSyncLogDrawer: typeof import('./components/datasource/MetadataSyncLogDrawer.vue')['default']
     MetadataUpdateResult: typeof import('./components/mcp-service/tool-test/results/MetadataUpdateResult.vue')['default']
     MetricCatalog: typeof import('./components/subject/MetricCatalog.vue')['default']

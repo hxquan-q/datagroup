@@ -145,6 +145,17 @@ export default {
         datasource: "Data source",
       },
     },
+    member: {
+      start: "Start asking",
+      subjectsTitle: "Subjects I can ask",
+      allSubjects: "All subjects",
+      subjectsEmpty: "No subjects available yet.",
+      subjectsEmptyHint: "Ask an administrator to grant you access to a subject.",
+      sessionsTitle: "Recent sessions",
+      allSessions: "All sessions",
+      sessionsEmpty: "No sessions yet. Choose Start asking to begin.",
+      untitledSession: "Untitled session",
+    },
   },
 
   auth: {

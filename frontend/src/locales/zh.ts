@@ -144,6 +144,17 @@ export default {
         datasource: "数据源",
       },
     },
+    member: {
+      start: "开始问数",
+      subjectsTitle: "我能问的主题",
+      allSubjects: "全部主题",
+      subjectsEmpty: "还没有可问的主题。",
+      subjectsEmptyHint: "请联系管理员为你开通主题权限。",
+      sessionsTitle: "最近会话",
+      allSessions: "全部会话",
+      sessionsEmpty: "还没有会话，点击「开始问数」开始提问。",
+      untitledSession: "未命名会话",
+    },
   },
 
   auth: {

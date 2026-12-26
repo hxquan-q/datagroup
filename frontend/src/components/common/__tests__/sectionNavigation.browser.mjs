@@ -361,12 +361,13 @@ for (const admin of [false, true]) {
     else assert.equal(await adminSection.count(), 0);
     const expected = admin
       ? [
+          i18n.settings.nav.account,
           i18n.settings.nav.apiKeys,
           i18n.settings.nav.models,
           i18n.settings.nav.behavior,
           i18n.settings.nav.networkAccess,
         ]
-      : [i18n.settings.nav.apiKeys];
+      : [i18n.settings.nav.account, i18n.settings.nav.apiKeys];
     assert.deepEqual(
       await menu
         .getByRole("link")

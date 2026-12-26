@@ -128,6 +128,11 @@ export const workbenchKeys = {
   subjects: () => [...workbenchKeys.all, "subjects"] as const,
 };
 
+/** Employee workbench: the subjects the signed-in account may ask about. */
+export const memberWorkbenchKeys = {
+  subjects: () => ["member-workbench", "subjects"] as const,
+};
+
 export const assistantChatKeys = {
   all: ["assistant-chat"] as const,
   histories: (userId?: string) => [...assistantChatKeys.all, userId, "history"] as const,
