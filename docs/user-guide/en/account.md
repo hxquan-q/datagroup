@@ -95,6 +95,28 @@ Open **People & Permissions** in the sidebar and switch to the **User groups** t
 
 **The built-in Everyone group** contains every account. It cannot be renamed or have its description edited, cannot be deleted, and its members cannot be added or removed; its members section only says **Includes all N accounts; members cannot be added or removed.** It can still list askable subjects, grant subjects and revoke them, and a subject granted to Everyone applies to every account.
 
+## People & Permissions: Login log and change log
+
+**Login log**: open **People & Permissions** and switch to the **Login log** tab. Every sign-in attempt is recorded as one row. Above the list are the search box **Search login name** and the result filter (default **All results**). The columns are:
+
+- Time
+- Login name
+- Result: **Success**, **Wrong password**, **Unknown account**, **Locked** or **Disabled**
+- Source address: the address the sign-in came from, or **—** when none was recorded
+- Client: the browser or client identifier (User-Agent) of the sign-in, or **—** when none was recorded
+
+The refresh button at the top right reloads the current filter result. With no records the page shows **No login records yet**; when filters match nothing it shows **No login records match the filters** and offers **Clear filters** to show everything again. Login logs are kept for 190 days by default.
+
+**Change log**: open **People & Permissions** and switch to the **Change log** tab. Administrative actions on accounts, user groups, grants, data sources, subjects, MCP services and other objects are recorded here. Above the list are the search box **Search object or operator** and the action filter (default **All actions**). The columns are:
+
+- Time
+- Operator
+- Action: **Create**, **Update**, **Delete**, **Enable**, **Disable**, **Test connection**, **Export**, **Rotate key**, **Reset password** or **Change password**
+- Object: the object name, with the object type on the next line (Person, User group, User group member, Subject, Subject grant, Data source, MCP service, User attribute definition, Person attribute or Row policy)
+- Change: the edited fields as **Field: old value → new value**, several joined with **;** (for example **Role: User → Administrator**); a new object with only new values shows **Field: value**; when nothing can be shown it is **—**
+
+The refresh button at the top right reloads the current filter result. When filters match nothing the page shows **No change records match the filters** and offers **Clear filters** to show everything again.
+
 ## Rules for administrators
 
 - **Create an account**: fill in login name, display name, initial password (at least 8 characters and at most 72 bytes in UTF-8), role (regular user by default), organization, department and user groups. The login name must differ from existing accounts.
