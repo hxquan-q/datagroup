@@ -19,7 +19,7 @@
 - 新增错误码：`AUTH010`（403，须先修改密码）、`AUTH011`（400，当前密码不正确）、`AUTH012`（409，不能停用自己、修改自己的角色或让系统没有启用的管理员）。另有 `AUTH013`（409，导入文件有错误行，整批未创建账号）。
 - `GET /v1/users` 响应结构更换：从属性页的 `UserAttributeUserVO` 数组（`id`、`name`、`display_name`、`set_attribute_keys`）改为 `PageResponse<UserAccountVO>`（`data`、`total`、`page`、`size`、`total_pages`；每行含 `id`、`name`、`display_name`、`role`、`status`、`locked_until`、`last_login_at`、`org`、`dept`、`groups`）。查询参数从 `keyword`、`missing_attribute` 改为 `keyword`、`role`、`status`、`group_id`、`org`、`dept`，不再支持 `missing_attribute`。
 - `GET /v1/users/search` 收紧为仅管理员，且只返回启用状态的账号（`id`、`name`、`display_name`）。
-- 新增账号与人员接口（除标注外仅管理员）：`POST /v1/users`、`PUT /v1/users/{id}`（修改姓名、角色、组织、部门、用户组，请求体没有登录名）、`PUT /v1/users/{id}/status`、`GET/POST /v1/users/import/template|preview|import`（multipart 字段 `file`）、`/v1/user-groups` 及 `/{id}/members` 增删查、`GET /v1/users/{id}/subjects`、`GET /v1/acls?principal_type=&principal_id=`、`GET /v1/subjects/{id}/published-services`、`GET /v1/login-logs`、`GET /v1/admin-audit-logs`。
+- 新增账号与人员接口（除标注外仅管理员）：`POST /v1/users`、`PUT /v1/users/{id}`（修改姓名、角色、组织、部门、用户组，请求体没有登录名）、`PUT /v1/users/{id}/status`、`GET /v1/users/import/template`、`POST /v1/users/import/preview`、`POST /v1/users/import`（后两者为 multipart 字段 `file`）、`/v1/user-groups` 及 `/{id}/members` 增删查、`GET /v1/users/{userId}/subjects`、`GET /v1/acls?principal_type=&principal_id=`、`GET /v1/subjects/{id}/published-services`、`GET /v1/login-logs`、`GET /v1/admin-audit-logs`。
 
 ### 权限模型（破坏性变更）
 
