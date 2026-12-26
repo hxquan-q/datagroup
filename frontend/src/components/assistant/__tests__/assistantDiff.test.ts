@@ -376,21 +376,31 @@ describe("assistant proposal diffs", () => {
     expect(result.notices).toEqual(["assistantChat.notice.mcpPublish"]);
   });
 
-  it("shows the first release as a translated initial change", () => {
+  it("shows a first release as one translated initial change instead of component names", () => {
+    const components = [
+      "BASIC_INFO",
+      "DATA_SCOPE",
+      "TOOLS",
+      "METRICS",
+      "TABLE_RELATIONS",
+      "ONTOLOGY",
+      "PROMPTS",
+    ];
     const result = mapAssistantDiff({
       kind: "mcp_publish",
       target_name: "sales-mcp",
       field: "publish",
-      current_value: JSON.stringify({ active_version: null, changes: ["INITIAL_RELEASE"] }),
+      current_value: JSON.stringify({ active_version: null, changes: components }),
       proposed_value: JSON.stringify({
         release_note: "",
-        changes: ["INITIAL_RELEASE"],
+        changes: components,
         warnings: [],
       }),
       reason: "",
     });
+    expect(result.fields.map(({ field }) => field)).toEqual(["release_note", "changes"]);
     expect(result.fields[1]?.afterItems).toEqual([
-      { text: "INITIAL_RELEASE", key: "mcpService.release.components.INITIAL_RELEASE" },
+      { text: "Initial release", key: "mcpService.release.firstReleaseChange" },
     ]);
     expect(result.warnings).toEqual([]);
   });

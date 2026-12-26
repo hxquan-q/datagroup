@@ -39,12 +39,13 @@ public class McpServiceAssembler extends BaseAssembler {
     public List<McpServiceSnapshotVO> toSnapshotVOs(List<McpServiceSnapshot> snapshots) {
         List<McpServiceSnapshotVO> vos = snapshots.stream().map(this::mapSnapshot).toList();
         List<McpServiceSnapshotVO> withActor = vos.stream()
-                .filter(vo -> vo.getCreatedBy() != null && vo.getUpdatedBy() != null)
+                .filter(vo -> vo.getCreatedBy() != null || vo.getUpdatedBy() != null)
                 .toList();
         if (!withActor.isEmpty()) {
             super.fillUserInfo(withActor);
         }
-        vos.forEach(vo -> vo.setPublisherName(vo.getCreatedUserName()));
+        vos.forEach(vo -> vo.setPublisherName(
+                vo.getCreatedUserName() != null ? vo.getCreatedUserName() : vo.getUpdatedUserName()));
         return vos;
     }
 

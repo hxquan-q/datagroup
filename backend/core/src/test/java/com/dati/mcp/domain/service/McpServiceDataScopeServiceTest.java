@@ -184,6 +184,34 @@ class McpServiceDataScopeServiceTest {
     }
 
     @Test
+    @DisplayName("Save data scope - reordering allowed schemas keeps the unchanged row and its audit")
+    void saveDataScope_reorderedSchemas_keepsUnchangedRowAudit() {
+        McpServiceDataScopePO existing = McpServiceDataScopeMapper.toPO(schemaScope("public", "sandbox"));
+        existing.setId("scope-1");
+        existing.setCreatedBy("creator");
+        existing.setUpdatedBy("editor");
+        existing.setCreatedAt(java.time.Instant.parse("2026-01-01T00:00:00Z"));
+        existing.setUpdatedAt(java.time.Instant.parse("2026-01-02T00:00:00Z"));
+        when(mcpServiceDAO.findById(TestFixtures.TEST_MCP_SERVICE_ID))
+                .thenReturn(Optional.of(TestFixtures.createTestMcpServicePO()));
+        stubScopeOwners();
+        when(dataScopeDAO.findAllByServiceId(TestFixtures.TEST_MCP_SERVICE_ID))
+                .thenReturn(new java.util.ArrayList<>(List.of(existing)));
+
+        dataScopeService.saveDataScope(TestFixtures.TEST_MCP_SERVICE_ID,
+                List.of(schemaScope("sandbox", "public")));
+
+        verify(dataScopeDAO, never()).deleteAll(any());
+        verify(dataScopeDAO, never()).saveAll(any());
+        assertThat(existing.getId()).isEqualTo("scope-1");
+        assertThat(existing.getAllowedSchemas()).containsExactly("public", "sandbox");
+        assertThat(existing.getCreatedBy()).isEqualTo("creator");
+        assertThat(existing.getUpdatedBy()).isEqualTo("editor");
+        assertThat(existing.getCreatedAt()).isEqualTo(java.time.Instant.parse("2026-01-01T00:00:00Z"));
+        assertThat(existing.getUpdatedAt()).isEqualTo(java.time.Instant.parse("2026-01-02T00:00:00Z"));
+    }
+
+    @Test
     @DisplayName("Save data scope - replaces a changed row with a new one")
     void saveDataScope_replacesChangedRowWithOperator() {
         McpServiceDataScopePO existing = McpServiceDataScopeMapper.toPO(testDataSourceScope);

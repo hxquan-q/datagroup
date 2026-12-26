@@ -2130,8 +2130,8 @@ export default {
       object: "对象",
       change: "变更",
       wholeComponent: "整体配置",
+      firstReleaseChange: "首次发布",
       components: {
-        INITIAL_RELEASE: "首次发布",
         BASIC_INFO: "基本信息",
         DATA_SCOPE: "数据范围",
         TOOLS: "工具",

@@ -456,13 +456,15 @@ public class McpServicePublishService {
 
     private void describeDataScope(DetectedChange change, McpServiceChangeVO vo, ChangesNames names,
                                    Map<String, McpServiceDataScope> scopesByKey, Map<String, BasePO> tableAudits) {
+        ReferenceNames beforeNames = names.before();
+        ReferenceNames afterNames = names.after();
         if (change.after() instanceof ScopeTableChange || change.before() instanceof ScopeTableChange) {
             ScopeTableChange before = change.before() instanceof ScopeTableChange item ? item : null;
             ScopeTableChange after = change.after() instanceof ScopeTableChange item ? item : null;
             ScopeTableChange current = after != null ? after : before;
             vo.setObjectName(McpServiceReleaseChanges.tableLabel(current.table()));
-            vo.setBefore(before == null ? null : tableMap(before.table(), names));
-            vo.setAfter(after == null ? null : tableMap(after.table(), names));
+            vo.setBefore(before == null ? null : tableMap(before.table(), beforeNames));
+            vo.setAfter(after == null ? null : tableMap(after.table(), afterNames));
             BasePO record = tableAudits.get(tableAuditKey(current.scopeType(), current.referenceId(), current.table()));
             if (record != null) {
                 audit(vo, record);
@@ -472,9 +474,10 @@ public class McpServicePublishService {
         McpServiceSnapshot.DataScopeDraft before = (McpServiceSnapshot.DataScopeDraft) change.before();
         McpServiceSnapshot.DataScopeDraft after = (McpServiceSnapshot.DataScopeDraft) change.after();
         McpServiceSnapshot.DataScopeDraft current = after != null ? after : before;
-        vo.setObjectName(referenceName(current.scopeType(), current.referenceId(), names));
-        vo.setBefore(before == null ? null : dataScopeMap(before, names));
-        vo.setAfter(after == null ? null : dataScopeMap(after, names));
+        vo.setObjectName(referenceName(current.scopeType(), current.referenceId(),
+            after != null ? afterNames : beforeNames));
+        vo.setBefore(before == null ? null : dataScopeMap(before, beforeNames));
+        vo.setAfter(after == null ? null : dataScopeMap(after, afterNames));
         McpServiceDataScope record = scopesByKey.get(scopeKey(current.scopeType(), current.referenceId()));
         if (record != null) {
             audit(vo, record);
@@ -505,8 +508,8 @@ public class McpServicePublishService {
         McpServiceSnapshot.CustomToolDraft after = (McpServiceSnapshot.CustomToolDraft) change.after();
         McpServiceSnapshot.CustomToolDraft current = after != null ? after : before;
         vo.setObjectName(current.name());
-        vo.setBefore(before == null ? null : customToolMap(before, names));
-        vo.setAfter(after == null ? null : customToolMap(after, names));
+        vo.setBefore(before == null ? null : customToolMap(before, names.before()));
+        vo.setAfter(after == null ? null : customToolMap(after, names.after()));
         McpCustomTool record = customByName.get(current.name());
         if (record != null) {
             audit(vo, record);
@@ -532,8 +535,8 @@ public class McpServicePublishService {
         McpServiceSnapshot.MetricDraft after = (McpServiceSnapshot.MetricDraft) change.after();
         McpServiceSnapshot.MetricDraft current = after != null ? after : before;
         vo.setObjectName(McpServiceReleaseChanges.metricLabel(current));
-        vo.setBefore(before == null ? null : metricMap(before, names));
-        vo.setAfter(after == null ? null : metricMap(after, names));
+        vo.setBefore(before == null ? null : metricMap(before, names.before()));
+        vo.setAfter(after == null ? null : metricMap(after, names.after()));
         Metric record = metricById.get(current.metricId());
         if (record != null) {
             audit(vo, record);
@@ -546,8 +549,8 @@ public class McpServicePublishService {
         McpServiceSnapshot.TableRelationDraft after = (McpServiceSnapshot.TableRelationDraft) change.after();
         McpServiceSnapshot.TableRelationDraft current = after != null ? after : before;
         vo.setObjectName(McpServiceReleaseChanges.relationLabel(current));
-        vo.setBefore(before == null ? null : relationMap(before, names));
-        vo.setAfter(after == null ? null : relationMap(after, names));
+        vo.setBefore(before == null ? null : relationMap(before, names.before()));
+        vo.setAfter(after == null ? null : relationMap(after, names.after()));
         TableRelationPO record = current.tableRelationId() == null ? null : relationById.get(current.tableRelationId());
         if (record != null) {
             audit(vo, record);
@@ -560,8 +563,8 @@ public class McpServicePublishService {
         ConceptState after = (ConceptState) change.after();
         ConceptState current = after != null ? after : before;
         vo.setObjectName(McpServiceReleaseChanges.conceptLabel(current.node()));
-        vo.setBefore(before == null ? null : conceptMap(before, names));
-        vo.setAfter(after == null ? null : conceptMap(after, names));
+        vo.setBefore(before == null ? null : conceptMap(before, names.before()));
+        vo.setAfter(after == null ? null : conceptMap(after, names.after()));
         ConceptPO record = current.node().id() == null ? null : conceptById.get(current.node().id());
         if (record != null) {
             audit(vo, record);
@@ -573,11 +576,12 @@ public class McpServicePublishService {
         OntologyGraph.Edge before = (OntologyGraph.Edge) change.before();
         OntologyGraph.Edge after = (OntologyGraph.Edge) change.after();
         OntologyGraph.Edge current = after != null ? after : before;
-        String from = names.concept(current.fromConceptId());
-        String to = names.concept(current.toConceptId());
+        ReferenceNames currentNames = after != null ? names.after() : names.before();
+        String from = currentNames.concept(current.fromConceptId());
+        String to = currentNames.concept(current.toConceptId());
         vo.setObjectName(current.name() == null || current.name().isBlank() ? text(from) + " → " + text(to) : current.name());
-        vo.setBefore(before == null ? null : edgeMap(before, names));
-        vo.setAfter(after == null ? null : edgeMap(after, names));
+        vo.setBefore(before == null ? null : edgeMap(before, names.before()));
+        vo.setAfter(after == null ? null : edgeMap(after, names.after()));
         ConceptRelationPO record = current.id() == null ? null : conceptRelationById.get(current.id());
         if (record != null) {
             audit(vo, record);
@@ -677,14 +681,16 @@ public class McpServicePublishService {
                 .collect(Collectors.toMap(ConceptRelationPO::getId, Function.identity(), (a, b) -> a));
     }
 
+    /**
+     * Resolves referenced names once, as seen from each side of the diff: the published snapshot keeps the names
+     * stored in it, while the draft uses the current names. Subject, data source and table names exist only in
+     * the database, so both sides share the current names for them.
+     */
     private ChangesNames resolveNames(McpServiceSnapshot.SnapshotContent previous,
                                       McpServiceSnapshot.SnapshotContent next) {
         Set<String> subjectIds = new LinkedHashSet<>();
         Set<String> dataSourceIds = new LinkedHashSet<>();
         Set<String> tableIds = new LinkedHashSet<>();
-        Map<String, String> concepts = new LinkedHashMap<>();
-        Map<String, String> metrics = new LinkedHashMap<>();
-        Map<String, String> relations = new LinkedHashMap<>();
         for (McpServiceSnapshot.SnapshotContent content : contents(previous, next)) {
             for (McpServiceSnapshot.DataScopeDraft scope : items(content.getDataScopes())) {
                 if (scope == null) {
@@ -707,35 +713,23 @@ public class McpServicePublishService {
                 }
             }
             for (McpServiceSnapshot.MetricDraft metric : items(content.getMetrics())) {
-                if (metric == null) {
-                    continue;
-                }
-                add(subjectIds, metric.subjectId());
-                add(dataSourceIds, metric.dataSourceId());
-                if (metric.metricId() != null) {
-                    metrics.putIfAbsent(metric.metricId(), McpServiceReleaseChanges.metricLabel(metric));
+                if (metric != null) {
+                    add(subjectIds, metric.subjectId());
+                    add(dataSourceIds, metric.dataSourceId());
                 }
             }
             for (McpServiceSnapshot.TableRelationDraft relation : items(content.getRelations())) {
-                if (relation == null) {
-                    continue;
-                }
-                add(subjectIds, relation.subjectId());
-                add(dataSourceIds, relation.factDataSourceId());
-                add(dataSourceIds, relation.dimensionDataSourceId());
-                if (relation.tableRelationId() != null) {
-                    relations.putIfAbsent(relation.tableRelationId(), McpServiceReleaseChanges.relationLabel(relation));
+                if (relation != null) {
+                    add(subjectIds, relation.subjectId());
+                    add(dataSourceIds, relation.factDataSourceId());
+                    add(dataSourceIds, relation.dimensionDataSourceId());
                 }
             }
             OntologyGraph graph = content.getOntology();
             for (OntologyGraph.Node node : graph.concepts()) {
-                if (node == null) {
-                    continue;
-                }
-                add(subjectIds, node.subjectId());
-                add(tableIds, node.tableId());
-                if (node.id() != null) {
-                    concepts.putIfAbsent(node.id(), McpServiceReleaseChanges.conceptLabel(node));
+                if (node != null) {
+                    add(subjectIds, node.subjectId());
+                    add(tableIds, node.tableId());
                 }
             }
             for (OntologyGraph.Edge edge : graph.relations()) {
@@ -763,7 +757,37 @@ public class McpServicePublishService {
                     .collect(Collectors.toMap(TableInfoPO::getId,
                         po -> po.getSchema() == null || po.getSchema().isBlank()
                             ? po.getName() : po.getSchema() + "." + po.getName(), (a, b) -> a));
-        return new ChangesNames(subjectNames, dataSourceNames, tableNames, concepts, metrics, relations);
+        return new ChangesNames(
+                referenceNames(previous, subjectNames, dataSourceNames, tableNames),
+                referenceNames(next, subjectNames, dataSourceNames, tableNames));
+    }
+
+    private static ReferenceNames referenceNames(McpServiceSnapshot.SnapshotContent content,
+                                                 Map<String, String> subjectNames,
+                                                 Map<String, String> dataSourceNames,
+                                                 Map<String, String> tableNames) {
+        Map<String, String> concepts = new LinkedHashMap<>();
+        Map<String, String> metrics = new LinkedHashMap<>();
+        Map<String, String> relations = new LinkedHashMap<>();
+        if (content != null) {
+            for (McpServiceSnapshot.MetricDraft metric : items(content.getMetrics())) {
+                if (metric != null && metric.metricId() != null) {
+                    metrics.putIfAbsent(metric.metricId(), McpServiceReleaseChanges.metricLabel(metric));
+                }
+            }
+            for (McpServiceSnapshot.TableRelationDraft relation : items(content.getRelations())) {
+                if (relation != null && relation.tableRelationId() != null) {
+                    relations.putIfAbsent(relation.tableRelationId(),
+                        McpServiceReleaseChanges.relationLabel(relation));
+                }
+            }
+            for (OntologyGraph.Node node : content.getOntology().concepts()) {
+                if (node != null && node.id() != null) {
+                    concepts.putIfAbsent(node.id(), McpServiceReleaseChanges.conceptLabel(node));
+                }
+            }
+        }
+        return new ReferenceNames(subjectNames, dataSourceNames, tableNames, concepts, metrics, relations);
     }
 
     private static List<McpServiceSnapshot.SnapshotContent> contents(
@@ -786,11 +810,11 @@ public class McpServicePublishService {
         return map;
     }
 
-    private static String referenceName(McpDataScopeType scopeType, String referenceId, ChangesNames names) {
+    private static String referenceName(McpDataScopeType scopeType, String referenceId, ReferenceNames names) {
         return scopeType == McpDataScopeType.SUBJECT ? names.subject(referenceId) : names.dataSource(referenceId);
     }
 
-    private static Map<String, Object> dataScopeMap(McpServiceSnapshot.DataScopeDraft scope, ChangesNames names) {
+    private static Map<String, Object> dataScopeMap(McpServiceSnapshot.DataScopeDraft scope, ReferenceNames names) {
         Map<String, Object> map = new LinkedHashMap<>(JsonUtils.toMap(JsonUtils.toJson(scope)));
         map.remove("service_id");
         map.remove("reference_id");
@@ -811,7 +835,7 @@ public class McpServicePublishService {
         return map;
     }
 
-    private static Map<String, Object> tableMap(McpResolvedTable table, ChangesNames names) {
+    private static Map<String, Object> tableMap(McpResolvedTable table, ReferenceNames names) {
         Map<String, Object> map = new LinkedHashMap<>();
         map.put("data_source_name", names.dataSource(table.dataSourceId()));
         map.put("schema", table.schema());
@@ -825,7 +849,7 @@ public class McpServicePublishService {
         return map;
     }
 
-    private static Map<String, Object> customToolMap(McpServiceSnapshot.CustomToolDraft tool, ChangesNames names) {
+    private static Map<String, Object> customToolMap(McpServiceSnapshot.CustomToolDraft tool, ReferenceNames names) {
         Map<String, Object> map = new LinkedHashMap<>(JsonUtils.toMap(JsonUtils.toJson(tool)));
         map.remove("service_id");
         if (map.get("config") instanceof Map<?, ?> config) {
@@ -849,7 +873,7 @@ public class McpServicePublishService {
         return map;
     }
 
-    private static Map<String, Object> metricMap(McpServiceSnapshot.MetricDraft metric, ChangesNames names) {
+    private static Map<String, Object> metricMap(McpServiceSnapshot.MetricDraft metric, ReferenceNames names) {
         Map<String, Object> map = new LinkedHashMap<>(JsonUtils.toMap(JsonUtils.toJson(metric)));
         map.remove("metric_id");
         map.remove("subject_id");
@@ -859,7 +883,7 @@ public class McpServicePublishService {
         return map;
     }
 
-    private static Map<String, Object> relationMap(McpServiceSnapshot.TableRelationDraft relation, ChangesNames names) {
+    private static Map<String, Object> relationMap(McpServiceSnapshot.TableRelationDraft relation, ReferenceNames names) {
         Map<String, Object> map = new LinkedHashMap<>();
         map.put("subject_name", names.subject(relation.subjectId()));
         map.put("fact_data_source_name", names.dataSource(relation.factDataSourceId()));
@@ -878,7 +902,7 @@ public class McpServicePublishService {
         return map;
     }
 
-    private static Map<String, Object> conceptMap(ConceptState state, ChangesNames names) {
+    private static Map<String, Object> conceptMap(ConceptState state, ReferenceNames names) {
         OntologyGraph.Node node = state.node();
         Map<String, Object> map = new LinkedHashMap<>();
         map.put("subject_name", names.subject(node.subjectId()));
@@ -894,7 +918,7 @@ public class McpServicePublishService {
         return map;
     }
 
-    private static Map<String, Object> edgeMap(OntologyGraph.Edge edge, ChangesNames names) {
+    private static Map<String, Object> edgeMap(OntologyGraph.Edge edge, ReferenceNames names) {
         Map<String, Object> map = new LinkedHashMap<>();
         map.put("subject_name", names.subject(edge.subjectId()));
         map.put("name", edge.name());
@@ -976,9 +1000,9 @@ public class McpServicePublishService {
                                List<Metric> metrics) {
     }
 
-    private record ChangesNames(Map<String, String> subjects, Map<String, String> dataSources,
-                                Map<String, String> tables, Map<String, String> concepts,
-                                Map<String, String> metrics, Map<String, String> relations) {
+    private record ReferenceNames(Map<String, String> subjects, Map<String, String> dataSources,
+                                  Map<String, String> tables, Map<String, String> concepts,
+                                  Map<String, String> metrics, Map<String, String> relations) {
 
         String subject(String id) {
             return lookup(subjects, id);
@@ -1007,6 +1031,10 @@ public class McpServicePublishService {
         private static String lookup(Map<String, String> names, String id) {
             return id == null ? null : names.getOrDefault(id, id);
         }
+    }
+
+    /** Names each side of a diff resolves through: the published snapshot's names before, the draft's after. */
+    private record ChangesNames(ReferenceNames before, ReferenceNames after) {
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)

@@ -25,6 +25,7 @@ import com.dati.mcp.domain.model.McpDataScopeType;
 import com.dati.mcp.domain.model.McpPrebuiltToolConfig;
 import com.dati.mcp.domain.model.McpPrompt;
 import com.dati.datasource.repository.dao.TableInfoDAO;
+import com.dati.datasource.repository.po.DataSourcePO;
 import com.dati.datasource.repository.po.TableInfoPO;
 import com.dati.mcp.domain.model.McpResolvedTable;
 import com.dati.mcp.domain.model.McpServiceDataScope;
@@ -1633,5 +1634,273 @@ class McpServicePublishServiceTest {
             .containsEntry("table_name", "customers")
             .containsEntry("data_source_name", "ds-1");
         assertThat(diff.getChanges()).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("Release summary treats a missing or empty active snapshot as a first release")
+    void publish_ActiveVersionWithoutSnapshotContent_RecordsInitialSummary() {
+        String serviceId = TestFixtures.TEST_MCP_SERVICE_ID;
+        testServicePO.setStatus(McpServiceStatus.PUBLISHED);
+        testServicePO.setActiveVersionId("snap-001");
+        testServicePO.setActiveVersionNumber(1);
+        when(mcpServiceDAO.findById(serviceId)).thenReturn(Optional.of(testServicePO));
+        when(snapshotDAO.findMaxVersionNumberByServiceId(serviceId)).thenReturn(1);
+        when(dataScopeService.getDataScope(serviceId)).thenReturn(List.of(TestFixtures.createTestDataScope()));
+        when(toolService.listTools(serviceId)).thenReturn(new ToolsResult(List.of(), List.of()));
+        when(promptService.listPrompts(serviceId)).thenReturn(List.of());
+        when(mcpServiceDAO.save(any(McpServicePO.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(snapshotDAO.save(any(McpServiceSnapshotPO.class))).thenAnswer(invocation -> {
+            McpServiceSnapshotPO po = invocation.getArgument(0);
+            po.setId("snap-002");
+            return po;
+        });
+        when(snapshotDAO.findById("snap-001")).thenReturn(Optional.empty());
+
+        McpServiceSnapshot missingSnapshot = publishService.publish(serviceId, "Missing snapshot");
+
+        assertThat(missingSnapshot.getChangeSummary().firstRelease()).isTrue();
+        assertThat(missingSnapshot.getChangeSummary().items()).isEmpty();
+
+        var emptySnapshot = new McpServiceSnapshotPO();
+        emptySnapshot.setId("snap-002");
+        emptySnapshot.setServiceId(serviceId);
+        emptySnapshot.setVersionNumber(2);
+        testServicePO.setActiveVersionId("snap-002");
+        testServicePO.setActiveVersionNumber(2);
+        when(snapshotDAO.findMaxVersionNumberByServiceId(serviceId)).thenReturn(2);
+        when(snapshotDAO.findById("snap-002")).thenReturn(Optional.of(emptySnapshot));
+        when(snapshotDAO.save(any(McpServiceSnapshotPO.class))).thenAnswer(invocation -> {
+            McpServiceSnapshotPO po = invocation.getArgument(0);
+            po.setId("snap-003");
+            return po;
+        });
+
+        McpServiceSnapshot emptySnapshotResult = publishService.publish(serviceId, "Empty snapshot");
+
+        assertThat(emptySnapshotResult.getChangeSummary().firstRelease()).isTrue();
+        assertThat(emptySnapshotResult.getChangeSummary().items()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("Preview warns when a permission-dimension metric ships with the batch SQL tool")
+    void previewPublish_WarnsAboutPermissionDimensionSqlBypassForBatchSql() {
+        String serviceId = TestFixtures.TEST_MCP_SERVICE_ID;
+        stubPreviewDraft(serviceId, List.of(prebuiltTool(serviceId, McpToolType.EXECUTE_QUERY_BATCH, true)),
+            List.of());
+
+        var preview = publishService.previewPublish(serviceId);
+
+        assertThat(preview.warnings()).anySatisfy(warning -> {
+            assertThat(warning.code()).isEqualTo("PERMISSION_DIMENSION_SQL_BYPASS");
+            assertThat(warning.message()).contains("execute_query_batch");
+        });
+    }
+
+    @Test
+    @DisplayName("Preview warns when a permission-dimension metric ships with an enabled custom tool")
+    void previewPublish_WarnsAboutPermissionDimensionSqlBypassForCustomTool() {
+        String serviceId = TestFixtures.TEST_MCP_SERVICE_ID;
+        var custom = new McpCustomTool();
+        custom.setServiceId(serviceId);
+        custom.setName("line_yield");
+        custom.setToolType(McpToolType.PARAMETERIZED_SQL);
+        custom.setEnabled(true);
+        custom.setConfig(new ToolConfig.ParamSqlConfig());
+        stubPreviewDraft(serviceId, List.of(), List.of(custom));
+
+        var preview = publishService.previewPublish(serviceId);
+
+        assertThat(preview.warnings()).anySatisfy(warning -> {
+            assertThat(warning.code()).isEqualTo("PERMISSION_DIMENSION_SQL_BYPASS");
+            assertThat(warning.message()).contains("line_yield");
+        });
+    }
+
+    @Test
+    @DisplayName("Preview does not warn about SQL bypass when every SQL tool is disabled")
+    void previewPublish_DoesNotWarnWhenSqlToolsDisabled() {
+        String serviceId = TestFixtures.TEST_MCP_SERVICE_ID;
+        var custom = new McpCustomTool();
+        custom.setServiceId(serviceId);
+        custom.setName("line_yield");
+        custom.setToolType(McpToolType.PARAMETERIZED_SQL);
+        custom.setEnabled(false);
+        custom.setConfig(new ToolConfig.ParamSqlConfig());
+        stubPreviewDraft(serviceId,
+            List.of(prebuiltTool(serviceId, McpToolType.EXECUTE_SQL, false),
+                prebuiltTool(serviceId, McpToolType.EXECUTE_QUERY_BATCH, false)),
+            List.of(custom));
+
+        var preview = publishService.previewPublish(serviceId);
+
+        assertThat(preview.warnings()).extracting(SubjectPublishGate.Issue::code)
+            .doesNotContain("PERMISSION_DIMENSION_SQL_BYPASS");
+    }
+
+    private Metric permissionRestrictedMetric() {
+        var metric = new Metric();
+        metric.setId("m1");
+        metric.setCode("fpy");
+        metric.setName("FPY");
+        metric.setSubjectId("quality");
+        metric.setDataSourceId("ds-1");
+        metric.setMeasureExpression("SUM(pass)");
+        metric.setPermissionDimension("plant");
+        return metric;
+    }
+
+    private McpPrebuiltToolConfig prebuiltTool(String serviceId, McpToolType type, boolean enabled) {
+        var tool = new McpPrebuiltToolConfig();
+        tool.setServiceId(serviceId);
+        tool.setToolType(type);
+        tool.setEnabled(enabled);
+        tool.setConfig(type.getDefaultConfig());
+        return tool;
+    }
+
+    private void stubPreviewDraft(String serviceId, List<McpPrebuiltToolConfig> prebuilt,
+                                  List<McpCustomTool> custom) {
+        var scope = new McpServiceDataScope();
+        scope.setServiceId(serviceId);
+        scope.setScopeType(McpDataScopeType.SUBJECT);
+        scope.setReferenceId("quality");
+        when(mcpServiceDAO.findById(serviceId)).thenReturn(Optional.of(testServicePO));
+        when(dataScopeService.getDataScope(serviceId)).thenReturn(List.of(scope));
+        when(toolService.listTools(serviceId)).thenReturn(new ToolsResult(prebuilt, custom));
+        when(promptService.listPrompts(serviceId)).thenReturn(List.of());
+        when(metricService.getMetricsBySubjectIds(List.of("quality")))
+            .thenReturn(List.of(permissionRestrictedMetric()));
+        when(subjectTableDAO.findTablesBySubjectId(eq("quality"), any(Pageable.class)))
+            .thenReturn(new PageImpl<>(List.of()));
+    }
+
+    @Test
+    @DisplayName("Diff shows the current data source name when a renamed data source gains a table")
+    void diff_RenamedDataSource_ShowsNewNameOnAddedTable() {
+        String serviceId = TestFixtures.TEST_MCP_SERVICE_ID;
+        testServicePO.setStatus(McpServiceStatus.PUBLISHED);
+        testServicePO.setActiveVersionId("active");
+        testServicePO.setActiveVersionNumber(1);
+
+        var activeInfo = new McpServiceSnapshot.ServiceInfo();
+        activeInfo.setId(serviceId);
+        activeInfo.setName(testServicePO.getName());
+        activeInfo.setDescription(testServicePO.getDescription());
+        activeInfo.setCode(testServicePO.getCode());
+        var activeScope = new McpServiceSnapshot.DataScopeDraft(serviceId, McpDataScopeType.DATA_SOURCE, "ds-1",
+            McpDataScopeAccessMode.IMPORTED_TABLES, List.of(), List.of(new McpResolvedTable("ds-1", "public", "orders")));
+        var active = new McpServiceSnapshot.SnapshotContent();
+        active.setServiceInfo(activeInfo);
+        active.setDataScopes(List.of(activeScope));
+        active.setPrebuiltTools(List.of());
+        active.setCustomTools(List.of());
+        active.setPrompts(List.of());
+        active.setMetrics(List.of());
+        active.setRelations(List.of());
+        active.setOntology(OntologyGraph.EMPTY);
+        var activePO = new McpServiceSnapshotPO();
+        activePO.setId("active");
+        activePO.setServiceId(serviceId);
+        activePO.setVersionNumber(1);
+        activePO.setSnapshotContent(JsonUtils.toJson(active));
+
+        var scope = new McpServiceDataScope();
+        scope.setServiceId(serviceId);
+        scope.setScopeType(McpDataScopeType.DATA_SOURCE);
+        scope.setReferenceId("ds-1");
+        var orders = new TableInfoPO();
+        orders.setId("t-orders");
+        orders.setDataSourceId("ds-1");
+        orders.setSchema("public");
+        orders.setName("orders");
+        var customers = new TableInfoPO();
+        customers.setId("t-customers");
+        customers.setDataSourceId("ds-1");
+        customers.setSchema("public");
+        customers.setName("customers");
+        var renamed = new DataSourcePO();
+        renamed.setId("ds-1");
+        renamed.setName("Warehouse renamed");
+
+        when(mcpServiceDAO.findById(serviceId)).thenReturn(Optional.of(testServicePO));
+        when(snapshotDAO.findById("active")).thenReturn(Optional.of(activePO));
+        when(dataScopeService.getDataScope(serviceId)).thenReturn(List.of(scope));
+        when(tableInfoDAO.findByDataSourceId("ds-1")).thenReturn(List.of(orders, customers));
+        when(tableInfoDAO.findAllByDataSourceIdIn(any())).thenReturn(List.of(orders, customers));
+        when(dataSourceDAO.findAllById(any())).thenReturn(List.of(renamed));
+        when(toolService.listTools(serviceId)).thenReturn(new ToolsResult(List.of(), List.of()));
+        when(promptService.listPrompts(serviceId)).thenReturn(List.of());
+
+        McpServiceDiffVO diff = publishService.getDiff(serviceId);
+
+        McpServiceChangeVO table = change(diff, McpChangeObjectType.DATA_SCOPE, "public.customers");
+        assertThat(table.getAction()).isEqualTo(McpChangeAction.ADDED);
+        assertThat(table.getBefore()).isNull();
+        assertThat(table.getAfter()).containsEntry("data_source_name", "Warehouse renamed")
+            .containsEntry("table_name", "customers");
+        assertThat(diff.getChanges()).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("Diff shows the current concept name in an added relation after a rename")
+    void diff_RenamedConcept_UsesCurrentNameInAfterContent() {
+        String serviceId = TestFixtures.TEST_MCP_SERVICE_ID;
+        testServicePO.setStatus(McpServiceStatus.PUBLISHED);
+        testServicePO.setActiveVersionId("active");
+        testServicePO.setActiveVersionNumber(1);
+
+        var scope = new McpServiceDataScope();
+        scope.setServiceId(serviceId);
+        scope.setScopeType(McpDataScopeType.SUBJECT);
+        scope.setReferenceId("sub-1");
+
+        var activeInfo = new McpServiceSnapshot.ServiceInfo();
+        activeInfo.setId(serviceId);
+        activeInfo.setName(testServicePO.getName());
+        activeInfo.setDescription(testServicePO.getDescription());
+        activeInfo.setCode(testServicePO.getCode());
+        var station = new OntologyGraph.Node("sub-1", "c1", "station", "Station",
+            null, List.of(), null, "id", null);
+        var line = new OntologyGraph.Node("sub-1", "c2", "line", "Line",
+            null, List.of(), null, "id", null);
+        var activeScope = new McpServiceSnapshot.DataScopeDraft(serviceId, McpDataScopeType.SUBJECT, "sub-1",
+            McpDataScopeAccessMode.IMPORTED_TABLES, List.of(), List.of());
+        var active = new McpServiceSnapshot.SnapshotContent();
+        active.setServiceInfo(activeInfo);
+        active.setDataScopes(List.of(activeScope));
+        active.setPrebuiltTools(List.of());
+        active.setCustomTools(List.of());
+        active.setPrompts(List.of());
+        active.setMetrics(List.of());
+        active.setRelations(List.of());
+        active.setOntology(new OntologyGraph(List.of(station, line), List.of(), List.of()));
+        var activePO = new McpServiceSnapshotPO();
+        activePO.setId("active");
+        activePO.setServiceId(serviceId);
+        activePO.setVersionNumber(1);
+        activePO.setSnapshotContent(JsonUtils.toJson(active));
+
+        var renamed = new OntologyGraph.Node("sub-1", "c1", "station", "Work station",
+            null, List.of(), null, "id", null);
+        var edge = new OntologyGraph.Edge("sub-1", "e1", "c1", "c2", "belongs to", null, null, null);
+
+        when(mcpServiceDAO.findById(serviceId)).thenReturn(Optional.of(testServicePO));
+        when(snapshotDAO.findById("active")).thenReturn(Optional.of(activePO));
+        when(dataScopeService.getDataScope(serviceId)).thenReturn(List.of(scope));
+        when(subjectTableDAO.findTablesBySubjectId(eq("sub-1"), any(Pageable.class)))
+            .thenReturn(new PageImpl<>(List.of()));
+        when(toolService.listTools(serviceId)).thenReturn(new ToolsResult(List.of(), List.of()));
+        when(promptService.listPrompts(serviceId)).thenReturn(List.of());
+        when(ontology.buildSnapshot(List.of("sub-1")))
+            .thenReturn(new OntologyGraph(List.of(renamed, line), List.of(edge), List.of()));
+
+        McpServiceDiffVO diff = publishService.getDiff(serviceId);
+
+        McpServiceChangeVO relation = change(diff, McpChangeObjectType.CONCEPT_RELATION, "belongs to");
+        assertThat(relation.getAction()).isEqualTo(McpChangeAction.ADDED);
+        assertThat(relation.getBefore()).isNull();
+        assertThat(relation.getAfter())
+            .containsEntry("from_concept", "Work station")
+            .containsEntry("to_concept", "Line");
     }
 }

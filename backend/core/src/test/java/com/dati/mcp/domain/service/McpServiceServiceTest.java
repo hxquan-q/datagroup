@@ -18,6 +18,7 @@ import com.dati.mcp.repository.dao.McpPromptDAO;
 import com.dati.mcp.repository.dao.McpServiceDAO;
 import com.dati.mcp.repository.dao.McpServiceDataScopeDAO;
 import com.dati.mcp.repository.dao.McpServiceSnapshotDAO;
+import com.dati.mcp.repository.po.McpPrebuiltToolConfigPO;
 import com.dati.mcp.repository.po.McpServiceDataScopePO;
 import com.dati.mcp.repository.po.McpServicePO;
 import com.dati.permission.domain.model.Permission;
@@ -197,6 +198,34 @@ class McpServiceServiceTest {
         assertThat(captor.getValue()).hasSize(1);
         assertThat(captor.getValue().getFirst().getServiceId()).isEqualTo(TestFixtures.TEST_MCP_SERVICE_ID);
         assertThat(captor.getValue().getFirst().getReferenceId()).isEqualTo(TestFixtures.TEST_DATASOURCE_ID);
+    }
+
+    @Test
+    @DisplayName("Create MCP service - initial scopes and preset tools record the current administrator")
+    void createMcpService_recordsCurrentOperatorOnScopesAndPresetTools() {
+        String adminId = "admin-7";
+        User admin = new User();
+        admin.setId(adminId);
+        admin.setName("admin");
+        RequestContext.setUser(admin);
+        McpServicePO savedPO = new McpServicePO();
+        savedPO.setId(TestFixtures.TEST_MCP_SERVICE_ID);
+        when(mcpServiceDAO.save(any(McpServicePO.class))).thenReturn(savedPO);
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<McpPrebuiltToolConfigPO>> toolsCaptor = ArgumentCaptor.forClass(List.class);
+
+        mcpServiceService.createMcpService(testService, List.of(TestFixtures.createTestDataScope()));
+
+        verify(dataScopeDAO).saveAll(captor.capture());
+        assertThat(captor.getValue()).isNotEmpty().allSatisfy(scope -> {
+            assertThat(scope.getCreatedBy()).isEqualTo(adminId);
+            assertThat(scope.getUpdatedBy()).isEqualTo(adminId);
+        });
+        verify(prebuiltToolConfigDAO).saveAll(toolsCaptor.capture());
+        assertThat(toolsCaptor.getValue()).isNotEmpty().allSatisfy(tool -> {
+            assertThat(tool.getCreatedBy()).isEqualTo(adminId);
+            assertThat(tool.getUpdatedBy()).isEqualTo(adminId);
+        });
     }
 
     @Test

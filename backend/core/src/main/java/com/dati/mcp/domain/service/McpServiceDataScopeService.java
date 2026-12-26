@@ -21,6 +21,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
@@ -60,14 +61,12 @@ public class McpServiceDataScopeService {
         normalizeAndValidateScopes(scopes);
         List<McpServiceDataScopePO> existing = new ArrayList<>(dataScopeDAO.findAllByServiceId(serviceId));
         String actor = RequestContext.currentUserId();
-        List<McpServiceDataScopePO> retained = new ArrayList<>();
         List<McpServiceDataScopePO> inserted = new ArrayList<>();
         if (scopes != null) {
             for (McpServiceDataScope scope : scopes) {
                 McpServiceDataScopePO match = findUnchanged(existing, scope);
                 if (match != null) {
                     existing.remove(match);
-                    retained.add(match);
                     continue;
                 }
                 McpServiceDataScopePO po = McpServiceDataScopeMapper.toPO(scope);
@@ -92,11 +91,17 @@ public class McpServiceDataScopeService {
             if (po.getScopeType() == scope.getScopeType()
                     && Objects.equals(po.getReferenceId(), scope.getReferenceId())
                     && po.getAccessMode() == scope.getAccessMode()
-                    && Objects.equals(po.getAllowedSchemas(), scope.getAllowedSchemas())) {
+                    && sameSchemaSet(po.getAllowedSchemas(), scope.getAllowedSchemas())) {
                 return po;
             }
         }
         return null;
+    }
+
+    /** Allowed schemas form a set; their order in the stored list carries no meaning. */
+    private static boolean sameSchemaSet(List<String> stored, List<String> requested) {
+        return new HashSet<>(Objects.requireNonNullElse(stored, List.of()))
+                .equals(new HashSet<>(Objects.requireNonNullElse(requested, List.of())));
     }
 
     public List<McpServiceDataScope> getDataScope(String serviceId) {

@@ -164,7 +164,7 @@ for (const mobile of [false, true]) {
     await page.waitForURL((url) => url.pathname === overviewPath + "/version");
     assert.deepEqual(parameters(page.url()), query);
     for (const [label, suffix] of [
-      [mcp.release.wholeComponent, "/basic"],
+      ["Fixture service", "/basic"],
       [mcp.release.fix, "/scope"],
       [mcp.release.fix, "/tools"],
       [mcp.release.clientConfig, "/connect"],

@@ -27,8 +27,11 @@ DRAFT ──publish──▶ PUBLISHED ──disable──▶ DISABLED
 
 ## 版本管理
 
-- `GET /v1/mcp-services/{id}/diff`:**发布前**调用,对比草稿与当前线上版本的差异(工具/数据范围变更)
-- `GET .../snapshots` → 快照列表（`id`、`version_number`、`release_note`）
+- `GET /v1/mcp-services/{id}/diff`:**发布前**调用,对比草稿与当前线上版本,仅管理员可调用。返回 `{has_changes, active_version_number, changes}`;从未发布过的服务 `active_version_number` 为空,草稿全部对象列为 `ADDED`。
+  - `changes` 每项包含 `object_type`(BASIC_INFO / DATA_SCOPE / TOOL / PROMPT / METRIC / TABLE_RELATION / CONCEPT / CONCEPT_RELATION)、`object_name`、`action`(ADDED / MODIFIED / DELETED)、`modified_by`、`modified_by_name`、`modified_at`、`before`、`after`;新增行 `before` 为空,删除行 `after` 为空。修改人取对象当前记录,对象已删除或历史数据没有操作人时为空。
+  - `before`/`after` 是对象的完整业务字段,编号已替换为名称;数据范围整体增删各一行,已有范围内增删表逐表一行,访问模式或允许 schema 变化时只报整体修改、不展开表行。
+- `GET /v1/mcp-services/{id}/publish-check`:服务级发布检查,仅管理员可调用。返回 `{blockers, warnings, draft_version}`;`warnings` 除各主题警告外,还含启用写工具时的 `WRITE_TOOLS_ENABLED`,以及服务内有权限维度指标且启用了 SQL 工具(预置 `execute_sql`/`execute_query_batch` 或自定义工具)时的 `PERMISSION_DIMENSION_SQL_BYPASS`。
+- `GET .../snapshots` → 快照列表（`id`、`version_number`、`release_note`、`change_summary`、`publisher_name`）。`change_summary` 为 `{first_release, items:[{object_type, action, count}]}`,汇总本次发布或回滚相对原线上版本的对象变化;首次发布为 `{first_release: true, items: []}`。`publisher_name` 为发布人的显示名。
 - `POST .../rollback` → body `{target_version_number, target_snapshot_id?, release_note?}`。历史有同号版本时仅凭版本号会返回 `409 / MS027`，此时在同一服务的快照列表中选定一条，将其 `id` 传入 `target_snapshot_id`。
 - 回滚内部会做发布;回滚后如需上线,注意当前状态(参考状态机)
 

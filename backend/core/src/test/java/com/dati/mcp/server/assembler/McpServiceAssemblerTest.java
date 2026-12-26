@@ -72,6 +72,38 @@ class McpServiceAssemblerTest {
         });
     }
 
+    @Test
+    @DisplayName("Snapshot list fills the publisher from whichever audit user is present, preferring the creator")
+    void toSnapshotVOs_fallsBackToUpdatedByWhenCreatedByIsMissing() {
+        var alice = new com.dati.auth.authentication.User();
+        alice.setId("user-1");
+        alice.setName("alice");
+        alice.setDisplayName("Alice");
+        var bob = new com.dati.auth.authentication.User();
+        bob.setId("user-2");
+        bob.setName("bob");
+        bob.setDisplayName("Bob");
+        when(userService.getUserMap(any())).thenReturn(Map.of("user-1", alice, "user-2", bob));
+        var creatorOnly = snapshot("snap-1", "user-1", null);
+        var updaterOnly = snapshot("snap-2", null, "user-2");
+        var both = snapshot("snap-3", "user-1", "user-2");
+
+        var vos = assembler.toSnapshotVOs(List.of(creatorOnly, updaterOnly, both));
+
+        assertThat(vos).extracting(com.dati.mcp.server.pojo.McpServiceSnapshotVO::getPublisherName)
+            .containsExactly("Alice", "Bob", "Alice");
+    }
+
+    private static com.dati.mcp.domain.model.McpServiceSnapshot snapshot(String id, String createdBy, String updatedBy) {
+        var snapshot = new com.dati.mcp.domain.model.McpServiceSnapshot();
+        snapshot.setId(id);
+        snapshot.setServiceId("svc-1");
+        snapshot.setVersionNumber(1);
+        snapshot.setCreatedBy(createdBy);
+        snapshot.setUpdatedBy(updatedBy);
+        return snapshot;
+    }
+
     private McpService buildService() {
         McpService service = new McpService();
         service.setId("svc-1");

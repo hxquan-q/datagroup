@@ -176,8 +176,16 @@ function displayScopeList(field: string, value: unknown) {
 }
 
 /** Release changes name a service component, which the version page already translates. */
-function changeItems(field: string, value: unknown, kind?: string): DiffItem[] | undefined {
+function changeItems(
+  field: string,
+  value: unknown,
+  kind?: string,
+  firstRelease = false,
+): DiffItem[] | undefined {
   if (field !== "changes" || !Array.isArray(value) || kind === "qa_log_triage") return undefined;
+  if (kind === "mcp_publish" && firstRelease) {
+    return [{ text: "Initial release", key: "mcpService.release.firstReleaseChange" }];
+  }
   return value.map((item) => ({
     text: displayValue(item),
     key: `mcpService.release.components.${displayValue(item)}`,
@@ -202,6 +210,7 @@ export function mapAssistantDiff(change: ReviewProposal["change"], current?: str
   const remove = deleteActions.has(change.field);
   const after = parseObject(change.proposed_value);
   const before = parseObject(change.current_value);
+  const firstRelease = change.kind === "mcp_publish" && before?.active_version == null;
   const cascade = cascadeActions.has(change.field) && before ? countCascade(before) : [];
   const warnings =
     after?.warnings && Array.isArray(after.warnings) ? after.warnings.map(displayValue) : [];
@@ -222,7 +231,7 @@ export function mapAssistantDiff(change: ReviewProposal["change"], current?: str
         after: next,
         beforeKey: before && Object.hasOwn(before, field) ? valueLabel(before[field]) : undefined,
         afterKey: valueLabel(value),
-        afterItems: changeItems(field, value, change.kind),
+        afterItems: changeItems(field, value, change.kind, firstRelease),
       });
     }
   } else if (!remove) {

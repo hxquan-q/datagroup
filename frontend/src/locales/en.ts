@@ -2241,8 +2241,8 @@ export default {
       object: "Object",
       change: "Change",
       wholeComponent: "Whole configuration",
+      firstReleaseChange: "Initial release",
       components: {
-        INITIAL_RELEASE: "Initial release",
         BASIC_INFO: "Basic info",
         DATA_SCOPE: "Data scope",
         TOOLS: "Tools",

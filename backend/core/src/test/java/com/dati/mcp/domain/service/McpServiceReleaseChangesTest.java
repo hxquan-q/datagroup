@@ -12,6 +12,7 @@ import com.dati.mcp.domain.model.ToolConfig;
 import com.dati.mcp.domain.service.McpServiceReleaseChanges.DetectedChange;
 import com.dati.mcp.domain.service.McpServiceReleaseChanges.ScopeTableChange;
 import com.dati.semantic.domain.model.ConceptRelation;
+import com.dati.semantic.domain.model.FirstPassDedup;
 import com.dati.semantic.domain.model.OntologyGraph;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -189,8 +190,26 @@ class McpServiceReleaseChangesTest {
     }
 
     @Test
-    @DisplayName("A permission dimension or first-pass dedup change is detected")
-    void detectsMetricPermissionAndDedupChanges() {
+    @DisplayName("A metric denominator expression change is detected alone")
+    void detectsMetricDenominatorOnlyChange() {
+        McpServiceSnapshot.MetricDraft base = metric("m1", "fpy", "SUM(pass)", "SUM(total)", "plant");
+        McpServiceSnapshot.MetricDraft denominatorChanged =
+            metric("m1", "fpy", "SUM(pass)", "SUM(total_excluding_rework)", "plant");
+        McpServiceSnapshot.SnapshotContent before = content();
+        before.setMetrics(List.of(base));
+        McpServiceSnapshot.SnapshotContent after = content();
+        after.setMetrics(List.of(denominatorChanged));
+
+        var changes = McpServiceReleaseChanges.detect(before, after);
+
+        assertSingle(changes, McpChangeObjectType.METRIC, McpChangeAction.MODIFIED);
+        assertThat(changes.getFirst().before()).isEqualTo(base);
+        assertThat(changes.getFirst().after()).isEqualTo(denominatorChanged);
+    }
+
+    @Test
+    @DisplayName("A metric permission dimension change is detected alone")
+    void detectsMetricPermissionDimensionChange() {
         McpServiceSnapshot.MetricDraft base = metric("m1", "fpy", "SUM(pass)", "SUM(total)", "plant");
         McpServiceSnapshot.MetricDraft permissionChanged = metric("m1", "fpy", "SUM(pass)", "SUM(total)", "line");
         McpServiceSnapshot.SnapshotContent before = content();
@@ -198,8 +217,29 @@ class McpServiceReleaseChangesTest {
         McpServiceSnapshot.SnapshotContent after = content();
         after.setMetrics(List.of(permissionChanged));
 
-        assertSingle(McpServiceReleaseChanges.detect(before, after),
-            McpChangeObjectType.METRIC, McpChangeAction.MODIFIED);
+        var changes = McpServiceReleaseChanges.detect(before, after);
+
+        assertSingle(changes, McpChangeObjectType.METRIC, McpChangeAction.MODIFIED);
+        assertThat(changes.getFirst().before()).isEqualTo(base);
+        assertThat(changes.getFirst().after()).isEqualTo(permissionChanged);
+    }
+
+    @Test
+    @DisplayName("A metric first-pass dedup change is detected alone")
+    void detectsMetricFirstPassDedupChange() {
+        McpServiceSnapshot.MetricDraft base = metricWithDedup("m1", "fpy", null);
+        McpServiceSnapshot.MetricDraft deduped = metricWithDedup("m1", "fpy",
+            new FirstPassDedup(List.of("work_order"), List.of("recorded_at", "id"), List.of()));
+        McpServiceSnapshot.SnapshotContent before = content();
+        before.setMetrics(List.of(base));
+        McpServiceSnapshot.SnapshotContent after = content();
+        after.setMetrics(List.of(deduped));
+
+        var changes = McpServiceReleaseChanges.detect(before, after);
+
+        assertSingle(changes, McpChangeObjectType.METRIC, McpChangeAction.MODIFIED);
+        assertThat(changes.getFirst().before()).isEqualTo(base);
+        assertThat(changes.getFirst().after()).isEqualTo(deduped);
     }
 
     @Test
@@ -220,6 +260,40 @@ class McpServiceReleaseChangesTest {
         assertThat(changes).anyMatch(c -> c.action() == McpChangeAction.ADDED && c.after().equals(r2));
         var removed = McpServiceReleaseChanges.detect(after, content());
         assertThat(removed).filteredOn(c -> c.action() == McpChangeAction.DELETED).hasSize(2);
+    }
+
+    @Test
+    @DisplayName("A concept added to the ontology is reported")
+    void detectsConceptAdded() {
+        OntologyGraph.Node c1 = node("c1", "station", "Station");
+        OntologyGraph.Node c2 = node("c2", "line", "Line");
+        McpServiceSnapshot.SnapshotContent before = content();
+        before.setOntology(new OntologyGraph(List.of(c1), List.of(), List.of()));
+        McpServiceSnapshot.SnapshotContent after = content();
+        after.setOntology(new OntologyGraph(List.of(c1, c2), List.of(), List.of()));
+
+        var changes = McpServiceReleaseChanges.detect(before, after);
+
+        assertSingle(changes, McpChangeObjectType.CONCEPT, McpChangeAction.ADDED);
+        assertThat(((McpServiceReleaseChanges.ConceptState) changes.getFirst().after()).node()).isEqualTo(c2);
+    }
+
+    @Test
+    @DisplayName("A concept relation removed from the ontology is reported")
+    void detectsConceptRelationDeleted() {
+        OntologyGraph.Node c1 = node("c1", "station", "Station");
+        OntologyGraph.Node c2 = node("c2", "line", "Line");
+        OntologyGraph.Edge e1 = edge("e1", "c1", "c2", "belongs to");
+        OntologyGraph.Edge e2 = edge("e2", "c2", "c1", "contains");
+        McpServiceSnapshot.SnapshotContent before = content();
+        before.setOntology(new OntologyGraph(List.of(c1, c2), List.of(e1, e2), List.of()));
+        McpServiceSnapshot.SnapshotContent after = content();
+        after.setOntology(new OntologyGraph(List.of(c1, c2), List.of(e1), List.of()));
+
+        var changes = McpServiceReleaseChanges.detect(before, after);
+
+        assertSingle(changes, McpChangeObjectType.CONCEPT_RELATION, McpChangeAction.DELETED);
+        assertThat(changes.getFirst().before()).isEqualTo(e2);
     }
 
     @Test
@@ -321,6 +395,12 @@ class McpServiceReleaseChangesTest {
         return new McpServiceSnapshot.MetricDraft(id, "sub-1", "ds-1", code, code + " name", "", List.of(),
             null, null, null, null, List.of(), null, "SUM(one)", numerator, denominator, permissionDimension,
             null, null, "SELECT 1", List.of(), 30, 100, 1, null);
+    }
+
+    private static McpServiceSnapshot.MetricDraft metricWithDedup(String id, String code, FirstPassDedup dedup) {
+        return new McpServiceSnapshot.MetricDraft(id, "sub-1", "ds-1", code, code + " name", "", List.of(),
+            null, null, null, null, List.of(), null, "SUM(one)", "SUM(pass)", "SUM(total)", "plant",
+            null, null, "SELECT 1", List.of(), 30, 100, 1, dedup);
     }
 
     private static McpServiceSnapshot.TableRelationDraft relation(String id, String cardinality, String owner) {
