@@ -791,8 +791,10 @@ class McpMetricInputRecoveryTest {
             route += "/" + id;
             assertThat(serviceJson(http, "GET", route, null).path("status").asText()).isEqualTo("DRAFT");
             assertThat(serviceJson(http, "PUT", route, Map.of("name", name)).path("id").asText()).isEqualTo(id);
-            assertThat(serviceJson(http, "GET", route + "/diff", null).path("modified_components").toString())
-                .isEqualTo("[\"INITIAL_RELEASE\"]");
+            assertThat(serviceJson(http, "GET", route + "/diff", null).path("active_version_number").isNull()).isTrue();
+            var draftDiff = serviceJson(http, "GET", route + "/diff", null);
+            assertThat(hasChange(draftDiff, "BASIC_INFO", "ADDED")).isTrue();
+            assertThat(hasChange(draftDiff, "DATA_SCOPE", "ADDED")).isTrue();
 
             String serviceKey = serviceJson(http, "GET", route + "/access", null).path("access_key").asText();
             assertThat(serviceKey).isEqualTo(serviceKey(code));
@@ -821,7 +823,7 @@ class McpMetricInputRecoveryTest {
             String description = "Published quality inspection definitions";
             serviceJson(http, "PUT", route, Map.of("description", description));
             assertThat(serviceJson(http, "GET", route, null).path("description").asText()).isEqualTo(description);
-            assertThat(serviceJson(http, "GET", route + "/diff", null).path("basic_info_changed").asBoolean()).isTrue();
+            assertThat(hasChange(serviceJson(http, "GET", route + "/diff", null), "BASIC_INFO", "MODIFIED")).isTrue();
             assertServiceDiscovery(code, name, null, 1);
             var second = serviceJson(http, "POST", route + "/publish", Map.of("release_note", "Described release"));
             var live = serviceJson(http, "GET", route, null);
@@ -830,12 +832,22 @@ class McpMetricInputRecoveryTest {
             assertServiceDiscovery(code, name, description, 2);
 
             serviceJson(http, "PUT", route, Map.of("description", ""));
-            assertThat(serviceJson(http, "GET", route + "/diff", null).path("basic_info_changed").asBoolean()).isTrue();
+            assertThat(hasChange(serviceJson(http, "GET", route + "/diff", null), "BASIC_INFO", "MODIFIED")).isTrue();
             assertServiceDiscovery(code, name, description, 2);
             serviceJson(http, "POST", route + "/publish", Map.of("release_note", "Cleared description"));
             assertServiceDiscovery(code, name, null, 3);
             assertThat(serviceJson(http, "GET", route + "/diff", null).path("has_changes").asBoolean()).isFalse();
         }
+    }
+
+    private static boolean hasChange(tools.jackson.databind.JsonNode diff, String objectType, String action) {
+        for (tools.jackson.databind.JsonNode change : diff.path("changes")) {
+            if (objectType.equals(change.path("object_type").asText())
+                && action.equals(change.path("action").asText())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private HttpResponse<String> serviceHttp(HttpClient http, String method, String path, Map<String, ?> body) throws Exception {

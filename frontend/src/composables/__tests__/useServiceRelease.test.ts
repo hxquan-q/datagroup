@@ -4,48 +4,50 @@ import { buildDraftChanges, buildReleaseChecks, subjectIssueLink } from "../useS
 
 const unchanged: McpServiceDiffVO = {
   has_changes: false,
-  modified_components: [],
-  basic_info_changed: false,
-  data_scope_changed: false,
-  tools_changed: false,
-  prompts_changed: false,
-  added_tools: [],
-  modified_tools: [],
-  deleted_tools: [],
-  added_prompts: [],
-  modified_prompts: [],
-  deleted_prompts: [],
+  active_version_number: null,
+  changes: [],
 };
 
 describe("buildDraftChanges", () => {
-  it("lists named edits per object and other components as one row", () => {
+  it("lists each object-level change in server order with its edit tab", () => {
     const rows = buildDraftChanges({
       ...unchanged,
       has_changes: true,
-      modified_components: ["TOOLS", "TABLE_RELATIONS"],
-      basic_info_changed: true,
-      tools_changed: true,
-      added_tools: ["query_sales"],
-      deleted_tools: ["old_tool"],
+      changes: [
+        { object_type: "TOOL", object_name: "query_sales", action: "ADDED" },
+        { object_type: "TOOL", object_name: "old_tool", action: "DELETED" },
+        {
+          object_type: "TABLE_RELATION",
+          object_name: "orders.customer_id → customers.id",
+          action: "MODIFIED",
+        },
+        { object_type: "BASIC_INFO", object_name: "Service", action: "MODIFIED" },
+      ],
     });
     expect(rows.map(({ component, name, kind, tab }) => ({ component, name, kind, tab }))).toEqual([
       { component: "TOOLS", name: "query_sales", kind: "added", tab: "tools" },
       { component: "TOOLS", name: "old_tool", kind: "deleted", tab: "tools" },
-      { component: "TABLE_RELATIONS", name: undefined, kind: "modified", tab: undefined },
-      { component: "BASIC_INFO", name: undefined, kind: "modified", tab: "basic" },
+      {
+        component: "TABLE_RELATIONS",
+        name: "orders.customer_id → customers.id",
+        kind: "modified",
+        tab: undefined,
+      },
+      { component: "BASIC_INFO", name: "Service", kind: "modified", tab: "basic" },
     ]);
   });
 
-  it("drops the initial-release marker and returns nothing without changes", () => {
-    expect(
-      buildDraftChanges({
-        ...unchanged,
-        has_changes: true,
-        modified_components: ["INITIAL_RELEASE"],
-      }),
-    ).toEqual([]);
+  it("returns nothing without changes and lists a first release's objects as added", () => {
     expect(buildDraftChanges(unchanged)).toEqual([]);
     expect(buildDraftChanges(null)).toEqual([]);
+    const rows = buildDraftChanges({
+      ...unchanged,
+      has_changes: true,
+      changes: [{ object_type: "DATA_SCOPE", object_name: "主题 Sales", action: "ADDED" }],
+    });
+    expect(rows.map(({ component, name, kind, tab }) => ({ component, name, kind, tab }))).toEqual([
+      { component: "DATA_SCOPE", name: "主题 Sales", kind: "added", tab: "scope" },
+    ]);
   });
 });
 

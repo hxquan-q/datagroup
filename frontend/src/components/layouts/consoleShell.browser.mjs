@@ -118,7 +118,7 @@ async function fixture(
       case "/v1/mcp-services/mcp":
         return json(service);
       case "/v1/mcp-services/mcp/diff":
-        return json({ has_changes: false, modified_components: [], active_version_number: 4 });
+        return json({ has_changes: false, changes: [], active_version_number: 4 });
       case "/v1/mcp-services/mcp/data-scope":
         return json({ items: [] });
       case "/v1/mcp-services/mcp/prompts":

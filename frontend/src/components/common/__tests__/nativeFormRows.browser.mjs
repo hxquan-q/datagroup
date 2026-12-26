@@ -109,7 +109,7 @@ async function fixture(t, width, { readOnly = false, fail = false } = {}) {
       case serviceApi:
         return json(current);
       case serviceApi + "/diff":
-        return json({ has_changes: false, modified_components: [], active_version_number: 7 });
+        return json({ has_changes: false, changes: [], active_version_number: 7 });
       case serviceApi + "/stats":
         return json({ total_calls: 2, success_rate: 100, daily_trend: [] });
       default:

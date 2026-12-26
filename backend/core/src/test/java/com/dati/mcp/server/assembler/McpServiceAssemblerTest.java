@@ -21,6 +21,7 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -41,8 +42,34 @@ class McpServiceAssemblerTest {
     void setUp() {
         assembler = new McpServiceAssembler(mcpToolService, networkAccess);
         ReflectionTestUtils.setField(assembler, "userService", userService);
-        when(userService.getUserMap(any())).thenReturn(Map.of());
-        when(mcpToolService.countToolsByServiceId(anyString())).thenReturn(3L);
+        lenient().when(userService.getUserMap(any())).thenReturn(Map.of());
+        lenient().when(mcpToolService.countToolsByServiceId(anyString())).thenReturn(3L);
+    }
+
+    @Test
+    @DisplayName("Snapshot list exposes the publisher name and release summary")
+    void toSnapshotVOs_fillsPublisherNameAndSummary() {
+        var alice = new com.dati.auth.authentication.User();
+        alice.setId("user-1");
+        alice.setName("alice");
+        alice.setDisplayName("Alice");
+        when(userService.getUserMap(any())).thenReturn(Map.of("user-1", alice));
+        var snapshot = new com.dati.mcp.domain.model.McpServiceSnapshot();
+        snapshot.setId("snap-1");
+        snapshot.setServiceId("svc-1");
+        snapshot.setVersionNumber(1);
+        snapshot.setCreatedBy("user-1");
+        snapshot.setUpdatedBy("user-1");
+        snapshot.setChangeSummary(com.dati.mcp.domain.model.McpServiceReleaseSummary.initial());
+
+        var vos = assembler.toSnapshotVOs(List.of(snapshot));
+
+        assertThat(vos).singleElement().satisfies(vo -> {
+            assertThat(vo.getPublisherName()).isEqualTo("Alice");
+            assertThat(vo.getCreatedUserName()).isEqualTo("Alice");
+            assertThat(vo.getChangeSummary().firstRelease()).isTrue();
+            assertThat(vo.getChangeSummary().items()).isEmpty();
+        });
     }
 
     private McpService buildService() {

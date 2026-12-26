@@ -142,7 +142,9 @@ async function fixture(t, width, { changes = true, relative = false, locale = "e
         return json({
           has_changes: changes,
           active_version_number: 7,
-          modified_components: changes ? ["BASIC_INFO"] : [],
+          changes: changes
+            ? [{ object_type: "BASIC_INFO", object_name: "Assembly line", action: "MODIFIED" }]
+            : [],
         });
       case api + "/data-scope":
         return json({

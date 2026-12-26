@@ -6,6 +6,7 @@ import com.dati.mcp.domain.model.McpCustomTool;
 import com.dati.mcp.domain.model.McpPrebuiltToolConfig;
 import com.dati.mcp.domain.model.McpPrompt;
 import com.dati.mcp.domain.model.McpServiceDataScope;
+import com.dati.mcp.domain.model.McpServiceReleaseSummary;
 import com.dati.mcp.domain.model.McpServiceSnapshot;
 import com.dati.mcp.domain.model.McpToolType;
 import com.dati.mcp.domain.model.ToolConfig;
@@ -30,6 +31,9 @@ public class McpServiceSnapshotMapper {
         po.setServiceId(snapshot.getServiceId());
         po.setVersionNumber(snapshot.getVersionNumber());
         po.setReleaseNote(snapshot.getReleaseNote());
+        if (snapshot.getChangeSummary() != null) {
+            po.setChangeSummary(JsonUtils.toJson(snapshot.getChangeSummary()));
+        }
         if (snapshot.getContent() != null) {
             po.setSnapshotContent(JsonUtils.toJson(snapshot.getContent()));
         }
@@ -42,6 +46,9 @@ public class McpServiceSnapshotMapper {
         snapshot.setServiceId(po.getServiceId());
         snapshot.setVersionNumber(po.getVersionNumber());
         snapshot.setReleaseNote(po.getReleaseNote());
+        if (po.getChangeSummary() != null && !po.getChangeSummary().isBlank()) {
+            snapshot.setChangeSummary(JsonUtils.fromJson(po.getChangeSummary(), McpServiceReleaseSummary.class));
+        }
         if (po.getSnapshotContent() != null) {
             snapshot.setContent(parseContent(po.getSnapshotContent()));
         }

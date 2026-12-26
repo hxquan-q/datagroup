@@ -1,5 +1,6 @@
 package com.dati.mcp.domain.service;
 
+import com.dati.base.RequestContext;
 import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
 import com.dati.common.JsonUtils;
@@ -47,6 +48,11 @@ public class McpPromptService {
         validateContentParams(prompt.getContent(), prompt.getParameters());
         prompt.setServiceId(serviceId);
         McpPromptPO po = McpPromptMapper.toPO(prompt);
+        String actor = RequestContext.currentUserId();
+        if (actor != null) {
+            po.setCreatedBy(actor);
+            po.setUpdatedBy(actor);
+        }
         return promptDAO.save(po).getId();
     }
 
@@ -81,6 +87,10 @@ public class McpPromptService {
         if (enabled != null) {
             po.setEnabled(enabled);
         }
+        String actor = RequestContext.currentUserId();
+        if (actor != null) {
+            po.setUpdatedBy(actor);
+        }
         promptDAO.save(po);
     }
 
@@ -106,8 +116,15 @@ public class McpPromptService {
         // Flush the bulk delete before queuing inserts (see McpToolService.replaceCustomTools).
         promptDAO.flush();
         if (prompts != null && !prompts.isEmpty()) {
+            String actor = RequestContext.currentUserId();
             List<McpPromptPO> pos = prompts.stream()
                     .map(McpPromptMapper::toPO)
+                    .peek(po -> {
+                        if (actor != null) {
+                            po.setCreatedBy(actor);
+                            po.setUpdatedBy(actor);
+                        }
+                    })
                     .toList();
             promptDAO.saveAll(pos);
         }

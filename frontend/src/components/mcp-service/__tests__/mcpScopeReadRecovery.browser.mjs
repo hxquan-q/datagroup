@@ -72,7 +72,7 @@ async function setup(t, width, responses) {
       case api:
         return route.fulfill({ json: service });
       case api + "/diff":
-        return route.fulfill({ json: { has_changes: false, modified_components: [] } });
+        return route.fulfill({ json: { has_changes: false, changes: [] } });
       case api + "/prompts":
         return route.fulfill({ json: [] });
       case api + "/data-scope": {

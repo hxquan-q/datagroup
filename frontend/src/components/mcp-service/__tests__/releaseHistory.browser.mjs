@@ -102,7 +102,7 @@ async function setup(t, { mobile = false, response, disabled = false } = {}) {
       }
       const data = {
         snapshots: histories.get(id),
-        diff: { has_changes: false, modified_components: [] },
+        diff: { has_changes: false, changes: [] },
         prompts: [],
         tools: { prebuilt: [], custom: [] },
         "data-scope": { items: [], resolved_data_sources: [] },

@@ -189,7 +189,7 @@ async function fixture(
       "/v1/auth/me": { id: "tester", name: "Tester" },
       "/v1/system/config": {},
       "/v1/mcp-services/production-qa": primary,
-      "/v1/mcp-services/production-qa/diff": { has_changes: false, modified_components: [] },
+      "/v1/mcp-services/production-qa/diff": { has_changes: false, changes: [] },
       "/v1/mcp-services/production-qa/prompts": [],
       "/v1/mcp-services/production-qa/access": {
         access_key: "fixture-service-key",

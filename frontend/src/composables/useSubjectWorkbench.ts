@@ -19,35 +19,7 @@ import {
 
 export function countDraftChanges(diff: McpServiceDiffVO) {
   if (!diff.has_changes) return 0;
-  const components = new Set(diff.modified_components);
-  const count = (
-    key: string,
-    changed: boolean | undefined,
-    ...changes: (string[] | undefined)[]
-  ) => {
-    const listed = changes.reduce((total, values) => total + (values?.length ?? 0), 0);
-    const changedComponent = components.delete(key);
-    return listed || (changed || changedComponent ? 1 : 0);
-  };
-  const detailed =
-    count("BASIC_INFO", diff.basic_info_changed) +
-    count("DATA_SCOPE", diff.data_scope_changed) +
-    count("TOOLS", diff.tools_changed, diff.added_tools, diff.modified_tools, diff.deleted_tools) +
-    count(
-      "METRICS",
-      diff.metrics_changed,
-      diff.added_metrics,
-      diff.modified_metrics,
-      diff.deleted_metrics,
-    ) +
-    count(
-      "PROMPTS",
-      diff.prompts_changed,
-      diff.added_prompts,
-      diff.modified_prompts,
-      diff.deleted_prompts,
-    );
-  return Math.max(detailed + components.size, 1);
+  return Math.max(diff.changes?.length ?? 0, 1);
 }
 
 /**
@@ -127,16 +99,31 @@ export type MetricReleaseState =
   | { kind: "live"; version: number }
   | { kind: "unpublished" };
 
+const metricCodeOf = (value?: Record<string, unknown> | null) =>
+  typeof value?.code === "string" ? value.code : undefined;
+
 /**
  * A service snapshot carries every metric of the subjects in its scope, so each metric of the
- * subject is in the service's draft; the diff (by metric code) tells whether the live version has it.
+ * subject is in the service's draft; metric changes (matched by metric code) tell whether the
+ * live version has it.
  */
 export function metricReleaseState(
   code: string,
   { service, diff }: Pick<SubjectService, "service" | "diff">,
 ): MetricReleaseState {
-  if (diff.added_metrics?.includes(code)) return { kind: "added" };
-  if (diff.modified_metrics?.includes(code)) return { kind: "modified" };
+  const metricChanges = (diff.changes ?? []).filter((change) => change.object_type === "METRIC");
+  if (
+    metricChanges.some((change) => change.action === "ADDED" && metricCodeOf(change.after) === code)
+  )
+    return { kind: "added" };
+  if (
+    metricChanges.some(
+      (change) =>
+        change.action === "MODIFIED" &&
+        (metricCodeOf(change.after) === code || metricCodeOf(change.before) === code),
+    )
+  )
+    return { kind: "modified" };
   const version = diff.active_version_number ?? service.active_version_number;
   return version ? { kind: "live", version } : { kind: "unpublished" };
 }

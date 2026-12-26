@@ -142,7 +142,7 @@ async function fixture(
       case api:
         return json(record);
       case api + "/diff":
-        return json({ has_changes: false, modified_components: [], active_version_number: 7 });
+        return json({ has_changes: false, changes: [], active_version_number: 7 });
       case api + "/prompts":
         return json([]);
       case api + "/data-scope":

@@ -1,6 +1,8 @@
 package com.dati.mcp.domain.service;
 
 import com.dati.TestFixtures;
+import com.dati.auth.authentication.User;
+import com.dati.base.RequestContext;
 import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
 import com.dati.common.template.CompiledTemplate;
@@ -17,6 +19,7 @@ import com.dati.mcp.repository.dao.McpPrebuiltToolConfigDAO;
 import com.dati.mcp.repository.po.McpCustomToolPO;
 import com.dati.mcp.repository.po.McpPrebuiltToolConfigPO;
 import com.dati.permission.domain.service.PermissionService;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -476,6 +479,7 @@ class McpToolServiceTest {
     @Test
     @DisplayName("replaceCustomTools - deletes existing and inserts restored content")
     void replaceCustomTools_replacesAll() {
+        signIn("operator-1");
         McpCustomTool restoredTool = TestFixtures.createTestCustomTool();
         restoredTool.setName("restored_tool");
 
@@ -485,6 +489,78 @@ class McpToolServiceTest {
         verify(customToolDAO).saveAll(captor.capture());
         assertThat(captor.getValue()).hasSize(1);
         assertThat(captor.getValue().getFirst().getName()).isEqualTo("restored_tool");
+        assertThat(captor.getValue().getFirst().getCreatedBy()).isEqualTo("operator-1");
+        assertThat(captor.getValue().getFirst().getUpdatedBy()).isEqualTo("operator-1");
+    }
+
+    @Test
+    @DisplayName("Prebuilt tool writes record the operator and keep the original creator")
+    void prebuiltToolWritesRecordOperator() {
+        signIn("operator-1");
+        when(prebuiltDAO.findByServiceIdAndToolType(TestFixtures.TEST_MCP_SERVICE_ID, McpToolType.EXECUTE_SQL))
+            .thenReturn(Optional.empty());
+        mcpToolService.updatePrebuiltTool(TestFixtures.TEST_MCP_SERVICE_ID, McpToolType.EXECUTE_SQL, null, true);
+        ArgumentCaptor<McpPrebuiltToolConfigPO> created = ArgumentCaptor.forClass(McpPrebuiltToolConfigPO.class);
+        verify(prebuiltDAO).save(created.capture());
+        assertThat(created.getValue().getCreatedBy()).isEqualTo("operator-1");
+        assertThat(created.getValue().getUpdatedBy()).isEqualTo("operator-1");
+
+        McpPrebuiltToolConfigPO existing = new McpPrebuiltToolConfigPO();
+        existing.setId("pre-cfg-001");
+        existing.setServiceId(TestFixtures.TEST_MCP_SERVICE_ID);
+        existing.setToolType(McpToolType.EXECUTE_SQL);
+        existing.setEnabled(true);
+        existing.setCreatedBy("creator");
+        additionalPrebuiltStub(existing);
+        mcpToolService.updatePrebuiltTool(TestFixtures.TEST_MCP_SERVICE_ID, McpToolType.EXECUTE_SQL, null, false);
+        assertThat(existing.getCreatedBy()).isEqualTo("creator");
+        assertThat(existing.getUpdatedBy()).isEqualTo("operator-1");
+    }
+
+    @Test
+    @DisplayName("Custom tool writes record the operator on create and update")
+    void customToolWritesRecordOperator() {
+        signIn("operator-1");
+        when(customToolDAO.existsByServiceIdAndName(TestFixtures.TEST_MCP_SERVICE_ID, "list_tasks")).thenReturn(false);
+        CompiledTemplate compiled = mock(CompiledTemplate.class);
+        when(compiled.getVariables()).thenReturn(Set.of());
+        when(templateParser.parse(anyString())).thenReturn(compiled);
+        when(customToolDAO.save(any(McpCustomToolPO.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        mcpToolService.createCustomTool(TestFixtures.TEST_MCP_SERVICE_ID, testCustomTool);
+
+        ArgumentCaptor<McpCustomToolPO> created = ArgumentCaptor.forClass(McpCustomToolPO.class);
+        verify(customToolDAO).save(created.capture());
+        assertThat(created.getValue().getCreatedBy()).isEqualTo("operator-1");
+        assertThat(created.getValue().getUpdatedBy()).isEqualTo("operator-1");
+
+        testCustomToolPO.setCreatedBy("creator");
+        when(customToolDAO.findByServiceIdAndId(TestFixtures.TEST_MCP_SERVICE_ID, TestFixtures.TEST_MCP_CUSTOM_TOOL_ID))
+            .thenReturn(Optional.of(testCustomToolPO));
+        McpCustomTool partial = new McpCustomTool();
+        partial.setId(TestFixtures.TEST_MCP_CUSTOM_TOOL_ID);
+        partial.setServiceId(TestFixtures.TEST_MCP_SERVICE_ID);
+        partial.setDescription("updated description");
+        mcpToolService.updateCustomTool(partial, null);
+        assertThat(testCustomToolPO.getCreatedBy()).isEqualTo("creator");
+        assertThat(testCustomToolPO.getUpdatedBy()).isEqualTo("operator-1");
+    }
+
+    private void additionalPrebuiltStub(McpPrebuiltToolConfigPO existing) {
+        when(prebuiltDAO.findByServiceIdAndToolType(TestFixtures.TEST_MCP_SERVICE_ID, McpToolType.EXECUTE_SQL))
+            .thenReturn(Optional.of(existing));
+    }
+
+    private static void signIn(String userId) {
+        User user = new User();
+        user.setId(userId);
+        user.setName(userId);
+        RequestContext.setUser(user);
+    }
+
+    @AfterEach
+    void tearDown() {
+        RequestContext.getContext().clear();
     }
 
     // ── 智能检测行为标注 ──

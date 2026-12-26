@@ -111,7 +111,10 @@ async function setup(t, mobile, query = "") {
         tool_count: 4,
         endpoint_path: "/fixture_filter/mcp",
       },
-      [base + "/diff"]: { has_changes: true, modified_components: ["TOOLS"] },
+      [base + "/diff"]: {
+        has_changes: true,
+        changes: [{ object_type: "TOOL", object_name: "list_tasks", action: "MODIFIED" }],
+      },
       [base + "/prompts"]: [],
       [base + "/data-scope"]: { items: [], resolved_data_sources: [] },
     };

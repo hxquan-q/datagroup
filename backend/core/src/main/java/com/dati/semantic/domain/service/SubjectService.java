@@ -170,6 +170,11 @@ public class SubjectService {
         SubjectTablePO subjectTablePO = new SubjectTablePO();
         subjectTablePO.setSubjectId(subjectId);
         subjectTablePO.setTableId(tableId);
+        String actor = RequestContext.currentUserId();
+        if (actor != null) {
+            subjectTablePO.setCreatedBy(actor);
+            subjectTablePO.setUpdatedBy(actor);
+        }
         subjectTableDAO.save(subjectTablePO);
     }
 

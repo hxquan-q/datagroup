@@ -190,7 +190,7 @@ class AssistantMcpProposalsTest {
 
         Proposal release = publish(serviceId);
         assertThat(JsonUtils.parseJson(release.currentValue())).isEqualTo(JsonUtils.parseJson(
-            "{\"active_version\":null,\"changes\":[\"INITIAL_RELEASE\"]}"));
+            "{\"active_version\":null,\"changes\":[\"BASIC_INFO\",\"DATA_SCOPE\",\"TOOLS\"]}"));
         assertThat(JsonUtils.parseJson(release.proposedValue()).path("release_note").asText()).isEqualTo("first release");
         String releaseSnapshotId = proposals.decide(OWNER, store(release), true, null).resultId();
 
@@ -238,7 +238,7 @@ class AssistantMcpProposalsTest {
         assertThat(inspected.path("tools").values().stream()
             .filter(tool -> tool.path("write").asBoolean()).map(tool -> tool.path("type").asText()))
             .containsExactlyInAnyOrder("UPDATE_TABLE_INFO", "UPDATE_COLUMN_INFO", "UPSERT_TERM");
-        assertThat(inspected.path("changes").path("modified_components").get(0).asText()).isEqualTo("INITIAL_RELEASE");
+        assertThat(inspected.path("changes").path("modified_components").get(0).asText()).isEqualTo("BASIC_INFO");
         var expected = gate.preflight(blocked).blockers().stream()
             .map(issue -> Map.of("code", issue.code(), "message", issue.message())).toList();
         assertThat(expected).isNotEmpty();

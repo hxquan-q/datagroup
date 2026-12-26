@@ -40,6 +40,7 @@ import tools.jackson.databind.JsonNode;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -188,7 +189,7 @@ public class McpAssistantProposals implements AssistantProposalHandler {
                 }
                 Map<String, Object> spec = new LinkedHashMap<>();
                 spec.put("release_note", note);
-                spec.put("changes", diff.getModifiedComponents());
+                spec.put("changes", modifiedComponents(diff));
                 spec.put("warnings", preview.warnings().stream().map(SubjectPublishGate.Issue::message).toList());
                 yield new Proposal(kind, targetId, service.getName(), "publish", JsonUtils.toJson(publishState(diff)),
                     JsonUtils.toJson(spec), reason, preview.draftVersion());
@@ -312,7 +313,7 @@ public class McpAssistantProposals implements AssistantProposalHandler {
         }).toList());
         result.put("custom_tools", serviceTools.custom().size());
         result.put("changes", Map.of("has_changes", diff.isHasChanges(),
-            "modified_components", diff.getModifiedComponents()));
+            "modified_components", modifiedComponents(diff)));
         result.put("publish_check", Map.of("blockers", issues(preview.blockers()), "warnings", issues(preview.warnings())));
         return result;
     }
@@ -325,8 +326,32 @@ public class McpAssistantProposals implements AssistantProposalHandler {
     private static Map<String, Object> publishState(McpServiceDiffVO diff) {
         Map<String, Object> state = new LinkedHashMap<>();
         state.put("active_version", diff.getActiveVersionNumber());
-        state.put("changes", diff.getModifiedComponents());
+        state.put("changes", modifiedComponents(diff));
         return state;
+    }
+
+    /** The change components of a diff, in the canonical component order used by the assistant. */
+    private static List<String> modifiedComponents(McpServiceDiffVO diff) {
+        Set<String> present = new HashSet<>();
+        for (var change : diff.getChanges()) {
+            present.add(switch (change.getObjectType()) {
+                case BASIC_INFO -> "BASIC_INFO";
+                case DATA_SCOPE -> "DATA_SCOPE";
+                case TOOL -> "TOOLS";
+                case METRIC -> "METRICS";
+                case TABLE_RELATION -> "TABLE_RELATIONS";
+                case CONCEPT, CONCEPT_RELATION -> "ONTOLOGY";
+                case PROMPT -> "PROMPTS";
+            });
+        }
+        List<String> ordered = new ArrayList<>();
+        for (String component : List.of("BASIC_INFO", "DATA_SCOPE", "TOOLS", "METRICS", "TABLE_RELATIONS",
+            "ONTOLOGY", "PROMPTS")) {
+            if (present.contains(component)) {
+                ordered.add(component);
+            }
+        }
+        return ordered;
     }
 
     private String toolState(String serviceId, McpToolType type) {

@@ -99,7 +99,7 @@ async function openOverview(
       [api]: service,
       [api + "/diff"]: {
         has_changes: status === "DRAFT",
-        modified_components: status === "DRAFT" ? ["INITIAL_RELEASE"] : [],
+        changes: [],
       },
       [api + "/prompts"]: [],
       [api + "/tools"]: { prebuilt: [], custom: [] },

@@ -173,9 +173,12 @@ public class McpServiceController {
 
     @GetMapping("/{id}/snapshots")
     public List<McpServiceSnapshotVO> getSnapshots(@PathVariable String id) {
-        return publishService.getSnapshots(id).stream()
-                .map(mcpServiceAssembler::toSnapshotVO)
-                .toList();
+        return mcpServiceAssembler.toSnapshotVOs(publishService.getSnapshots(id));
+    }
+
+    @GetMapping("/{id}/publish-check")
+    public McpServicePublishService.PublishPreview getServicePublishCheck(@PathVariable String id) {
+        return publishService.previewPublish(id);
     }
 
     @PostMapping("/{id}/rollback")

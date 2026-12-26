@@ -19,34 +19,25 @@ const pageOf = (total: number) => ({ data: [], total, page: 1, size: 1, total_pa
 
 const unchanged: McpServiceDiffVO = {
   has_changes: false,
-  modified_components: [],
-  basic_info_changed: false,
-  data_scope_changed: false,
-  tools_changed: false,
-  prompts_changed: false,
-  added_tools: [],
-  modified_tools: [],
-  deleted_tools: [],
-  added_prompts: [],
-  modified_prompts: [],
-  deleted_prompts: [],
+  active_version_number: null,
+  changes: [],
 };
 
 describe("subject workbench summary", () => {
-  it("counts each detailed edit once and falls back to component-level changes", () => {
+  it("counts each listed object-level change once", () => {
     expect(
       countDraftChanges({
         ...unchanged,
         has_changes: true,
-        data_scope_changed: true,
-        tools_changed: true,
-        metrics_changed: true,
-        prompts_changed: true,
-        modified_components: ["TOOLS", "METRICS", "PROMPTS", "DATA_SCOPE", "TABLE_RELATIONS"],
-        added_tools: ["search"],
-        deleted_tools: ["legacy"],
-        modified_metrics: ["Revenue"],
-        added_metrics: ["Orders"],
+        changes: [
+          { object_type: "DATA_SCOPE", object_name: "主题 Sales", action: "ADDED" },
+          { object_type: "TOOL", object_name: "search", action: "ADDED" },
+          { object_type: "TOOL", object_name: "legacy", action: "DELETED" },
+          { object_type: "METRIC", object_name: "Revenue", action: "MODIFIED" },
+          { object_type: "METRIC", object_name: "Orders", action: "ADDED" },
+          { object_type: "PROMPT", object_name: "analyze", action: "MODIFIED" },
+          { object_type: "CONCEPT", object_name: "设备", action: "MODIFIED" },
+        ],
       }),
     ).toBe(7);
   });
@@ -54,13 +45,6 @@ describe("subject workbench summary", () => {
   it("distinguishes a clean snapshot from an initial or otherwise unitemized draft", () => {
     expect(countDraftChanges(unchanged)).toBe(0);
     expect(countDraftChanges({ ...unchanged, has_changes: true })).toBe(1);
-    expect(
-      countDraftChanges({
-        ...unchanged,
-        has_changes: true,
-        modified_components: ["INITIAL_RELEASE"],
-      }),
-    ).toBe(1);
   });
 
   it("calculates the pass rate among enabled cases with results and shows unrun cases separately", () => {
@@ -102,11 +86,20 @@ describe("subject workbench summary", () => {
 
   it("tells whether the live version of a referencing service has a metric", () => {
     const service = { id: "s1", active_version_number: 3 } as McpServiceVO;
-    const diff = {
+    const diff: McpServiceDiffVO = {
       ...unchanged,
       has_changes: true,
-      added_metrics: ["fpy"],
-      modified_metrics: ["wo"],
+      changes: [
+        { object_type: "TOOL", object_name: "search", action: "MODIFIED" },
+        { object_type: "METRIC", object_name: "FPY", action: "ADDED", after: { code: "fpy" } },
+        {
+          object_type: "METRIC",
+          object_name: "WO",
+          action: "MODIFIED",
+          before: { code: "wo" },
+          after: { code: "wo", name: "WO v2" },
+        },
+      ],
     };
     expect(metricReleaseState("fpy", { service, diff })).toEqual({ kind: "added" });
     expect(metricReleaseState("wo", { service, diff })).toEqual({ kind: "modified" });

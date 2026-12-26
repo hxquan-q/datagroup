@@ -127,20 +127,22 @@
 
 1. **创建 MCP 服务**：code 自定，name 自定，携带 `data_scopes` 绑定种子数据源，初始状态 `status` 为 DRAFT
 2. **查询未发布 Diff**：调用 `GET /v1/mcp-services/{id}/diff`
-   - 验证 `has_changes` 为 `true`
+   - 验证 `has_changes` 为 `true`，`active_version_number` 为 null，`changes` 将草稿全部对象列为 `ADDED`（含 `BASIC_INFO`、`DATA_SCOPE`）
 3. **首次发布服务**：调用 `POST /v1/mcp-services/{id}/publish`（Body: `{"release_note": "Initial v1"}`）
    - 验证返回 200，`id` 为生成的快照 UUID
    - 查服务详情 `GET /v1/mcp-services/{id}`，验证 `status` 为 PUBLISHED，`active_version_number` 为 1
-   - 调用 `GET /v1/mcp-services/{id}/diff`，验证 `has_changes` 为 `false`
+   - 调用 `GET /v1/mcp-services/{id}/diff`，验证 `has_changes` 为 `false`，`changes` 为空
 4. **查询快照列表**：调用 `GET /v1/mcp-services/{id}/snapshots`
    - 验证返回快照数组含 1 条记录，`version_number` 为 1，`release_note` 为 "Initial v1"
+   - 验证 `change_summary.first_release` 为 `true`，`publisher_name` 为当前登录用户
 5. **产生草稿变更**：更新服务 name/description（调用 `PUT /v1/mcp-services/{id}`）或添加 Tool
 6. **再次查询 Diff**：调用 `GET /v1/mcp-services/{id}/diff`
-   - 验证 `has_changes` 为 `true`，`basic_info_changed` 或 `tools_changed` 为 `true`
+   - 验证 `has_changes` 为 `true`，`changes` 含 `BASIC_INFO` `MODIFIED` 或 `TOOL` `ADDED` 行，带对象名称、修改人、修改时间及修改前后内容
 7. **发布变更**：调用 `POST /v1/mcp-services/{id}/publish`（Body: `{"release_note": "Release v2"}`）
    - 验证返回 200
    - 查服务详情，验证 `status` 为 PUBLISHED，`active_version_number` 为 2
    - 调用 `GET /v1/mcp-services/{id}/diff`，验证 `has_changes` 为 `false`
+   - 查快照列表：v2 的 `change_summary.first_release` 为 `false`，`items` 统计本次变更对象类型、动作与数量
 8. 删除服务（清理）
 
 ---
@@ -178,7 +180,8 @@
 5. **快照列表**：调用 `GET /v1/mcp-services/{id}/snapshots`
    - 验证返回 3 条记录，倒序 v3/v2/v1
    - v3 的 `release_note` 以 "Rollback to v1" 开头
-   - **验证响应只含版本元信息（版本号/备注/时间），不携带快照正文内容**（列表接口不应暴露草稿配置全文）
+   - v3 的 `change_summary` 为本轮回滚相对 v2 的变化（`BASIC_INFO` 修改 1 个），`publisher_name` 为当前登录用户
+   - **验证响应只含版本元信息（版本号/备注/变更摘要/发布人/时间），不携带快照正文内容**（列表接口不应暴露草稿配置全文）
 6. **回滚到不存在的版本**：调用 `POST /v1/mcp-services/{id}/rollback`（Body: `{"target_version_number": 99}`）
    - 预期返回错误（404 语义），不能返回 200
    - 查服务详情：`active_version_number` 仍为 3，description 仍为 `desc_v1`（线上与草稿均不变）
@@ -214,11 +217,11 @@
 2. **修改 prebuilt 工具配置**：调用 `PUT /v1/mcp-services/{id}/tools/SEARCH_METADATA`
    - Body 注意：`config` 为 **JSON 字符串**（`{"tool_type": "SEARCH_METADATA", "enabled": true, "config": "{\"timeout\": 60}"}`）
 3. **查询 Diff**：
-   - 验证 `has_changes`=true，`tools_changed`=true
-   - **`modified_tools` 包含 "SEARCH_METADATA"**（prebuilt 变更能定位到具体工具）
-   - `added_tools`/`deleted_tools` 为空
+   - 验证 `has_changes`=true，`changes` 恰有一条 `TOOL`、动作 `MODIFIED`、对象名称 `search_tables_and_terms`
+   - 该行 `before`/`after` 包含修改前后的完整工具配置，`modified_by` 为当前登录用户
 4. **改回原配置**：再次 `PUT /tools/SEARCH_METADATA`，`config` 恢复为 `{"timeout": 30}`
    - 调用 `GET /diff`：验证 `has_changes`=**false**（业务字段一致即无变更；DB 记录 `updated_at` 已变但**审计字段差异不误报**）
+   - 额外核对：`GET /v1/mcp-services/{id}/publish-check` 返回 `{blockers, warnings, draft_version}`；服务含权限维度指标且启用 SQL 工具时 `warnings` 含 `PERMISSION_DIMENSION_SQL_BYPASS`
 5. 删除服务（清理）
 
 ---

@@ -159,9 +159,15 @@ async function fixture(
       return send({
         has_changes: true,
         active_version_number: 7,
-        modified_components: ["METRICS"],
-        modified_metrics: ["returned_qty"],
-        added_metrics: [],
+        changes: [
+          {
+            object_type: "METRIC",
+            object_name: "returned_qty",
+            action: "MODIFIED",
+            before: { code: "returned_qty" },
+            after: { code: "returned_qty" },
+          },
+        ],
       });
     if (url.pathname === "/v1/mcp-services/multi/snapshots")
       return send([

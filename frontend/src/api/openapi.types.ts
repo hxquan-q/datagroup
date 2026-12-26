@@ -1951,6 +1951,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/mcp-services/{id}/publish-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getServicePublishCheck"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/mcp-services/{id}/invocation-logs": {
         parameters: {
             query?: never;
@@ -4567,6 +4583,18 @@ export interface components {
             /** Format: double */
             success_rate?: number;
         };
+        McpServiceReleaseSummary: {
+            first_release?: boolean;
+            items?: components["schemas"]["McpServiceReleaseSummaryItem"][];
+        };
+        McpServiceReleaseSummaryItem: {
+            /** @enum {string} */
+            object_type?: "BASIC_INFO" | "DATA_SCOPE" | "TOOL" | "PROMPT" | "METRIC" | "TABLE_RELATION" | "CONCEPT" | "CONCEPT_RELATION";
+            /** @enum {string} */
+            action?: "ADDED" | "MODIFIED" | "DELETED";
+            /** Format: int32 */
+            count?: number;
+        };
         McpServiceSnapshotVO: {
             id?: string;
             name?: string;
@@ -4583,6 +4611,8 @@ export interface components {
             /** Format: int32 */
             version_number?: number;
             release_note?: string;
+            change_summary?: components["schemas"]["McpServiceReleaseSummary"];
+            publisher_name?: string;
         };
         PageResponseMcpQaLogVO: {
             data?: components["schemas"]["McpQaLogVO"][];
@@ -4594,6 +4624,11 @@ export interface components {
             size?: number;
             /** Format: int32 */
             total_pages?: number;
+        };
+        McpServicePublishPreview: {
+            blockers?: components["schemas"]["SubjectPublishIssue"][];
+            warnings?: components["schemas"]["SubjectPublishIssue"][];
+            draft_version?: string;
         };
         McpInvocationLogVO: {
             id?: string;
@@ -4629,25 +4664,28 @@ export interface components {
             /** Format: int32 */
             total_pages?: number;
         };
+        McpServiceChangeVO: {
+            /** @enum {string} */
+            object_type?: "BASIC_INFO" | "DATA_SCOPE" | "TOOL" | "PROMPT" | "METRIC" | "TABLE_RELATION" | "CONCEPT" | "CONCEPT_RELATION";
+            object_name?: string;
+            /** @enum {string} */
+            action?: "ADDED" | "MODIFIED" | "DELETED";
+            modified_by?: string;
+            modified_by_name?: string;
+            /** Format: date-time */
+            modified_at?: string;
+            before?: {
+                [key: string]: unknown;
+            };
+            after?: {
+                [key: string]: unknown;
+            };
+        };
         McpServiceDiffVO: {
             has_changes?: boolean;
             /** Format: int32 */
             active_version_number?: number;
-            modified_components?: string[];
-            basic_info_changed?: boolean;
-            data_scope_changed?: boolean;
-            tools_changed?: boolean;
-            prompts_changed?: boolean;
-            metrics_changed?: boolean;
-            added_metrics?: string[];
-            modified_metrics?: string[];
-            deleted_metrics?: string[];
-            added_tools?: string[];
-            modified_tools?: string[];
-            deleted_tools?: string[];
-            added_prompts?: string[];
-            modified_prompts?: string[];
-            deleted_prompts?: string[];
+            changes?: components["schemas"]["McpServiceChangeVO"][];
         };
         DataScopeResponse: {
             items?: components["schemas"]["DataScopeItemVO"][];
@@ -9312,6 +9350,28 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["PageResponseMcpQaLogVO"];
+                };
+            };
+        };
+    };
+    getServicePublishCheck: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["McpServicePublishPreview"];
                 };
             };
         };

@@ -19,6 +19,8 @@ import java.util.Optional;
 public interface SubjectTableDAO extends JpaRepository<SubjectTablePO, String> {
     List<SubjectTablePO> findBySubjectId(String subjectId);
 
+    List<SubjectTablePO> findBySubjectIdIn(Collection<String> subjectIds);
+
     Optional<SubjectTablePO> findBySubjectIdAndTableId(String subjectId, String tableId);
 
     List<SubjectTablePO> findByTableId(String tableId);

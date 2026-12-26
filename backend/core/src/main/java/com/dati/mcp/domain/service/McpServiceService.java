@@ -95,9 +95,16 @@ public class McpServiceService {
         McpAccessKey.issue(po, service.getCreatedBy());
         po = mcpServiceDAO.save(po);
         final String serviceId = po.getId();
+        final String currentUserId = RequestContext.currentUserId();
+        final String actor = currentUserId != null ? currentUserId : service.getCreatedBy();
         List<McpServiceDataScopePO> scopePos = scopes.stream().map(scope -> {
             scope.setServiceId(serviceId);
-            return McpServiceDataScopeMapper.toPO(scope);
+            McpServiceDataScopePO scopePO = McpServiceDataScopeMapper.toPO(scope);
+            if (actor != null) {
+                scopePO.setCreatedBy(actor);
+                scopePO.setUpdatedBy(actor);
+            }
+            return scopePO;
         }).toList();
         dataScopeDAO.saveAll(scopePos);
         prebuiltToolConfigDAO.saveAll(Arrays.stream(McpToolType.values())
@@ -107,6 +114,10 @@ public class McpServiceService {
                 config.setServiceId(serviceId);
                 config.setToolType(type);
                 config.setEnabled(AGENT_TOOLS.contains(type));
+                if (actor != null) {
+                    config.setCreatedBy(actor);
+                    config.setUpdatedBy(actor);
+                }
                 return config;
             }).toList());
         return po.getId();

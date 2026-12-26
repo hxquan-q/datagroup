@@ -276,7 +276,18 @@ async function fixture(
     if (url.pathname === "/v1/mcp-services/qc-review/data-scope")
       return json({ items: [{ scope_type: "SUBJECT", reference_id: "quality" }] });
     if (url.pathname === "/v1/mcp-services/qc-review/diff")
-      return json({ active_version_number: 2, modified_metrics: ["reject_count"] });
+      return json({
+        active_version_number: 2,
+        changes: [
+          {
+            object_type: "METRIC",
+            object_name: "reject_count",
+            action: "MODIFIED",
+            before: { code: "reject_count" },
+            after: { code: "reject_count" },
+          },
+        ],
+      });
     if (url.pathname === "/v1/subjects/quality/validation-cases" && method === "GET") {
       await new Promise((r) => setTimeout(r, 110));
       if (qualityOffline)

@@ -1,6 +1,8 @@
 package com.dati.mcp.domain.service;
 
 import com.dati.TestFixtures;
+import com.dati.auth.authentication.User;
+import com.dati.base.RequestContext;
 import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
 import com.dati.common.JsonUtils;
@@ -11,6 +13,7 @@ import com.dati.common.template.TemplateParser;
 import com.dati.mcp.domain.model.McpPrompt;
 import com.dati.mcp.repository.dao.McpPromptDAO;
 import com.dati.mcp.repository.po.McpPromptPO;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -377,6 +380,48 @@ class McpPromptServiceTest {
         verify(promptDAO).saveAll(captor.capture());
         assertThat(captor.getValue()).hasSize(1);
         assertThat(captor.getValue().getFirst().getName()).isEqualTo("restored_prompt");
+    }
+
+    @Test
+    @DisplayName("Prompt writes record the operator and keep the original creator")
+    void promptWritesRecordOperator() {
+        User user = new User();
+        user.setId("operator-1");
+        user.setName("operator-1");
+        RequestContext.setUser(user);
+        try {
+            CompiledTemplate compiled = mock(CompiledTemplate.class);
+            when(compiled.getVariables()).thenReturn(Set.of("table"));
+            when(templateParser.parse(testPrompt.getContent())).thenReturn(compiled);
+            when(promptDAO.existsByServiceIdAndName(TestFixtures.TEST_MCP_SERVICE_ID, "analyze_table")).thenReturn(false);
+            when(promptDAO.save(any(McpPromptPO.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+            promptService.createPrompt(TestFixtures.TEST_MCP_SERVICE_ID, testPrompt);
+
+            ArgumentCaptor<McpPromptPO> created = ArgumentCaptor.forClass(McpPromptPO.class);
+            verify(promptDAO).save(created.capture());
+            assertThat(created.getValue().getCreatedBy()).isEqualTo("operator-1");
+            assertThat(created.getValue().getUpdatedBy()).isEqualTo("operator-1");
+
+            testPromptPO.setCreatedBy("creator");
+            when(promptDAO.findByServiceIdAndId(TestFixtures.TEST_MCP_SERVICE_ID, TestFixtures.TEST_MCP_PROMPT_ID))
+                .thenReturn(Optional.of(testPromptPO));
+            promptService.updatePrompt(testPrompt, false);
+            assertThat(testPromptPO.getCreatedBy()).isEqualTo("creator");
+            assertThat(testPromptPO.getUpdatedBy()).isEqualTo("operator-1");
+
+            promptService.replacePrompts(TestFixtures.TEST_MCP_SERVICE_ID, List.of(testPrompt));
+            verify(promptDAO).saveAll(captor.capture());
+            assertThat(captor.getValue().getFirst().getCreatedBy()).isEqualTo("operator-1");
+            assertThat(captor.getValue().getFirst().getUpdatedBy()).isEqualTo("operator-1");
+        } finally {
+            RequestContext.getContext().clear();
+        }
+    }
+
+    @AfterEach
+    void tearDown() {
+        RequestContext.getContext().clear();
     }
 
 }

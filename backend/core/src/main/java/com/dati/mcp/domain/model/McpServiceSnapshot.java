@@ -23,6 +23,9 @@ public class McpServiceSnapshot extends BaseResource {
 
     private String releaseNote;
 
+    /** How this version differs from the version it replaced; null for versions recorded before summaries existed. */
+    private McpServiceReleaseSummary changeSummary;
+
     private SnapshotContent content;
 
     /**

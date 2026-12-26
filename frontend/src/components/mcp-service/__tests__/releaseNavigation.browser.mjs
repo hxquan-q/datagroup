@@ -77,7 +77,12 @@ async function fixture(t, mobile) {
       [api + "/prompts"]: [],
       [api + "/playground/sessions"]: [],
       [api + "/snapshots"]: [],
-      [api + "/diff"]: { has_changes: true, modified_components: ["BASIC_INFO"] },
+      [api + "/diff"]: {
+        has_changes: true,
+        changes: [
+          { object_type: "BASIC_INFO", object_name: "Fixture service", action: "MODIFIED" },
+        ],
+      },
       [api + "/data-scope"]: { items: [], resolved_data_sources: [] },
       [api + "/tools"]: { prebuilt: [{ enabled: true, tool_type: "UPSERT_TERM" }], custom: [] },
       [api + "/stats"]: {

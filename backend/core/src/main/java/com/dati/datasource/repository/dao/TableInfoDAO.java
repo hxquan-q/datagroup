@@ -31,6 +31,7 @@ public interface TableInfoDAO extends JpaRepository<TableInfoPO, String> {
                                                    @Param("keyword") String keyword,
                                                    Pageable pageable);
     List<TableInfoPO> findByDataSourceId(String dataSourceId);
+    List<TableInfoPO> findAllByDataSourceIdIn(Collection<String> dataSourceIds);
     @Query("""
             SELECT t FROM TableInfoPO t
             WHERE t.dataSourceId = :dataSourceId

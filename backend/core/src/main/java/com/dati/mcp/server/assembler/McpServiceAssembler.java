@@ -31,13 +31,30 @@ public class McpServiceAssembler extends BaseAssembler {
         this.networkAccess = networkAccess;
     }
 
-    /** 快照列表 VO：仅暴露元信息（版本号/Release Note/时间），不携带快照全文 content */
+    /** Snapshot list VO: metadata only (version, release note, summary, publisher and time), never the content. */
     public McpServiceSnapshotVO toSnapshotVO(McpServiceSnapshot snapshot) {
+        return toSnapshotVOs(List.of(snapshot)).getFirst();
+    }
+
+    public List<McpServiceSnapshotVO> toSnapshotVOs(List<McpServiceSnapshot> snapshots) {
+        List<McpServiceSnapshotVO> vos = snapshots.stream().map(this::mapSnapshot).toList();
+        List<McpServiceSnapshotVO> withActor = vos.stream()
+                .filter(vo -> vo.getCreatedBy() != null && vo.getUpdatedBy() != null)
+                .toList();
+        if (!withActor.isEmpty()) {
+            super.fillUserInfo(withActor);
+        }
+        vos.forEach(vo -> vo.setPublisherName(vo.getCreatedUserName()));
+        return vos;
+    }
+
+    private McpServiceSnapshotVO mapSnapshot(McpServiceSnapshot snapshot) {
         McpServiceSnapshotVO vo = new McpServiceSnapshotVO();
         super.copyBaseInfo(snapshot, vo);
         vo.setServiceId(snapshot.getServiceId());
         vo.setVersionNumber(snapshot.getVersionNumber());
         vo.setReleaseNote(snapshot.getReleaseNote());
+        vo.setChangeSummary(snapshot.getChangeSummary());
         return vo;
     }
 

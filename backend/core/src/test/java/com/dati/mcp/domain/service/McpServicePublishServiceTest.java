@@ -3,12 +3,21 @@ package com.dati.mcp.domain.service;
 import com.dati.TestFixtures;
 import com.dati.auth.authentication.User;
 import com.dati.auth.domain.model.UserRole;
+import com.dati.auth.domain.service.UserService;
 import com.dati.base.RequestContext;
 import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
 import com.dati.common.JsonUtils;
 import com.dati.datasource.domain.service.DataSourceService;
 import com.dati.datasource.repository.dao.ColumnInfoDAO;
+import com.dati.datasource.repository.dao.DataSourceDAO;
+import com.dati.mcp.domain.model.McpChangeAction;
+import com.dati.mcp.domain.model.McpChangeObjectType;
+import com.dati.mcp.server.pojo.McpServiceChangeVO;
+import com.dati.semantic.repository.dao.ConceptDAO;
+import com.dati.semantic.repository.dao.ConceptRelationDAO;
+import com.dati.semantic.repository.dao.SubjectDAO;
+import com.dati.semantic.repository.dao.TableRelationDAO;
 import com.dati.db.execution.QueryExecutionPipeline;
 import com.dati.mcp.domain.model.McpCustomTool;
 import com.dati.mcp.domain.model.McpDataScopeAccessMode;
@@ -122,6 +131,12 @@ class McpServicePublishServiceTest {
     @Mock
     private org.springframework.context.ApplicationEventPublisher events;
     @Mock private EntityManager persistence;
+    @Mock private SubjectDAO subjectDAO;
+    @Mock private DataSourceDAO dataSourceDAO;
+    @Mock private TableRelationDAO tableRelationDAO;
+    @Mock private ConceptDAO conceptDAO;
+    @Mock private ConceptRelationDAO conceptRelationDAO;
+    @Mock private UserService userService;
 
     @InjectMocks
     private McpServicePublishService publishService;
@@ -131,7 +146,8 @@ class McpServicePublishServiceTest {
     private User adminActor;
 
     @Test
-    void diffRequiresVisibilityOfRemovedPublishedSubjectsForSemanticDetails() {
+    @DisplayName("Diff lists metrics of a deleted subject as deleted rows without per-subject permission checks")
+    void diffListsMetricsOfRemovedPublishedSubject() {
         String serviceId = testServicePO.getId();
         testServicePO.setStatus(McpServiceStatus.PUBLISHED);
         testServicePO.setActiveVersionId("active");
@@ -148,6 +164,7 @@ class McpServicePublishServiceTest {
         var info = new McpServiceSnapshot.ServiceInfo();
         info.setName(testServicePO.getName());
         info.setDescription(testServicePO.getDescription());
+        info.setCode(testServicePO.getCode());
         active.setServiceInfo(info);
         active.setDataScopes(List.of(McpServiceSnapshotMapper.toDataScopeDraft(scope)));
         active.setMetrics(List.of(oldMetric));
@@ -164,20 +181,34 @@ class McpServicePublishServiceTest {
         when(snapshotDAO.findById("active")).thenReturn(Optional.of(po));
         when(dataScopeService.getDataScope(serviceId)).thenReturn(List.of());
         when(toolService.listTools(serviceId)).thenReturn(new ToolsResult(List.of(), List.of()));
-        org.mockito.Mockito.lenient().doThrow(new DatiException(ErrorCode.PERMISSION_DENIED))
-            .doThrow(new DatiException(ErrorCode.SM_SUBJECT_NOT_FOUND, "retired-subject"))
-            .doNothing().when(permissionService).requireSubject("retired-subject", Permission.VIEW);
 
-        for (int i = 0; i < 2; i++) {
-            var restricted = publishService.getDiff(serviceId);
-            assertThat(restricted.isDataScopeChanged()).isTrue();
-            assertThat(restricted.getDeletedMetrics()).isEmpty();
-            assertThat(restricted.getModifiedComponents()).doesNotContain("METRICS", "TABLE_RELATIONS", "ONTOLOGY");
-        }
+        McpServiceDiffVO diff = publishService.getDiff(serviceId);
 
-        var allowed = publishService.getDiff(serviceId);
-        assertThat(allowed.getDeletedMetrics()).containsExactly("retired_quality");
-        assertThat(allowed.getModifiedComponents()).contains("METRICS", "ONTOLOGY");
+        verify(permissionService).requireAdmin();
+        assertThat(diff.isHasChanges()).isTrue();
+        assertThat(diff.getActiveVersionNumber()).isEqualTo(1);
+        assertThat(diff.getChanges()).extracting(McpServiceChangeVO::getObjectType)
+            .containsExactly(McpChangeObjectType.DATA_SCOPE, McpChangeObjectType.METRIC, McpChangeObjectType.CONCEPT);
+        McpServiceChangeVO metric = change(diff, McpChangeObjectType.METRIC, "Previous yield");
+        assertThat(metric.getAction()).isEqualTo(McpChangeAction.DELETED);
+        assertThat(metric.getBefore()).containsEntry("code", "retired_quality")
+            .containsEntry("subject_name", "retired-subject")
+            .containsKey("data_source_name")
+            .doesNotContainKeys("metric_id", "subject_id", "data_source_id");
+        assertThat(metric.getAfter()).isNull();
+        assertThat(metric.getModifiedBy()).isNull();
+        assertThat(metric.getModifiedAt()).isNull();
+        assertThat(change(diff, McpChangeObjectType.DATA_SCOPE, "retired-subject").getAction())
+            .isEqualTo(McpChangeAction.DELETED);
+        assertThat(change(diff, McpChangeObjectType.CONCEPT, "Station").getAction())
+            .isEqualTo(McpChangeAction.DELETED);
+    }
+
+    private static McpServiceChangeVO change(McpServiceDiffVO diff, McpChangeObjectType type, String name) {
+        return diff.getChanges().stream()
+            .filter(change -> change.getObjectType() == type && java.util.Objects.equals(name, change.getObjectName()))
+            .findFirst()
+            .orElseThrow(() -> new AssertionError("No " + type + " change named " + name + " in " + diff.getChanges()));
     }
 
     @Test
@@ -234,7 +265,8 @@ class McpServicePublishServiceTest {
         var snapshots = new McpActiveSnapshotCache(snapshotDAO);
         var publisher = new McpServicePublishService(mcpServiceDAO, snapshotDAO, dataScopeService, toolService,
             promptService, permissionService, tableInfoDAO, subjectTableDAO, metricService, relationSnapshotService,
-            ontology, publishGate, event -> snapshots.onSnapshotPublished((SnapshotPublishedEvent) event), persistence);
+            ontology, publishGate, event -> snapshots.onSnapshotPublished((SnapshotPublishedEvent) event), persistence,
+            subjectDAO, dataSourceDAO, tableRelationDAO, conceptDAO, conceptRelationDAO, userService);
         var audit = new com.dati.mcp.audit.McpAuditTrail(null, new com.dati.mcp.audit.LogSpool("target/test-spool"), 30);
         var assistant = new AssistantGovernedQuery(mcpServiceDAO, snapshots, dispatcher, permissionService, audit);
         var toolDefinitions = new ToolDefinitionConverter(new McpParameterSchemaGenerator(),
@@ -272,7 +304,8 @@ class McpServicePublishServiceTest {
         assertThat(JsonUtils.parseJson(JsonUtils.toJson(catalog.structuredContent()))
             .path("ontology").path("concepts").path(0).path("id").asText()).isEqualTo("station");
         when(ontology.buildSnapshot(List.of(subjectId))).thenReturn(OntologyGraph.EMPTY);
-        assertThat(publisher.getDiff(serviceId).getModifiedComponents()).contains("ONTOLOGY");
+        assertThat(publisher.getDiff(serviceId).getChanges())
+            .extracting(McpServiceChangeVO::getObjectType).contains(McpChangeObjectType.CONCEPT);
         assertThat(assistant.ontology(serviceId, subjectId::equals)).isEqualTo(graph);
         assertPlaygroundMetricRevision(playground, llm, serviceId, 1);
         setDraftRevision(metric, 2);
@@ -397,6 +430,7 @@ class McpServicePublishServiceTest {
         lenient().when(publishGate.inspectDraft(anyString()))
             .thenReturn(new com.dati.semantic.domain.service.SubjectPublishGate.Report(List.of(), List.of()));
         lenient().when(relationSnapshotService.buildRelationDrafts(any(), any())).thenReturn(List.of());
+        lenient().when(ontology.buildSnapshot(any())).thenReturn(OntologyGraph.EMPTY);
     }
 
     @AfterEach
@@ -510,10 +544,20 @@ class McpServicePublishServiceTest {
     @DisplayName("Draft never published - getDiff returns hasChanges true")
     void getDiff_DraftNeverPublished_HasChangesIsTrue() {
         when(mcpServiceDAO.findById(TestFixtures.TEST_MCP_SERVICE_ID)).thenReturn(Optional.of(testServicePO));
+        when(dataScopeService.getDataScope(TestFixtures.TEST_MCP_SERVICE_ID))
+            .thenReturn(List.of(TestFixtures.createTestDataScope()));
+        when(toolService.listTools(TestFixtures.TEST_MCP_SERVICE_ID)).thenReturn(new ToolsResult(List.of(), List.of()));
+        when(promptService.listPrompts(TestFixtures.TEST_MCP_SERVICE_ID)).thenReturn(List.of());
 
         McpServiceDiffVO diff = publishService.getDiff(TestFixtures.TEST_MCP_SERVICE_ID);
 
         assertThat(diff.isHasChanges()).isTrue();
+        assertThat(diff.getActiveVersionNumber()).isNull();
+        assertThat(diff.getChanges()).isNotEmpty();
+        assertThat(diff.getChanges()).extracting(McpServiceChangeVO::getAction)
+            .containsOnly(McpChangeAction.ADDED);
+        assertThat(diff.getChanges()).extracting(McpServiceChangeVO::getObjectType)
+            .contains(McpChangeObjectType.BASIC_INFO, McpChangeObjectType.DATA_SCOPE);
     }
 
     @Test
@@ -553,10 +597,16 @@ class McpServicePublishServiceTest {
         McpServiceDiffVO diff = publishService.getDiff(TestFixtures.TEST_MCP_SERVICE_ID);
 
         assertThat(diff.isHasChanges()).isTrue();
-        assertThat(diff.isToolsChanged()).isTrue();
-        assertThat(diff.getAddedTools()).contains("list_tasks");
-        assertThat(diff.isPromptsChanged()).isTrue();
-        assertThat(diff.getAddedPrompts()).contains("analyze_table");
+        McpServiceChangeVO toolChange = change(diff, McpChangeObjectType.TOOL, "list_tasks");
+        assertThat(toolChange.getAction()).isEqualTo(McpChangeAction.ADDED);
+        assertThat(toolChange.getBefore()).isNull();
+        assertThat(toolChange.getAfter()).containsEntry("name", "list_tasks");
+        McpServiceChangeVO promptChange = change(diff, McpChangeObjectType.PROMPT, "analyze_table");
+        assertThat(promptChange.getAction()).isEqualTo(McpChangeAction.ADDED);
+        assertThat(promptChange.getBefore()).isNull();
+        assertThat(promptChange.getAfter()).containsEntry("name", "analyze_table");
+        assertThat(change(diff, McpChangeObjectType.BASIC_INFO, "Test MCP Service").getAction())
+            .isEqualTo(McpChangeAction.MODIFIED);
     }
 
     @Test
@@ -594,7 +644,7 @@ class McpServicePublishServiceTest {
     // ── diff：审计字段差异不应误报变更 ──
 
     @Test
-    @DisplayName("Prebuilt config changed - tools_changed and modified_tools contains tool names")
+    @DisplayName("Prebuilt config changed - diff lists the modified prebuilt tool")
     void getDiff_PrebuiltChanged_ReportsModifiedTools() {
         testServicePO.setStatus(McpServiceStatus.PUBLISHED);
         testServicePO.setActiveVersionId("snap-001");
@@ -644,8 +694,10 @@ class McpServicePublishServiceTest {
 
         McpServiceDiffVO diff = publishService.getDiff(TestFixtures.TEST_MCP_SERVICE_ID);
 
-        assertThat(diff.isToolsChanged()).isTrue();
-        assertThat(diff.getModifiedTools()).contains("SEARCH_METADATA");
+        McpServiceChangeVO tool = change(diff, McpChangeObjectType.TOOL, "search_tables_and_terms");
+        assertThat(tool.getAction()).isEqualTo(McpChangeAction.MODIFIED);
+        assertThat(tool.getBefore()).containsEntry("enabled", true);
+        assertThat(tool.getAfter()).containsEntry("enabled", true);
     }
 
     @Test
@@ -849,8 +901,11 @@ class McpServicePublishServiceTest {
 
         McpServiceDiffVO diff = publishService.getDiff(TestFixtures.TEST_MCP_SERVICE_ID);
 
-        assertThat(diff.isDataScopeChanged()).isTrue();
-        assertThat(diff.getModifiedComponents()).contains("DATA_SCOPE");
+        McpServiceChangeVO table = change(diff, McpChangeObjectType.DATA_SCOPE, "public.customers");
+        assertThat(table.getAction()).isEqualTo(McpChangeAction.ADDED);
+        assertThat(table.getBefore()).isNull();
+        assertThat(table.getAfter()).containsEntry("schema", "public").containsEntry("table_name", "customers");
+        assertThat(table.getModifiedBy()).isNull();
     }
 
     @Test
@@ -899,8 +954,10 @@ class McpServicePublishServiceTest {
 
         McpServiceDiffVO diff = publishService.getDiff(TestFixtures.TEST_MCP_SERVICE_ID);
 
-        assertThat(diff.isDataScopeChanged()).isTrue();
-        assertThat(diff.getModifiedComponents()).contains("DATA_SCOPE");
+        McpServiceChangeVO scope = change(diff, McpChangeObjectType.DATA_SCOPE, TestFixtures.TEST_DATASOURCE_ID);
+        assertThat(scope.getAction()).isEqualTo(McpChangeAction.MODIFIED);
+        assertThat(scope.getBefore()).containsEntry("access_mode", "IMPORTED_TABLES");
+        assertThat(scope.getAfter()).containsEntry("access_mode", "SCHEMA_SCOPE").containsEntry("reference_name", TestFixtures.TEST_DATASOURCE_ID);
     }
 
 
@@ -1230,6 +1287,18 @@ class McpServicePublishServiceTest {
     }
 
     @Test
+    @DisplayName("Diff rejects non-administrators before loading the service")
+    void getDiff_requiresAdmin() {
+        doThrow(new DatiException(ErrorCode.PERMISSION_DENIED)).when(permissionService).requireAdmin();
+
+        DatiException ex = org.junit.jupiter.api.Assertions.assertThrows(DatiException.class,
+                () -> publishService.getDiff(TestFixtures.TEST_MCP_SERVICE_ID));
+
+        assertThat(ex.getCode()).isEqualTo(ErrorCode.PERMISSION_DENIED);
+        verifyNoInteractions(mcpServiceDAO, snapshotDAO, dataScopeService);
+    }
+
+    @Test
     @DisplayName("Preview publish - rejects non-administrators before loading the service")
     void previewPublish_requiresAdmin() {
         doThrow(new DatiException(ErrorCode.PERMISSION_DENIED)).when(permissionService).requireAdmin();
@@ -1268,5 +1337,301 @@ class McpServicePublishServiceTest {
         DatiException ex = org.junit.jupiter.api.Assertions.assertThrows(DatiException.class,
                 () -> publishService.publish(TestFixtures.TEST_MCP_SERVICE_ID, "note"));
         assertThat(ex.getCode()).isEqualTo(ErrorCode.PERMISSION_DENIED);
+    }
+
+    @Test
+    @DisplayName("First release snapshot records the initial summary and the publisher")
+    void publish_FirstRelease_RecordsInitialSummaryAndPublisher() {
+        String serviceId = TestFixtures.TEST_MCP_SERVICE_ID;
+        when(mcpServiceDAO.findById(serviceId)).thenReturn(Optional.of(testServicePO));
+        when(snapshotDAO.findMaxVersionNumberByServiceId(serviceId)).thenReturn(null);
+        when(dataScopeService.getDataScope(serviceId)).thenReturn(List.of(TestFixtures.createTestDataScope()));
+        when(toolService.listTools(serviceId)).thenReturn(new ToolsResult(List.of(), List.of()));
+        when(promptService.listPrompts(serviceId)).thenReturn(List.of());
+        when(snapshotDAO.save(any(McpServiceSnapshotPO.class))).thenAnswer(invocation -> {
+            McpServiceSnapshotPO po = invocation.getArgument(0);
+            po.setId("snap-001");
+            return po;
+        });
+        when(mcpServiceDAO.save(any(McpServicePO.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        McpServiceSnapshot snapshot = publishService.publish(serviceId, "Initial");
+
+        assertThat(snapshot.getChangeSummary().firstRelease()).isTrue();
+        assertThat(snapshot.getChangeSummary().items()).isEmpty();
+        assertThat(snapshot.getCreatedBy()).isEqualTo(TestFixtures.TEST_USER_ID);
+        assertThat(snapshot.getUpdatedBy()).isEqualTo(TestFixtures.TEST_USER_ID);
+    }
+
+    @Test
+    @DisplayName("Second release snapshot summarizes changes against the active version")
+    void publish_SecondRelease_SummarizesChangesAgainstActiveVersion() {
+        String serviceId = TestFixtures.TEST_MCP_SERVICE_ID;
+        testServicePO.setStatus(McpServiceStatus.PUBLISHED);
+        testServicePO.setActiveVersionId("snap-001");
+        testServicePO.setActiveVersionNumber(1);
+
+        var oldInfo = new McpServiceSnapshot.ServiceInfo();
+        oldInfo.setId(serviceId);
+        oldInfo.setName("Old name");
+        oldInfo.setDescription(testServicePO.getDescription());
+        oldInfo.setCode(testServicePO.getCode());
+        McpPrebuiltToolConfig oldTool = new McpPrebuiltToolConfig();
+        oldTool.setServiceId(serviceId);
+        oldTool.setToolType(McpToolType.SEARCH_METADATA);
+        oldTool.setEnabled(true);
+        oldTool.setConfig(new ToolConfig.SearchMetadataConfig());
+        var active = new McpServiceSnapshot.SnapshotContent();
+        active.setServiceInfo(oldInfo);
+        active.setDataScopes(List.of(McpServiceSnapshotMapper.toDataScopeDraft(TestFixtures.createTestDataScope())));
+        active.setPrebuiltTools(List.of(McpServiceSnapshotMapper.toPrebuiltToolDraft(oldTool)));
+        active.setCustomTools(List.of());
+        active.setPrompts(List.of());
+        active.setMetrics(List.of());
+        active.setRelations(List.of());
+        var activePO = new McpServiceSnapshotPO();
+        activePO.setId("snap-001");
+        activePO.setServiceId(serviceId);
+        activePO.setVersionNumber(1);
+        activePO.setSnapshotContent(JsonUtils.toJson(active));
+
+        McpPrebuiltToolConfig currentTool = new McpPrebuiltToolConfig();
+        currentTool.setServiceId(serviceId);
+        currentTool.setToolType(McpToolType.SEARCH_METADATA);
+        currentTool.setEnabled(false);
+        currentTool.setConfig(new ToolConfig.SearchMetadataConfig());
+
+        when(mcpServiceDAO.findById(serviceId)).thenReturn(Optional.of(testServicePO));
+        when(snapshotDAO.findById("snap-001")).thenReturn(Optional.of(activePO));
+        when(snapshotDAO.findMaxVersionNumberByServiceId(serviceId)).thenReturn(1);
+        when(snapshotDAO.save(any(McpServiceSnapshotPO.class))).thenAnswer(invocation -> {
+            McpServiceSnapshotPO po = invocation.getArgument(0);
+            po.setId("snap-002");
+            return po;
+        });
+        when(mcpServiceDAO.save(any(McpServicePO.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(dataScopeService.getDataScope(serviceId)).thenReturn(List.of(TestFixtures.createTestDataScope()));
+        when(toolService.listTools(serviceId)).thenReturn(new ToolsResult(List.of(currentTool), List.of()));
+        when(promptService.listPrompts(serviceId)).thenReturn(List.of());
+
+        McpServiceSnapshot snapshot = publishService.publish(serviceId, "Second");
+
+        assertThat(snapshot.getChangeSummary().firstRelease()).isFalse();
+        assertThat(snapshot.getChangeSummary().items()).containsExactly(
+            new com.dati.mcp.domain.model.McpServiceReleaseSummary.Item(McpChangeObjectType.BASIC_INFO,
+                McpChangeAction.MODIFIED, 1),
+            new com.dati.mcp.domain.model.McpServiceReleaseSummary.Item(McpChangeObjectType.TOOL,
+                McpChangeAction.MODIFIED, 1));
+    }
+
+    @Test
+    @DisplayName("Rollback snapshot summarizes what the restored version changes from the active version")
+    void rollback_SummarizesChangesAgainstActiveVersion() {
+        String serviceId = TestFixtures.TEST_MCP_SERVICE_ID;
+        testServicePO.setStatus(McpServiceStatus.PUBLISHED);
+        testServicePO.setActiveVersionId("snap-002");
+        testServicePO.setActiveVersionNumber(2);
+
+        McpPrebuiltToolConfig v1Tool = new McpPrebuiltToolConfig();
+        v1Tool.setServiceId(serviceId);
+        v1Tool.setToolType(McpToolType.SEARCH_METADATA);
+        v1Tool.setEnabled(true);
+        v1Tool.setConfig(new ToolConfig.SearchMetadataConfig());
+        var v1Content = new McpServiceSnapshot.SnapshotContent();
+        var v1Info = new McpServiceSnapshot.ServiceInfo();
+        v1Info.setId(serviceId);
+        v1Info.setName("V1 name");
+        v1Info.setDescription(testServicePO.getDescription());
+        v1Info.setCode(testServicePO.getCode());
+        v1Content.setServiceInfo(v1Info);
+        v1Content.setDataScopes(List.of());
+        v1Content.setPrebuiltTools(List.of(McpServiceSnapshotMapper.toPrebuiltToolDraft(v1Tool)));
+        v1Content.setCustomTools(List.of());
+        v1Content.setPrompts(List.of());
+        v1Content.setMetrics(List.of());
+        v1Content.setRelations(List.of());
+        v1Content.setOntology(OntologyGraph.EMPTY);
+
+        McpPrebuiltToolConfig v2Tool = new McpPrebuiltToolConfig();
+        v2Tool.setServiceId(serviceId);
+        v2Tool.setToolType(McpToolType.SEARCH_METADATA);
+        v2Tool.setEnabled(false);
+        v2Tool.setConfig(new ToolConfig.SearchMetadataConfig());
+        var v2Content = new McpServiceSnapshot.SnapshotContent();
+        var v2Info = new McpServiceSnapshot.ServiceInfo();
+        v2Info.setId(serviceId);
+        v2Info.setName("V2 name");
+        v2Info.setDescription(testServicePO.getDescription());
+        v2Info.setCode(testServicePO.getCode());
+        v2Content.setServiceInfo(v2Info);
+        v2Content.setDataScopes(List.of());
+        v2Content.setPrebuiltTools(List.of(McpServiceSnapshotMapper.toPrebuiltToolDraft(v2Tool)));
+        v2Content.setCustomTools(List.of());
+        v2Content.setPrompts(List.of());
+        v2Content.setMetrics(List.of());
+        v2Content.setRelations(List.of());
+        v2Content.setOntology(OntologyGraph.EMPTY);
+
+        var v1PO = new McpServiceSnapshotPO();
+        v1PO.setId("snap-001");
+        v1PO.setServiceId(serviceId);
+        v1PO.setVersionNumber(1);
+        v1PO.setSnapshotContent(JsonUtils.toJson(v1Content));
+        var v2PO = new McpServiceSnapshotPO();
+        v2PO.setId("snap-002");
+        v2PO.setServiceId(serviceId);
+        v2PO.setVersionNumber(2);
+        v2PO.setSnapshotContent(JsonUtils.toJson(v2Content));
+
+        when(mcpServiceDAO.findById(serviceId)).thenReturn(Optional.of(testServicePO));
+        when(snapshotDAO.findTop2ByServiceIdAndVersionNumber(serviceId, 1)).thenReturn(List.of(v1PO));
+        when(snapshotDAO.findById("snap-002")).thenReturn(Optional.of(v2PO));
+        when(snapshotDAO.findMaxVersionNumberByServiceId(serviceId)).thenReturn(2);
+        when(snapshotDAO.save(any(McpServiceSnapshotPO.class))).thenAnswer(invocation -> {
+            McpServiceSnapshotPO po = invocation.getArgument(0);
+            po.setId("snap-003");
+            return po;
+        });
+        when(mcpServiceDAO.save(any(McpServicePO.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        McpServiceSnapshot snapshot = publishService.rollback(serviceId, 1, null, "恢复");
+
+        assertThat(snapshot.getChangeSummary().firstRelease()).isFalse();
+        assertThat(snapshot.getChangeSummary().items()).containsExactly(
+            new com.dati.mcp.domain.model.McpServiceReleaseSummary.Item(McpChangeObjectType.BASIC_INFO,
+                McpChangeAction.MODIFIED, 1),
+            new com.dati.mcp.domain.model.McpServiceReleaseSummary.Item(McpChangeObjectType.TOOL,
+                McpChangeAction.MODIFIED, 1));
+        assertThat(snapshot.getCreatedBy()).isEqualTo(TestFixtures.TEST_USER_ID);
+        verify(toolService).updatePrebuiltTool(eq(serviceId), eq(McpToolType.SEARCH_METADATA), any(), eq(true));
+    }
+
+    @Test
+    @DisplayName("Preview warns when a permission-dimension metric ships with an enabled SQL tool")
+    void previewPublish_WarnsAboutPermissionDimensionSqlBypass() {
+        String serviceId = TestFixtures.TEST_MCP_SERVICE_ID;
+        var scope = new McpServiceDataScope();
+        scope.setServiceId(serviceId);
+        scope.setScopeType(McpDataScopeType.SUBJECT);
+        scope.setReferenceId("quality");
+        var metric = new Metric();
+        metric.setId("m1");
+        metric.setCode("fpy");
+        metric.setName("FPY");
+        metric.setSubjectId("quality");
+        metric.setDataSourceId("ds-1");
+        metric.setMeasureExpression("SUM(pass)");
+        metric.setPermissionDimension("plant");
+        var sqlTool = new McpPrebuiltToolConfig();
+        sqlTool.setServiceId(serviceId);
+        sqlTool.setToolType(McpToolType.EXECUTE_SQL);
+        sqlTool.setEnabled(true);
+        sqlTool.setConfig(new ToolConfig.ExecuteSqlConfig());
+
+        when(mcpServiceDAO.findById(serviceId)).thenReturn(Optional.of(testServicePO));
+        when(dataScopeService.getDataScope(serviceId)).thenReturn(List.of(scope));
+        when(toolService.listTools(serviceId)).thenReturn(new ToolsResult(List.of(sqlTool), List.of()));
+        when(promptService.listPrompts(serviceId)).thenReturn(List.of());
+        when(metricService.getMetricsBySubjectIds(List.of("quality"))).thenReturn(List.of(metric));
+        when(subjectTableDAO.findTablesBySubjectId(eq("quality"), any(Pageable.class)))
+            .thenReturn(new PageImpl<>(List.of()));
+
+        var preview = publishService.previewPublish(serviceId);
+
+        assertThat(preview.warnings()).anySatisfy(warning -> {
+            assertThat(warning.code()).isEqualTo("PERMISSION_DIMENSION_SQL_BYPASS");
+            assertThat(warning.message()).contains("execute_sql");
+        });
+
+        metric.setPermissionDimension(null);
+        var unrestricted = publishService.previewPublish(serviceId);
+        assertThat(unrestricted.warnings()).extracting(SubjectPublishGate.Issue::code)
+            .doesNotContain("PERMISSION_DIMENSION_SQL_BYPASS");
+    }
+
+    @Test
+    @DisplayName("Added table inside an existing subject scope takes its operator from subject_table")
+    void diff_AddedTableUnderSubjectScope_UsesSubjectTableAudit() {
+        String serviceId = TestFixtures.TEST_MCP_SERVICE_ID;
+        testServicePO.setStatus(McpServiceStatus.PUBLISHED);
+        testServicePO.setActiveVersionId("active");
+        testServicePO.setActiveVersionNumber(1);
+
+        var orders = new TableInfoPO();
+        orders.setId("t-orders");
+        orders.setDataSourceId("ds-1");
+        orders.setSchema("public");
+        orders.setName("orders");
+        var customers = new TableInfoPO();
+        customers.setId("t-customers");
+        customers.setDataSourceId("ds-1");
+        customers.setSchema("public");
+        customers.setName("customers");
+
+        var activeInfo = new McpServiceSnapshot.ServiceInfo();
+        activeInfo.setId(serviceId);
+        activeInfo.setName(testServicePO.getName());
+        activeInfo.setDescription(testServicePO.getDescription());
+        activeInfo.setCode(testServicePO.getCode());
+        var activeScope = new McpServiceSnapshot.DataScopeDraft(serviceId, McpDataScopeType.SUBJECT, "sub-1",
+            McpDataScopeAccessMode.IMPORTED_TABLES, List.of(), List.of(new McpResolvedTable("ds-1", "public", "orders")));
+        var active = new McpServiceSnapshot.SnapshotContent();
+        active.setServiceInfo(activeInfo);
+        active.setDataScopes(List.of(activeScope));
+        active.setPrebuiltTools(List.of());
+        active.setCustomTools(List.of());
+        active.setPrompts(List.of());
+        active.setMetrics(List.of());
+        active.setRelations(List.of());
+        active.setOntology(OntologyGraph.EMPTY);
+        var activePO = new McpServiceSnapshotPO();
+        activePO.setId("active");
+        activePO.setServiceId(serviceId);
+        activePO.setVersionNumber(1);
+        activePO.setSnapshotContent(JsonUtils.toJson(active));
+
+        var scope = new McpServiceDataScope();
+        scope.setServiceId(serviceId);
+        scope.setScopeType(McpDataScopeType.SUBJECT);
+        scope.setReferenceId("sub-1");
+        var ordersLink = new com.dati.semantic.repository.po.SubjectTablePO();
+        ordersLink.setSubjectId("sub-1");
+        ordersLink.setTableId("t-orders");
+        ordersLink.setCreatedBy("creator-0");
+        ordersLink.setCreatedAt(java.time.Instant.parse("2026-01-01T00:00:00Z"));
+        var customersLink = new com.dati.semantic.repository.po.SubjectTablePO();
+        customersLink.setSubjectId("sub-1");
+        customersLink.setTableId("t-customers");
+        customersLink.setCreatedBy("operator-9");
+        customersLink.setUpdatedBy("operator-9");
+        customersLink.setCreatedAt(java.time.Instant.parse("2026-01-03T04:05:06Z"));
+        customersLink.setUpdatedAt(java.time.Instant.parse("2026-01-03T04:05:06Z"));
+        var operator = new User();
+        operator.setId("operator-9");
+        operator.setDisplayName("Operator Nine");
+
+        when(mcpServiceDAO.findById(serviceId)).thenReturn(Optional.of(testServicePO));
+        when(snapshotDAO.findById("active")).thenReturn(Optional.of(activePO));
+        when(dataScopeService.getDataScope(serviceId)).thenReturn(List.of(scope));
+        when(subjectTableDAO.findTablesBySubjectId(eq("sub-1"), any(Pageable.class)))
+            .thenReturn(new PageImpl<>(List.of(orders, customers)));
+        when(subjectTableDAO.findBySubjectIdIn(any())).thenReturn(List.of(ordersLink, customersLink));
+        when(tableInfoDAO.findAllById(any())).thenReturn(List.of(orders, customers));
+        when(toolService.listTools(serviceId)).thenReturn(new ToolsResult(List.of(), List.of()));
+        when(promptService.listPrompts(serviceId)).thenReturn(List.of());
+        when(userService.getUserMap(any())).thenReturn(Map.of("operator-9", operator));
+
+        McpServiceDiffVO diff = publishService.getDiff(serviceId);
+
+        McpServiceChangeVO table = change(diff, McpChangeObjectType.DATA_SCOPE, "public.customers");
+        assertThat(table.getAction()).isEqualTo(McpChangeAction.ADDED);
+        assertThat(table.getModifiedBy()).isEqualTo("operator-9");
+        assertThat(table.getModifiedByName()).isEqualTo("Operator Nine");
+        assertThat(table.getModifiedAt()).isEqualTo(java.time.Instant.parse("2026-01-03T04:05:06Z"));
+        assertThat(table.getBefore()).isNull();
+        assertThat(table.getAfter()).containsEntry("schema", "public")
+            .containsEntry("table_name", "customers")
+            .containsEntry("data_source_name", "ds-1");
+        assertThat(diff.getChanges()).hasSize(1);
     }
 }

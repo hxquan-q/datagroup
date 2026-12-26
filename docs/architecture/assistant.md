@@ -57,7 +57,7 @@ XIAOAI 将平台内的 AI 能力明确划分为两个独立场景，共用同一
 | `list_ontology` | 读取主题草稿中的概念、概念关系与指标概念标签 | 校验主题访问权限 |
 | `list_model_providers` | 列出已配置的模型提供商及其下属模型 | 仅管理员可调用；仅返回 `has_api_key`，永不返回密钥明文 |
 | `list_mcp_services` | 按关键词（匹配名称）列出 MCP 服务，最多 50 个，返回 `{services:[{id,code,name,status,active_version_number,editable,enabled_tools}],truncated}`；`enabled_tools` 只计已启用的工具，不同于列表接口里恒为预置工具总数加自定义工具数的 `tool_count` | 复用服务列表的可见性过滤 |
-| `inspect_mcp_service` | 查看一个服务：`{id,code,name,description,status,endpoint_path,active_version_number,scopes:[{scope_type,reference_id,access_mode,allowed_schemas,name}],tools:[{type,name,enabled,write}],custom_tools,changes:{has_changes,modified_components},publish_check:{blockers:[{code,message}],warnings:[{code,message}]}}`；`tools` 只列预置工具，自定义工具只给数量 | 需要服务查看权限，以及范围内每个主题、数据源的查看权限（与发布相同） |
+| `inspect_mcp_service` | 查看一个服务：`{id,code,name,description,status,endpoint_path,active_version_number,scopes:[{scope_type,reference_id,access_mode,allowed_schemas,name}],tools:[{type,name,enabled,write}],custom_tools,changes:{has_changes,modified_components},publish_check:{blockers:[{code,message}],warnings:[{code,message}]}}`；`modified_components` 由 `GET /{id}/diff` 的逐条对象变更按组件归并；`tools` 只列预置工具，自定义工具只给数量 | 需要服务查看权限，以及范围内每个主题、数据源的查看权限（与发布相同） |
 | `describe_platform_action` | 返回一种提案的 `target_id` 和 payload 说明 `{kind,usage}` | 未知类型返回 `SM_ASSISTANT_INVALID_DRAFT` |
 
 `publish_check` 来自 `McpServicePublishService.previewPublish`，和 `publish()` 走同一组检查、同样的顺序：范围为空（`SCOPE_EMPTY`），然后是范围内每个主题的 `SubjectPublishGate.inspectDraft`，都通过时再检查冻结后的候选快照（行权限绑定、验证证据）。`blockers` 是发布会在第一道不通过的检查处报出的问题；`warnings` 是各主题的警告，加上开启写工具时的 `WRITE_TOOLS_ENABLED`，它们不拦截发布。
@@ -105,7 +105,7 @@ XIAOAI 将平台内的 AI 能力明确划分为两个独立场景，共用同一
   - `mcp_service_create`：`proposed_value` 是 `{code,name,description,scopes:[…],scope_refs:[…]}`。
   - `mcp_scope_update`：`field` 为 `scopes`，`current_value` 是 `{"scopes":[…]}`，`proposed_value` 是 `{"scopes":[…],"scope_refs":[…]}`。
   - `mcp_tool_toggle`：`field` 为 `tool_state`，`target_name` 是 `<服务名> / <对外工具名>`，`current_value`、`proposed_value` 是 `enabled` 或 `disabled`。
-  - `mcp_publish`：`field` 为 `publish`，`current_value` 是 `{"active_version":n|null,"changes":[改动部分]}`，`proposed_value` 是 `{"release_note":…,"changes":[…],"warnings":[警告消息]}`；改动部分取 `GET /{id}/diff` 的 `modified_components`，首次发布为 `INITIAL_RELEASE`。
+  - `mcp_publish`：`field` 为 `publish`，`current_value` 是 `{"active_version":n|null,"changes":[改动部分]}`，`proposed_value` 是 `{"release_note":…,"changes":[…],"warnings":[警告消息]}`；改动部分由 `GET /{id}/diff` 的逐条对象变更按组件归并；首次发布以 `active_version` 为 `null` 表示。
   - `mcp_service_disable` / `mcp_service_enable`：`field` 为 `status`，`current_value` 是当前状态，`proposed_value` 是 `DISABLED` 或 `PUBLISHED`。
 
 从接入数据库到组建主题的顺序是：`datasource_create` → `list_remote_tables` 选表 → `tables_import` → `list_tables` 取得导入后的表 ID → `subject_create`（带 `table_ids`）→ `table_update` / `column_update` 补说明 → `relation_create` → `metric_create`，后一步使用系统提示末尾提案结果里的 `created_id`。

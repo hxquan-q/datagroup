@@ -11,30 +11,53 @@ export interface McpServiceVO extends BaseResourceVO {
   active_version_id?: string | null;
 }
 
+export type McpChangeObjectType =
+  | "BASIC_INFO"
+  | "DATA_SCOPE"
+  | "TOOL"
+  | "PROMPT"
+  | "METRIC"
+  | "TABLE_RELATION"
+  | "CONCEPT"
+  | "CONCEPT_RELATION";
+
+export type McpChangeAction = "ADDED" | "MODIFIED" | "DELETED";
+
+/** One object that differs between the published version and the draft. */
+export interface McpServiceChangeVO {
+  object_type: McpChangeObjectType;
+  object_name?: string | null;
+  action: McpChangeAction;
+  modified_by?: string | null;
+  modified_by_name?: string | null;
+  modified_at?: string | null;
+  before?: Record<string, unknown> | null;
+  after?: Record<string, unknown> | null;
+}
+
 export interface McpServiceDiffVO {
   has_changes: boolean;
-  active_version_number?: number;
-  modified_components: string[];
-  basic_info_changed: boolean;
-  data_scope_changed: boolean;
-  tools_changed: boolean;
-  prompts_changed: boolean;
-  metrics_changed?: boolean;
-  added_metrics?: string[];
-  modified_metrics?: string[];
-  deleted_metrics?: string[];
-  added_tools: string[];
-  modified_tools: string[];
-  deleted_tools: string[];
-  added_prompts: string[];
-  modified_prompts: string[];
-  deleted_prompts: string[];
+  active_version_number?: number | null;
+  changes: McpServiceChangeVO[];
+}
+
+export interface McpServiceReleaseSummaryItem {
+  object_type: McpChangeObjectType;
+  action: McpChangeAction;
+  count: number;
+}
+
+export interface McpServiceReleaseSummary {
+  first_release: boolean;
+  items: McpServiceReleaseSummaryItem[];
 }
 
 export interface McpServiceSnapshotVO extends BaseResourceVO {
   service_id: string;
   version_number: number;
   release_note?: string;
+  change_summary?: McpServiceReleaseSummary | null;
+  publisher_name?: string | null;
 }
 
 export interface McpServicePayload {

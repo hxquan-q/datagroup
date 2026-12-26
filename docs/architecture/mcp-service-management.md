@@ -196,13 +196,13 @@ com.dati.semantic.domain.model/
 
 | 类 | 职责 |
 |---|---|
-| `McpServiceSnapshot` | 只读快照领域实体：`serviceId` + `versionNumber`（单调递增）+ `releaseNote` + `content: SnapshotContent`。`SnapshotContent` = `{ serviceInfo, dataScopes, prebuiltTools, customTools, prompts }` 全量打包 |
-| `McpServiceSnapshotPO` | 持久化对象，`content` 列存 JSON 字符串 |
+| `McpServiceSnapshot` | 只读快照领域实体：`serviceId` + `versionNumber`（单调递增）+ `releaseNote` + `changeSummary` + `content: SnapshotContent`。`SnapshotContent` = `{ serviceInfo, dataScopes, prebuiltTools, customTools, prompts }` 全量打包；`changeSummary` 汇总本次发布（或回滚）相对原线上版本的对象变化，首次发布为 `{firstRelease:true, items:[]}` |
+| `McpServiceSnapshotPO` | 持久化对象，`content` 列存 JSON 字符串，`change_summary` 列存变更摘要 JSON |
 | `McpServiceSnapshotDAO` | JPA Repository。`findMaxVersionNumberByServiceId`、`findByServiceIdAndVersionNumber`、`findAllByServiceIdOrderByVersionNumberDesc` |
 | `McpServiceSnapshotMapper` | PO ↔ Model。**关键**：`parseContent()` 手动反序列化快照 content，`config` 字段根据父级 `tool_type` 显式路由到具体 `ToolConfig` 实现类（不依赖 `@JsonTypeInfo`，避免污染其他反序列化路径） |
 | `McpServicePublishService` | 版本管理核心服务：`publish()` 打包草稿 → 生成快照 vN+1 → 更新 `active_version_id`；`disable()` / `enable()` 状态切换（不产生快照）；`rollback()` 目标快照内容**全量写回草稿**后重新发布；`getDiff()` 草稿 vs 激活快照业务字段比较；`getSnapshots()` 版本历史 |
-| `McpServiceDiffVO` | diff 响应：`has_changes` + `modified_components` + 各组件 changed 标志 + Tools/Prompts 增删改明细列表 |
-| `McpServiceSnapshotVO` | 快照列表 VO：仅元信息（`serviceId` / `versionNumber` / `releaseNote` + 审计字段），**不含 content** |
+| `McpServiceDiffVO` | diff 响应：`has_changes` + `active_version_number` + `changes` 逐条对象变更列表（`McpServiceChangeVO`：对象类型、对象名称、动作、修改人、修改时间、修改前后完整字段）；仅管理员可调用 |
+| `McpServiceSnapshotVO` | 快照列表 VO：元信息（`serviceId` / `versionNumber` / `releaseNote` / `changeSummary` / `publisherName` + 审计字段），**不含 content** |
 | `PublishRequest` | 发布请求体：`{ release_note? }` |
 | `RollbackRequest` | 回滚请求体：`{ target_version_number, release_note? }` |
 
@@ -217,10 +217,11 @@ com.dati.semantic.domain.model/
 
 **diff 业务字段比较（关键设计）：**
 
-- 比较对象为**业务字段**（toolType/name/enabled/config/scopeType/referenceId 等），**排除 id 与审计字段**（created_at/updated_at/created_by/updated_by）
-- 原因：快照反序列化（`parseContent`）不保留审计字段；回滚恢复会刷新时间戳（`@CreationTimestamp` / `@UpdateTimestamp`）—— 全字段比较必然误报
-- prebuilt 配置变更并入 `modified_tools`（工具名 = toolType），保证「有变更必有明细」
-- `service_info` 仅比较 name/description
+- 比较对象为**业务字段**（指标分子分母表达式、权限维度、首过去重、数据范围解析表、表关系、概念与概念关系等全字段），**排除 id 与审计字段**；修改前后内容中的编号替换为名称
+- 差异粒度：基本信息、数据范围、工具、提示词、指标、表关系、概念/概念关系逐对象列出；数据范围整体增删一行，已有范围内增减表逐表一行，权限模式变化时不逐表展开
+- 修改人与修改时间取自对象当前记录：新增表取 `subject_table`，对象已删除或历史数据无操作人时为空
+- 从未发布过的服务 `active_version_number` 为空，`changes` 把草稿全部对象列为新增
+- 发布/回滚时在更新线上版本前，用即将写入的快照内容与当前线上版本比较生成 `change_summary`
 
 #### 数据范围管理（Data Scope）
 
@@ -638,7 +639,8 @@ McpUsageDailyStat (per service + tool + date, 唯一约束)
 | `POST` | `/v1/mcp-services/{id}/disable` | 停用。仅 PUBLISHED→DISABLED，不产生新快照 |
 | `POST` | `/v1/mcp-services/{id}/enable` | 启用。仅 DISABLED→PUBLISHED，不产生新快照 |
 | `GET` | `/v1/mcp-services/{id}/snapshots` | 版本历史列表，倒序。返回元信息（版本号/Release Note/时间），**不含快照正文 content** |
-| `GET` | `/v1/mcp-services/{id}/diff` | 草稿 vs 激活快照差异：`has_changes` + 变更明细（基础信息/Data Scope/Tools/Prompts） |
+| `GET` | `/v1/mcp-services/{id}/diff` | 草稿 vs 激活快照差异（仅管理员）：`has_changes`、`active_version_number` + 逐条对象变更 `changes`（对象类型/名称/动作/修改人/时间/修改前后内容） |
+| `GET` | `/v1/mcp-services/{id}/publish-check` | 服务级发布检查（仅管理员）：返回 `blockers`、`warnings`、`draft_version`；含写入工具与权限维度指标配合 SQL 工具的警告 |
 | `GET` | `/v1/mcp-services/{id}/access` | 访问密钥与调用方限制（需 EDIT）。返回 `McpServiceAccessVO`：`access_key`、`access_key_rotated_at`、`access_key_rotated_by`（`{id, name, display_name}`）、`ip_allowlist`、`call_timeout_seconds`、`last_invoked_at`、`last_invoked_ip`（后两项取该服务最新一条调用日志） |
 | `POST` | `/v1/mcp-services/{id}/access/key/rotate` | 重置访问密钥（需 EDIT），旧密钥立即失效。返回 `McpServiceAccessVO` |
 | `PUT` | `/v1/mcp-services/{id}/access/policy` | 保存调用方限制（需 EDIT）。Body：`{ ip_allowlist: string[], call_timeout_seconds: number \| null }`；条目去首尾空白、丢弃空行，非 IP/CIDR 条目 400 `MS028`；超时须在 1–600，否则 400 `MS029`；`ip_allowlist` 缺失 400。返回 `McpServiceAccessVO` |
@@ -772,13 +774,13 @@ StatementResult.writeFailure(errorMessage)           // WRITE 失败
 
 #### diff 只比较业务字段
 
-- 快照反序列化不保留审计字段、回滚恢复刷新时间戳 → 全字段 JSON 比较必然误报「已修改」
-- diff 比较业务字段（toolType/name/enabled/config/scopeType/referenceId），排除 id 与审计字段
-- prebuilt 变更并入 `modified_tools`（工具名 = toolType），保证有变更必有明细
+- 快照反序列化不保留审计字段、回滚恢复刷新时间戳 → 不直接全字段 JSON 比较；按对象比较业务字段并排除 id 与审计字段
+- 逐对象列出变更（基本信息/数据范围/工具/提示词/指标/表关系/概念/概念关系），修改前后内容给出完整业务字段，编号替换为名称
+- 修改人与时间取自对象当前记录；工具、提示词、数据范围、主题加表与发布快照统一用 `RequestContext.currentUserId()` 记录操作人
 
 #### 快照列表不暴露 content
 
-- `GET /snapshots` 经 Assembler 转换为元信息 VO（版本号/Release Note/时间），domain 不泄漏到 API 边界
+- `GET /snapshots` 经 Assembler 转换为元信息 VO（版本号/Release Note/变更摘要/发布人/时间），domain 不泄漏到 API 边界
 - 快照全文 content（含 SQL 模板等内部配置）保留在 domain 层，未来如需版本详情走独立接口
 
 #### Service Code 与 Endpoint

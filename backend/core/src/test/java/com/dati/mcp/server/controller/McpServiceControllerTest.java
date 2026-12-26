@@ -21,6 +21,7 @@ import com.dati.mcp.server.pojo.DataSourceRefVO;
 import com.dati.mcp.server.pojo.McpInvocationLogVO;
 import com.dati.mcp.server.pojo.McpServiceVO;
 import com.dati.mcp.server.pojo.McpUsageStatsVO;
+import com.dati.semantic.domain.service.SubjectPublishGate;
 import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -151,15 +152,51 @@ class McpServiceControllerTest {
     void getServiceDiff_shouldReturnDiff() throws Exception {
         com.dati.mcp.server.pojo.McpServiceDiffVO diff = new com.dati.mcp.server.pojo.McpServiceDiffVO();
         diff.setHasChanges(true);
-        diff.setToolsChanged(true);
-        diff.setAddedTools(List.of("new_tool"));
+        diff.setActiveVersionNumber(1);
+        com.dati.mcp.server.pojo.McpServiceChangeVO change = new com.dati.mcp.server.pojo.McpServiceChangeVO();
+        change.setObjectType(com.dati.mcp.domain.model.McpChangeObjectType.TOOL);
+        change.setObjectName("list_tasks");
+        change.setAction(com.dati.mcp.domain.model.McpChangeAction.MODIFIED);
+        change.setModifiedBy("user-1");
+        change.setModifiedByName("Alice");
+        change.setModifiedAt(java.time.Instant.parse("2026-01-02T03:04:05Z"));
+        change.setBefore(java.util.Map.of("enabled", false));
+        change.setAfter(java.util.Map.of("enabled", true));
+        diff.setChanges(List.of(change));
         when(publishService.getDiff(TestFixtures.TEST_MCP_SERVICE_ID)).thenReturn(diff);
 
         mockMvc.perform(get("/v1/mcp-services/{id}/diff", TestFixtures.TEST_MCP_SERVICE_ID))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.has_changes").value(true))
-                .andExpect(jsonPath("$.tools_changed").value(true))
-                .andExpect(jsonPath("$.added_tools[0]").value("new_tool"));
+                .andExpect(jsonPath("$.active_version_number").value(1))
+                .andExpect(jsonPath("$.changes[0].object_type").value("TOOL"))
+                .andExpect(jsonPath("$.changes[0].object_name").value("list_tasks"))
+                .andExpect(jsonPath("$.changes[0].action").value("MODIFIED"))
+                .andExpect(jsonPath("$.changes[0].modified_by").value("user-1"))
+                .andExpect(jsonPath("$.changes[0].modified_by_name").value("Alice"))
+                .andExpect(jsonPath("$.changes[0].modified_at").value("2026-01-02T03:04:05Z"))
+                .andExpect(jsonPath("$.changes[0].before.enabled").value(false))
+                .andExpect(jsonPath("$.changes[0].after.enabled").value(true))
+                .andExpect(jsonPath("$.tools_changed").doesNotExist())
+                .andExpect(jsonPath("$.modified_components").doesNotExist());
+    }
+
+    @Test
+    @DisplayName("Query service publish check - success")
+    void getServicePublishCheck_shouldReturnPreview() throws Exception {
+        var preview = new McpServicePublishService.PublishPreview(
+            List.of(new SubjectPublishGate.Issue("SCOPE_EMPTY", TestFixtures.TEST_MCP_SERVICE_ID, "Add a scope")),
+            List.of(new SubjectPublishGate.Issue("PERMISSION_DIMENSION_SQL_BYPASS", TestFixtures.TEST_MCP_SERVICE_ID,
+                "Permission dimensions do not restrict SQL tools")),
+            "draft-sha");
+        when(publishService.previewPublish(TestFixtures.TEST_MCP_SERVICE_ID)).thenReturn(preview);
+
+        mockMvc.perform(get("/v1/mcp-services/{id}/publish-check", TestFixtures.TEST_MCP_SERVICE_ID))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.blockers[0].code").value("SCOPE_EMPTY"))
+                .andExpect(jsonPath("$.blockers[0].message").value("Add a scope"))
+                .andExpect(jsonPath("$.warnings[0].code").value("PERMISSION_DIMENSION_SQL_BYPASS"))
+                .andExpect(jsonPath("$.draft_version").value("draft-sha"));
     }
 
     @Test
@@ -178,12 +215,16 @@ class McpServiceControllerTest {
         vo.setServiceId(TestFixtures.TEST_MCP_SERVICE_ID);
         vo.setVersionNumber(1);
         vo.setReleaseNote("Initial v1");
-        when(mcpServiceAssembler.toSnapshotVO(snapshot)).thenReturn(vo);
+        vo.setPublisherName("Alice");
+        vo.setChangeSummary(com.dati.mcp.domain.model.McpServiceReleaseSummary.initial());
+        when(mcpServiceAssembler.toSnapshotVOs(List.of(snapshot))).thenReturn(List.of(vo));
 
         mockMvc.perform(get("/v1/mcp-services/{id}/snapshots", TestFixtures.TEST_MCP_SERVICE_ID))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].version_number").value(1))
                 .andExpect(jsonPath("$[0].release_note").value("Initial v1"))
+                .andExpect(jsonPath("$[0].publisher_name").value("Alice"))
+                .andExpect(jsonPath("$[0].change_summary.first_release").value(true))
                 .andExpect(jsonPath("$[0].content").doesNotExist());
     }
 

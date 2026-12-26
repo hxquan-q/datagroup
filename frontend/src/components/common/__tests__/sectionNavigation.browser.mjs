@@ -99,7 +99,7 @@ async function fixture(
           tool_distribution: [],
         });
       case "/v1/mcp-services/reporting/diff":
-        return json({ has_changes: false, modified_components: [], active_version_number: 2 });
+        return json({ has_changes: false, changes: [], active_version_number: 2 });
       case "/v1/mcp-services/reporting/data-scope":
         return json({ items: [], resolved_data_sources: [] });
       case "/v1/mcp-services/reporting/prompts":

@@ -104,7 +104,7 @@ async function open(
         active_version_number: 4,
         endpoint_path: "/synthetic_prompt_service/mcp",
       },
-      [api + "/diff"]: { has_changes: false, modified_components: [] },
+      [api + "/diff"]: { has_changes: false, changes: [] },
     };
     return interception.fulfill({ json: fixtures[url.pathname] ?? {} });
   });

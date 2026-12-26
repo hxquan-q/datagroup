@@ -402,7 +402,12 @@ class SubjectServiceTest {
 
         subjectService.addTableToSubject(subjectId, tableId);
 
-        verify(subjectTableDAO).save(any(SubjectTablePO.class));
+        org.mockito.ArgumentCaptor<SubjectTablePO> captor = org.mockito.ArgumentCaptor.forClass(SubjectTablePO.class);
+        verify(subjectTableDAO).save(captor.capture());
+        assertThat(captor.getValue().getSubjectId()).isEqualTo(subjectId);
+        assertThat(captor.getValue().getTableId()).isEqualTo(tableId);
+        assertThat(captor.getValue().getCreatedBy()).isEqualTo(TestFixtures.TEST_USER_ID);
+        assertThat(captor.getValue().getUpdatedBy()).isEqualTo(TestFixtures.TEST_USER_ID);
         verify(semanticIndexService, never()).save(any());
     }
 

@@ -107,7 +107,10 @@ async function toolCatalog(
         endpoint_path: "/warehouse_demo/mcp",
         ...servicePatch,
       },
-      [api + "/diff"]: { has_changes: true, modified_components: ["TOOLS"] },
+      [api + "/diff"]: {
+        has_changes: true,
+        changes: [{ object_type: "TOOL", object_name: "list_tasks", action: "MODIFIED" }],
+      },
       [api + "/prompts"]: [],
       [api + "/data-scope"]: { items: [], resolved_data_sources: [] },
     };

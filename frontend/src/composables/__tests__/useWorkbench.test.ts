@@ -69,7 +69,10 @@ describe("workbench attention items", () => {
   });
 
   it("does not report a disabled service's draft as waiting behind a live version", () => {
-    const diff = { has_changes: true, basic_info_changed: true } as McpServiceDiffVO;
+    const diff = {
+      has_changes: true,
+      changes: [{ object_type: "BASIC_INFO", object_name: "pub", action: "MODIFIED" }],
+    } as McpServiceDiffVO;
     const service = (status: string) =>
       ({ id: status, name: status, status, active_version_number: 2 }) as McpServiceVO;
     const items = buildAttentionItems({

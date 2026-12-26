@@ -145,7 +145,7 @@ async function fixture(t, { width, height, locale = "en", status = service.statu
       case "/v1" + source:
         return json({ ...service, status });
       case "/v1" + source + "/diff":
-        return json({ has_changes: false, modified_components: [] });
+        return json({ has_changes: false, changes: [] });
       case "/v1" + source + "/prompts":
       case "/v1" + source + "/playground/sessions":
         return json([]);

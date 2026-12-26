@@ -80,7 +80,11 @@ class McpDraftEditPublicationTest {
             });
             var diff = publisher.getDiff(SERVICE);
             assertThat(diff.getActiveVersionNumber()).isEqualTo(1);
-            assertThat(diff.isBasicInfoChanged()).isTrue();
+            assertThat(diff.getChanges()).anySatisfy(change -> {
+                assertThat(change.getObjectType()).isEqualTo(com.dati.mcp.domain.model.McpChangeObjectType.BASIC_INFO);
+                assertThat(change.getAction()).isEqualTo(com.dati.mcp.domain.model.McpChangeAction.MODIFIED);
+                assertThat(change.getObjectName()).isEqualTo(RENAME);
+            });
         } finally {
             RequestContext.clear();
         }

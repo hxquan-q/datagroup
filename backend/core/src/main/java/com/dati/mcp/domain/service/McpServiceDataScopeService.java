@@ -1,5 +1,6 @@
 package com.dati.mcp.domain.service;
 
+import com.dati.base.RequestContext;
 import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
 import com.dati.datasource.repository.dao.DataSourceDAO;
@@ -57,13 +58,45 @@ public class McpServiceDataScopeService {
         permissionService.requireMcpService(servicePO, Permission.EDIT);
         validateScopePermission(scopes);
         normalizeAndValidateScopes(scopes);
-        dataScopeDAO.deleteAllByServiceId(serviceId);
-        if (scopes != null && !scopes.isEmpty()) {
-            List<McpServiceDataScopePO> pos = scopes.stream()
-                    .map(McpServiceDataScopeMapper::toPO)
-                    .toList();
-            dataScopeDAO.saveAll(pos);
+        List<McpServiceDataScopePO> existing = new ArrayList<>(dataScopeDAO.findAllByServiceId(serviceId));
+        String actor = RequestContext.currentUserId();
+        List<McpServiceDataScopePO> retained = new ArrayList<>();
+        List<McpServiceDataScopePO> inserted = new ArrayList<>();
+        if (scopes != null) {
+            for (McpServiceDataScope scope : scopes) {
+                McpServiceDataScopePO match = findUnchanged(existing, scope);
+                if (match != null) {
+                    existing.remove(match);
+                    retained.add(match);
+                    continue;
+                }
+                McpServiceDataScopePO po = McpServiceDataScopeMapper.toPO(scope);
+                po.setServiceId(serviceId);
+                if (actor != null) {
+                    po.setCreatedBy(actor);
+                    po.setUpdatedBy(actor);
+                }
+                inserted.add(po);
+            }
         }
+        if (!existing.isEmpty()) {
+            dataScopeDAO.deleteAll(existing);
+        }
+        if (!inserted.isEmpty()) {
+            dataScopeDAO.saveAll(inserted);
+        }
+    }
+
+    private McpServiceDataScopePO findUnchanged(List<McpServiceDataScopePO> existing, McpServiceDataScope scope) {
+        for (McpServiceDataScopePO po : existing) {
+            if (po.getScopeType() == scope.getScopeType()
+                    && Objects.equals(po.getReferenceId(), scope.getReferenceId())
+                    && po.getAccessMode() == scope.getAccessMode()
+                    && Objects.equals(po.getAllowedSchemas(), scope.getAllowedSchemas())) {
+                return po;
+            }
+        }
+        return null;
     }
 
     public List<McpServiceDataScope> getDataScope(String serviceId) {

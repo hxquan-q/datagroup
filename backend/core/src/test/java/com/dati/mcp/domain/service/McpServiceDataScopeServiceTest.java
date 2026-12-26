@@ -129,22 +129,82 @@ class McpServiceDataScopeServiceTest {
     }
 
     @Test
-    @DisplayName("Save data scope - full replace, delete then insert")
-    void saveDataScope_shouldDeleteThenSave() {
+    @DisplayName("Save data scope - inserts new scopes with the current operator")
+    void saveDataScope_shouldInsertWithOperator() {
         List<McpServiceDataScope> scopes = List.of(testDataSourceScope, testSubjectScope);
         when(mcpServiceDAO.findById(TestFixtures.TEST_MCP_SERVICE_ID))
                 .thenReturn(Optional.of(TestFixtures.createTestMcpServicePO()));
         stubScopeOwners();
-        when(dataScopeDAO.saveAll(any())).thenReturn(List.of());
+        when(dataScopeDAO.findAllByServiceId(TestFixtures.TEST_MCP_SERVICE_ID)).thenReturn(List.of());
 
         dataScopeService.saveDataScope(TestFixtures.TEST_MCP_SERVICE_ID, scopes);
 
-        verify(dataScopeDAO).deleteAllByServiceId(TestFixtures.TEST_MCP_SERVICE_ID);
+        verify(dataScopeDAO, never()).deleteAllByServiceId(anyString());
+        verify(dataScopeDAO, never()).deleteAll(any());
         verify(dataScopeDAO).saveAll(captor.capture());
         List<McpServiceDataScopePO> saved = captor.getValue();
         assertThat(saved).hasSize(2);
         assertThat(saved.get(0).getScopeType()).isEqualTo(McpDataScopeType.DATA_SOURCE);
         assertThat(saved.get(1).getScopeType()).isEqualTo(McpDataScopeType.SUBJECT);
+        assertThat(saved).allSatisfy(po -> {
+            assertThat(po.getCreatedBy()).isEqualTo(TestFixtures.TEST_USER_ID);
+            assertThat(po.getUpdatedBy()).isEqualTo(TestFixtures.TEST_USER_ID);
+        });
+    }
+
+    @Test
+    @DisplayName("Save data scope - keeps an unchanged row and inserts only new scopes")
+    void saveDataScope_keepsUnchangedRowAudit() {
+        McpServiceDataScopePO existing = McpServiceDataScopeMapper.toPO(testDataSourceScope);
+        existing.setId("scope-1");
+        existing.setCreatedBy("creator");
+        existing.setUpdatedBy("editor");
+        existing.setCreatedAt(java.time.Instant.parse("2026-01-01T00:00:00Z"));
+        existing.setUpdatedAt(java.time.Instant.parse("2026-01-02T00:00:00Z"));
+        when(mcpServiceDAO.findById(TestFixtures.TEST_MCP_SERVICE_ID))
+                .thenReturn(Optional.of(TestFixtures.createTestMcpServicePO()));
+        stubScopeOwners();
+        when(dataScopeDAO.findAllByServiceId(TestFixtures.TEST_MCP_SERVICE_ID))
+                .thenReturn(new java.util.ArrayList<>(List.of(existing)));
+
+        dataScopeService.saveDataScope(TestFixtures.TEST_MCP_SERVICE_ID,
+                List.of(testDataSourceScope, testSubjectScope));
+
+        verify(dataScopeDAO, never()).deleteAll(any());
+        verify(dataScopeDAO).saveAll(captor.capture());
+        assertThat(captor.getValue()).singleElement().satisfies(saved -> {
+            assertThat(saved.getScopeType()).isEqualTo(McpDataScopeType.SUBJECT);
+            assertThat(saved.getCreatedBy()).isEqualTo(TestFixtures.TEST_USER_ID);
+        });
+        assertThat(existing.getId()).isEqualTo("scope-1");
+        assertThat(existing.getCreatedBy()).isEqualTo("creator");
+        assertThat(existing.getUpdatedBy()).isEqualTo("editor");
+        assertThat(existing.getCreatedAt()).isEqualTo(java.time.Instant.parse("2026-01-01T00:00:00Z"));
+        assertThat(existing.getUpdatedAt()).isEqualTo(java.time.Instant.parse("2026-01-02T00:00:00Z"));
+    }
+
+    @Test
+    @DisplayName("Save data scope - replaces a changed row with a new one")
+    void saveDataScope_replacesChangedRowWithOperator() {
+        McpServiceDataScopePO existing = McpServiceDataScopeMapper.toPO(testDataSourceScope);
+        existing.setId("scope-1");
+        existing.setCreatedBy("creator");
+        existing.setUpdatedBy("editor");
+        when(mcpServiceDAO.findById(TestFixtures.TEST_MCP_SERVICE_ID))
+                .thenReturn(Optional.of(TestFixtures.createTestMcpServicePO()));
+        stubScopeOwners();
+        when(dataScopeDAO.findAllByServiceId(TestFixtures.TEST_MCP_SERVICE_ID))
+                .thenReturn(new java.util.ArrayList<>(List.of(existing)));
+
+        dataScopeService.saveDataScope(TestFixtures.TEST_MCP_SERVICE_ID,
+                List.of(schemaScope("public")));
+
+        verify(dataScopeDAO).deleteAll(List.of(existing));
+        verify(dataScopeDAO).saveAll(captor.capture());
+        McpServiceDataScopePO saved = captor.getValue().getFirst();
+        assertThat(saved.getAccessMode()).isEqualTo(McpDataScopeAccessMode.SCHEMA_SCOPE);
+        assertThat(saved.getAllowedSchemas()).containsExactly("public");
+        assertThat(saved.getCreatedBy()).isEqualTo(TestFixtures.TEST_USER_ID);
     }
 
 
@@ -178,6 +238,7 @@ class McpServiceDataScopeServiceTest {
 
         assertThat(e.getCode()).isEqualTo(ErrorCode.INVALID_PARAMETER);
         verify(dataScopeDAO, never()).deleteAllByServiceId(anyString());
+        verify(dataScopeDAO, never()).saveAll(any());
     }
 
     @Test
@@ -221,11 +282,17 @@ class McpServiceDataScopeServiceTest {
     @Test
     @DisplayName("Save data scope - empty list clears existing")
     void saveDataScope_empty_shouldDeleteAll() {
+        McpServiceDataScopePO existing = McpServiceDataScopeMapper.toPO(testDataSourceScope);
+        existing.setId("scope-1");
         when(mcpServiceDAO.findById(TestFixtures.TEST_MCP_SERVICE_ID))
                 .thenReturn(Optional.of(TestFixtures.createTestMcpServicePO()));
+        when(dataScopeDAO.findAllByServiceId(TestFixtures.TEST_MCP_SERVICE_ID))
+                .thenReturn(new java.util.ArrayList<>(List.of(existing)));
+
         dataScopeService.saveDataScope(TestFixtures.TEST_MCP_SERVICE_ID, List.of());
 
-        verify(dataScopeDAO).deleteAllByServiceId(TestFixtures.TEST_MCP_SERVICE_ID);
+        verify(dataScopeDAO).deleteAll(List.of(existing));
+        verify(dataScopeDAO, never()).deleteAllByServiceId(anyString());
         verify(dataScopeDAO, times(0)).saveAll(any());
     }
 

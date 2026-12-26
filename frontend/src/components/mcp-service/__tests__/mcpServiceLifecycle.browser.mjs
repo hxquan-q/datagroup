@@ -120,7 +120,7 @@ async function fixture(t, { mobile = false, manager = true, failFirstSave = fals
       if (!section) return json(service);
       if (section === "data-scope")
         return json({ items: service.data_scopes || [], resolved_data_sources: [] });
-      if (section === "diff") return json({ has_changes: false, modified_components: [] });
+      if (section === "diff") return json({ has_changes: false, changes: [] });
       if (section === "prompts") return json([]);
       if (section === "snapshots") return json([]);
       if (section === "stats") return json({ live: [], history: [] });

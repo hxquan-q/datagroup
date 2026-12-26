@@ -20,51 +20,32 @@ const COMPONENT_TABS: Partial<Record<string, DraftChange["tab"]>> = {
   PROMPTS: "prompts",
 };
 
-/** Lists draft changes the way countDraftChanges counts them: one row per named object, else one per component. */
+const COMPONENT_BY_TYPE: Record<string, string> = {
+  BASIC_INFO: "BASIC_INFO",
+  DATA_SCOPE: "DATA_SCOPE",
+  TOOL: "TOOLS",
+  PROMPT: "PROMPTS",
+  METRIC: "METRICS",
+  TABLE_RELATION: "TABLE_RELATIONS",
+  CONCEPT: "ONTOLOGY",
+  CONCEPT_RELATION: "ONTOLOGY",
+};
+
+/** Lists the server's object-level changes, one row per change, in the order the server returns them. */
 export function buildDraftChanges(diff: McpServiceDiffVO | null): DraftChange[] {
   if (!diff?.has_changes) return [];
-  const rows: DraftChange[] = [];
-  const named = (component: string, lists: Record<DraftChangeKind, string[] | undefined>) => {
-    for (const kind of ["added", "modified", "deleted"] as const) {
-      for (const name of lists[kind] ?? []) {
-        rows.push({
-          key: `${component}-${kind}-${name}`,
-          component,
-          name,
-          kind,
-          tab: COMPONENT_TABS[component],
-        });
-      }
-    }
-  };
-  const listed: Record<string, Record<DraftChangeKind, string[] | undefined>> = {
-    TOOLS: { added: diff.added_tools, modified: diff.modified_tools, deleted: diff.deleted_tools },
-    METRICS: {
-      added: diff.added_metrics,
-      modified: diff.modified_metrics,
-      deleted: diff.deleted_metrics,
-    },
-    PROMPTS: {
-      added: diff.added_prompts,
-      modified: diff.modified_prompts,
-      deleted: diff.deleted_prompts,
-    },
-  };
-  const components = new Set(diff.modified_components);
-  if (diff.basic_info_changed) components.add("BASIC_INFO");
-  if (diff.data_scope_changed) components.add("DATA_SCOPE");
-  if (diff.tools_changed) components.add("TOOLS");
-  if (diff.metrics_changed) components.add("METRICS");
-  if (diff.prompts_changed) components.add("PROMPTS");
-  components.delete("INITIAL_RELEASE");
-  for (const component of components) {
-    const before = rows.length;
-    if (listed[component]) named(component, listed[component]);
-    if (rows.length === before) {
-      rows.push({ key: component, component, kind: "modified", tab: COMPONENT_TABS[component] });
-    }
-  }
-  return rows;
+  return (diff.changes ?? []).map((change, index) => {
+    const component = COMPONENT_BY_TYPE[change.object_type] ?? change.object_type;
+    const kind = change.action.toLowerCase() as DraftChangeKind;
+    const name = change.object_name ?? undefined;
+    return {
+      key: `${component}-${kind}-${name ?? index}-${index}`,
+      component,
+      name,
+      kind,
+      tab: COMPONENT_TABS[component],
+    };
+  });
 }
 
 export type ReleaseCheckKey = "scope" | "metrics" | "ontology" | "validation" | "tools" | "other";

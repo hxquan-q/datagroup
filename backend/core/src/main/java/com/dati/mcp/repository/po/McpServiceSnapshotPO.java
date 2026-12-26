@@ -29,6 +29,9 @@ public class McpServiceSnapshotPO extends BasePO {
     @Column(name = "release_note", length = 500)
     private String releaseNote;
 
+    @Column(name = "change_summary", columnDefinition = "TEXT")
+    private String changeSummary;
+
     @Column(name = "snapshot_content", columnDefinition = "TEXT", nullable = false)
     private String snapshotContent;
 

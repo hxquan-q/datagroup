@@ -1,5 +1,6 @@
 package com.dati.mcp.domain.service;
 
+import com.dati.base.RequestContext;
 import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
 import com.dati.common.JsonUtils;
@@ -34,6 +35,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.regex.Pattern;
@@ -111,19 +113,26 @@ public class McpToolService {
     @Transactional
     public void updatePrebuiltTool(String serviceId, McpToolType toolType, ToolConfig config, Boolean enabled) {
         permissionService.requireMcpService(serviceId, Permission.EDIT);
-        McpPrebuiltToolConfigPO po = prebuiltDAO.findByServiceIdAndToolType(serviceId, toolType)
-            .orElseGet(() -> {
-                McpPrebuiltToolConfigPO newPO = new McpPrebuiltToolConfigPO();
-                newPO.setServiceId(serviceId);
-                newPO.setToolType(toolType);
-                newPO.setEnabled(toolType.isDefaultEnabled());
-                return newPO;
-            });
+        Optional<McpPrebuiltToolConfigPO> existing = prebuiltDAO.findByServiceIdAndToolType(serviceId, toolType);
+        McpPrebuiltToolConfigPO po = existing.orElseGet(() -> {
+            McpPrebuiltToolConfigPO newPO = new McpPrebuiltToolConfigPO();
+            newPO.setServiceId(serviceId);
+            newPO.setToolType(toolType);
+            newPO.setEnabled(toolType.isDefaultEnabled());
+            return newPO;
+        });
         if (enabled != null) {
             po.setEnabled(enabled);
         }
         if (config != null) {
             po.setConfig(JsonUtils.toJson(config));
+        }
+        String actor = RequestContext.currentUserId();
+        if (actor != null) {
+            if (existing.isEmpty()) {
+                po.setCreatedBy(actor);
+            }
+            po.setUpdatedBy(actor);
         }
         prebuiltDAO.save(po);
     }
@@ -143,6 +152,11 @@ public class McpToolService {
         }
         validateSqlTemplate(tool);
         McpCustomToolPO po = McpCustomToolMapper.toPO(tool);
+        String actor = RequestContext.currentUserId();
+        if (actor != null) {
+            po.setCreatedBy(actor);
+            po.setUpdatedBy(actor);
+        }
         po = customToolDAO.save(po);
         return po.getId();
     }
@@ -180,6 +194,10 @@ public class McpToolService {
             validateSqlTemplate(tool);
             po.setConfig(JsonUtils.toJson(tool.getConfig()));
         }
+        String actor = RequestContext.currentUserId();
+        if (actor != null) {
+            po.setUpdatedBy(actor);
+        }
         customToolDAO.save(po);
     }
 
@@ -202,8 +220,15 @@ public class McpToolService {
         // (service_id, name) unique constraint when restored names collide with existing rows.
         customToolDAO.flush();
         if (tools != null && !tools.isEmpty()) {
+            String actor = RequestContext.currentUserId();
             List<McpCustomToolPO> pos = tools.stream()
                     .map(McpCustomToolMapper::toPO)
+                    .peek(po -> {
+                        if (actor != null) {
+                            po.setCreatedBy(actor);
+                            po.setUpdatedBy(actor);
+                        }
+                    })
                     .toList();
             customToolDAO.saveAll(pos);
         }
