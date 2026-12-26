@@ -99,11 +99,11 @@ pnpm install --frozen-lockfile
 cd ..
 
 # 构建 standalone JAR 并生成部署包（默认输出 dist/windows）
-deploy/windows/build-package.sh 0.15.0
+deploy/windows/build-package.sh 0.16.0
 
 # 复用已有 standalone JAR，跳过 Maven 构建
-deploy/windows/build-package.sh 0.15.0 \
-  --jar backend/app/target/dati-app-0.15.0.jar \
+deploy/windows/build-package.sh 0.16.0 \
+  --jar backend/app/target/dati-app-0.16.0.jar \
   --out dist/windows \
   --cache /path/to/windows-deps-cache
 ```
