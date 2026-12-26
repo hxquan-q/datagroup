@@ -1,17 +1,17 @@
 # Accounts and Passwords
 
-Accounts in XIAOAI are created by an administrator or imported from Excel; accounts cannot be created from the sign-in page and anonymous access is not available. This page describes sign-in, password changes, lockout, disabling and API keys. Administrators maintain accounts, user groups and subject grants under **People & Permissions**; regular users change their own password under **Settings → My account** and manage personal keys under **Settings → API keys**.
+Accounts in XIAOAI are created by an administrator or imported from Excel; accounts cannot be created from the sign-in page and anonymous access is not available. This page describes sign-in, password changes, lockout, disabling and API keys. Administrators maintain accounts, user groups and group subject grants under **People & Permissions**; regular users change their own password under **Settings → My account** and manage personal keys under **Settings → API keys**.
 
 ## Signing in
 
 - Sign in with the login name and initial password provided by an administrator. Login names are case-insensitive and surrounding spaces are ignored.
-- Accounts created by an administrator, imported from Excel, or reset by an administrator must change their password at first sign-in. Until then only the current account information and the password change are accessible; other pages ask for a password change.
+- Accounts created by an administrator, imported from Excel, or reset by an administrator must change their password at first sign-in: signing in opens the change-password page, other pages lead back to it until the password is changed, and only the password change is available.
 - Failed sign-ins all report "invalid credentials" and do not reveal whether the account is missing, disabled or locked.
 
 ## Changing your password
 
-- Enter the current password and a new password under **Settings → My account**. The new password needs at least 8 characters and at most 72 bytes in UTF-8 (a Chinese character takes 3 bytes, so at most 24 Chinese characters).
-- After a successful change the current page keeps working with a new token; sign-ins in other browsers or devices stop working at once. Your own API keys keep working.
+- When a first sign-in requires a password change, fill in the change-password page; later changes use **Settings → My account**. Enter the current password, the new password and the confirmation. The new password needs at least 8 characters and at most 72 bytes in UTF-8 (a Chinese character takes 3 bytes, so at most 24 Chinese characters).
+- After a successful change the client switches to the new token: a change on **My account** keeps the current page signed in, while the first sign-in change enters the workspace. Sign-ins in other browsers or devices stop working at once. Your own API keys keep working.
 - A wrong current password counts as a failed sign-in: 5 consecutive failures lock the account for 15 minutes, and a locked account cannot change its password.
 
 ## Forgot password or locked account
@@ -39,7 +39,7 @@ Accounts in XIAOAI are created by an administrator or imported from Excel; accou
 
 - **Create an account**: fill in login name, display name, initial password (at least 8 characters and at most 72 bytes in UTF-8), role (regular user by default), organization, department and user groups. The login name must differ from existing accounts.
 - **Excel bulk import**: download the template first. Columns are display name, login name, initial password, department, organization, role (blank means regular user) and user groups (several separated by commas or ideographic commas, and the groups must already exist). Preview writes nothing; if any row has an error, the whole file is rejected. Imported accounts are active and must change their password at first sign-in. Numeric login names or passwords, unknown roles and missing groups are reported as row errors. Each file holds at most 500 rows; import only creates accounts and never changes existing ones.
-- **Edit an account**: the login name is read-only; display name, role, organization, department and user groups can be changed.
+- **Edit an account**: the login name is read-only; display name, role, organization and department can be changed; user groups are adjusted on the **User groups** page by adding or removing members.
 - **Disable and enable**: a disabled account cannot sign in, and existing web sign-ins and API keys are rejected on the next request. After enabling, unexpired credentials work again. You cannot disable yourself, change your own role, or leave the platform without an active administrator.
 - **Reset password**: the administrator sets a new password; old web sign-ins stop working, the lock and failed count are cleared, the account must change its password at first sign-in, and all API keys of the account are deleted.
 - **User groups**: create, rename, delete groups and add or remove members. Deleting a group removes its memberships and every subject grant issued to it. The built-in "all users" group cannot be renamed, deleted or have members changed.
