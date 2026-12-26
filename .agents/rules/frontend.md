@@ -71,8 +71,8 @@ import { get, post, put, del } from './http'
 - Response interceptor returns `resp.data` directly
 - `Authorization: Bearer <token>` injected from localStorage
 - `Accept-Language` follows the active console locale (`zh` → `zh-CN`, otherwise `en`)
-- 401 on login/register/guest requests is surfaced by the page; any other 401 shows a session-expired notice and redirects to `/login`
-- 403 and other API failures are rejected unhandled so the caller can show the backend message
+- 401 on `POST /v1/auth/login` is surfaced by the page; any other 401 shows a session-expired notice and redirects to `/login` (no redirect when already on `/login`)
+- 403 `AUTH010` is marked handled and navigates the whole page to `/change-password`; other 403 and API failures are rejected unhandled so the caller can show the backend message
 
 **API error handling**:
 - Every API call must be wrapped in `try/catch`; in `catch`, call `notifyError(error, t('...'))`
