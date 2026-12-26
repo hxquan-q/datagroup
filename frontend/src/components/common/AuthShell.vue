@@ -1,6 +1,10 @@
+<script setup lang="ts">
+withDefaults(defineProps<{ titleId?: string }>(), { titleId: "login-title" });
+</script>
+
 <template>
   <main class="auth-page">
-    <section class="auth-panel" aria-labelledby="login-title">
+    <section class="auth-panel" :aria-labelledby="titleId">
       <div class="auth-brand">
         <img src="/xiaoai.svg" alt="" width="32" height="32" />
         <span>XIAOAI</span>

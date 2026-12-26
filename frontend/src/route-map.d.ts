@@ -38,6 +38,13 @@ declare module 'vue-router/auto-routes' {
       Record<never, never>,
       | never
     >,
+    '/change-password': RouteRecordInfo<
+      '/change-password',
+      '/change-password',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
     '/chat': RouteRecordInfo<
       '/chat',
       '/chat',
@@ -405,6 +412,14 @@ declare module 'vue-router/auto-routes' {
     'src/pages/index.vue': {
       routes:
         | '/'
+      views:
+        | never
+      pathParamNames:
+        | never
+    }
+    'src/pages/change-password.vue': {
+      routes:
+        | '/change-password'
       views:
         | never
       pathParamNames:

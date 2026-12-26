@@ -32,6 +32,11 @@ import { createRouteGuard } from "../route-guard";
 const adminPage = { path: "/datasources", fullPath: "/datasources?q=plant", meta: { admin: true } };
 const sharedPage = { path: "/subjects/quality", fullPath: "/subjects/quality", meta: {} };
 const loginPage = { path: "/login", fullPath: "/login", meta: {} };
+const changePasswordPage = {
+  path: "/change-password",
+  fullPath: "/change-password",
+  meta: {},
+};
 
 const guard = () => createRouteGuard({ replace: mocks.routerReplace });
 const signIn = () =>
@@ -146,5 +151,68 @@ describe("route guard", () => {
     answer.resolve({ id: "u1", name: "root", role: "ADMIN" });
     await expect(Promise.all([first, second])).resolves.toEqual([true, true]);
     expect(mocks.apiMe).toHaveBeenCalledTimes(1);
+  });
+
+  it("sends a user who must change the password to the change-password page from any other page", async () => {
+    signIn();
+    mocks.apiMe.mockResolvedValue({
+      id: "u2",
+      name: "alice",
+      role: "USER",
+      password_change_required: true,
+    });
+    await expect(guard()(sharedPage)).resolves.toBe("/change-password");
+    await expect(guard()(adminPage)).resolves.toBe("/change-password");
+    await expect(guard()(changePasswordPage)).resolves.toBe(true);
+    expect(mocks.apiMe).toHaveBeenCalledTimes(1);
+  });
+
+  it("sends an administrator who must change the password to the change-password page too", async () => {
+    signIn();
+    mocks.apiMe.mockResolvedValue({
+      id: "u1",
+      name: "root",
+      role: "ADMIN",
+      password_change_required: true,
+    });
+    await expect(guard()(adminPage)).resolves.toBe("/change-password");
+  });
+
+  it("sends a user who must change the password from the login page to the change-password page", async () => {
+    signIn();
+    mocks.apiMe.mockResolvedValue({
+      id: "u2",
+      name: "alice",
+      role: "USER",
+      password_change_required: true,
+    });
+    await guard()(sharedPage);
+    await expect(guard()(loginPage)).resolves.toBe("/change-password");
+  });
+
+  it("lets the account continue after the password change clears the flag", async () => {
+    signIn();
+    mocks.apiMe.mockResolvedValue({
+      id: "u2",
+      name: "alice",
+      role: "USER",
+      password_change_required: true,
+    });
+    await expect(guard()(sharedPage)).resolves.toBe("/change-password");
+
+    useAuthStore().applyPasswordChange("rotated-token");
+
+    await expect(guard()(sharedPage)).resolves.toBe(true);
+    await expect(guard()(loginPage)).resolves.toBe("/");
+  });
+
+  it("sends visitors without a session from the change-password page to the login page", async () => {
+    vi.stubGlobal("localStorage", {
+      getItem: vi.fn(() => null),
+      setItem: vi.fn(),
+      removeItem: vi.fn(),
+    });
+    await expect(guard()(changePasswordPage)).resolves.toBe("/login");
+    expect(mocks.apiMe).not.toHaveBeenCalled();
   });
 });

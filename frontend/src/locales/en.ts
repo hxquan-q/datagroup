@@ -203,6 +203,11 @@ export default {
       tooLong: "Password must not exceed {max} UTF-8 bytes",
       mismatch: "Passwords do not match",
     },
+    changePage: {
+      title: "Change password",
+      description:
+        "Change your password before continuing after the first sign-in or a password reset.",
+    },
   },
 
   ontology: {

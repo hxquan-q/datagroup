@@ -201,6 +201,10 @@ export default {
       tooLong: "密码按 UTF-8 编码不能超过 {max} 字节",
       mismatch: "两次输入的密码不一致",
     },
+    changePage: {
+      title: "修改密码",
+      description: "首次登录或密码被重置后，需要先修改密码才能继续使用。",
+    },
   },
 
   ontology: {

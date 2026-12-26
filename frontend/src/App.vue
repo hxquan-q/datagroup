@@ -39,7 +39,7 @@ const router = useRouter();
 const { t, locale } = useI18n();
 const elementLocale = computed(() => (locale.value === "zh" ? elementZhCn : elementEn));
 
-const isAuthPage = computed(() => route.path === "/login");
+const isAuthPage = computed(() => route.path === "/login" || route.path === "/change-password");
 // Ask Data has its own conversation, so the platform assistant dock stays closed there.
 const isAskDataPage = computed(() => route.path === "/chat");
 const assistantAvailable = computed(
@@ -126,10 +126,14 @@ watch(
 
 watch(isPhone, () => (navigationOpen.value = false));
 
+// Auth pages and accounts that still have to change their password do not request system
+// configuration: the shell is absent there and the request would fail until the change is done.
 watch(
-  () => authStore.isLoggedIn,
-  (loggedIn) => {
-    if (loggedIn) systemStore.loadConfig();
+  [() => authStore.isLoggedIn, () => authStore.user, isAuthPage],
+  ([loggedIn, user, authPage]) => {
+    if (loggedIn && user && !user.password_change_required && !authPage) {
+      systemStore.loadConfig();
+    }
   },
   { immediate: true },
 );
