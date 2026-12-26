@@ -2,12 +2,16 @@
 # 用例通过自然语言引用（如 "使用 test-data.yaml 中的 datasources.postgres_local"）
 
 users:
+  # 普通用户：平台没有自助创建账号的入口，由管理员通过 POST /v1/users 创建。
+  # 创建时密码为 initial_password；首次登录必须用 PUT /v1/auth/password 改密为 password，并使用返回的新 token。
+  # scripts/api-key-verify.sh：先试 password 登录；不行再试 initial_password 并完成首次改密；都不行时由管理员创建或重置密码。
   qa_user:
     name: "qa-e2e-tester"
+    initial_password: "QaInit123456"
     password: "QaTest123456"
     type: "local"
-  # 全局管理员（对应后端 auth.admin-users 配置）
-  # E2E 启动命令会把该用户名加入 ADMIN_USERS；首次运行时按 qa_user 相同规则注册。
+  # 全局管理员：启动命令导出 ADMIN_USERS=qa-e2e-admin、ADMIN_PASSWORD=admin123，空库首次启动时创建为管理员。
+  # 库中已有管理员时启动引导不再创建或提升，角色以 users.role 为准。
   qa_admin:
     name: "qa-e2e-admin"
     password: "admin123"
@@ -16,7 +20,7 @@ users:
 # ---- API Key 测试（TC-AK-*）----
 api_keys:
   # 固定验收 key（TC-AK-009）：永久不过期，明文保存在 /tmp/dati_apikey.txt
-  # 供脚本调用 /v1/** 管理接口复用；key 绑定 users.qa_user。
+  # 供脚本调用 /v1/** 管理接口复用；key 绑定 users.qa_user（普通用户，完成首次改密后可创建）。
   # MCP 端点不接受用户 API Key，mcp-verify.sh 的 MCP_TOKEN 用服务访问密钥
   mcp_verify:
     name: "e2e-mcp-verify"

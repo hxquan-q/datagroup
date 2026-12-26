@@ -190,7 +190,7 @@
 
 ## TC-SEM-009 表关系跨 schema 导出和导入
 
-**前置：** 测试账号对临时主题有编辑权限。主题包含两张均有 `id` 列的表：schema `sales.ops` 下的 `orders` 和 schema `sales` 下的 `ops.orders`。在主题中建立前者指向后者的表关系。
+**前置：** 已登录（管理员；普通用户不能编辑主题）。主题包含两张均有 `id` 列的表：schema `sales.ops` 下的 `orders` 和 schema `sales` 下的 `ops.orders`。在主题中建立前者指向后者的表关系。
 
 1. 请求 `GET /v1/subjects/{subjectId}/metrics/gitops-export`。核对该关系的 `fact_table` 和 `dimension_table` 均为 `sales.ops.orders`，`fact_schema` 为 `sales.ops`，`dimension_schema` 为 `sales`。
 2. 在另一包含这两张表的空白测试主题中，请求 `POST /v1/subjects/{subjectId}/metrics/gitops-import`，以 `application/x-yaml` 提交移除了两个 schema 字段的副本。确认返回 400 和 `SM015`，目标主题的关系列表仍为空。

@@ -47,13 +47,14 @@ e2e-tests/
 
 始终加载 `e2e-tests/test-env.yaml` 和 `docs/api/openapi.json`。
 
-### 2. 认证
+### 2. 认证与账号准备
 
-用例前置包含「已登录」时：
-- 使用 test-data.yaml 中的固定用户 `qa_user` 直接登录
-- 若用户不存在则注册，若注册返回「already exists」则直接登录，均不视为失败
-- 其他 `users.*`（如 `qa_admin`）按同样规则处理：先登录，401 且可注册则注册；注册返回 409 说明环境已有同名账号但密码不一致，应报告环境问题
-- `qa_admin` 依赖启动命令导出的 `ADMIN_USERS`（默认 `admin,qa-e2e-admin`），不依赖库中预置的 `admin` 账号
+用例前置包含「已登录」时，指**管理员**登录态：
+- 用 test-data.yaml 的 `users.qa_admin`（`qa-e2e-admin` / `admin123`）调 `POST /v1/auth/login` 获取 token；`/v1/auth/me` 应为 `role=ADMIN`。
+- 管理员来自数据库 `users.role=ADMIN`。空库首次启动时 `scripts/service.sh` 按 `test-env.yaml` 的 `start_command` 导出 `ADMIN_USERS=qa-e2e-admin`、`ADMIN_PASSWORD=admin123` 创建该账号；库中已有管理员时启动引导不再创建或提升，若 qa_admin 登录返回 401，说明环境里已有其他管理员，按环境问题报告（清空 `./db/dati*` 后重启可重建），不要反复试密码（5 次失败会锁定 15 分钟）。
+- 普通用户 `users.qa_user`（`qa-e2e-tester`）没有自助创建入口：由管理员调 `POST /v1/users` 创建（`name`、`display_name`、`password=users.qa_user.initial_password`、`role=USER`）；已存在时由管理员调 `PUT /v1/users/{id}/password` 重置为 `initial_password`。新用户用初始密码登录后必须调 `PUT /v1/auth/password`（当前密码 → `users.qa_user.password`）换新 token，才能调用普通用户接口；未改密前除 `GET /v1/auth/me`、`PUT /v1/auth/password` 外一律 403 `AUTH010`。`scripts/api-key-verify.sh` 已封装该流程。
+- 用例里的临时普通用户同样由管理员创建（登录名按 `conventions.username_pattern`），再按上述流程完成首次改密；用例结束停用。
+- 角色以数据库为准，每次请求重新读取：管理员被降级后已持有的 token 下一次请求即 403 `PM001`。
 
 ### 3. 执行步骤
 
@@ -108,7 +109,7 @@ Warnings: 1
 | `scripts/bug-tracker.sh` | Bug 生命周期管理 |
 | `scripts/helpers.sh` | 公共辅助函数（source 使用） |
 | `scripts/mcp-verify.sh` | MCP endpoint 验收（Inspector CLI + Conformance 2025-11-25），配套 `scripts/mcp-conformance-proxy.js`（凭据注入代理，Conformance CLI 不支持自定义 header）；目标服务配置从 test-env.yaml `mcp:` 读取，凭据用该服务的访问密钥（`GET /v1/mcp-services/{id}/access` 的 `access_key`） |
-| `scripts/api-key-verify.sh` | API Key 全生命周期 e2e（TC-AK-001~009，含管理接口固定 key 构造；TC-AK-006 确认用户 API Key 调 MCP endpoint 返回 401） |
+| `scripts/api-key-verify.sh` | API Key 全生命周期 e2e（TC-AK-001~009，含管理接口固定 key 构造；TC-AK-006 确认用户 API Key 调 MCP endpoint 返回 401）。前置：用 ADMIN_USERS 指定的管理员登录，并准备/首次改密 `qa_user` 与用户 B |
 
 所有脚本支持 `--help` 查看详细用法。Agent 直接调用：
 
@@ -134,8 +135,11 @@ MCP_TOKEN=<mcp_...> MCP_DS_ID=<dsId> scripts/mcp-verify.sh
 | 忘传 `type: "local"` | Login 的 `type` 是 required |
 
 ### 认证
-- `/v1/**` 大多需要 token（除 `/v1/auth/*`）
-- `test-connection` **也需要认证**
+- `/v1/**` 都需要 token，只有 `POST /v1/auth/login` 免认证；平台没有自行创建账号或匿名登录的接口，账号只来自管理员创建、批量导入或启动引导创建的管理员
+- 普通用户只可调用 34 个 `@OpenToUsers` 接口、`GET /v1/auth/me`、`PUT /v1/auth/password` 与 API Key 接口，其余返回 403 `PM001`；待改密账号返回 403 `AUTH010`
+- 登录失败 5 次锁定 15 分钟，锁定期内正确密码也是 401 `AUTH001`，不要连续试错密码
+- 管理员不能停用自己、改自己角色或去掉最后一个启用管理员（409 `AUTH012`）
+- `test-connection` **也需要认证**（仅管理员）
 
 ### 服务
 - 服务启停一律用 `scripts/service.sh`（test-env.yaml `server.*` 是唯一配置源），不要硬编码端口/路径/启动命令

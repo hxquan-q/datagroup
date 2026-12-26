@@ -2,21 +2,21 @@
 
 > 验证后端 `ErrorResponse` 的 `{ code, message }` 契约，以及 `Accept-Language` 对消息语言的影响。
 
-## TC-ERR-001 重复注册返回本地化 AUTH003
+## TC-ERR-001 重复创建账号返回本地化 CM001
 **级别：** P1
-**前置：** 已注册用户存在
+**前置：** 已登录（管理员）；test-data.yaml 中 `users.qa_user` 已存在
 
-1. 用 test-data.yaml 中 `users.qa_user` 的 name 再次注册，请求头带 `Accept-Language: zh-CN`
-2. 预期返回 409，响应 `code` 为 `AUTH003`，`message` 包含中文“用户名已存在”和该用户名
+1. 管理员调 `POST /v1/users`，body `{"name":"qa-e2e-tester","password":"InitPass123"}`，请求头带 `Accept-Language: zh-CN`
+2. 预期返回 400，响应 `code` 为 `CM001`，`message` 以「请求参数错误：」开头，包含 `user name already exists: qa-e2e-tester`
 3. 同样请求带 `Accept-Language: en`
-4. 预期返回 409，`code` 为 `AUTH003`，`message` 为英文 `Username already exists: <name>`
-5. 两次响应都必须包含非空 `message` 和 `timestamp`
+4. 预期返回 400，`code` 为 `CM001`，`message` 为 `Request parameter error: user name already exists: qa-e2e-tester`
+5. 两次响应都必须包含非空 `message` 和 `timestamp`；登录名大小写不同或带空格同样被拒，不得创建重复账号
 
 ---
 
 ## TC-ERR-002 错误密码登录返回本地化 AUTH001
 **级别：** P1
-**前置：** 已注册用户存在
+**前置：** 普通用户 `qa_user` 存在
 
 1. 用 `qa_user` 的 name + 错误密码登录，请求头带 `Accept-Language: zh-CN`
 2. 预期返回 401，`code` 为 `AUTH001`，`message` 为中文“用户名或密码错误”
@@ -38,7 +38,7 @@
 
 ## TC-ERR-004 参数校验错误返回本地化 CM001
 **级别：** P1
-**前置：** 已登录，且存在至少一个数据源
+**前置：** 已登录（管理员），且存在至少一个数据源（不存在时先创建一个）
 
 1. 先 GET /v1/data-sources 取一条已存在的数据源 id
 2. 创建主题，请求体 `name` 为空白字符串、`datasource_id` 为该有效 id，请求头带 `Accept-Language: zh-CN`
@@ -50,7 +50,7 @@
 
 ## TC-ERR-005 未带 Accept-Language 时默认英文
 **级别：** P2
-**前置：** 已注册用户存在
+**前置：** 普通用户 `qa_user` 存在
 
 1. 用错误密码登录，不设置 `Accept-Language`
 2. 预期返回 401，`code` 为 `AUTH001`，`message` 为英文
@@ -59,7 +59,7 @@
 
 ## TC-ERR-006 未带 Accept-Language 时校验消息保持单一语言
 **级别：** P1
-**前置：** 已登录，且存在至少一个数据源
+**前置：** 已登录（管理员），且存在至少一个数据源与主题（不存在时先创建）
 
 1. POST /v1/subjects，请求体 `name` 为空白字符串、`datasource_id` 为有效 id，不设置 `Accept-Language`
 2. 预期返回 400，`code` 为 `CM001`，`message` 以 `Request parameter error:` 开头，且不包含中文字符

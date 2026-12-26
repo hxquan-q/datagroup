@@ -7,8 +7,10 @@ server:
   # 从仓库根 pom 启动 install：根 pom 是 dati-parent + backend 聚合，能同时安装父 POM 与全部模块。
   # 注意：只用 -f backend/pom.xml 不会安装根 POM（dati-parent），版本号变更后 spring-boot:run 会因
   # "Could not find artifact com.dati:dati-parent:pom:x.y.z" 启动失败。
-  # E2E 管理员账号：test-data.yaml users.qa_admin 必须在 ADMIN_USERS 中，且为部署方预置账号（平台无自助注册）。
-  start_command: "export ADMIN_USERS=admin,qa-e2e-admin; mvn -f pom.xml -q -DskipTests install && mvn -f backend/app/pom.xml spring-boot:run -Dspring-boot.run.workingDirectory=."
+  # E2E 管理员账号：空库首次启动时按 ADMIN_USERS 的第一个名字 + ADMIN_PASSWORD 创建管理员（test-data.yaml users.qa_admin）。
+  # 库中已有管理员时启动引导不再创建或提升；若已有管理员不是 qa-e2e-admin，删除 E2E H2 库文件（./db/dati*）后重启。
+  # 普通用户（users.qa_user）不由启动命令创建，由管理员在测试内通过人员管理接口创建。
+  start_command: "export ADMIN_USERS=qa-e2e-admin ADMIN_PASSWORD=admin123; mvn -f pom.xml -q -DskipTests install && mvn -f backend/app/pom.xml spring-boot:run -Dspring-boot.run.workingDirectory=."
   ready_signal: "Started DatIApplication"
 
 runner:

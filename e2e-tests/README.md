@@ -19,8 +19,10 @@ e2e-tests/
   test-env.yaml       # 环境配置（Agent 的环境参考）
   test-data.yaml      # 公共测试数据（可复用的用户、连接信息等）
   test-cases/         # 测试用例，按模块分文件
-    auth.md           # 认证
-    api-key.md        # API Key 管理（TC-AK-001~009，含管理接口固定 key 构造）
+    auth.md           # 认证（登录、首次改密、锁定、停用、角色）
+    api-key.md        # API Key 管理（TC-AK-001~011）
+    user-management.md # 人员管理（账号、用户组、批量导入、登录与审计日志）
+    permission.md     # 权限模型（管理员/普通用户、主题授权、用户组）
     datasource.md     # 数据源管理
     mcp-service.md    # MCP 服务管理
     mcp-endpoint.md   # MCP 对外 endpoint（/{code}/mcp JSON-RPC）
@@ -56,7 +58,8 @@ e2e-tests/
 ### 前置
 
 描述测试开始前需要满足的条件。Agent 会自动完成：
-- `已登录`：自动执行注册+登录获取 token
+- `已登录`：以 test-data.yaml `users.qa_admin` 登录获取 token（管理员）。账号角色以数据库 `users.role` 为准；启动命令在空库首次启动时用 `ADMIN_USERS=qa-e2e-admin`、`ADMIN_PASSWORD=admin123` 创建该管理员
+- `普通用户 ... 已登录` / `已登录（qa_user）`：test-data.yaml `users.qa_user` 是普通用户，由管理员通过 `POST /v1/users` 创建（初始密码 `initial_password`）；首次登录必须调 `PUT /v1/auth/password` 改密为 `password` 并使用返回的新 token，流程见 TC-AUTH-004
 - `已有数据源`：Agent 会先创建一个再做后续测试
 - `数据库可用`：表示需要真实的数据库连接，本地没有时会跳过
 
@@ -78,7 +81,7 @@ e2e-tests/
 
 引用 test-data.yaml 中的数据用自然语言描述：
 - `使用 test-data.yaml 中的 datasources.mysql_local`
-- `用户使用 test-data.yaml 中的 users.admin`
+- `用户使用 test-data.yaml 中的 users.qa_user`
 
 ### 预期结果
 
@@ -106,16 +109,22 @@ Agent 加载 e2e-tester skill → 选择目标模块 → Agent 自主执行并�
 - 所有 JSON body 使用 **snake_case**（Spring 配置了 `SNAKE_CASE`）
 
 ### 认证
-- 大多数 `/v1/**` 接口需要认证（`Authorization: Bearer <token>`）
-- 免认证路径仅限：`/v1/auth/login`、`/v1/public/**`
-- `test-connection` 接口**也需要认证**
-- MCP 端点 `/{code}/mcp` 只接受该服务的访问密钥（`Authorization: Bearer mcp_...`），用户 token 和 API Key 一律 401；密钥由有服务 EDIT 权限的用户从 `GET /v1/mcp-services/{id}/access` 的 `access_key` 取得
+- 平台不提供自行创建账号或匿名访问的入口：账号来自管理员创建、批量导入，或启动引导创建的初始管理员
+- 大多数 `/v1/**` 接口需要认证（`Authorization: Bearer <token>`）；免认证路径仅 `POST /v1/auth/login`
+- 只有管理员可调用的接口，普通用户访问返回 403 `PM001`；普通用户可调用的仅 34 个标注 `@OpenToUsers` 的接口（主题与指标只读、列值、MCP 服务列表、平台助手会话等）和 `GET /v1/auth/me`、`PUT /v1/auth/password`、API Key 接口，清单见 `permission.md` TC-PM-008
+- 管理员新建/重置密码/导入的账号首次登录必须改密：未改密前除 `GET /v1/auth/me`、`PUT /v1/auth/password` 外一律 403 `AUTH010`
+- 连续 5 次登录失败（或用错当前密码改密）锁定 15 分钟；锁定期内正确密码也返回 401 `AUTH001`，不要反复试密码；已登录 token 与 API Key 不受锁定影响，停用的账号全部凭证立即 401
+- 管理员不能停用自己、修改自己的角色或去掉最后一个启用管理员（409 `AUTH012`）
+- `test-connection` 接口**也需要认证**，且仅管理员可调用
+- MCP 端点 `/{code}/mcp` 只接受该服务的访问密钥（`Authorization: Bearer mcp_...`），用户 token 和 API Key 一律 401；密钥由管理员从 `GET /v1/mcp-services/{id}/access` 的 `access_key` 取得
 
 ### 服务启动
 - 启动命令必须指定 workingDirectory；多模块结构下需先 install 全部模块（core/扩展模块），再直接从 app pom 启动：
   ```bash
+  export ADMIN_USERS=qa-e2e-admin ADMIN_PASSWORD=admin123
   mvn -f pom.xml -q -DskipTests install && mvn -f backend/app/pom.xml spring-boot:run -Dspring-boot.run.workingDirectory=.
   ```
+  `ADMIN_USERS`/`ADMIN_PASSWORD` 只在库内没有任何管理员时生效（空库且没有账号时用第一个名字创建管理员；库内已有账号但无管理员时把同名账号提升为管理员）。库中已有管理员（或已有不是 qa-e2e-admin 的管理员）时不会再创建/提升 qa-e2e-admin，此时需清空 E2E 的 H2 库 `./db/dati*` 再启动。
   （必须在仓库根 pom 上 install，否则 `dati-parent` 不会进本地仓库，`spring-boot:run` 会报找不到父 POM）
 - 以 H2 file 模式运行，数据库文件在 `./db/dati`（H2 file 模式单进程独占，启动前需确保无其他实例占用）
 

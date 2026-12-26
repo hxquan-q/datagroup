@@ -37,8 +37,8 @@ else
     BASE_URL="${BASE_URL:-http://localhost:8085}"
     WORK_DIR="${WORK_DIR:-$PROJECT_DIR}"
     # 用根 pom install：同时安装 dati-parent 与全部模块（仅 -f backend/pom.xml 会漏装父 POM）
-    # E2E 管理员：test-data.yaml users.qa_admin 必须在 ADMIN_USERS 中
-    START_CMD="${START_CMD:-export ADMIN_USERS=admin,qa-e2e-admin; mvn -f pom.xml -q -DskipTests install && mvn -f backend/app/pom.xml spring-boot:run -Dspring-boot.run.workingDirectory=${WORK_DIR}}"
+    # E2E 管理员（test-data.yaml users.qa_admin）：空库首次启动时按 ADMIN_USERS 的第一个名字 + ADMIN_PASSWORD 创建
+    START_CMD="${START_CMD:-export ADMIN_USERS=qa-e2e-admin ADMIN_PASSWORD=admin123; mvn -f pom.xml -q -DskipTests install && mvn -f backend/app/pom.xml spring-boot:run -Dspring-boot.run.workingDirectory=${WORK_DIR}}"
 fi
 LOG_FILE="${LOG_FILE:-/tmp/dati-e2e-service.log}"
 

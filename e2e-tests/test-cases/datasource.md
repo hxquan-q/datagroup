@@ -315,7 +315,7 @@
 5. 再次 `PUT` 只改 description 同样成功（证明编辑不需要重填密码）
 6. `POST /v1/data-sources/test-connection` 传 `{"id":"<id>","type":"POSTGRESQL","jdbc_url":"<与已存一致>","username":"<与已存一致>","password":""}` → 200 `true`（无需重输密码）
 7. 同一请求把 `jdbc_url` 改成另一个地址、`password` 留空 → 400 `DS020`，且**不得**用已存密码去连该地址
-8. 用不存在的 id + 空密码 → 404 `DS002`；用无 VIEW 权限的账号 → 403 `PM001`
+8. 用不存在的 id + 空密码 → 404 `DS002`；用普通用户账号（`users.qa_user`）调同一接口 → 403 `PM001`（数据源接口仅管理员可调用）
 9. `PUT /v1/data-sources/{id}` 只改 `jdbc_url`（指向另一个地址）且不传 password → 400 `DS021`，且不得用已存密码去连新地址
 10. 同一请求补上 `password` → 200（以新密码探测新地址）
 11. 清理：删除数据源

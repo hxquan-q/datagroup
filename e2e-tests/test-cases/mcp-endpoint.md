@@ -11,7 +11,7 @@
 > 元数据治理走平台管理端 API，不存在"发布前 PUT 启用"步骤；外部客户端勿依赖这三个工具。
 >
 > **请求头约定**：`Accept` 不校验（服务始终返回 JSON，任意 Accept 均可）；非 initialize 请求必须带 `MCP-Protocol-Version: 2025-11-25`；
-> 认证 `Authorization: Bearer <服务密钥>`（`mcp_` 开头，有服务 EDIT 权限的用户通过 `GET /v1/mcp-services/{id}/access` 的 `access_key` 取得；
+> 认证 `Authorization: Bearer <服务密钥>`（`mcp_` 开头，管理员通过 `GET /v1/mcp-services/{id}/access` 的 `access_key` 取得；
 > 下文"已登录"指管理端操作用的登录态，调用端点一律用服务密钥）。用户 JWT 和用户 API Key（`sk_`）在端点上返回 401。JSON-RPC body 为 camelCase（`method`/`params`/`id`）。
 
 ---
@@ -294,10 +294,10 @@
 
 ## TC-END-017 密钥重置、IP 白名单与调用超时
 **级别：** P0
-**前置：** 已发布服务 A；服务编辑者登录态（管理端）；一个只有 VIEW 授权的用户
+**前置：** 已发布服务 A；管理员登录态；一个普通用户（即使已被授予该服务引用主题的可问数）
 
-1. **查看**：编辑者 `GET /v1/mcp-services/{id}/access` → 200，含 `access_key`（`mcp_` + 43 位 base64url）、`access_key_rotated_at`、`access_key_rotated_by`（`id`/`name`/`display_name`）、`ip_allowlist`（数组）、`call_timeout_seconds`、`last_invoked_at`、`last_invoked_ip`；`GET /v1/mcp-services/{id}` **不含** `access_key`
-2. **需要 EDIT**：只有 VIEW 授权的用户调用上述 GET、`POST .../access/key/rotate`、`PUT .../access/policy` → 均 **403** `PM001`
+1. **查看**：管理员 `GET /v1/mcp-services/{id}/access` → 200，含 `access_key`（`mcp_` + 43 位 base64url）、`access_key_rotated_at`、`access_key_rotated_by`（`id`/`name`/`display_name`）、`ip_allowlist`（数组）、`call_timeout_seconds`、`last_invoked_at`、`last_invoked_ip`；`GET /v1/mcp-services/{id}` **不含** `access_key`
+2. **仅管理员**：普通用户调用上述 GET、`POST .../access/key/rotate`、`PUT .../access/policy` → 均 **403** `PM001`（服务访问密钥只对管理员开放）
 3. **重置**：`POST /v1/mcp-services/{id}/access/key/rotate` → 返回新 `access_key`；旧密钥调用端点立即 **401**，新密钥 **200**
 4. **IP 白名单**：`PUT /v1/mcp-services/{id}/access/policy`，body `{"ip_allowlist":[" 10.0.0.0/8 ","","192.168.1.7"],"call_timeout_seconds":30}` → 返回 `ip_allowlist`=`["10.0.0.0/8","192.168.1.7"]`
    - 从不在白名单的地址调用端点 → **403** + JSON-RPC error `Client address is not allowed`
