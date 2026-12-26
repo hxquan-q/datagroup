@@ -83,8 +83,8 @@
 1. V 用 V_JWT 连续 5 次调 `PUT /v1/auth/password`，每次 body 为 `{"current_password":"WrongCur<N>","new_password":"NewPass123"}` → 每次 **400 `AUTH011`**（`Current password is incorrect`）；前 4 次后 V 仍能正常登录（不验证以免触发额外失败）
 2. 第 5 次后：V 用正确当前密码调 `PUT /v1/auth/password`（`current_password=QaTest123456`，`new_password=NewPass123`）→ 仍 **400 `AUTH011`**（已锁定，先判锁定再看当前密码）；V 用 `QaTest123456` 登录 → 401 `AUTH001`
 3. V_JWT 调 `GET /v1/auth/me` → 200（已登录令牌不受登录锁定影响，仍可查看自己信息）
-4. 管理员查 `GET /v1/login-logs?keyword=qa-auth-pwlock-<ts>` → 5 条 `BAD_PASSWORD` + 1 条 `LOCKED`，`user_id` 为 V 的 id；V 密码未被修改（管理员重置后旧密码仍无效）
-5. 管理员重置 V 密码为 `ResetPass123` → 200；V 用 `ResetPass123` 登录 → 200 且 `password_change_required=true`
+4. 管理员查 `GET /v1/login-logs?keyword=qa-auth-pwlock-<ts>` → 5 条 `BAD_PASSWORD` + 2 条 `LOCKED`（步骤 2 的改密与登录各 1 条），`user_id` 为 V 的 id；V 密码未被修改
+5. 管理员重置 V 密码为 `ResetPass123` → 200；V 用 `ResetPass123` 登录 → 200 且 `password_change_required=true`；管理员重置后旧密码仍无效
 6. 停用 V（清理）
 
 ---
