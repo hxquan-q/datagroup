@@ -108,4 +108,23 @@ describe("auth store user loading", () => {
     await member.fetchUser();
     expect(member.isAdmin).toBe(false);
   });
+
+  it("stores the token a password change returned and clears the pending-change flag", async () => {
+    mocks.apiMe.mockResolvedValue({
+      id: "u2",
+      name: "alice",
+      role: "USER",
+      password_change_required: true,
+    });
+    const store = useAuthStore();
+    await store.fetchUser();
+    expect(store.user?.password_change_required).toBe(true);
+
+    store.applyPasswordChange("rotated-token");
+
+    expect(store.token).toBe("rotated-token");
+    expect(localStorage.setItem).toHaveBeenCalledWith("access_token", "rotated-token");
+    expect(store.user?.password_change_required).toBe(false);
+    expect(store.isLoggedIn).toBe(true);
+  });
 });

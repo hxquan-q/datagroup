@@ -167,10 +167,39 @@ export default {
   settings: {
     nav: {
       title: "设置",
+      account: "我的账号",
       apiKeys: "API 密钥",
       models: "模型服务",
       behavior: "助手行为",
       networkAccess: "网络访问",
+    },
+  },
+
+  account: {
+    info: {
+      title: "账号信息",
+      name: "姓名",
+      loginName: "登录名",
+      role: "角色",
+    },
+    role: {
+      ADMIN: "管理员",
+      USER: "普通用户",
+    },
+    password: {
+      title: "修改密码",
+      description: "修改后当前页面保持登录，旧密码和其他浏览器上的登录将失效。",
+      current: "当前密码",
+      new: "新密码",
+      confirm: "确认新密码",
+      hint: "至少 8 个字符，按 UTF-8 编码不超过 72 字节。",
+      submit: "保存新密码",
+      success: "密码已修改",
+      failed: "修改密码失败",
+      incorrect: "当前密码不正确",
+      tooShort: "密码至少 {min} 个字符",
+      tooLong: "密码按 UTF-8 编码不能超过 {max} 字节",
+      mismatch: "两次输入的密码不一致",
     },
   },
 

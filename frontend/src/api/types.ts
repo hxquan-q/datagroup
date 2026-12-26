@@ -34,11 +34,17 @@ export interface LoginResponse {
   token: string;
 }
 
+export interface ChangePasswordRequest {
+  current_password: string;
+  new_password: string;
+}
+
 export interface User {
   id: string;
   name: string;
   display_name?: string;
   role: "ADMIN" | "USER";
+  password_change_required: boolean;
 }
 
 export interface AclEntry {

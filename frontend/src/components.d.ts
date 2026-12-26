@@ -173,6 +173,7 @@ declare module 'vue' {
     PageSection: typeof import('./components/common/PageSection.vue')['default']
     ParameterInput: typeof import('./components/mcp-service/ParameterInput.vue')['default']
     ParameterizedSqlParams: typeof import('./components/mcp-service/tool-test/params/ParameterizedSqlParams.vue')['default']
+    PasswordChangeForm: typeof import('./components/account/PasswordChangeForm.vue')['default']
     PlaygroundTab: typeof import('./components/mcp-service/PlaygroundTab.vue')['default']
     PrebuiltToolList: typeof import('./components/mcp-service/PrebuiltToolList.vue')['default']
     PromptList: typeof import('./components/mcp-service/PromptList.vue')['default']

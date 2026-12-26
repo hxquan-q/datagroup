@@ -13,6 +13,7 @@ describe("workspace navigation", () => {
     expect(activeWorkspaceEntry("/")?.key).toBe("overview");
     expect(activeWorkspaceEntry("/subjects/quality/metrics")?.key).toBe("subjects");
     expect(activeWorkspaceEntry("/people")?.key).toBe("people");
+    expect(activeWorkspaceEntry("/settings/account")?.key).toBe("settings");
     expect(activeWorkspaceEntry("/settings/api-keys")?.key).toBe("settings");
     expect(activeWorkspaceEntry("/login")).toBeUndefined();
   });

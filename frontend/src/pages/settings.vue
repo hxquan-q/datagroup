@@ -6,8 +6,8 @@ import type { SectionNavItem } from "~/components/common/SectionNav.vue";
 import WorkspaceShell from "~/components/common/WorkspaceShell.vue";
 import { useAuthStore } from "~/stores/auth";
 
-// API keys are every user's own; the other sections are for administrators.
-definePage({ redirect: "/settings/api-keys" });
+// Account and API keys are every user's own; the other sections are for administrators.
+definePage({ redirect: "/settings/account" });
 
 const { t } = useI18n();
 const route = useRoute();
@@ -16,6 +16,7 @@ const authStore = useAuthStore();
 const link = (path: string, label: string): SectionNavItem => ({ key: path, label, to: path });
 
 const tabs = computed<SectionNavItem[]>(() => [
+  link("/settings/account", t("settings.nav.account")),
   link("/settings/api-keys", t("settings.nav.apiKeys")),
   ...(authStore.isAdmin
     ? [

@@ -168,10 +168,40 @@ export default {
   settings: {
     nav: {
       title: "Settings",
+      account: "My account",
       apiKeys: "API Keys",
       models: "Model services",
       behavior: "Assistant behavior",
       networkAccess: "Network",
+    },
+  },
+
+  account: {
+    info: {
+      title: "Account details",
+      name: "Name",
+      loginName: "Sign-in name",
+      role: "Role",
+    },
+    role: {
+      ADMIN: "Administrator",
+      USER: "Regular user",
+    },
+    password: {
+      title: "Change password",
+      description:
+        "This page stays signed in after the change; the old password and sign-ins in other browsers stop working.",
+      current: "Current password",
+      new: "New password",
+      confirm: "Confirm new password",
+      hint: "At least 8 characters and at most 72 UTF-8 bytes.",
+      submit: "Save new password",
+      success: "Password changed",
+      failed: "Could not change password",
+      incorrect: "Current password is incorrect",
+      tooShort: "Password must be at least {min} characters",
+      tooLong: "Password must not exceed {max} UTF-8 bytes",
+      mismatch: "Passwords do not match",
     },
   },
 

@@ -53,6 +53,13 @@ export const useAuthStore = defineStore("auth", () => {
     return pendingUser;
   }
 
+  /** Stores the token a password change returned and clears the pending-change flag. */
+  function applyPasswordChange(nextToken: string) {
+    token.value = nextToken;
+    localStorage.setItem("access_token", nextToken);
+    if (user.value) user.value = { ...user.value, password_change_required: false };
+  }
+
   function logout(redirectPath = "/login") {
     queryClient.clear();
     token.value = null;
@@ -69,6 +76,7 @@ export const useAuthStore = defineStore("auth", () => {
     isAdmin,
     login,
     fetchUser,
+    applyPasswordChange,
     logout,
   };
 });
