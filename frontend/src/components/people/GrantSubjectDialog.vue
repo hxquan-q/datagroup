@@ -5,7 +5,7 @@ import { useQuery } from "@tanstack/vue-query";
 import { toast } from "vue-sonner";
 import { LoaderCircle } from "@lucide/vue";
 import { allPages, notifyError } from "~/api/http";
-import { grantSubjectToPrincipal } from "~/api/people";
+import { grantAcl } from "~/api/people";
 import { peopleKeys } from "~/api/query-keys";
 import { listSubjects } from "~/api/subject";
 import { Button } from "~/components/ui/button";
@@ -94,7 +94,10 @@ async function submit() {
   if (!subject || granting.value) return;
   granting.value = true;
   try {
-    await grantSubjectToPrincipal(subject.id, "GROUP", props.groupId);
+    await grantAcl("SUBJECT", subject.id, {
+      principal_type: "GROUP",
+      principal_id: props.groupId,
+    });
     toast.success(t("people.groups.grantedNotice", { name: subject.name }));
     emit("granted");
     closeAfterSuccess();

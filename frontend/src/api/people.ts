@@ -1,6 +1,6 @@
 import { normalizeError } from "./error";
 import { del, get, getBlob, post, put } from "./http";
-import type { IdResponse, PageResponse, UserBrief } from "./types";
+import type { AclEntry, GrantRequest, IdResponse, PageResponse, UserBrief } from "./types";
 
 export type UserRole = "ADMIN" | "USER";
 export type UserStatus = "ACTIVE" | "DISABLED";
@@ -107,7 +107,7 @@ export interface PrincipalAclVO {
 }
 
 export interface UserSubjectSourceVO {
-  principal_type: string;
+  principal_type: "USER" | "GROUP";
   principal_id: string;
   principal_name?: string | null;
 }
@@ -337,27 +337,40 @@ export function listPrincipalAcls(
   );
 }
 
-export function grantSubjectToPrincipal(
-  subjectId: string,
-  principalType: PrincipalType,
-  principalId: string,
+export function listAcl(
+  resourceType: string,
+  resourceId: string,
   signal?: AbortSignal,
-): Promise<IdResponse> {
-  return post<IdResponse, { principal_type: PrincipalType; principal_id: string }>(
-    `/v1/acls/SUBJECT/${encodeURIComponent(subjectId)}`,
-    { principal_type: principalType, principal_id: principalId },
+): Promise<AclEntry[]> {
+  return get<AclEntry[]>(
+    `/v1/acls/${resourceType}/${encodeURIComponent(resourceId)}`,
+    undefined,
     signal,
   );
 }
 
-export function revokeSubjectFromPrincipal(
-  subjectId: string,
-  principalType: PrincipalType,
+export function grantAcl(
+  resourceType: string,
+  resourceId: string,
+  data: GrantRequest,
+  signal?: AbortSignal,
+): Promise<IdResponse> {
+  return post<IdResponse, GrantRequest>(
+    `/v1/acls/${resourceType}/${encodeURIComponent(resourceId)}`,
+    data,
+    signal,
+  );
+}
+
+export function revokeAcl(
+  resourceType: string,
+  resourceId: string,
   principalId: string,
+  principalType: "USER" | "GROUP" = "USER",
   signal?: AbortSignal,
 ): Promise<IdResponse> {
   return del<IdResponse>(
-    `/v1/acls/SUBJECT/${encodeURIComponent(subjectId)}/${principalType}/${encodeURIComponent(principalId)}`,
+    `/v1/acls/${resourceType}/${encodeURIComponent(resourceId)}/${principalType}/${encodeURIComponent(principalId)}`,
     undefined,
     signal,
   );

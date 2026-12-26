@@ -36,11 +36,11 @@ vi.mock("~/api/http", () => ({
 vi.mock("~/api/people", () => ({
   ALL_USERS_GROUP_ID: "ALL_USERS",
   addUserGroupMembers: vi.fn(),
-  grantSubjectToPrincipal: vi.fn(),
+  grantAcl: vi.fn(),
   listPrincipalAcls: vi.fn(),
   listUserGroupMembers: vi.fn(),
   removeUserGroupMember: vi.fn(),
-  revokeSubjectFromPrincipal: vi.fn(),
+  revokeAcl: vi.fn(),
   deleteUserGroup: vi.fn(),
   listUserSubjects: vi.fn(),
   updateUserStatus: vi.fn(),

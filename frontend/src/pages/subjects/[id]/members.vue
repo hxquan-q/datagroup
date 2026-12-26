@@ -44,11 +44,12 @@ import {
   grantAcl,
   listAcl,
   listUserGroups,
+  listUsers,
   listUserSubjects,
   revokeAcl,
+  type UserAccountVO,
   type UserGroupVO,
-} from "~/api/permission";
-import { listUsers, type UserAccount } from "~/api/user";
+} from "~/api/people";
 import type { AclEntry } from "~/api/types";
 import { subjectKeys, userDirectoryKeys, userGroupKeys } from "~/api/query-keys";
 import { useSubjectPublishedServices } from "~/composables/useSubjectWorkbench";
@@ -64,7 +65,7 @@ import {
   DialogTitle,
 } from "~/components/ui/dialog";
 
-type UserOption = Pick<UserAccount, "id" | "name" | "display_name" | "org" | "dept">;
+type UserOption = Pick<UserAccountVO, "id" | "name" | "display_name" | "org" | "dept">;
 
 const props = defineProps<{ subjectId: string }>();
 const { t } = useI18n();

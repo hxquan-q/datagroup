@@ -7,8 +7,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import en from "~/locales/en";
 import zh from "~/locales/zh";
 import type { AclEntry } from "~/api/types";
-import type { UserGroupVO, UserSubjectVO } from "~/api/permission";
-import type { UserAccount } from "~/api/user";
+import type { UserAccountVO, UserGroupVO, UserSubjectVO } from "~/api/people";
 import MembersPage, {
   isAllUsers,
   parsePrincipalKey,
@@ -20,7 +19,7 @@ const state = vi.hoisted(() => ({
   members: [] as AclEntry[],
   membersError: false,
   published: [] as unknown[],
-  users: [] as UserAccount[],
+  users: [] as UserAccountVO[],
   groups: [] as UserGroupVO[],
   personSubjects: [] as UserSubjectVO[],
 }));

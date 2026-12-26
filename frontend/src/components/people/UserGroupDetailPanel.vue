@@ -10,7 +10,7 @@ import {
   listPrincipalAcls,
   listUserGroupMembers,
   removeUserGroupMember,
-  revokeSubjectFromPrincipal,
+  revokeAcl,
   type PrincipalAclVO,
   type UserGroupVO,
 } from "~/api/people";
@@ -135,7 +135,7 @@ async function revokeSubject(acl: PrincipalAclVO) {
   if (!accepted) return;
   revokingId.value = acl.id;
   try {
-    await revokeSubjectFromPrincipal(acl.resource_id, "GROUP", props.group.id);
+    await revokeAcl("SUBJECT", acl.resource_id, props.group.id, "GROUP");
     toast.success(t("people.groups.revokedNotice", { name: subject }));
     await invalidatePeople();
   } catch (error) {
