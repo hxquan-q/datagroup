@@ -20,8 +20,8 @@
    | --- | --- |
    | `SPRING_PROFILES_ACTIVE=prod` | 生产配置 |
    | `SPRING_DATASOURCE_URL` / `SPRING_DATASOURCE_USERNAME` / `SPRING_DATASOURCE_PASSWORD` | 元数据库连接 |
-   | `JWT_SECRET` | 登录令牌密钥。旧版本优先读取 `DATI_ENCRYPTION_KEY`，未设置该变量（旧 Compose 未透传）时才用它派生加密密钥；回滚到未设置 `DATI_ENCRYPTION_KEY` 的旧版本前，`JWT_SECRET` 必须与升级前一致。升级稳定后可更换 |
-   | `DATI_ENCRYPTION_KEY` | 已保存凭据的加密根密钥；**升级/回滚期间必须保持不变**。从尚未设置该变量的旧版本升级时，填入升级前的 `JWT_SECRET` 原值 |
+   | `JWT_SECRET` | 登录令牌密钥。旧版本优先读取 `DATI_ENCRYPTION_KEY`，未设置该变量（旧 Compose 未透传）时才用它派生加密密钥；回滚到未设置 `DATI_ENCRYPTION_KEY` 的旧版本前，`JWT_SECRET` 必须与升级前一致。升级稳定后可更换。用过公开示例值的旧部署例外：新版本拒绝该值，升级时就要更换，做法见 `compatibility.md`「启动配置与密钥」最后一条 |
+   | `DATI_ENCRYPTION_KEY` | 已保存凭据的加密根密钥；**升级/回滚期间必须保持不变**。从尚未设置该变量的旧版本升级时，填入升级前的 `JWT_SECRET` 原值；用过公开示例 `JWT_SECRET` 的旧部署按 `compatibility.md`「启动配置与密钥」最后一条换新 |
    | `DATI_ENCRYPTION_KEY_FILE` | 可选；未设置 `DATI_ENCRYPTION_KEY` 时从该文件读取根密钥，不存在会在首次使用时生成；升级时保留该文件 |
    | `ADMIN_USERS` / `ADMIN_PASSWORD` | 首次启动的管理员引导（库内已有管理员后不再生效） |
    | `SERVER_PORT` | 默认 8085 |
@@ -38,11 +38,11 @@
 
 `v0.14.0 → v0.15.0` 的 V18 只加可空列并加宽两个 `tool_name` 列，升级前的准备见 `compatibility.md` 的「升级前必须做的事」。迁移后数据库停在新版本，退回旧程序时只换回程序、不回退数据库：8087 的部署检查不通过时由部署脚本换回旧程序；Windows 部署包更新失败后按 `deploy/windows/README.md` 手工还原。按只加不减的规则，旧程序可以直接在新库上启动。退回旧程序期间，`DATI_ENCRYPTION_KEY`（及密钥文件）和 `JWT_SECRET` 都保持原值不变：旧程序优先用 `DATI_ENCRYPTION_KEY` 解密已存凭据，未设置时才回退到 `JWT_SECRET`。
 
-从尚未设置 `DATI_ENCRYPTION_KEY`（旧 Compose 未透传该变量）的版本升级时，先把升级前生效的 `JWT_SECRET` 原值写入 `DATI_ENCRYPTION_KEY`，再按上面的环境变量表启动候选版本；不要同时更换 `JWT_SECRET`。
+从尚未设置 `DATI_ENCRYPTION_KEY`（旧 Compose 未透传该变量）的版本升级时，先把升级前生效的 `JWT_SECRET` 原值写入 `DATI_ENCRYPTION_KEY`，再按上面的环境变量表启动候选版本；不要同时更换 `JWT_SECRET`。用过公开示例 `JWT_SECRET` 的旧部署不适用：两把密钥都要在升级时更换并清空旧密文，见 `compatibility.md`「启动配置与密钥」最后一条。
 
 ### 升级前检查：空库名或带首尾空白的表
 
-数据范围按库名与表名完全一致匹配后，`table_info.table_schema` 为空或带首尾空白的表，带库名的引用、`get_table_schema` 和 `search_objects` 不再匹配它；库名为空的冻结表在重新发布前仍会被未带库名的引用匹配并落到默认库（处理办法见下面第 3 步）。升级前在元数据库执行：
+数据范围按库名与表名完全一致匹配后，`table_info.table_schema` 为空或带首尾空白的表，带库名的引用、`get_table_schema` 和 `search_objects` 不再匹配它；`table_schema` 为 NULL 的冻结表在重新发布前仍会被未带库名的引用匹配并落到默认库，空字符串或纯空白的不会（处理办法见下面第 3 步）。升级前在元数据库执行：
 
 ```sql
 select t.id, t.data_source_id, t.name, d.default_schema
@@ -56,14 +56,14 @@ where (t.table_schema is null or trim(t.table_schema) = '' or t.table_schema <> 
 
 1. 用 `d.default_schema` 补齐 `table_info.table_schema`；库名带首尾空白的记录先去掉首尾空白，去掉后为空（纯空白）的同样用 `d.default_schema` 补齐。同一数据源下若已有同库同名的有效记录（`deleted = false`），先核对并合并或删除重复行：重复记录会使范围匹配只取到其中一条。
 2. 指标的 `metric.fact_schema` 为空或带首尾空白且 `fact_table_name` 对应这些表时，去掉首尾空白后为空则补上同一库名，其余去掉首尾空白；`metric.dimension_mappings` JSON 数组中表名（`tableName`）对应这些表且 `schema` 为空、缺失或带首尾空白的项，同样去掉首尾空白后为空则补上库名，其余去掉首尾空白。
-3. 补完后在对应主题重跑校验用例，并重新发布受影响的服务，使快照中的表范围、指标和维度映射带上库名。旧快照里空库名的冻结表在重新发布前仍会被未带库名的 SQL 引用（如 `SELECT * FROM orders`）匹配并落到数据源默认库；带库名的引用、`get_table_schema` 和 `search_objects` 已不再匹配空库名记录。因此必须先补齐库名并重新发布受影响的服务，再继续使用这些服务。
+3. 补完后在对应主题重跑校验用例，并重新发布受影响的服务，使快照中的表范围、指标和维度映射带上库名。旧快照里 `table_schema` 为 NULL 的冻结表在重新发布前仍会被未带库名的 SQL 引用（如 `SELECT * FROM orders`）匹配并落到数据源默认库，空字符串或纯空白的不会；带库名的引用、`get_table_schema` 和 `search_objects` 已不再匹配空库名记录。因此必须先补齐库名并重新发布受影响的服务，再继续使用这些服务。
 
 检查完成后执行以下步骤：
 
 1. **停写并停应用**：先停止所有对该实例的写入流量（管理端登录、MCP 服务调用方），然后**停止应用**。平台内置定时任务（元数据同步，默认每晚 02:00，`dati.metadata.sync-cron` 可调）会在应用运行期间写库，"只断外部流量"不足以保证停写；应用停止后再备份，备份才是无写入的最终状态。
 2. **备份元数据库**：`pg_dump -Fc -f dati-pre-upgrade-<timestamp>.dump <db>`，同时记录当前 JAR 的版本、tag 与 commit（manifest）。此备份是回滚点。
 3. **替换 JAR**：将新 `dati-app-<version>.jar` 放入应用目录，保留旧 JAR 为 `dati-app-<old>.jar`。
-4. **启动候选版本**：使用与升级前完全相同的环境变量（尤其 `DATI_ENCRYPTION_KEY` 与升级前的 `JWT_SECRET`）启动。启动时 Flyway 自动应用新迁移。
+4. **启动候选版本**：使用与升级前完全相同的环境变量（尤其 `DATI_ENCRYPTION_KEY` 与升级前的 `JWT_SECRET`）启动。启动时 Flyway 自动应用新迁移。用过公开示例 `JWT_SECRET` 的旧部署按 `compatibility.md`「启动配置与密钥」最后一条，先更换两把密钥并清空旧密文再启动。
 5. **验收（全部通过才算升级成功）**：
    - `flyway_schema_history` 中新版本迁移 `success=true`，启动日志无 Flyway 报错；
    - 管理员可登录；

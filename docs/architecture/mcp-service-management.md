@@ -396,7 +396,7 @@ Controller → HTTP 200 + ToolTestResponse JSON
 
 | 类 | 职责 |
 |---|---|
-| `McpUsageCollector` | `@Component` 高性能无锁内存微批收集器。在 MCP Endpoint 请求路径上执行纳秒级无锁原子累加（`StatAccumulator` 内基于 `LongAdder` 与 `AtomicLong`）与日志入队（有界 `ConcurrentLinkedQueue`，容量上限 10,000，超限丢弃明细保留聚合统计），耗时 <0.1ms。支持双阈值批刷入库（队列达 `batchSize=100` 触发虚拟线程即时 flush，或每 10s 定时任务兜底）；跨天日切自动淘汰历史累加器（`accumulators.remove(key, val)`）；DB 写入失败通过 `mergeBack` 补偿重试；`@PreDestroy` 优雅停机前同步批刷。 |
+| `McpUsageCollector` | `@Component` 高性能无锁内存微批收集器。在 MCP Endpoint 请求路径上执行纳秒级无锁原子累加（`StatAccumulator` 内基于 `LongAdder` 与 `AtomicLong`）与日志入队（有界 `ConcurrentLinkedQueue`，容量上限 10,000，超限时明细写入本地落盘文件，聚合计数照常累加（见 `LogSpool`）），耗时 <0.1ms。支持双阈值批刷入库（队列达 `batchSize=100` 触发虚拟线程即时 flush，或每 10s 定时任务兜底）；跨天日切自动淘汰历史累加器（`accumulators.remove(key, val)`）；DB 写入失败通过 `mergeBack` 补偿重试；`@PreDestroy` 优雅停机前同步批刷。 |
 | `McpUsageService` | `@Service` 用量统计业务服务。`getUsageStats(serviceId, days)` 聚合计算指定天数（默认 15 天）内的总调用量、今日调用量、整体成功率、平均耗时、每日调用趋势（`DailyStatItem`）以及工具调用分布占比与成功率（`ToolStatItem`）；`listLogs()` 多条件分页查询调用明细；`cleanupExpiredData()`（`@Scheduled(cron = "0 0 3 * * ?")`）每日凌晨 03:00 自动清理 15 天前的过期日志与聚合数据。 |
 | `McpInvocationLogPO` | 原始调用日志实体，表名 `mcp_invocation_log`。字段：`serviceId`、`method`、`toolName`（最长 128 字符）、`callerId`、`callerName`、`clientIp`、`peerIp`、`success`、`durationMs`、`errorMessage`（截断至 500 字符）、`statDate`。复合索引：`(service_id, created_at)`、单列索引：`(created_at)`。 |
 | `McpUsageDailyStatPO` | 按日聚合统计实体，表名 `mcp_usage_daily_stat`。字段：`serviceId`、`toolName`、`statDate`、`totalCalls`、`successCalls`、`failedCalls`、`totalDurationMs`、`maxDurationMs`。复合唯一索引：`uk_mcp_stat_svc_tool_date(service_id, tool_name, stat_date)`、普通索引：`idx_mcp_stat_svc_date(service_id, stat_date)`。 |
