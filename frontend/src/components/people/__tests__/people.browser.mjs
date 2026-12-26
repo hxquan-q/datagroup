@@ -114,8 +114,6 @@ function createBackend(options = {}) {
       }
       if (pathname === "/v1/auth/api-keys") return json([]);
       if (pathname === "/v1/system/config") return json({});
-      if (pathname === "/v1/system/network-access/access") return json({ admin: true });
-      if (pathname === "/v1/assistant/admin/access") return json({ admin: true });
       if (pathname === "/v1/assistant/capabilities") {
         return json({ mcp_enabled: false, models: [] });
       }
