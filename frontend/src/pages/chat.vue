@@ -950,7 +950,8 @@ async function submitFeedbackDialog(submission: ChatFeedbackSubmission) {
 @media (max-width: 1279px) {
   .chat-preview {
     position: absolute;
-    z-index: 2;
+    /* Above the conversation's sticky code-block headers (z-index 5). */
+    z-index: 30;
     inset: 0;
     border-left: 0;
   }
