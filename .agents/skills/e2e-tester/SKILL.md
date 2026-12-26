@@ -136,7 +136,7 @@ MCP_TOKEN=<mcp_...> MCP_DS_ID=<dsId> scripts/mcp-verify.sh
 
 ### 认证
 - `/v1/**` 都需要 token，只有 `POST /v1/auth/login` 免认证；平台没有自行创建账号或匿名登录的接口，账号只来自管理员创建、批量导入或启动引导创建的管理员
-- 普通用户只可调用 34 个 `@OpenToUsers` 接口、`GET /v1/auth/me`、`PUT /v1/auth/password` 与 API Key 接口，其余返回 403 `PM001`；待改密账号返回 403 `AUTH010`
+- 普通用户只可调用 35 个 `@OpenToUsers` 接口（含 `GET /v1/auth/me`、`PUT /v1/auth/password` 与 API Key 接口；清单见 `e2e-tests/test-cases/permission.md` 的 TC-PM-008），其余返回 403 `PM001`；待改密账号返回 403 `AUTH010`
 - 登录失败 5 次锁定 15 分钟，锁定期内正确密码也是 401 `AUTH001`，不要连续试错密码
 - 管理员不能停用自己、改自己角色或去掉最后一个启用管理员（409 `AUTH012`）
 - `test-connection` **也需要认证**（仅管理员）

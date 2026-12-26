@@ -140,7 +140,7 @@ GET /v1/data-sources/{datasourceId}/tables/{tableId}/columns/{columnId}/values
 | DELETE | `/v1/acls/{type}/{resourceId}/{principalType}/{principalId}` | 管理员 | 撤销授权；不存在时幂等返回；返回资源 id |
 | GET | `/v1/acls/{type}/{resourceId}` | 管理员 | 某主题的授权列表：`principal_type`、`principal_id`、`principal_name`、`login_name`、`member_count`、`permission`、`created_by`、`created_by_name`、`created_at`。资源不存在返回 404 |
 | GET | `/v1/acls?principal_type=&principal_id=` | 管理员 | 某个用户、用户组或 `ALL_USERS` 被授予的主题列表 |
-| GET | `/v1/users/{userId}/subjects` | 管理员 | 该用户可问的主题及每个主题的来源（`USER`、`GROUP`、`ALL_USERS`） |
+| GET | `/v1/users/{userId}/subjects` | 管理员 | 该用户可问的主题及每个主题的来源（`sources[].principal_type` 只有 `USER` 与 `GROUP`；全员为 `GROUP` 加 `principal_id=ALL_USERS`） |
 | GET | `/v1/subjects/{id}/published-services` | 管理员 | 线上快照包含该主题的**已发布**服务；停用和未发布服务不返回，主题不存在返回 404 |
 | GET/POST | `/v1/user-groups` | 管理员 | 列表（内置「全员」排在最前，`built_in=true`，`member_count` 为全部账号数）与新建 |
 | PUT/DELETE | `/v1/user-groups/{id}` | 管理员 | 改名/改说明；删除组时同一事务删除成员关系和该组的全部授权 |
@@ -188,7 +188,7 @@ GET /v1/data-sources/{datasourceId}/tables/{tableId}/columns/{columnId}/values
 
 ### 跨资源一致性校验
 
-所有同时接收子资源 ID 与父资源 ID 的接口，必须在查出子资源后校验其父级归属（例如 `tablePO.getDataSourceId().equals(datasourceId)`），防止利用跨数据源参数组合越权读取或污染索引。`ColumnValueService.getValues` 先按 `requireTable` 校验表属于可问主题，再按路径校验数据源、表、列的归属。
+所有同时接收子资源 ID 与父资源 ID 的接口，必须在查出子资源后校验其父级归属（例如 `tablePO.getDataSourceId().equals(datasourceId)`），防止利用跨数据源参数组合越权读取或污染索引。`ColumnValueService.getValues` 先按路径校验数据源、表、列的归属（列不属于该表或不存在返回 404 `DS008`，表不属于该数据源或不存在返回 404 `DS007`），再按 `requireTable` 校验表属于可问主题（否则 403 `PM001`）。
 
 ## 前端
 

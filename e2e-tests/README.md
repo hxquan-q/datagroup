@@ -111,7 +111,7 @@ Agent 加载 e2e-tester skill → 选择目标模块 → Agent 自主执行并�
 ### 认证
 - 平台不提供自行创建账号或匿名访问的入口：账号来自管理员创建、批量导入，或启动引导创建的初始管理员
 - 大多数 `/v1/**` 接口需要认证（`Authorization: Bearer <token>`）；免认证路径仅 `POST /v1/auth/login`
-- 只有管理员可调用的接口，普通用户访问返回 403 `PM001`；普通用户可调用的仅 34 个标注 `@OpenToUsers` 的接口（主题与指标只读、列值、MCP 服务列表、平台助手会话等）和 `GET /v1/auth/me`、`PUT /v1/auth/password`、API Key 接口，清单见 `permission.md` TC-PM-008
+- 只有管理员可调用的接口，普通用户访问返回 403 `PM001`；普通用户可调用的仅 35 个标注 `@OpenToUsers` 的接口（含 `GET /v1/auth/me`、`PUT /v1/auth/password` 与 API Key 接口，以及主题与指标只读、列值、MCP 服务列表、平台助手会话等），清单见 `e2e-tests/test-cases/permission.md` 的 TC-PM-008
 - 管理员新建/重置密码/导入的账号首次登录必须改密：未改密前除 `GET /v1/auth/me`、`PUT /v1/auth/password` 外一律 403 `AUTH010`
 - 连续 5 次登录失败（或用错当前密码改密）锁定 15 分钟；锁定期内正确密码也返回 401 `AUTH001`，不要反复试密码；已登录 token 与 API Key 不受锁定影响，停用的账号全部凭证立即 401
 - 管理员不能停用自己、修改自己的角色或去掉最后一个启用管理员（409 `AUTH012`）

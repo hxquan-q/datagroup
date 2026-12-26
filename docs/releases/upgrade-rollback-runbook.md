@@ -91,14 +91,14 @@
    ssh ubuntu@183.36.30.83 '
      cd /data/disk2/AI_plat/datagroup-dev/ci
      python3 -c "print(\"CR=%d\" % open(\"ci.sh.new\",\"rb\").read().count(b\"\\r\"))"
-     bash -n ci.sh.new && sha256sum ci.sh.new && stat -c "%U:%G %a" ci.sh.new
+     bash -n ci.sh.new && sha256sum ci.sh.new && chmod 755 ci.sh.new && stat -c "%U:%G %a" ci.sh.new
    '
    ```
    期望 CR=0、`bash -n` 退出 0、sha256 为 `3b751da2896fce4bb9699f0d1c1a353460a697758f883193bcc31b6829d609b9`、属主与权限 `ubuntu:ubuntu 755`。全部满足后：
    ```bash
    ssh ubuntu@183.36.30.83 '
      cd /data/disk2/AI_plat/datagroup-dev/ci
-     chmod 755 ci.sh.new && mv -f ci.sh.new ci.sh && bash -n ci.sh && sha256sum ci.sh
+     mv -f ci.sh.new ci.sh && bash -n ci.sh && sha256sum ci.sh
    '
    ```
 7. **首次推送触发部署并核对**：日志中应出现两次健康检查 `UP`、`login admin: HTTP 200`、`auth me: HTTP 200`、`auth me role: ADMIN`，末尾 `CI PASS`；`ci/last.json` 为 `result: pass`、`stage: done`、`sha` 为本次提交；宿主机的 `docker inspect -f '{{.State.Running}}' dati-app` 为 `true`，`curl -sS http://127.0.0.1:8087/actuator/health` 为 `UP`。若出现 `login admin: HTTP 401`，脚本会回滚且不再重复登录：按第 5 步核对锁定与 `.env` 密码后再推。若输出「回滚到的版本无法确认」或打印五个补救步骤，按「回滚」一节处理。

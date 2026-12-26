@@ -171,7 +171,6 @@ ApiKeyAuthenticationProvider.authenticate(request)
 
 ```yaml
 auth:
-  enabled: true                       # 是否启用认证拦截
   admin-users: ${ADMIN_USERS:admin}   # 仅在库内没有管理员时用于创建或提升，之后以库中角色为准
   admin-password: ${ADMIN_PASSWORD:}  # 空库首次启动创建首个管理员时的初始密码
   jwt:

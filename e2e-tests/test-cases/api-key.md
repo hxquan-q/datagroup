@@ -124,7 +124,7 @@
 4. 管理员重新启用 K（`{"status":"ACTIVE"}`）→ 200
 5. K_KEY 调 `GET /v1/auth/me` → 200（key 未被删除，恢复可用）；K 的 JWT 调 `GET /v1/auth/me` → 200
 6. 管理员重置 K 密码（`PUT /v1/users/{K_ID}/password`，`{"password":"ResetPass123"}`）→ 200
-7. K_KEY 调 `GET /v1/auth/me` → **401 `AUTH002`**（重置密码删除全部 API Key）；K 重新登录后 `GET /v1/auth/api-keys` → 空数组（见 TC-UM-006）
+7. K_KEY 调 `GET /v1/auth/me` → **401 `AUTH002`**（重置密码删除全部 API Key）；K 重新登录后 `GET /v1/auth/api-keys` → 403 `AUTH010`；K 调 `PUT /v1/auth/password`（`ResetPass123` → `QaTest123456`）→ 200 新 token；新 token 调 `GET /v1/auth/api-keys` → 空数组（见 TC-UM-006）
 8. 停用 K（清理）
 
 ---

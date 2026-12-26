@@ -102,7 +102,7 @@
 4. G 的旧登录 token 调 `GET /v1/auth/me` → 401 `AUTH002`；G 的旧 API Key 调 `GET /v1/auth/me` → 401 `AUTH002`；G 的旧 API Key 调 `GET /v1/auth/api-keys` → 401
 5. H 的 API Key 调 `GET /v1/auth/me` → 200（重置只影响目标账号）
 6. 用旧密码登录 G → 401 `AUTH001`；用 `ResetPass123` 登录 G → 200 得新 token，`GET /v1/auth/me` → `password_change_required=true`；用该 token 调 `GET /v1/subjects` → 403 `AUTH010`
-7. G 登录后 `GET /v1/auth/api-keys` → 空数组（重置删除了全部 API 密钥）；G 调 `PUT /v1/auth/password`（`ResetPass123` → `QaTest123456`）→ 200 新 token；新 token 调 `GET /v1/subjects` → 200
+7. G 登录后 `GET /v1/auth/api-keys` → 403 `AUTH010`；G 调 `PUT /v1/auth/password`（`ResetPass123` → `QaTest123456`）→ 200 新 token；新 token 调 `GET /v1/auth/api-keys` → 空数组（重置删除了全部 API 密钥）；新 token 调 `GET /v1/subjects` → 200
 8. 管理员查审计：`GET /v1/admin-audit-logs?action=RESET_PASSWORD&target_type=USER&target_id={G_ID}` → 一条，`target_key=qa-um-reset-<ts>`、`operator_id` 为管理员 id、`new_value` 含 `must_change_password` 与 `api_keys_revoked`，且 `old_value`/`new_value` 都不含 `ResetPass123`、`QaTest123456`、`$2a$`、`$2b$` 或任何 JWT
 9. 停用 G、H（清理）
 
@@ -112,8 +112,8 @@
 **级别：** P0
 **前置：** 管理员已登录；已创建临时用户 I1、I2（完成首次改密）
 
-1. `GET /v1/user-groups` → 200，第一条为内置全员组：`id=ALL_USERS`、`name=ALL_USERS`、`builtIn=true`、`member_count` 为全部账号数（≥2）
-2. 创建用户组：`POST /v1/user-groups`，body `{"name":"质量部-<ts>","description":"质量检查"}` → 200 返回 `id`；列表中该组 `builtIn=false`、`member_count=0`
+1. `GET /v1/user-groups` → 200，第一条为内置全员组：`id=ALL_USERS`、`name=ALL_USERS`、`built_in=true`、`member_count` 为全部账号数（≥2）
+2. 创建用户组：`POST /v1/user-groups`，body `{"name":"质量部-<ts>","description":"质量检查"}` → 200 返回 `id`；列表中该组 `built_in=false`、`member_count=0`
 3. 重名（大小写/空格不同）：再次创建 `{"name":" 质量部-<ts> "}` → 400 `CM001`，`message` 含 `user group name already exists`
 4. 保留名：创建 `{"name":"all_users"}` 或 `{"name":"ALL_USERS"}` → 400 `CM001`，`message` 含 `reserved user group name`；`{"name":""}` / `{"name":"   "}` → 400
 5. 加成员：`POST /v1/user-groups/{组 id}/members`，body `{"user_ids":["<I1_ID>","<I2_ID>"]}` → 200；`GET /v1/user-groups/{组 id}/members` → 2 条（`id`、`name`、`display_name`）；组列表 `member_count=2`

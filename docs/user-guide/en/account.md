@@ -50,7 +50,7 @@ Accounts in XIAOAI are created by an administrator or imported from Excel; accou
 
 | Message | Meaning and action |
 |---|---|
-| Invalid credentials | Wrong login name or password, or the account is disabled or locked. Check the password; 5 consecutive failures lock the account for 15 minutes |
+| Authentication failed: invalid credentials | Wrong login name or password, or the account is disabled or locked. Check the password; 5 consecutive failures lock the account for 15 minutes |
 | Change your password before using this feature | First sign-in or after a password reset; change the password to continue |
 | Current password is incorrect | The current password is wrong during a password change; repeated failures also lock the account |
 | Cannot disable yourself, change your own role, or leave no active administrator | An administrator protection rule was triggered; use another administrator or keep at least one active administrator |

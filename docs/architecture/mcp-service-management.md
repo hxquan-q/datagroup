@@ -445,7 +445,7 @@ Controller → HTTP 200 + ToolTestResponse JSON
 | 类 | 职责 |
 |---|---|
 | `SqlAnalyzer` | `public final class` + 私有构造器，纯静态工具。唯一入口：`SqlAnalyzer.analyze(String sql) → SqlAnalysisResult` |
-| `SqlOperationType` | 枚举 9 种操作类型：`SELECT`、`INSERT`、`UPDATE`、`DELETE`、`MERGE`、`DDL`、`METADATA`（SHOW/DESCRIBE/EXPLAIN）、`TRANSACTION`（COMMIT/ROLLBACK）、`SET`、`MULTI`（多语句标记）、`OTHER`（兜底拒绝）。注：已新增 `MERGE` 类型，`SET_STATEMENT` 更名为 `SET` |
+| `SqlOperationType` | 枚举 11 种操作类型：`SELECT`、`INSERT`、`UPDATE`、`DELETE`、`MERGE`、`DDL`、`METADATA`（SHOW/DESCRIBE/EXPLAIN）、`TRANSACTION`（COMMIT/ROLLBACK）、`SET`、`MULTI`（多语句标记）、`OTHER`（兜底拒绝）。注：已新增 `MERGE` 类型，`SET_STATEMENT` 更名为 `SET` |
 | `SqlAnalysisResult` | Record：`type`（快捷分发）、`statementTypes`（逐条校验完整列表）、`tables`（所有表引用并集）。提供 `isMulti()` 便捷方法 |
 | `TableRef` | Record：`schema`（`@Nullable`）、`name`。支持 `qualifiedName()` |
 
@@ -996,7 +996,7 @@ src/
 ├── utils/
 │   └── stripEmpty.ts               # 去除空值字段（null/undefined/""/[]），写工具提交前使用
 └── pages/mcp-services/
-    ├── [id].vue                    # 详情页外壳：持有 service + diff，顶部两级页签：组（概览 / 接入 / 服务配置 / 发布与运行），当前组的页面显示在同一行右侧；接入（连接客户端 / 服务密钥 / 访问控制，后两项仅管理员可见）；服务配置（基本信息 / 数据范围 / Tools / Prompts）；发布与运行（验证调试 / 发布与版本 / 运行观测 / 问答记录 / 调用审计，调用审计仅管理员可见），右上角只有停用/启用
+    ├── [id].vue                    # 详情页外壳：持有 service + diff，顶部单排同级页签：概览 / 连接客户端 / 访问控制（服务密钥、IP 白名单与调用超时）/ 基本信息 / 数据范围 / 工具 / 提示词 / 验证调试 / 发布与版本 / 运行观测（管理员与服务创建者可在其中切换到调用审计）/ 问答记录；窄屏收进抽屉；停用/启用位于「基本信息」的可用性区域
     └── [id]/                       # 分区子路由：basic / scope / tools / prompts、playground、version、stats、audit；概览在 [id].vue 内渲染
 ```
 
@@ -1158,7 +1158,7 @@ UsageStatsTab（用量统计与调用明细）
 | US-09 | 查看服务用量与调用日志 | ✅ 已实现 | 提供无锁内存微批收集器、15 天日度统计与调用日志明细，详情页提供「用量统计」Tab 集中展示 KPI 指标、趋势分析、工具分布与日志明细分页表格，支持多维过滤与凌晨自动清理过期数据 |
 | US-10 | 删除 MCP 服务 | ✅ 已实现 | 事务级联删除（快照/数据范围/预置工具/自定义工具/Prompt），已发布服务可直接删除；前端与全站删除操作一致（`ElMessageBox.confirm` 简单确认）。仅管理员可调用 |
 
-> **说明**：详情页顶部两级页签：组（概览 / 接入 / 服务配置 / 发布与运行），当前组的页面显示在同一行右侧；接入（连接客户端 / 服务密钥 / 访问控制，后两项仅管理员可见）；服务配置（基本信息 / 数据范围 / Tools / Prompts）；发布与运行（验证调试 / 发布与版本 / 运行观测 / 问答记录 / 调用审计，调用审计仅管理员可见）；窄屏收进抽屉并按上述分组展示。发布与回滚在「发布与版本」分区，停用/启用位于详情页右上角，删除仅在列表页行尾。
+> **说明**：详情页顶部为单排同级页签（服务导航），依次为概览 / 连接客户端 / 访问控制（服务密钥、IP 白名单与调用超时）/ 基本信息 / 数据范围 / 工具 / 提示词 / 验证调试 / 发布与版本 / 运行观测（管理员与服务创建者可在其中切换到调用审计）/ 问答记录；窄屏收进抽屉并以同一顺序平铺展示。发布与回滚在「发布与版本」分区，停用/启用位于「基本信息」的可用性区域，删除仅在列表页行尾。
 
 ---
 

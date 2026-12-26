@@ -138,7 +138,7 @@
    - `GET /v1/auth/me`、`GET /v1/auth/api-keys`
    - `GET /v1/subjects`、`GET /v1/subjects/{subject-1}`、`/tables`、`/metrics`、`/terms`、`/relations`、`/concepts`、`/concept-relations`
    - `GET /v1/mcp-services`（按授权过滤的列表，可能为空）
-   - `GET /v1/system/config`、`GET /v1/assistant/capabilities`、`GET /v1/assistant/sessions`
+   - `GET /v1/system/config`、`GET /v1/assistant/capabilities`、`GET /v1/assistant/sessions?mode=chat`
 2. 未授权的 C 调 `GET /v1/subjects/{subject-1}` → 403 `PM001`（开放接口仍需主题授权）
 3. A 调下列管理员专属接口均预期 **403 `PM001`**（`{svcAny}` 可用任意 UUID：管理员门禁在查找资源前拒绝）：
    - 数据源：`GET /v1/data-sources`、`GET /v1/data-sources/{ds-1}`、`POST /v1/data-sources`、`PUT /v1/data-sources/{ds-1}`、`GET /v1/data-sources/{ds-1}/tables`、`POST /v1/data-sources/{ds-1}/tables/batch`、`DELETE /v1/data-sources/{ds-1}/tables/{genreTableId}`、`GET /v1/data-sources/{ds-1}/row-policies`
