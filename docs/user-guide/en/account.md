@@ -169,6 +169,27 @@ A signed-in user who does not need a password change and opens the change-passwo
 
 If another tab in the browser is signed in with an account that must change its password, the next request from the current page is rejected by the server and the whole page switches to the change-password page.
 
+## What regular users see
+
+A regular user (role **User**) lands on the **Workbench** after signing in:
+
+- The **Start asking** button at the top opens the Ask Data page.
+- The **Subjects I can ask** card lists up to the first eight business subjects you can ask about; **All subjects** opens the subject list, and clicking a subject opens its read-only content (the Overview, Tables, Metrics, Terms and Concepts tabs).
+- The **Recent sessions** card lists recent Ask Data sessions; **All sessions** opens the session history on the Ask Data page; a session without a title is shown as **Untitled session**.
+- When no subject has been granted yet, **Subjects I can ask** shows **No subjects available yet.** and **Ask an administrator to grant you access to a subject.**; when there are no sessions, **Recent sessions** shows **No sessions yet. Choose Start asking to begin.**
+
+The sidebar always shows these entries:
+
+- Workspace: **Ask Data** and **Workbench** are available;
+- Data assets: **Data Sources** is greyed out and cannot be clicked; **Data Subjects** is available;
+- Delivery: **MCP Services** is greyed out and cannot be clicked;
+- Administration: **People & Permissions** is greyed out and cannot be clicked;
+- **Settings** at the bottom is available and has only the **My account** and **API Keys** tabs.
+
+A regular user only sees business subjects granted as askable. Opening an administrator page address directly leads back to the home page.
+
+**Selecting a service when asking data**: on the **Ask Data** page, click the service button below the input box (it shows **Select data service** when nothing is selected, or **No MCP services available.** when there is no service to choose) and pick a service from the **MCP query service** list, optionally filtering with a keyword; choose **No service selected** to clear the selection. You can also type `@` in the input box and pick a service from the list that appears. The list contains only published MCP services whose live version includes at least one askable subject. With a service selected you can query that service's business data in the conversation; without one you can still ask about metric definitions and business terms (the page says **Ask about metrics and terms, or select a data service to query business data.**). A granted subject must be included in a published service before its service can be selected when asking data.
+
 ## Rules for administrators
 
 - **Create an account**: fill in login name, display name, initial password (at least 8 characters and at most 72 bytes in UTF-8), role (regular user by default), organization, department and user groups. The login name must differ from existing accounts.
