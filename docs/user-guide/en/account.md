@@ -1,6 +1,6 @@
 # Accounts and Passwords
 
-Accounts in XIAOAI are created by an administrator or imported from Excel; accounts cannot be created from the sign-in page and anonymous access is not available. This page describes sign-in, password changes, lockout, disabling and API keys. Administrators maintain accounts, user groups and group subject grants under **People & Permissions**; regular users change their own password under **Settings → My account** and manage personal keys under **Settings → API keys**.
+Accounts in XIAOAI are created by an administrator or imported from Excel; accounts cannot be created from the sign-in page and anonymous access is not available. This page first walks through the screens ([People & Permissions: People](./account#people-permissions-people), [People & Permissions: User groups](./account#people-permissions-user-groups), [People & Permissions: Login log and change log](./account#people-permissions-login-log-and-change-log), [Granting subject access: Members & access](./account#granting-subject-access-members-access), [My account and changing your password](./account#my-account-and-changing-your-password), [What regular users see](./account#what-regular-users-see)), then gives the rules for sign-in, password changes, lockout, disabling and API keys. Administrators maintain accounts, user groups and group subject grants under **People & Permissions**; regular users change their own password under **Settings → My account** and manage personal keys under **Settings → API keys**.
 
 ## Signing in
 
