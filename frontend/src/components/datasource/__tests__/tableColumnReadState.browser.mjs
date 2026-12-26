@@ -138,10 +138,19 @@ for (const mobile of [true, false]) {
 }
 
 test("an initially failed field read is not presented as no fields", async (t) => {
-  const { panel, filter, field, denied, refresh } = await fixture(t, false, 503);
+  const { page, panel, filter, field, denied, refresh } = await fixture(t, false, 503);
   await panel.getByText(en.common.loadFailed, { exact: true }).waitFor();
   assert.equal(await denied.count(), 0);
   assert.equal(await panel.getByText(en.column.emptyList, { exact: true }).count(), 0);
+  // The failed query also shows an error toast over the refresh button. Wait for the toast to
+  // dismiss before clicking so the pointer does not hold it open while retrying the click.
+  const errorToast = page.locator('[data-sonner-toast][data-type="error"]').first();
+  await errorToast.waitFor({ state: "visible", timeout: 2000 }).catch(() => {});
+  await page.waitForFunction(
+    () => !document.querySelector('[data-sonner-toast][data-type="error"]'),
+    null,
+    { timeout: 15000 },
+  );
   await filter.fill("inventory");
   await refresh(200);
   await field.waitFor();
