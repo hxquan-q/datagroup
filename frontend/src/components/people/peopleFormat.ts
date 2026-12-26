@@ -33,6 +33,15 @@ export function displayPersonName(person: {
   return displayName || person.name || "";
 }
 
+/** Display name of a user group; the built-in all-users group is shown as Everyone. */
+export function displayGroupName(
+  group: Pick<UserGroupVO, "id" | "name" | "built_in">,
+  t: Translate,
+): string {
+  if (group.built_in || group.id === ALL_USERS_GROUP_ID) return t("people.detail.sourceAllUsers");
+  return group.name;
+}
+
 export function roleLabel(role: UserRole, t: Translate): string {
   return t(`people.role.${role}`);
 }

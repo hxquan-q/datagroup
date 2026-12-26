@@ -26,6 +26,7 @@ import {
 } from "~/components/ui/form";
 import { Input } from "~/components/ui/input";
 import { toTypedSchema } from "~/lib/form-schema";
+import { createDialogModel } from "./dialogModel";
 import { PASSWORD_MIN_CHARACTERS, PASSWORD_MAX_UTF8_BYTES, passwordIssue } from "./passwordPolicy";
 import { displayPersonName } from "./peopleFormat";
 
@@ -86,12 +87,10 @@ const { handleSubmit, isSubmitting, resetForm } = useForm({
   initialValues: { new_password: "", confirm_password: "" },
 });
 
-const visible = computed({
-  get: () => props.modelValue,
-  set: (value: boolean) => {
-    if (!value && isSubmitting.value) return;
-    emit("update:modelValue", value);
-  },
+const { visible, closeAfterSuccess, close } = createDialogModel({
+  open: () => props.modelValue,
+  busy: () => isSubmitting.value,
+  update: (value) => emit("update:modelValue", value),
 });
 
 const personName = computed(() => (props.user ? displayPersonName(props.user) : ""));
@@ -112,7 +111,7 @@ const submit = handleSubmit(
       await resetUserPassword(user.id, input.new_password);
       toast.success(t("people.reset.success", { name: displayPersonName(user) }));
       emit("success");
-      visible.value = false;
+      closeAfterSuccess();
     } catch (error) {
       notifyError(error, t("common.operationFailed"));
     }
@@ -122,11 +121,6 @@ const submit = handleSubmit(
     form.value?.querySelector<HTMLElement>("[aria-invalid=true]")?.focus();
   },
 );
-
-function close() {
-  if (isSubmitting.value) return;
-  visible.value = false;
-}
 </script>
 
 <template>

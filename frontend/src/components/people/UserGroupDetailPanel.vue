@@ -24,7 +24,7 @@ import { Skeleton } from "~/components/ui/skeleton";
 import { confirm } from "~/composables/confirm";
 import AddGroupMembersDialog from "./AddGroupMembersDialog.vue";
 import GrantSubjectDialog from "./GrantSubjectDialog.vue";
-import { displayPersonName } from "./peopleFormat";
+import { displayGroupName, displayPersonName } from "./peopleFormat";
 
 interface Props {
   group: UserGroupVO;
@@ -38,6 +38,7 @@ const emit = defineEmits<{
 
 const { t } = useI18n();
 const queryClient = useQueryClient();
+const groupName = computed(() => displayGroupName(props.group, t));
 
 const addOpen = ref(false);
 const grantOpen = ref(false);
@@ -101,7 +102,7 @@ async function removeMember(member: UserBrief) {
   const accepted = await confirm({
     title: t("people.groups.removeMemberConfirmTitle", {
       name,
-      group: props.group.name,
+      group: groupName.value,
     }),
     description: t("people.groups.removeMemberConfirmDescription"),
     confirmText: t("people.groups.removeMemberAction"),
@@ -125,7 +126,7 @@ async function revokeSubject(acl: PrincipalAclVO) {
   if (revokingId.value) return;
   const subject = aclSubjectName(acl);
   const accepted = await confirm({
-    title: t("people.groups.revokeConfirmTitle", { name: subject, group: props.group.name }),
+    title: t("people.groups.revokeConfirmTitle", { name: subject, group: groupName.value }),
     description: t("people.groups.revokeConfirmDescription"),
     confirmText: t("people.groups.revokeAction"),
     cancelText: t("common.cancel"),
@@ -147,7 +148,7 @@ async function revokeSubject(acl: PrincipalAclVO) {
 async function deleteGroup() {
   if (deleting.value || props.group.built_in) return;
   const accepted = await confirm({
-    title: t("people.groups.deleteConfirmTitle", { name: props.group.name }),
+    title: t("people.groups.deleteConfirmTitle", { name: groupName.value }),
     description: t("people.groups.deleteConfirmDescription"),
     confirmText: t("common.delete"),
     cancelText: t("common.cancel"),
@@ -157,7 +158,7 @@ async function deleteGroup() {
   deleting.value = true;
   try {
     await deleteUserGroup(props.group.id);
-    toast.success(t("people.groups.deletedNotice", { name: props.group.name }));
+    toast.success(t("people.groups.deletedNotice", { name: groupName.value }));
     await invalidatePeople();
     emit("deleted");
   } catch (error) {
@@ -181,7 +182,7 @@ function grantsChanged() {
     <header class="people-detail-head">
       <div class="group-heading">
         <div class="group-title-row">
-          <h2 :title="group.name">{{ group.name }}</h2>
+          <h2 :title="groupName">{{ groupName }}</h2>
           <StatusBadge v-if="group.built_in" variant="tag">
             {{ t("people.groups.builtIn") }}
           </StatusBadge>
@@ -336,14 +337,14 @@ function grantsChanged() {
     <AddGroupMembersDialog
       v-model="addOpen"
       :group-id="group.id"
-      :group-name="group.name"
+      :group-name="groupName"
       :member-ids="memberIds"
       @added="membersChanged"
     />
     <GrantSubjectDialog
       v-model="grantOpen"
       :group-id="group.id"
-      :group-name="group.name"
+      :group-name="groupName"
       :granted-subject-ids="grantedSubjectIds"
       @granted="grantsChanged"
     />

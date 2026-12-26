@@ -9,13 +9,19 @@ import { useI18n } from "vue-i18n";
 import { useRoute, useRouter } from "vue-router";
 import { keepPreviousData, useQuery } from "@tanstack/vue-query";
 import { CircleAlert, RefreshCw } from "@lucide/vue";
-import { listAdminAuditLogs, type AdminAuditLogQuery, type AuditAction } from "~/api/people";
+import {
+  listAdminAuditLogs,
+  listUserGroups,
+  type AdminAuditLogQuery,
+  type AuditAction,
+} from "~/api/people";
 import { peopleKeys } from "~/api/query-keys";
 import CollectionFeedback from "~/components/common/CollectionFeedback.vue";
 import DataTableShell from "~/components/common/DataTableShell.vue";
 import ListToolbar from "~/components/common/ListToolbar.vue";
 import AuditLogTable from "~/components/people/AuditLogTable.vue";
 import { AUDIT_ACTION_OPTIONS } from "~/components/people/auditFormat";
+import { displayGroupName } from "~/components/people/peopleFormat";
 import { Button } from "~/components/ui/button";
 import {
   Select,
@@ -30,6 +36,8 @@ import { maxCatalogPage, singleQueryValue } from "~/utils/catalog-query";
 const ALL_ACTIONS = "__all_actions__";
 
 const { t } = useI18n();
+const translate = (key: string, params?: Record<string, unknown>) =>
+  params ? t(key, params) : t(key);
 const route = useRoute();
 const router = useRouter();
 const { filters, keyword, navigate } = useSectionCatalog();
@@ -62,6 +70,19 @@ const {
   staleTime: 0,
   meta: { inlineError: true },
 });
+
+const { data: groupsData } = useQuery({
+  queryKey: peopleKeys.groupOptions(),
+  queryFn: ({ signal }) => listUserGroups(undefined, signal),
+  meta: { inlineError: true },
+});
+
+const groupNames = computed(
+  () =>
+    new Map(
+      (groupsData.value ?? []).map((group) => [group.id, displayGroupName(group, translate)]),
+    ),
+);
 
 const logs = computed(() => logsData.value?.data ?? []);
 const total = computed(() => logsData.value?.total ?? 0);
@@ -209,7 +230,7 @@ function changeSize(size: number) {
             {{ t("common.refresh") }}
           </Button>
         </div>
-        <AuditLogTable :logs="logs" />
+        <AuditLogTable :logs="logs" :group-names="groupNames" />
       </template>
     </DataTableShell>
   </div>

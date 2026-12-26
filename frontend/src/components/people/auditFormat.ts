@@ -15,6 +15,11 @@ export const AUDIT_ACTION_OPTIONS: AuditAction[] = [
   "CHANGE_PASSWORD",
 ];
 
+export interface AuditFormatOptions {
+  /** Display names of user groups keyed by group ID; unknown IDs stay as stored. */
+  groupNames?: ReadonlyMap<string, string>;
+}
+
 type Snapshot =
   | { kind: "none" }
   | { kind: "object"; value: Record<string, unknown> }
@@ -60,6 +65,16 @@ function fieldLabel(key: string, targetType: AuditTargetType, t: Translate): str
       return t("people.fields.dept");
     case "group_ids":
       return t("people.fields.groups");
+    case "user_id":
+      return t("people.audit.fields.userId");
+    case "user_name":
+      return t("people.audit.fields.loginName");
+    case "schema":
+      return t("people.audit.fields.schema");
+    case "table":
+      return t("people.audit.fields.table");
+    case "attributes":
+      return t("people.audit.fields.attributes");
     case "description":
       return t("common.description");
     case "type":
@@ -93,14 +108,14 @@ function fieldLabel(key: string, targetType: AuditTargetType, t: Translate): str
   }
 }
 
-function valueText(key: string, value: unknown, t: Translate): string {
+function valueText(key: string, value: unknown, t: Translate, options: AuditFormatOptions): string {
   if (value == null || value === "") return t("people.audit.empty");
   if (typeof value === "boolean") {
     return value ? t("people.audit.yes") : t("people.audit.no");
   }
   if (Array.isArray(value)) {
     if (!value.length) return t("people.audit.empty");
-    return value.map((item) => valueText(key, item, t)).join("、");
+    return value.map((item) => valueText(key, item, t, options)).join("、");
   }
   if (typeof value === "object") return JSON.stringify(value);
   const text = String(value);
@@ -112,6 +127,10 @@ function valueText(key: string, value: unknown, t: Translate): string {
     return t(`people.audit.principalType.${text}`);
   }
   if (key === "principal_id" && text === "ALL_USERS") return t("people.detail.sourceAllUsers");
+  if (key === "group_ids" || key === "principal_id") {
+    const groupName = options.groupNames?.get(text);
+    if (groupName) return groupName;
+  }
   if (key === "permission") {
     if (text === "VIEW") return t("people.audit.permissionView");
     if (text === "EDIT") return t("people.audit.permissionEdit");
@@ -123,6 +142,7 @@ function valueText(key: string, value: unknown, t: Translate): string {
 export function summarizeAuditChange(
   log: Pick<AdminAuditLogVO, "target_type" | "action" | "old_value" | "new_value">,
   t: Translate,
+  options: AuditFormatOptions = {},
 ): string {
   const before = parseSnapshot(log.old_value);
   const after = parseSnapshot(log.new_value);
@@ -145,12 +165,12 @@ export function summarizeAuditChange(
       if (sameValue(oldValue, newValue)) continue;
       if (isBlank(oldValue) && isBlank(newValue)) continue;
       parts.push(
-        `${fieldLabel(key, log.target_type, t)}：${valueText(key, oldValue, t)} → ${valueText(key, newValue, t)}`,
+        `${fieldLabel(key, log.target_type, t)}：${valueText(key, oldValue, t, options)} → ${valueText(key, newValue, t, options)}`,
       );
     } else {
       const present = before.kind === "object" ? oldValue : newValue;
       if (isBlank(present)) continue;
-      parts.push(`${fieldLabel(key, log.target_type, t)}：${valueText(key, present, t)}`);
+      parts.push(`${fieldLabel(key, log.target_type, t)}：${valueText(key, present, t, options)}`);
     }
   }
   return parts.join("；");

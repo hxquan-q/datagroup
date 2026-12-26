@@ -38,6 +38,7 @@ import {
   SelectValue,
 } from "~/components/ui/select";
 import { toTypedSchema } from "~/lib/form-schema";
+import { createDialogModel } from "./dialogModel";
 import { PASSWORD_MIN_CHARACTERS, PASSWORD_MAX_UTF8_BYTES, passwordIssue } from "./passwordPolicy";
 import { USER_ROLE_OPTIONS } from "./peopleFormat";
 
@@ -139,12 +140,10 @@ const { handleSubmit, isSubmitting, resetForm } = useForm({
   },
 });
 
-const visible = computed({
-  get: () => props.modelValue,
-  set: (value: boolean) => {
-    if (!value && isSubmitting.value) return;
-    emit("update:modelValue", value);
-  },
+const { visible, closeAfterSuccess, close } = createDialogModel({
+  open: () => props.modelValue,
+  busy: () => isSubmitting.value,
+  update: (value) => emit("update:modelValue", value),
 });
 
 watch(
@@ -168,7 +167,7 @@ const submit = handleSubmit(
       });
       toast.success(t("people.create.success"));
       emit("created");
-      visible.value = false;
+      closeAfterSuccess();
     } catch (error) {
       notifyError(error, t("common.operationFailed"));
     }
@@ -187,11 +186,6 @@ function toggleGroup(
 ) {
   const current = Array.isArray(value) ? value : [];
   setValue(checked ? [...new Set([...current, groupId])] : current.filter((id) => id !== groupId));
-}
-
-function close() {
-  if (isSubmitting.value) return;
-  visible.value = false;
 }
 </script>
 

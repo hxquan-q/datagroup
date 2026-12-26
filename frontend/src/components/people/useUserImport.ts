@@ -53,11 +53,6 @@ export function createUserImportDialog(options: UserImportDialogOptions) {
       (preview.value?.valid ?? 0) > 0 &&
       rejectedRows.value.length === 0,
   );
-  const step = computed<"download" | "preview" | "confirm">(() => {
-    if (preview.value && canImport.value) return "confirm";
-    if (file.value) return "preview";
-    return "download";
-  });
 
   function cancelPreview() {
     previewAbort?.abort();
@@ -216,7 +211,6 @@ export function createUserImportDialog(options: UserImportDialogOptions) {
     templateDownloaded,
     busy,
     canImport,
-    step,
     downloadTemplate,
     selectFile,
     clearFile,

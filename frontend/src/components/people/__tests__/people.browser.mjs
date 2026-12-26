@@ -1,0 +1,553 @@
+// Run with node --test against a loopback Vite preview.
+import assert from "node:assert/strict";
+import { after, before, test } from "node:test";
+import { chromium } from "playwright";
+
+const origin = new URL(process.env.PEOPLE_ORIGIN || "http://127.0.0.1:5173");
+assert.ok(["127.0.0.1", "localhost", "[::1]"].includes(origin.hostname));
+
+let browser;
+before(async () => {
+  browser = await chromium.launch({
+    executablePath: process.env.PEOPLE_CHROMIUM,
+    args: ["--disable-dev-shm-usage"],
+  });
+});
+after(() => browser?.close());
+
+function createBackend(options = {}) {
+  const state = {
+    users: [
+      {
+        id: "admin-id",
+        name: "admin",
+        display_name: "管理员",
+        role: "ADMIN",
+        status: "ACTIVE",
+        dept: "信息部",
+        org: "集团",
+        groups: [],
+      },
+      {
+        id: "u1",
+        name: "b13_user01",
+        display_name: "质量员甲",
+        role: "USER",
+        status: "ACTIVE",
+        dept: "质量部",
+        org: "一厂",
+        groups: [{ id: "g1", name: "质量组" }],
+      },
+      {
+        id: "u2",
+        name: "b13_user02",
+        display_name: "质量员乙",
+        role: "USER",
+        status: "ACTIVE",
+        dept: "质量部",
+        org: "一厂",
+        groups: [],
+      },
+    ],
+    groups: [
+      {
+        id: "ALL_USERS",
+        name: "ALL_USERS",
+        description: null,
+        member_count: 3,
+        built_in: true,
+      },
+      { id: "g1", name: "质量组", description: "质量", member_count: 1, built_in: false },
+    ],
+    members: {
+      g1: [{ id: "u1", name: "b13_user01", display_name: "质量员甲" }],
+    },
+    acls: {
+      ALL_USERS: [
+        { id: "acl-all", resource_id: "s1", resource_name: "生产执行", permission: "VIEW" },
+      ],
+      g1: [],
+    },
+    subjects: [
+      { id: "s1", name: "生产执行" },
+      { id: "s2", name: "销售分析" },
+      { id: "s3", name: "客户分析" },
+    ],
+  };
+  const fail = new Set(options.fail ?? []);
+  const writes = [];
+
+  function pageOf(data) {
+    return { data, total: data.length, total_pages: 1, page: 1, size: 100 };
+  }
+
+  async function handle(route) {
+    const request = route.request();
+    const url = new URL(request.url());
+    if (url.origin !== origin.origin) return route.abort();
+    if (!url.pathname.startsWith("/v1/")) return route.continue();
+    const method = request.method();
+    const pathname = url.pathname;
+    const json = (body, status = 200) =>
+      route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+
+    if (!["GET", "HEAD"].includes(method)) {
+      writes.push([method, pathname, request.postDataJSON()]);
+      if (fail.has(method)) return json({ code: "CM001", message: "模拟失败" }, 500);
+    }
+
+    if (method === "GET" || method === "HEAD") {
+      if (pathname === "/v1/auth/me") {
+        return json({
+          id: "admin-id",
+          name: "admin",
+          display_name: "管理员",
+          role: "ADMIN",
+          status: "ACTIVE",
+        });
+      }
+      if (pathname === "/v1/auth/api-keys") return json([]);
+      if (pathname === "/v1/system/config") return json({});
+      if (pathname === "/v1/system/network-access/access") return json({ admin: true });
+      if (pathname === "/v1/assistant/admin/access") return json({ admin: true });
+      if (pathname === "/v1/assistant/capabilities") {
+        return json({ mcp_enabled: false, models: [] });
+      }
+      if (pathname === "/v1/users") return json(pageOf(state.users));
+      if (pathname === "/v1/users/search") {
+        const keyword = (url.searchParams.get("keyword") || "").trim().toLowerCase();
+        return json(
+          state.users
+            .filter((user) => `${user.name} ${user.display_name}`.toLowerCase().includes(keyword))
+            .map((user) => ({ id: user.id, name: user.name, display_name: user.display_name })),
+        );
+      }
+      if (/^\/v1\/users\/[^/]+\/subjects$/.test(pathname)) return json([]);
+      if (pathname === "/v1/user-groups") {
+        const keyword = (url.searchParams.get("keyword") || "").trim().toLowerCase();
+        return json(
+          state.groups.filter((group) =>
+            `${group.name} ${group.description ?? ""}`.toLowerCase().includes(keyword),
+          ),
+        );
+      }
+      const membersMatch = pathname.match(/^\/v1\/user-groups\/([^/]+)\/members$/);
+      if (membersMatch) return json(state.members[decodeURIComponent(membersMatch[1])] ?? []);
+      if (pathname === "/v1/acls") {
+        const principalId = url.searchParams.get("principal_id") || "";
+        return json(state.acls[principalId] ?? []);
+      }
+      if (pathname === "/v1/subjects") return json(pageOf(state.subjects));
+      return json(pageOf([]));
+    }
+
+    if (method === "POST" && pathname === "/v1/users") {
+      const body = request.postDataJSON();
+      state.users.push({
+        id: "u-new",
+        name: body.name,
+        display_name: body.display_name,
+        role: body.role ?? "USER",
+        status: "ACTIVE",
+        dept: body.dept ?? null,
+        org: body.org ?? null,
+        groups: [],
+      });
+      return json({ id: "u-new" });
+    }
+    if (method === "POST" && pathname === "/v1/user-groups") {
+      const body = request.postDataJSON();
+      state.groups.push({
+        id: "g-new",
+        name: body.name,
+        description: body.description ?? null,
+        member_count: 0,
+        built_in: false,
+      });
+      return json({ id: "g-new" });
+    }
+    const groupMatch = pathname.match(/^\/v1\/user-groups\/([^/]+)$/);
+    if (method === "PUT" && groupMatch) {
+      const group = state.groups.find((item) => item.id === decodeURIComponent(groupMatch[1]));
+      const body = request.postDataJSON();
+      if (group) {
+        group.name = body.name ?? group.name;
+        group.description = body.description ?? group.description;
+      }
+      return json({ id: groupMatch[1] });
+    }
+    if (method === "POST" && membersMatchPath(pathname)) {
+      const groupId = decodeURIComponent(pathname.split("/")[3]);
+      const body = request.postDataJSON();
+      const added = state.users
+        .filter((user) => (body.user_ids ?? []).includes(user.id))
+        .map((user) => ({ id: user.id, name: user.name, display_name: user.display_name }));
+      state.members[groupId] = [...(state.members[groupId] ?? []), ...added];
+      return json({ id: groupId });
+    }
+    const grantMatch = pathname.match(/^\/v1\/acls\/SUBJECT\/([^/]+)$/);
+    if (method === "POST" && grantMatch) {
+      const body = request.postDataJSON();
+      const subject = state.subjects.find((item) => item.id === decodeURIComponent(grantMatch[1]));
+      const list = state.acls[body.principal_id] ?? [];
+      list.push({
+        id: `acl-${subject?.id ?? "new"}`,
+        resource_id: subject?.id ?? "new",
+        resource_name: subject?.name ?? "主题",
+        permission: "VIEW",
+      });
+      state.acls[body.principal_id] = list;
+      return json({ id: list.at(-1).id });
+    }
+    const passwordMatch = pathname.match(/^\/v1\/users\/([^/]+)\/password$/);
+    if (method === "PUT" && passwordMatch)
+      return json({ id: decodeURIComponent(passwordMatch[1]) });
+    return json({ code: "NOT_FOUND", message: "not mocked" }, 404);
+  }
+
+  function membersMatchPath(pathname) {
+    return /^\/v1\/user-groups\/[^/]+\/members$/.test(pathname);
+  }
+
+  return { state, fail, writes, handle };
+}
+
+async function openPage(t, options = {}) {
+  const context = await browser.newContext({
+    viewport: { width: 1366, height: 768 },
+    locale: "zh-CN",
+    reducedMotion: "reduce",
+  });
+  t.after(() => context.close());
+  const page = await context.newPage();
+  const backend = createBackend(options);
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.addInitScript(() => {
+    localStorage.setItem("access_token", "people-browser-test");
+    localStorage.setItem("locale", "zh");
+  });
+  await page.route("**/*", async (route) => {
+    if (!route.request().url().includes("/v1/")) return route.continue();
+    await backend.handle(route);
+  });
+  return {
+    page,
+    backend,
+    errors,
+    goto: (path) => page.goto(new URL(path, origin).href),
+  };
+}
+
+async function waitForWrite(page, button, method, pathPart) {
+  const response = page.waitForResponse(
+    (res) => res.url().includes(pathPart) && res.request().method() === method,
+    { timeout: 10000 },
+  );
+  await button.click();
+  await response;
+  await page.waitForTimeout(500);
+}
+
+async function isDialogVisible(page) {
+  const dialog = page.getByRole("dialog");
+  return (await dialog.count()) > 0 && (await dialog.first().isVisible());
+}
+
+async function waitForDialogClosed(page) {
+  const closed = await page
+    .getByRole("dialog")
+    .first()
+    .waitFor({ state: "hidden", timeout: 5000 })
+    .then(() => true)
+    .catch(() => false);
+  assert.equal(closed, true, "dialog should close after a successful request");
+}
+
+async function openGroups(page, rowText = "质量组") {
+  await page.goto(new URL("/people/groups", origin).href);
+  await page.locator(".people-list-panel tbody tr").first().waitFor({ timeout: 10000 });
+  if (rowText) await page.locator(".people-list-panel tbody tr", { hasText: rowText }).click();
+  await page.locator(".people-detail-head h2").waitFor({ timeout: 10000 });
+}
+
+async function selectSubjectInGrantDialog(page, subjectName) {
+  const dialog = page.getByRole("dialog");
+  await dialog.waitFor();
+  await dialog.getByRole("combobox").click();
+  await page.getByRole("option", { name: subjectName, exact: true }).click();
+}
+
+test("all-users group shows 全员 in list, detail, revoke confirm and grant title", async (t) => {
+  const { page, goto } = await openPage(t);
+  await goto("/people/groups");
+  await page.locator(".people-list-panel tbody tr").first().waitFor({ timeout: 10000 });
+
+  const firstRow = await page.locator(".people-list-panel tbody tr").first().innerText();
+  assert.ok(firstRow.includes("全员"), firstRow);
+  assert.ok(!firstRow.includes("ALL_USERS"), firstRow);
+  assert.equal((await page.locator(".people-detail-head h2").innerText()).trim(), "全员");
+
+  await page.locator(".people-detail").getByRole("button", { name: "收回", exact: true }).click();
+  const alert = page.getByRole("alertdialog");
+  await alert.waitFor();
+  assert.ok(
+    (await alert.innerText()).includes("收回「全员」的「生产执行」主题授权？"),
+    await alert.innerText(),
+  );
+  await alert.getByRole("button", { name: "取消", exact: true }).click();
+  await alert.waitFor({ state: "hidden" });
+
+  await page.locator(".people-detail").getByRole("button", { name: "授权", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.waitFor();
+  assert.ok((await dialog.innerText()).includes("为 全员 授权主题"));
+});
+
+test("self protection disables own disable and role changes", async (t) => {
+  const { page, goto } = await openPage(t);
+  await goto("/people");
+  await page.locator(".people-list-panel tbody tr").first().waitFor({ timeout: 10000 });
+  await page.locator(".people-detail-head h2").waitFor();
+
+  const stop = page
+    .locator(".people-detail-actions")
+    .getByRole("button", { name: "停用", exact: true });
+  assert.equal(await stop.isDisabled(), true);
+  assert.equal(await stop.getAttribute("title"), "不能停用当前登录账号。");
+  assert.ok(
+    (await page.locator("#people-self-note").innerText()).includes(
+      "当前登录账号不能修改自己的角色，也不能停用自己。",
+    ),
+  );
+
+  await page.locator(".people-detail").getByRole("button", { name: "编辑", exact: true }).click();
+  const role = page.locator(".people-detail [role=combobox]").first();
+  await role.waitFor();
+  assert.equal(await role.isDisabled(), true);
+  assert.ok((await page.locator(".people-detail").innerText()).includes("不能修改自己的角色。"));
+});
+
+test("create-person dialog closes after success", async (t) => {
+  const { page, backend, goto } = await openPage(t);
+  await goto("/people");
+  await page.locator(".people-list-panel tbody tr").first().waitFor({ timeout: 10000 });
+  await page.getByRole("button", { name: "新建人员", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.waitFor();
+  await dialog.getByLabel("姓名").fill("新建员工");
+  await dialog.getByLabel("登录名").fill("NewUser01");
+  await dialog.getByLabel("初始密码").fill("TestPass123");
+
+  await waitForWrite(
+    page,
+    dialog.getByRole("button", { name: "新建", exact: true }),
+    "POST",
+    "/v1/users",
+  );
+
+  await waitForDialogClosed(page);
+  assert.ok(
+    backend.writes.some(([method, path]) => method === "POST" && path === "/v1/users"),
+    "create user request was sent",
+  );
+});
+
+test("create-person dialog stays open on failure", async (t) => {
+  const { page, goto } = await openPage(t, { fail: ["POST"] });
+  await goto("/people");
+  await page.locator(".people-list-panel tbody tr").first().waitFor({ timeout: 10000 });
+  await page.getByRole("button", { name: "新建人员", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.waitFor();
+  await dialog.getByLabel("姓名").fill("新建员工");
+  await dialog.getByLabel("登录名").fill("NewUser01");
+  await dialog.getByLabel("初始密码").fill("TestPass123");
+
+  await waitForWrite(
+    page,
+    dialog.getByRole("button", { name: "新建", exact: true }),
+    "POST",
+    "/v1/users",
+  );
+
+  assert.equal(
+    await isDialogVisible(page),
+    true,
+    "create-person dialog should stay open on failure",
+  );
+});
+
+test("create-group dialog closes after success", async (t) => {
+  const { page } = await openPage(t);
+  await openGroups(page, null);
+  await page.getByRole("button", { name: "新建用户组", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.waitFor();
+  await dialog.getByLabel("用户组").fill("新建质量组");
+
+  await waitForWrite(
+    page,
+    dialog.getByRole("button", { name: "创建", exact: true }),
+    "POST",
+    "/v1/user-groups",
+  );
+
+  await waitForDialogClosed(page);
+});
+
+test("edit-group dialog closes after success", async (t) => {
+  const { page } = await openPage(t);
+  await openGroups(page);
+  await page.locator(".people-detail").getByRole("button", { name: "编辑", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.waitFor();
+  await dialog.getByLabel("用户组").fill("质量组改");
+
+  await waitForWrite(
+    page,
+    dialog.getByRole("button", { name: "保存", exact: true }),
+    "PUT",
+    "/v1/user-groups/g1",
+  );
+
+  await waitForDialogClosed(page);
+});
+
+test("group dialog stays open on failure", async (t) => {
+  const { page } = await openPage(t, { fail: ["POST"] });
+  await openGroups(page, null);
+  await page.getByRole("button", { name: "新建用户组", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.waitFor();
+  await dialog.getByLabel("用户组").fill("新建质量组");
+
+  await waitForWrite(
+    page,
+    dialog.getByRole("button", { name: "创建", exact: true }),
+    "POST",
+    "/v1/user-groups",
+  );
+
+  assert.equal(await isDialogVisible(page), true, "group dialog should stay open on failure");
+});
+
+test("add-members dialog closes after success", async (t) => {
+  const { page } = await openPage(t);
+  await openGroups(page);
+  await page.locator(".people-detail").getByRole("button", { name: "添加", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.waitFor();
+  await dialog.getByPlaceholder("搜索姓名或登录名").fill("质量员乙");
+  await dialog.locator("li", { hasText: "质量员乙" }).waitFor({ timeout: 5000 });
+  await dialog.locator("li", { hasText: "质量员乙" }).getByRole("checkbox").click();
+
+  await waitForWrite(
+    page,
+    dialog.getByRole("button", { name: "添加", exact: true }),
+    "POST",
+    "/v1/user-groups/g1/members",
+  );
+
+  await waitForDialogClosed(page);
+});
+
+test("add-members dialog stays open on failure", async (t) => {
+  const { page } = await openPage(t, { fail: ["POST"] });
+  await openGroups(page);
+  await page.locator(".people-detail").getByRole("button", { name: "添加", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.waitFor();
+  await dialog.getByPlaceholder("搜索姓名或登录名").fill("质量员乙");
+  await dialog.locator("li", { hasText: "质量员乙" }).waitFor({ timeout: 5000 });
+  await dialog.locator("li", { hasText: "质量员乙" }).getByRole("checkbox").click();
+
+  await waitForWrite(
+    page,
+    dialog.getByRole("button", { name: "添加", exact: true }),
+    "POST",
+    "/v1/user-groups/g1/members",
+  );
+
+  assert.equal(await isDialogVisible(page), true, "add-members dialog should stay open on failure");
+});
+
+test("grant dialog closes after success", async (t) => {
+  const { page } = await openPage(t);
+  await openGroups(page, null);
+  await page.locator(".people-detail").getByRole("button", { name: "授权", exact: true }).click();
+  await selectSubjectInGrantDialog(page, "销售分析");
+
+  await waitForWrite(
+    page,
+    page.getByRole("dialog").getByRole("button", { name: "授权", exact: true }),
+    "POST",
+    "/v1/acls/SUBJECT/s2",
+  );
+
+  await waitForDialogClosed(page);
+});
+
+test("grant dialog stays open on failure", async (t) => {
+  const { page } = await openPage(t, { fail: ["POST"] });
+  await openGroups(page, null);
+  await page.locator(".people-detail").getByRole("button", { name: "授权", exact: true }).click();
+  await selectSubjectInGrantDialog(page, "客户分析");
+
+  await waitForWrite(
+    page,
+    page.getByRole("dialog").getByRole("button", { name: "授权", exact: true }),
+    "POST",
+    "/v1/acls/SUBJECT/s3",
+  );
+
+  assert.equal(await isDialogVisible(page), true, "grant dialog should stay open on failure");
+});
+
+test("reset-password dialog closes after success", async (t) => {
+  const { page, goto } = await openPage(t);
+  await goto("/people");
+  await page.locator(".people-list-panel tbody tr").first().waitFor({ timeout: 10000 });
+  await page.locator(".people-list-panel tbody tr", { hasText: "质量员甲" }).click();
+  await page.locator(".people-detail-head h2").waitFor();
+  await page.locator(".people-detail-actions").getByRole("button", { name: "重置密码" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.waitFor();
+  await dialog.getByLabel("新密码", { exact: true }).fill("NewPass123");
+  await dialog.getByLabel("确认新密码", { exact: true }).fill("NewPass123");
+
+  await waitForWrite(
+    page,
+    dialog.getByRole("button", { name: "重置密码", exact: true }),
+    "PUT",
+    "/v1/users/u1/password",
+  );
+
+  await waitForDialogClosed(page);
+});
+
+test("reset-password dialog stays open on failure", async (t) => {
+  const { page, goto } = await openPage(t, { fail: ["PUT"] });
+  await goto("/people");
+  await page.locator(".people-list-panel tbody tr").first().waitFor({ timeout: 10000 });
+  await page.locator(".people-list-panel tbody tr", { hasText: "质量员甲" }).click();
+  await page.locator(".people-detail-head h2").waitFor();
+  await page.locator(".people-detail-actions").getByRole("button", { name: "重置密码" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.waitFor();
+  await dialog.getByLabel("新密码", { exact: true }).fill("NewPass123");
+  await dialog.getByLabel("确认新密码", { exact: true }).fill("NewPass123");
+
+  await waitForWrite(
+    page,
+    dialog.getByRole("button", { name: "重置密码", exact: true }),
+    "PUT",
+    "/v1/users/u1/password",
+  );
+
+  assert.equal(
+    await isDialogVisible(page),
+    true,
+    "reset-password dialog should stay open on failure",
+  );
+});

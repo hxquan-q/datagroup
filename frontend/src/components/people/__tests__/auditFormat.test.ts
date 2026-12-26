@@ -82,6 +82,65 @@ describe("audit change summary", () => {
     );
   });
 
+  it("labels member, row-policy and grant snapshots", () => {
+    const member = {
+      target_type: "USER_GROUP_MEMBER" as const,
+      action: "CREATE" as const,
+      old_value: null,
+      new_value: JSON.stringify({ user_id: "u1", user_name: "zhangsan" }),
+    };
+    expect(summarizeAuditChange(member, translate)).toBe("人员 ID：u1；登录名：zhangsan");
+
+    const rowPolicy = {
+      target_type: "ROW_POLICY" as const,
+      action: "CREATE" as const,
+      old_value: null,
+      new_value: JSON.stringify({
+        schema: "sales",
+        table: "orders",
+        attributes: ["region"],
+        enabled: true,
+      }),
+    };
+    expect(summarizeAuditChange(rowPolicy, translate)).toBe(
+      "Schema：sales；表：orders；属性：region；启用：是",
+    );
+  });
+
+  it("shows group names for group IDs and keeps unknown group IDs", () => {
+    const groupNames = new Map([
+      ["g1", "质量组"],
+      ["ALL_USERS", "全员"],
+    ]);
+    const grant = {
+      target_type: "SUBJECT_GRANT" as const,
+      action: "CREATE" as const,
+      old_value: null,
+      new_value: JSON.stringify({
+        principal_type: "GROUP",
+        principal_id: "ALL_USERS",
+        permission: "VIEW",
+      }),
+    };
+    expect(summarizeAuditChange(grant, translate, { groupNames })).toBe(
+      "对象类型：用户组；对象：全员；权限：可问数",
+    );
+
+    const created = JSON.stringify({
+      name: "zhangsan",
+      display_name: "张三",
+      role: "USER",
+      status: "ACTIVE",
+      group_ids: ["g1", "ALL_USERS"],
+    });
+    expect(summarizeAuditChange(userLog(null, created, "CREATE"), translate, { groupNames })).toBe(
+      "登录名：zhangsan；姓名：张三；角色：用户；状态：正常；用户组：质量组、全员",
+    );
+
+    const deletedGroup = userLog(null, JSON.stringify({ group_ids: ["g-gone"] }), "CREATE");
+    expect(summarizeAuditChange(deletedGroup, translate, { groupNames })).toBe("用户组：g-gone");
+  });
+
   it("falls back to readable text for non-JSON snapshots and empty changes", () => {
     expect(summarizeAuditChange(userLog("old text", "new text"), translate)).toBe(
       "old text → new text",

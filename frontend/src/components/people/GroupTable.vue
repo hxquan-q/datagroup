@@ -2,7 +2,7 @@
 import { useMediaQuery } from "@vueuse/core";
 import { useI18n } from "vue-i18n";
 import StatusBadge from "~/components/common/StatusBadge.vue";
-import type { UserGroupListItem } from "./peopleFormat";
+import { displayGroupName, type UserGroupListItem } from "./peopleFormat";
 
 defineProps<{
   items: UserGroupListItem[];
@@ -41,11 +41,11 @@ const mobile = useMediaQuery("(width < 768px)");
               type="button"
               class="group-cell"
               :aria-pressed="item.group.id === selectedId"
-              :title="item.group.name"
+              :title="displayGroupName(item.group, t)"
               @click.stop="emit('select', item.group.id)"
             >
               <span class="group-cell-head">
-                <span class="group-name">{{ item.group.name }}</span>
+                <span class="group-name">{{ displayGroupName(item.group, t) }}</span>
                 <StatusBadge v-if="item.group.built_in" variant="tag">
                   {{ t("people.groups.builtIn") }}
                 </StatusBadge>
@@ -98,7 +98,7 @@ const mobile = useMediaQuery("(width < 768px)");
           @click="emit('select', item.group.id)"
         >
           <span class="group-cell-head">
-            <span class="group-name">{{ item.group.name }}</span>
+            <span class="group-name">{{ displayGroupName(item.group, t) }}</span>
             <StatusBadge v-if="item.group.built_in" variant="tag">
               {{ t("people.groups.builtIn") }}
             </StatusBadge>

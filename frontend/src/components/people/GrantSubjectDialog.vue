@@ -25,6 +25,7 @@ import {
   SelectValue,
 } from "~/components/ui/select";
 import { Skeleton } from "~/components/ui/skeleton";
+import { createDialogModel } from "./dialogModel";
 
 interface Props {
   modelValue: boolean;
@@ -43,12 +44,10 @@ const { t } = useI18n();
 const selectedId = ref<string | undefined>(undefined);
 const granting = ref(false);
 
-const visible = computed({
-  get: () => props.modelValue,
-  set: (value: boolean) => {
-    if (!value && granting.value) return;
-    emit("update:modelValue", value);
-  },
+const { visible, closeAfterSuccess, close } = createDialogModel({
+  open: () => props.modelValue,
+  busy: () => granting.value,
+  update: (value) => emit("update:modelValue", value),
 });
 
 const {
@@ -98,17 +97,12 @@ async function submit() {
     await grantSubjectToPrincipal(subject.id, "GROUP", props.groupId);
     toast.success(t("people.groups.grantedNotice", { name: subject.name }));
     emit("granted");
-    visible.value = false;
+    closeAfterSuccess();
   } catch (error) {
     notifyError(error, t("common.operationFailed"));
   } finally {
     granting.value = false;
   }
-}
-
-function close() {
-  if (granting.value) return;
-  visible.value = false;
 }
 </script>
 

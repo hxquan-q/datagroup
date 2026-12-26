@@ -20,6 +20,7 @@ import { FormControl, FormField, FormItem, FormLabel, FormMessage } from "~/comp
 import { Input } from "~/components/ui/input";
 import { Textarea } from "~/components/ui/textarea";
 import { toTypedSchema } from "~/lib/form-schema";
+import { createDialogModel } from "./dialogModel";
 
 interface Props {
   modelValue: boolean;
@@ -70,12 +71,10 @@ const { handleSubmit, isSubmitting, resetForm } = useForm({
   initialValues: initialValues(),
 });
 
-const visible = computed({
-  get: () => props.modelValue,
-  set: (value: boolean) => {
-    if (!value && isSubmitting.value) return;
-    emit("update:modelValue", value);
-  },
+const { visible, closeAfterSuccess, close } = createDialogModel({
+  open: () => props.modelValue,
+  busy: () => isSubmitting.value,
+  update: (value) => emit("update:modelValue", value),
 });
 
 watch(
@@ -102,7 +101,7 @@ const submit = handleSubmit(
         toast.success(t("people.groups.createSuccess"));
       }
       emit("saved", id);
-      visible.value = false;
+      closeAfterSuccess();
     } catch (error) {
       notifyError(error, t("common.operationFailed"));
     }
@@ -112,11 +111,6 @@ const submit = handleSubmit(
     form.value?.querySelector<HTMLElement>("[aria-invalid=true]")?.focus();
   },
 );
-
-function close() {
-  if (isSubmitting.value) return;
-  visible.value = false;
-}
 </script>
 
 <template>

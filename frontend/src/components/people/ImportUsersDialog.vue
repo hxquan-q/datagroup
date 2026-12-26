@@ -20,6 +20,7 @@ import {
   DialogTitle,
 } from "~/components/ui/dialog";
 import { downloadBlob } from "~/utils/download";
+import { createDialogModel } from "./dialogModel";
 import { createUserImportDialog } from "./useUserImport";
 
 interface Props {
@@ -69,12 +70,10 @@ const {
   },
 });
 
-const visible = computed({
-  get: () => props.modelValue,
-  set: (value: boolean) => {
-    if (!value && busy.value) return;
-    emit("update:modelValue", value);
-  },
+const { visible, close } = createDialogModel({
+  open: () => props.modelValue,
+  busy: () => busy.value,
+  update: (value) => emit("update:modelValue", value),
 });
 
 watch(
@@ -138,11 +137,6 @@ async function pickFile(event: Event) {
 function clearChosenFile() {
   clearFile();
   if (fileInput.value) fileInput.value.value = "";
-}
-
-function close() {
-  if (busy.value) return;
-  visible.value = false;
 }
 </script>
 

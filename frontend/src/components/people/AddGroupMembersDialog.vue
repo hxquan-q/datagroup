@@ -22,6 +22,7 @@ import {
 } from "~/components/ui/dialog";
 import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
+import { createDialogModel } from "./dialogModel";
 import { displayPersonName } from "./peopleFormat";
 
 interface Props {
@@ -49,12 +50,10 @@ const adding = ref(false);
 const memberIdSet = computed(() => new Set(props.memberIds));
 const selectedIds = computed(() => new Set(selected.value.map((user) => user.id)));
 
-const visible = computed({
-  get: () => props.modelValue,
-  set: (value: boolean) => {
-    if (!value && adding.value) return;
-    emit("update:modelValue", value);
-  },
+const { visible, closeAfterSuccess, close } = createDialogModel({
+  open: () => props.modelValue,
+  busy: () => adding.value,
+  update: (value) => emit("update:modelValue", value),
 });
 
 const {
@@ -103,17 +102,12 @@ async function submit() {
     await addUserGroupMembers(props.groupId, ids);
     toast.success(t("people.groups.membersAdded", { count: ids.length }));
     emit("added");
-    visible.value = false;
+    closeAfterSuccess();
   } catch (error) {
     notifyError(error, t("common.operationFailed"));
   } finally {
     adding.value = false;
   }
-}
-
-function close() {
-  if (adding.value) return;
-  visible.value = false;
 }
 </script>
 

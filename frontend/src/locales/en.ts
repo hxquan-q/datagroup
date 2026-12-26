@@ -3106,6 +3106,7 @@ export default {
       searchPlaceholder: "Search name or login name",
       deptFilter: "Filter by department",
       allDepts: "All departments",
+      deptOptionsFailed: "Failed to load department options",
       import: "Import",
       loadFailed: "Unable to load people",
       loadFailedHint: "The people list request failed. Try again.",
@@ -3138,7 +3139,7 @@ export default {
       enableAction: "Enable",
       disableConfirmTitle: "Disable {name}?",
       disableConfirmDescription:
-        "Once disabled, the account cannot sign in, and any open page signs out on its next action.",
+        "Once disabled, the account cannot sign in, and any open page signs out on its next action. The old sign-in token and `sk_` API keys are rejected on their next request and work again after the account is re-enabled.",
       disabledNotice: "Disabled {name}",
       enabledNotice: "Enabled {name}",
     },
@@ -3146,7 +3147,8 @@ export default {
       title: "New person",
       description: "New accounts are active and must change their password on first login.",
       action: "Create",
-      loginNameHint: "The login name cannot be changed after creation.",
+      loginNameHint:
+        "Login names are case-insensitive and saved in lowercase; a login name cannot be changed after creation.",
       passwordHint: "At least 8 characters and at most 72 UTF-8 bytes.",
       groupsLoading: "Loading user groups…",
       groupsFailed: "Unable to load user groups",
@@ -3317,6 +3319,10 @@ export default {
       fields: {
         name: "Name",
         loginName: "Login name",
+        userId: "Person ID",
+        schema: "Schema",
+        table: "Table",
+        attributes: "Attributes",
         type: "Type",
         defaultSchema: "Default schema",
         principalType: "Principal type",

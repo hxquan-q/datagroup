@@ -99,7 +99,6 @@ function editSaved() {
 }
 
 function resetSaved() {
-  resetOpen.value = false;
   void invalidatePeople();
 }
 

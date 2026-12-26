@@ -81,7 +81,6 @@ describe("user import dialog", () => {
     expect(options.preview).toHaveBeenCalledWith(chosen, expect.any(AbortSignal));
     expect(state.preview.value?.valid).toBe(2);
     expect(state.canImport.value).toBe(true);
-    expect(state.step.value).toBe("confirm");
 
     options.importFile.mockResolvedValueOnce({
       created: 2,
@@ -136,7 +135,6 @@ describe("user import dialog", () => {
     await state.selectFile(chosen);
 
     expect(state.canImport.value).toBe(false);
-    expect(state.step.value).toBe("preview");
     expect(state.previewErrors.value.map((error) => error.row_number)).toEqual([2, 2, 4]);
     await state.runImport();
     expect(options.importFile).not.toHaveBeenCalled();

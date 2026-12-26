@@ -5,7 +5,10 @@ import type { AdminAuditLogVO } from "~/api/people";
 import { formatDateTime } from "~/composables/datetime";
 import { summarizeAuditChange } from "./auditFormat";
 
-defineProps<{ logs: AdminAuditLogVO[] }>();
+const props = defineProps<{
+  logs: AdminAuditLogVO[];
+  groupNames?: ReadonlyMap<string, string>;
+}>();
 
 const { t } = useI18n();
 const translate = (key: string, params?: Record<string, unknown>) =>
@@ -29,7 +32,7 @@ function operatorName(log: AdminAuditLogVO): string {
 }
 
 function changeSummary(log: AdminAuditLogVO): string {
-  return summarizeAuditChange(log, translate) || "—";
+  return summarizeAuditChange(log, translate, { groupNames: props.groupNames }) || "—";
 }
 </script>
 

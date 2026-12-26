@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   describeSubjectSources,
+  displayGroupName,
   displayPersonName,
   loginResultTone,
   loginSourceAddress,
@@ -16,6 +17,18 @@ describe("people formatting", () => {
     expect(displayPersonName({ name: "zhangsan", display_name: "张三" })).toBe("张三");
     expect(displayPersonName({ name: "zhangsan", display_name: "  " })).toBe("zhangsan");
     expect(displayPersonName({ name: "zhangsan", display_name: null })).toBe("zhangsan");
+  });
+
+  it("shows the built-in all-users group by its display name", () => {
+    expect(
+      displayGroupName({ id: "ALL_USERS", name: "ALL_USERS", built_in: true }, translate),
+    ).toBe("people.detail.sourceAllUsers");
+    expect(
+      displayGroupName({ id: "ALL_USERS", name: "ALL_USERS", built_in: false }, translate),
+    ).toBe("people.detail.sourceAllUsers");
+    expect(displayGroupName({ id: "g1", name: "质量部", built_in: false }, translate)).toBe(
+      "质量部",
+    );
   });
 
   it("describes personal, group and all-users grant sources", () => {

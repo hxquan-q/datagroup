@@ -67,7 +67,7 @@ const {
   meta: { inlineError: true },
 });
 
-const { data: departmentsData } = useQuery({
+const { data: departmentsData, isError: departmentsFailed } = useQuery({
   queryKey: peopleKeys.departments(),
   queryFn: async ({ signal }) => {
     const rows = await allPages((page) => listUsers({ page, size: 100 }, signal));
@@ -78,6 +78,7 @@ const { data: departmentsData } = useQuery({
     ].sort((left, right) => left.localeCompare(right));
   },
   staleTime: 60_000,
+  meta: { inlineError: true },
 });
 
 const users = computed(() => usersData.value?.data ?? []);
@@ -90,6 +91,7 @@ const departmentOptions = computed(() => {
   const options = departmentsData.value ?? [];
   return dept.value && !options.includes(dept.value) ? [...options, dept.value] : options;
 });
+const departmentsMissing = computed(() => departmentsFailed.value && !departmentsData.value);
 
 const selectedId = ref<string | null>(null);
 watch(
@@ -204,6 +206,14 @@ function imported() {
                 </SelectItem>
               </SelectContent>
             </Select>
+            <span
+              v-if="departmentsMissing"
+              class="users-dept-failed"
+              role="status"
+              :title="t('people.users.deptOptionsFailed')"
+            >
+              {{ t("people.users.deptOptionsFailed") }}
+            </span>
             <template #actions>
               <Button type="button" variant="outline" size="sm" @click="importOpen = true">
                 <Upload :size="16" :stroke-width="1.75" aria-hidden="true" />
@@ -324,6 +334,13 @@ function imported() {
 .users-dept-filter {
   width: 112px;
   flex: none;
+}
+
+.users-dept-failed {
+  flex: none;
+  color: var(--status-warning);
+  font-size: var(--font-size-support);
+  white-space: nowrap;
 }
 
 @media (width < 768px) {
