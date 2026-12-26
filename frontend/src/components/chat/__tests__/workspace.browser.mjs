@@ -811,6 +811,69 @@ for (const height of [430, 350]) {
   });
 }
 
+for (const viewport of [
+  { width: 1024, height: 768 },
+  { width: 1280, height: 768 },
+]) {
+  test(`the artifact preview ${viewport.width < 1280 ? "covers" : "leaves"} the code-block toolbar at ${viewport.width}px`, async (t) => {
+    const { page, blockedWrites, errors } = await workspace(t, viewport, {
+      sessionDetail: longConversation,
+      readOnly: true,
+    });
+    const trigger = page.getByRole("button", { name: "Preview", exact: true });
+    await trigger.waitFor();
+    await trigger.scrollIntoViewIfNeeded();
+    const preview = page.getByRole("complementary", { name: en.assistantChat.artifactPreview });
+    const toolbarHit = async () => {
+      const box = await trigger.boundingBox();
+      return trigger.evaluate(
+        (node, point) => {
+          // An inert conversation is skipped by hit-testing even when it paints above the
+          // preview, so clear it to measure the actual stacking order.
+          const main = document.querySelector(".chat-main");
+          main?.removeAttribute("inert");
+          if (main && "inert" in main) main.inert = false;
+          const top = document.elementsFromPoint(point.x, point.y)[0] ?? null;
+          return {
+            inPreview: Boolean(top?.closest(".chat-preview")),
+            hitsTrigger: top === node || node.contains(top),
+          };
+        },
+        { x: box.x + box.width / 2, y: box.y + box.height / 2 },
+      );
+    };
+
+    assert.equal((await toolbarHit()).hitsTrigger, true);
+    await trigger.click();
+    await preview.waitFor();
+    await preview.locator("iframe").waitFor();
+
+    const covered = await toolbarHit();
+    if (viewport.width < 1280) {
+      assert.equal(covered.inPreview, true);
+      assert.equal(covered.hitsTrigger, false);
+      await assert.rejects(() => trigger.click({ trial: true, timeout: 1500 }));
+      await preview.getByRole("button", { name: "Close preview", exact: true }).click();
+      await preview.waitFor({ state: "hidden" });
+      await trigger.scrollIntoViewIfNeeded();
+      const restored = await toolbarHit();
+      assert.equal(restored.inPreview, false);
+      assert.equal(restored.hitsTrigger, true);
+      await trigger.click({ timeout: 3000 });
+      await preview.waitFor();
+    } else {
+      await trigger.scrollIntoViewIfNeeded();
+      const sideBySide = await toolbarHit();
+      assert.equal(sideBySide.inPreview, false);
+      assert.equal(sideBySide.hitsTrigger, true);
+      await trigger.click({ timeout: 3000 });
+      await preview.waitFor();
+    }
+    assert.deepEqual(blockedWrites, []);
+    assert.deepEqual(errors, []);
+  });
+}
+
 function deferred() {
   let release;
   const pending = new Promise((resolve) => (release = resolve));
