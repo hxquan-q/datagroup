@@ -424,6 +424,38 @@ test("retrying a cancelled home load closes the mobile navigation drawer", async
   assert.deepEqual(errors, []);
 });
 
+test("a background navigation that keeps the path does not close the mobile navigation drawer", async (t) => {
+  const { page, go, errors, i18n } = await fixture(
+    t,
+    { width: 390, height: 844 },
+    { lang: "zh", dark: true },
+  );
+  let releaseTables;
+  const tablesGate = new Promise((resolve) => {
+    releaseTables = resolve;
+  });
+  const table = { id: "orders", name: "orders", schema: "public", datasource_id: source.id };
+  await page.route(/\/v1\/data-sources\/factory\/tables(\?.*)?$/, async (route) => {
+    await tablesGate;
+    return route.fulfill({ json: result([table]) });
+  });
+  await go("/datasources/factory/tables");
+  await page.getByRole("heading", { level: 1, name: source.name }).waitFor();
+  const trigger = page.getByRole("button", { name: i18n.layout.side.openNavigation });
+  await trigger.click();
+  const sheet = page.getByRole("dialog", { name: i18n.layout.side.workspace });
+  await sheet.waitFor();
+  releaseTables();
+  await page.waitForURL((url) => url.searchParams.get("table") === table.id);
+  await page.waitForTimeout(250);
+  assert.equal(await sheet.isVisible(), true);
+  await sheet.getByRole("link", { name: i18n.layout.side.subjects }).click();
+  await page.waitForURL(/\/subjects$/);
+  await sheet.waitFor({ state: "hidden" });
+  assert.equal(new URL(page.url()).pathname, "/subjects");
+  assert.deepEqual(errors, []);
+});
+
 test("a navigation after the first route component fails to load closes the mobile navigation drawer", async (t) => {
   const { page, errors, i18n } = await fixture(
     t,

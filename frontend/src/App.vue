@@ -111,20 +111,26 @@ watch(
   },
   { flush: "post" },
 );
+// True once the initial navigation ended without reaching a route. The next successful navigation
+// is its retry, which can keep the same path, so no path change closes the drawer for it.
+const initialNavigationAbandoned = ref(false);
 // A guard that cancels the initial navigation or a route component that fails to load leaves the
 // router at the start location, so no route view renders to clear the flag. Navigation failures
 // finish the window as well; redirects are settled by the navigation to their target.
 const settleInitialNavigation = () => {
-  if (route.matched.length === 0) initialNavigationPending.value = false;
+  if (route.matched.length !== 0 || !initialNavigationPending.value) return;
+  initialNavigationPending.value = false;
+  initialNavigationAbandoned.value = true;
 };
 router.afterEach((_to, _from, failure) => {
   if (failure) {
     settleInitialNavigation();
     return;
   }
-  // A retry of a cancelled initial navigation can keep the same path, so no path change closes
-  // the drawer; every successful navigation after the initial window closes it.
-  if (!initialNavigationPending.value) navigationOpen.value = false;
+  if (initialNavigationAbandoned.value) {
+    initialNavigationAbandoned.value = false;
+    navigationOpen.value = false;
+  }
 });
 router.onError(settleInitialNavigation);
 
