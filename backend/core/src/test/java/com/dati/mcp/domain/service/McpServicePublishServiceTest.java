@@ -2,6 +2,7 @@ package com.dati.mcp.domain.service;
 
 import com.dati.TestFixtures;
 import com.dati.auth.authentication.User;
+import com.dati.auth.domain.model.UserRole;
 import com.dati.base.RequestContext;
 import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
@@ -126,6 +127,8 @@ class McpServicePublishServiceTest {
     private McpServicePublishService publishService;
 
     private McpServicePO testServicePO;
+    private User actor;
+    private User adminActor;
 
     @Test
     void diffRequiresVisibilityOfRemovedPublishedSubjectsForSemanticDetails() {
@@ -227,7 +230,7 @@ class McpServicePublishServiceTest {
         var dispatcher = new PublishedToolDispatcher(new SnapshotToolResolver(), new ToolParameterBinder(), List.of(
             new SearchSemanticsExecutor(mock(SemanticSearchService.class), tableInfoDAO, mock(ColumnInfoDAO.class)),
             new InspectMetricExecutor(mock(MetricTrendTime.class)), new QueryMetricExecutor(sql, mock(UserDataGrantDAO.class), permissionService,
-                mock(MetricTrendTime.class))));
+                mock(MetricTrendTime.class))), permissionService);
         var snapshots = new McpActiveSnapshotCache(snapshotDAO);
         var publisher = new McpServicePublishService(mcpServiceDAO, snapshotDAO, dataScopeService, toolService,
             promptService, permissionService, tableInfoDAO, subjectTableDAO, metricService, relationSnapshotService,
@@ -259,9 +262,11 @@ class McpServicePublishServiceTest {
         publisher.publish(serviceId, "First release");
         assertThat(assistant.ontology(serviceId, subjectId::equals)).isEqualTo(graph);
         assertThat(assistant.inspect(serviceId, "fpy").ontology()).isEqualTo(graph);
-        var catalogResponse = (McpSchema.JSONRPCResponse) endpoint.handle(endpointCall("""
+        var catalogCall = endpoint.handle(endpointCall("""
             {"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"search_semantics","arguments":{}}}
-            """)).body();
+            """));
+        RequestContext.setUser(actor);
+        var catalogResponse = (McpSchema.JSONRPCResponse) catalogCall.body();
         assertThat(catalogResponse.error()).isNull();
         var catalog = (McpSchema.CallToolResult) catalogResponse.result();
         assertThat(JsonUtils.parseJson(JsonUtils.toJson(catalog.structuredContent()))
@@ -281,6 +286,7 @@ class McpServicePublishServiceTest {
         var disabledSearch = endpoint.handle(endpointCall("""
             {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"search_semantics","arguments":{}}}
             """));
+        RequestContext.setUser(actor);
         assertThat(((McpSchema.JSONRPCResponse) disabledSearch.body()).error().message()).contains("Unknown tool: search_semantics");
         publisher.rollback(serviceId, 1, null, null);
         assertThat(testServicePO.getActiveVersionNumber()).isEqualTo(3);
@@ -304,14 +310,21 @@ class McpServicePublishServiceTest {
         assertPlaygroundMetricRevision(playground, llm, serviceId, 1);
     }
 
-    private static void assertPlaygroundMetricRevision(PlaygroundChatService playground, LlmChatClient llm,
+    private void assertPlaygroundMetricRevision(PlaygroundChatService playground, LlmChatClient llm,
                                                        String serviceId, int expected) {
         var call = new LlmChatClient.ToolCall("query", "query_metric", Map.of("metric", "fpy"));
         when(llm.chatStreaming(anyList(), anyList(), any(), any(), any()))
             .thenReturn(new LlmChatClient.ChatOutcome(null, List.of(call)))
             .thenReturn(new LlmChatClient.ChatOutcome("Fetched yield", List.of()));
 
-        var result = playground.chat(serviceId, List.of(), "Current yield?");
+        var previous = RequestContext.snapshot();
+        RequestContext.setUser(playgroundAdmin());
+        PlaygroundChatService.PlaygroundResult result;
+        try {
+            result = playground.chat(serviceId, List.of(), "Current yield?");
+        } finally {
+            RequestContext.restore(previous);
+        }
 
         assertThat(result.reply()).isEqualTo("Fetched yield");
         assertThat(result.toolCalls()).singleElement().satisfies(trace -> {
@@ -322,6 +335,10 @@ class McpServicePublishServiceTest {
             assertThat(preview.path("execution").path("results").path(0).path("rows").path(0).path(0).asInt())
                 .isEqualTo(expected);
         });
+    }
+
+    private User playgroundAdmin() {
+        return adminActor;
     }
 
     private static void setDraftRevision(Metric metric, int version) {
@@ -347,25 +364,35 @@ class McpServicePublishServiceTest {
         assertThat(answer.evidence().revision()).isEqualTo(expected);
         assertThat(answer.evidence().serviceVersion()).isEqualTo(testServicePO.getActiveVersionNumber());
 
-        var rpc = endpoint.handle(endpointCall("""
-            {"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"query_metric","arguments":{"metric":"fpy"}}}
-            """));
-        assertThat(rpc.status().is2xxSuccessful()).isTrue();
-        var response = (McpSchema.JSONRPCResponse) rpc.body();
-        assertThat(response.error()).isNull();
-        var result = (McpSchema.CallToolResult) response.result();
-        assertThat(result.isError()).isNotEqualTo(true);
-        assertThat(JsonUtils.parseJson(JsonUtils.toJson(result.structuredContent())).path("metric").path("revision").asInt())
-            .isEqualTo(expected);
+        var previous = RequestContext.snapshot();
+        try {
+            var rpc = endpoint.handle(endpointCall("""
+                {"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"query_metric","arguments":{"metric":"fpy"}}}
+                """));
+            assertThat(rpc.status().is2xxSuccessful()).isTrue();
+            var response = (McpSchema.JSONRPCResponse) rpc.body();
+            assertThat(response.error()).isNull();
+            var result = (McpSchema.CallToolResult) response.result();
+            assertThat(result.isError()).isNotEqualTo(true);
+            assertThat(JsonUtils.parseJson(JsonUtils.toJson(result.structuredContent())).path("metric").path("revision").asInt())
+                .isEqualTo(expected);
+        } finally {
+            RequestContext.restore(previous);
+        }
     }
 
     @BeforeEach
     void setUp() {
         testServicePO = TestFixtures.createTestMcpServicePO();
-        User user = new User();
-        user.setId(TestFixtures.TEST_USER_ID);
-        user.setName(TestFixtures.TEST_USER_ID);
-        RequestContext.setUser(user);
+        actor = new User();
+        actor.setId(TestFixtures.TEST_USER_ID);
+        actor.setName(TestFixtures.TEST_USER_ID);
+        RequestContext.setUser(actor);
+        adminActor = new User();
+        adminActor.setId("admin-tester");
+        adminActor.setName("admin-tester");
+        adminActor.setRole(UserRole.ADMIN);
+        lenient().when(permissionService.isAdmin(adminActor)).thenReturn(true);
         lenient().when(metricService.getMetricsBySubjectIds(any())).thenReturn(List.of());
         lenient().when(publishGate.inspectDraft(anyString()))
             .thenReturn(new com.dati.semantic.domain.service.SubjectPublishGate.Report(List.of(), List.of()));

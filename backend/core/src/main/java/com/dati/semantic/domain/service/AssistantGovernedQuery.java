@@ -169,7 +169,7 @@ public class AssistantGovernedQuery {
             return audit.record(active.serviceId(), active.version(), "PLATFORM_ASSISTANT", type.getToolName(), args, () -> {
                 var tool = dispatcher.resolve(content, type.getToolName()).filter(resolved -> resolved.toolType() == type)
                     .orElseThrow(() -> new DatiException(ErrorCode.MS_TOOL_DISABLED, type.getToolName()));
-                return dispatcher.execute(active.serviceId(), content, tool, args, deadlineNanos, active.subjects()::contains);
+                return dispatcher.execute(active.serviceId(), content, tool, args, deadlineNanos);
             });
         } catch (ToolExecuteException e) {
             boolean dataPermission = "PERMISSION_DENIED".equals(e.getErrorCategory())

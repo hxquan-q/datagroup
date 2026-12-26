@@ -2,9 +2,12 @@ package com.dati.mcp.server.endpoint;
 
 import com.dati.TestFixtures;
 import com.dati.auth.authentication.User;
+import com.dati.auth.domain.model.UserRole;
 import com.dati.base.RequestContext;
 import com.dati.datasource.domain.service.DataSourceService;
 import com.dati.db.execution.QueryExecutionPipeline;
+import com.dati.mcp.domain.model.McpDataScopeType;
+import com.dati.mcp.domain.model.McpServiceDataScope;
 import com.dati.mcp.domain.model.McpServiceSnapshot;
 import com.dati.mcp.domain.model.McpToolType;
 import com.dati.mcp.domain.model.ToolConfig;
@@ -17,6 +20,8 @@ import com.dati.mcp.domain.service.SearchSemanticsExecutor;
 import com.dati.mcp.domain.service.ToolExecutionContext;
 import com.dati.mcp.domain.model.param.SearchSemanticsArgs;
 import com.dati.mcp.server.pojo.SemanticCatalog;
+import com.dati.mcp.server.pojo.SqlExecution;
+import com.dati.mcp.server.pojo.StatementResult;
 import com.dati.semantic.domain.model.OntologyGraph;
 import com.dati.mcp.domain.service.ToolExecuteException;
 import com.dati.mcp.domain.service.ToolParameterBinder;
@@ -29,11 +34,15 @@ import com.dati.mcp.repository.po.McpServicePO;
 import com.dati.common.template.HandlebarsStyleParser;
 import com.dati.common.template.TextRenderer;
 import com.dati.mcp.domain.service.SystemVariableResolver;
+import com.dati.permission.domain.model.Permission;
+import com.dati.permission.domain.service.PermissionService;
 import io.modelcontextprotocol.spec.McpSchema;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -42,6 +51,10 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -52,9 +65,14 @@ class McpProtocolHandlerTest {
     private ToolExecutor executor;
     @Mock
     private DataSourceService dataSources;
+    @Mock
+    private PermissionService permissions;
 
     private final ToolResultCache cache = new ToolResultCache();
     private final SearchSemanticsExecutor semantics = new SearchSemanticsExecutor(null, null, null);
+    private final ToolDefinitionConverter toolDefinitions = new ToolDefinitionConverter(
+        new McpParameterSchemaGenerator(),
+        new QueryExecutionPipeline(500, 2 * 1024 * 1024, 15, 500_000, null, null));
     private McpProtocolHandler handler;
     private McpServicePO service;
     private McpServiceSnapshot.SnapshotContent content;
@@ -63,13 +81,13 @@ class McpProtocolHandlerTest {
     void setUp() {
         when(executor.getToolType()).thenReturn(com.dati.mcp.domain.model.McpToolType.SEARCH_METADATA);
         handler = new McpProtocolHandler(
-            new ToolDefinitionConverter(new McpParameterSchemaGenerator(),
-                new QueryExecutionPipeline(500, 2 * 1024 * 1024, 15, 500_000, null, null)),
-            new PublishedToolDispatcher(new SnapshotToolResolver(), new ToolParameterBinder(), List.of(executor, semantics)),
+            toolDefinitions,
+            new PublishedToolDispatcher(new SnapshotToolResolver(), new ToolParameterBinder(),
+                List.of(executor, semantics), permissions),
             new ToolResultConverter(),
             new PromptDefinitionConverter(new HandlebarsStyleParser(), new TextRenderer(), new SystemVariableResolver()),
             cache,
-            org.mockito.Mockito.mock(com.dati.permission.domain.service.PermissionService.class),
+            permissions,
             org.mockito.Mockito.mock(com.dati.permission.repository.dao.UserDataGrantDAO.class),
             new com.dati.mcp.audit.McpAuditTrail(null, new com.dati.mcp.audit.LogSpool("target/test-spool"), 30), new McpServiceInstructions(dataSources));
         service = TestFixtures.createTestMcpServicePO();
@@ -79,9 +97,45 @@ class McpProtocolHandlerTest {
         content = TestFixtures.createTestSnapshotContent();
     }
 
+    @AfterEach
+    void clearContext() {
+        RequestContext.clear();
+    }
+
+    private McpSchema.JSONRPCResponse callAsServiceKey(McpSchema.JSONRPCRequest request) {
+        RequestContext.markServiceKeyCall();
+        try {
+            return handler.handle(service, content, request);
+        } finally {
+            RequestContext.clear();
+        }
+    }
+
+    private static User caller(String id, UserRole role) {
+        User user = new User();
+        user.setId(id);
+        user.setName(id);
+        user.setRole(role);
+        return user;
+    }
+
+    private static SqlExecution okExecution() {
+        return new SqlExecution("SELECT 1", List.of(StatementResult.select(List.of("a"), List.of(List.of(1)), false)), null);
+    }
+
+    private McpServiceSnapshot.SnapshotContent contentWithSubjectScopes() {
+        var scoped = TestFixtures.createTestSnapshotContent();
+        scoped.setDataScopes(List.of(
+            new McpServiceSnapshot.DataScopeDraft(service.getId(), McpDataScopeType.DATA_SOURCE, TestFixtures.TEST_DATASOURCE_ID),
+            new McpServiceSnapshot.DataScopeDraft(service.getId(), McpDataScopeType.SUBJECT, "subject-1"),
+            new McpServiceSnapshot.DataScopeDraft(service.getId(), McpDataScopeType.SUBJECT, "subject-2")));
+        return scoped;
+    }
+
     @Test
     @org.junit.jupiter.api.condition.EnabledIfSystemProperty(named = "qa.benchmark", matches = "true")
     void benchmarkCatalog() {
+        RequestContext.markServiceKeyCall();
         var type = McpToolType.SEARCH_SEMANTICS;
         content.setPrebuiltTools(List.of(new McpServiceSnapshot.PrebuiltToolDraft(service.getId(), type, true, type.getDefaultConfig())));
         var words = List.of("workshop");
@@ -152,7 +206,7 @@ class McpProtocolHandlerTest {
         content.setPrebuiltTools(List.of(TestFixtures.createTestPrebuiltToolDraft(McpToolType.UPDATE_TABLE_INFO,
             true, new ToolConfig.UpdateMetadataConfig())));
 
-        var response = handler.handle(service, content, new McpSchema.JSONRPCRequest("tools/call", 9,
+        var response = callAsServiceKey(new McpSchema.JSONRPCRequest("tools/call", 9,
             Map.of("name", "update_table_metadata", "arguments", Map.of())));
 
         assertNotNull(response.error());
@@ -240,11 +294,11 @@ class McpProtocolHandlerTest {
                 List.of(com.dati.mcp.server.pojo.StatementResult.select(List.of("a"), List.of(List.of(1)), false)), null));
         McpSchema.JSONRPCRequest req = new McpSchema.JSONRPCRequest("tools/call", 4,
             Map.of("name", "search_tables_and_terms", "arguments", Map.of("keywords", List.of("orders"))));
-        McpSchema.JSONRPCResponse resp = handler.handle(service, content, req);
+        McpSchema.JSONRPCResponse resp = callAsServiceKey(req);
         assertNull(resp.error());
         McpSchema.CallToolResult result = (McpSchema.CallToolResult) resp.result();
         assertFalse(result.isError());
-        var cached = (McpSchema.CallToolResult) handler.handle(service, content, req).result();
+        var cached = (McpSchema.CallToolResult) callAsServiceKey(req).result();
         org.mockito.Mockito.verify(executor).execute(any());
         for (var reply : List.of(result, cached)) {
             assertEquals(Map.of("datagroup/publishedService", Map.of("code", "factory-quality", "version", 1)), reply.meta());
@@ -263,7 +317,7 @@ class McpProtocolHandlerTest {
         service.setCallTimeoutSeconds(5);
         long before = System.nanoTime();
 
-        McpSchema.JSONRPCResponse resp = handler.handle(service, content, req);
+        McpSchema.JSONRPCResponse resp = callAsServiceKey(req);
         long after = System.nanoTime();
 
         assertNull(resp.error());
@@ -282,7 +336,7 @@ class McpProtocolHandlerTest {
         McpSchema.JSONRPCRequest req = new McpSchema.JSONRPCRequest("tools/call", 5,
             Map.of("name", "search_tables_and_terms", "arguments", Map.of("keywords", List.of("orders"))));
 
-        McpSchema.JSONRPCResponse resp = handler.handle(service, content, req);
+        McpSchema.JSONRPCResponse resp = callAsServiceKey(req);
 
         assertNull(resp.error());
         assertNull(context.getValue().deadlineNanos());
@@ -343,7 +397,7 @@ class McpProtocolHandlerTest {
     void toolsCallUnknownTool() {
         McpSchema.JSONRPCRequest req = new McpSchema.JSONRPCRequest("tools/call", 5,
             Map.of("name", "ghost", "arguments", Map.of()));
-        McpSchema.JSONRPCResponse resp = handler.handle(service, content, req);
+        McpSchema.JSONRPCResponse resp = callAsServiceKey(req);
         assertNotNull(resp.error());
         assertEquals(-32602, resp.error().code());
     }
@@ -354,7 +408,7 @@ class McpProtocolHandlerTest {
         when(executor.execute(any())).thenThrow(new ToolExecuteException(ToolError.SCOPE_VIOLATION, "not in scope"));
         McpSchema.JSONRPCRequest req = new McpSchema.JSONRPCRequest("tools/call", 6,
             Map.of("name", "search_tables_and_terms", "arguments", Map.of("keywords", List.of("x"))));
-        McpSchema.JSONRPCResponse resp = handler.handle(service, content, req);
+        McpSchema.JSONRPCResponse resp = callAsServiceKey(req);
         assertNull(resp.error());
         McpSchema.CallToolResult result = (McpSchema.CallToolResult) resp.result();
         assertTrue(result.isError());
@@ -365,7 +419,7 @@ class McpProtocolHandlerTest {
     void toolsCallTypeErrorIsNotInternalError() {
         McpSchema.JSONRPCRequest req = new McpSchema.JSONRPCRequest("tools/call", 11,
             Map.of("name", "search_tables_and_terms", "arguments", Map.of("keywords", 123)));
-        McpSchema.JSONRPCResponse resp = handler.handle(service, content, req);
+        McpSchema.JSONRPCResponse resp = callAsServiceKey(req);
         assertNull(resp.error());
         McpSchema.CallToolResult result = (McpSchema.CallToolResult) resp.result();
         assertTrue(result.isError());
@@ -378,12 +432,100 @@ class McpProtocolHandlerTest {
     void toolsCallMissingRequiredIsError() {
         McpSchema.JSONRPCRequest req = new McpSchema.JSONRPCRequest("tools/call", 12,
             Map.of("name", "search_tables_and_terms", "arguments", Map.of()));
-        McpSchema.JSONRPCResponse resp = handler.handle(service, content, req);
+        McpSchema.JSONRPCResponse resp = callAsServiceKey(req);
         assertNull(resp.error());
         McpSchema.CallToolResult result = (McpSchema.CallToolResult) resp.result();
         assertTrue(result.isError());
         String text = ((McpSchema.TextContent) result.content().getFirst()).text();
         assertTrue(text.contains("keywords: is required"));
+    }
+
+    @Test
+    @DisplayName("tools/call without a service key or user is rejected before execution")
+    void toolsCallWithoutCallerIdentityIsRejected() {
+        McpSchema.JSONRPCRequest req = new McpSchema.JSONRPCRequest("tools/call", 15,
+            Map.of("name", "search_tables_and_terms", "arguments", Map.of("keywords", List.of("orders"))));
+
+        McpSchema.JSONRPCResponse resp = handler.handle(service, content, req);
+
+        assertNotNull(resp.error());
+        verify(executor, never()).execute(any());
+        verifyNoInteractions(permissions);
+    }
+
+    @Test
+    @DisplayName("revoking a subject grant changes the cache key and executes the tool again")
+    void revokingSubjectGrantDoesNotReuseCachedResult() {
+        var scoped = contentWithSubjectScopes();
+        RequestContext.setUser(caller("reader", UserRole.USER));
+        when(permissions.canSubject("subject-1", Permission.VIEW)).thenReturn(true);
+        when(permissions.canSubject("subject-2", Permission.VIEW)).thenReturn(true);
+        when(executor.execute(any())).thenReturn(okExecution());
+        var req = new McpSchema.JSONRPCRequest("tools/call", 16,
+            Map.of("name", "search_tables_and_terms", "arguments", Map.of("keywords", List.of("orders"))));
+
+        assertNull(handler.handle(service, scoped, req).error());
+        assertNull(handler.handle(service, scoped, req).error());
+        verify(executor, times(1)).execute(any());
+
+        when(permissions.canSubject("subject-1", Permission.VIEW)).thenReturn(false);
+        assertNull(handler.handle(service, scoped, req).error());
+
+        var contexts = ArgumentCaptor.forClass(ToolExecutionContext.class);
+        verify(executor, times(2)).execute(contexts.capture());
+        assertEquals(List.of("subject-1", "subject-2"), contexts.getAllValues().get(0).scopeItems().stream()
+            .map(McpServiceDataScope::getReferenceId).toList());
+        assertEquals(List.of("subject-2"), contexts.getAllValues().get(1).scopeItems().stream()
+            .map(McpServiceDataScope::getReferenceId).toList());
+    }
+
+    @Test
+    @DisplayName("an administrator keeps the cache key and result when subject grants change")
+    void administratorCacheKeyIgnoresGrantChanges() {
+        var scoped = contentWithSubjectScopes();
+        var admin = caller("admin", UserRole.ADMIN);
+        RequestContext.setUser(admin);
+        when(permissions.isAdmin(admin)).thenReturn(true);
+        when(executor.execute(any())).thenReturn(okExecution());
+        var req = new McpSchema.JSONRPCRequest("tools/call", 17,
+            Map.of("name", "search_tables_and_terms", "arguments", Map.of("keywords", List.of("orders"))));
+
+        assertNull(handler.handle(service, scoped, req).error());
+        assertNull(handler.handle(service, scoped, req).error());
+
+        verify(executor, times(1)).execute(any());
+        verify(permissions, never()).canSubject(any(), any());
+    }
+
+    @Test
+    @DisplayName("a service-key call keeps the cache key and result when subject grants change")
+    void serviceKeyCacheKeyIgnoresGrantChanges() {
+        var scoped = contentWithSubjectScopes();
+        RequestContext.markServiceKeyCall();
+        when(executor.execute(any())).thenReturn(okExecution());
+        var req = new McpSchema.JSONRPCRequest("tools/call", 18,
+            Map.of("name", "search_tables_and_terms", "arguments", Map.of("keywords", List.of("orders"))));
+
+        assertNull(handler.handle(service, scoped, req).error());
+        assertNull(handler.handle(service, scoped, req).error());
+
+        verify(executor, times(1)).execute(any());
+        verify(permissions, never()).isAdmin(any());
+        verify(permissions, never()).canSubject(any(), any());
+    }
+
+    @Test
+    @DisplayName("a service-key tools/list returns the full enabled tool catalog of the snapshot")
+    void serviceKeyToolsListReturnsFullCatalog() {
+        RequestContext.markServiceKeyCall();
+        McpSchema.JSONRPCRequest req = new McpSchema.JSONRPCRequest("tools/list", 19, Map.of());
+
+        McpSchema.JSONRPCResponse resp = handler.handle(service, content, req);
+
+        assertNull(resp.error());
+        McpSchema.ListToolsResult result = (McpSchema.ListToolsResult) resp.result();
+        assertEquals(toolDefinitions.convert(content).stream().map(McpSchema.Tool::name).toList(),
+            result.tools().stream().map(McpSchema.Tool::name).toList());
     }
 
     @Test

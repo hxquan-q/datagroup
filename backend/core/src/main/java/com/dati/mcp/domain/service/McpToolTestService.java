@@ -37,6 +37,7 @@ public class McpToolTestService {
     private final OntologyGraphService ontology;
     private final McpTableRelationSnapshotService relationSnapshotService;
     private final McpAuditTrail audit;
+    private final PublishedToolDispatcher dispatcher;
 
     public McpToolTestService(ToolResolver toolResolver, McpServiceDataScopeDAO scopeDAO,
                               List<ToolExecutor> toolExecutorList,
@@ -45,7 +46,7 @@ public class McpToolTestService {
                               McpScopeResolver scopeResolver,
                               MetricService metricService,
                               McpTableRelationSnapshotService relationSnapshotService, OntologyGraphService ontology,
-                              McpAuditTrail audit) {
+                              McpAuditTrail audit, PublishedToolDispatcher dispatcher) {
         this.toolResolver = toolResolver;
         this.scopeDAO = scopeDAO;
         this.parameterBinder = parameterBinder;
@@ -56,6 +57,7 @@ public class McpToolTestService {
         this.ontology = ontology;
         this.relationSnapshotService = relationSnapshotService;
         this.audit = audit;
+        this.dispatcher = dispatcher;
     }
 
     public ToolTestResponse test(String serviceId, String toolId, ToolTestRequest request) {
@@ -77,16 +79,11 @@ public class McpToolTestService {
 
     private ToolTestData executeTestTool(String serviceId, String toolId, ToolTestRequest request, Long deadlineNanos) {
         ToolResolver.ResolvedTool tool = toolResolver.resolve(serviceId, toolId);
-        List<McpServiceDataScope> scopeItems = scopeResolver.resolve(scopeDAO.findAllByServiceId(serviceId)
+        List<McpServiceDataScope> candidateScopes = scopeResolver.resolve(scopeDAO.findAllByServiceId(serviceId)
             .stream().map(McpServiceDataScopeMapper::toModel).toList());
-        List<String> subjectIds = scopeItems.stream()
-            .filter(scope -> scope.getScopeType() == com.dati.mcp.domain.model.McpDataScopeType.SUBJECT)
-            .map(McpServiceDataScope::getReferenceId)
-            .distinct()
-            .toList();
-        List<String> readableSubjectIds = subjectIds.stream()
-            .filter(subjectId -> permissionService.canSubject(subjectId, Permission.VIEW))
-            .toList();
+        PublishedToolDispatcher.VisibleScopes visible = dispatcher.visibleScopes(candidateScopes);
+        List<McpServiceDataScope> scopeItems = visible.scopes();
+        List<String> readableSubjectIds = visible.subjects();
         List<com.dati.mcp.domain.model.McpServiceSnapshot.MetricDraft> metrics = List.of();
         boolean metricContext = ToolExecutionContext.usesMetricContext(tool.toolType());
         if (metricContext) {

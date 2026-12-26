@@ -2,10 +2,13 @@ package com.dati.mcp.domain.service;
 
 import com.dati.TestFixtures;
 import com.dati.auth.authentication.User;
+import com.dati.auth.domain.model.UserRole;
 import com.dati.base.RequestContext;
 import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
 import com.dati.datasource.domain.service.DataSourceService;
+import com.dati.mcp.domain.model.McpDataScopeType;
+import com.dati.mcp.domain.model.McpServiceDataScope;
 import com.dati.mcp.domain.model.McpServiceSnapshot;
 import com.dati.mcp.domain.model.McpServiceStatus;
 import com.dati.mcp.domain.model.McpToolType;
@@ -18,6 +21,7 @@ import com.dati.permission.domain.model.ResourceType;
 import com.dati.permission.domain.service.PermissionService;
 import com.dati.semantic.domain.model.AssistantReasoningEffort;
 import io.modelcontextprotocol.spec.McpSchema;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -55,7 +59,8 @@ class PlaygroundChatServiceTest {
     @BeforeEach
     void setUp() {
         when(toolExecutor.getToolType()).thenReturn(McpToolType.SEARCH_METADATA);
-        dispatcher = new PublishedToolDispatcher(snapshotToolResolver, parameterBinder, List.of(toolExecutor));
+        when(permissionService.isAdmin(any())).thenAnswer(inv -> inv.getArgument(0) instanceof User user && user.isAdmin());
+        dispatcher = new PublishedToolDispatcher(snapshotToolResolver, parameterBinder, List.of(toolExecutor), permissionService);
         service = new PlaygroundChatService(clientFactory, mcpServiceDAO, snapshots, toolDefinitionConverter,
             dispatcher, permissionService, new com.dati.mcp.audit.McpAuditTrail(null, new com.dati.mcp.audit.LogSpool("target/test-spool"), 30),
             instructions);
@@ -73,11 +78,25 @@ class PlaygroundChatServiceTest {
             McpSchema.Tool.builder("search_metadata", Map.of("type", "object")).description("Search").build()));
     }
 
+    @AfterEach
+    void clearContext() {
+        RequestContext.clear();
+    }
+
     private User testUser() {
         User user = new User();
         user.setId(TestFixtures.TEST_USER_ID);
         user.setName("tester");
+        user.setRole(UserRole.ADMIN);
         return user;
+    }
+
+    private static McpServiceDataScope scope(McpDataScopeType type, String referenceId) {
+        var scope = new McpServiceDataScope();
+        scope.setServiceId(TestFixtures.TEST_MCP_SERVICE_ID);
+        scope.setScopeType(type);
+        scope.setReferenceId(referenceId);
+        return scope;
     }
 
     @Test
@@ -238,6 +257,7 @@ class PlaygroundChatServiceTest {
             .thenReturn(Optional.of(new SnapshotToolResolver.ResolvedTool(McpToolType.SEARCH_METADATA, null, "search_metadata")));
         when(snapshotToolResolver.buildScopeItems(eq(TestFixtures.TEST_MCP_SERVICE_ID), same(content)))
             .thenReturn(List.of());
+        RequestContext.setUser(testUser());
         var result = service.chat(TestFixtures.TEST_MCP_SERVICE_ID, List.of(), "q",
             trace -> servicePO.setActiveVersionId("snap-2"));
 
@@ -277,9 +297,43 @@ class PlaygroundChatServiceTest {
         when(snapshotToolResolver.resolve(any(), eq("search_metadata")))
             .thenReturn(Optional.of(new SnapshotToolResolver.ResolvedTool(McpToolType.SEARCH_METADATA, null, "search_metadata")));
         when(snapshotToolResolver.buildScopeItems(any(), any())).thenReturn(List.of());
+        RequestContext.setUser(testUser());
 
         var result = service.chat(TestFixtures.TEST_MCP_SERVICE_ID, List.of(), "q");
         assertThat(result.reply()).isEqualTo("Finished all searches");
         assertThat(result.toolCalls()).hasSize(25).allMatch(PlaygroundChatService.ToolTrace::success);
+    }
+
+    @Test
+    @DisplayName("chat: tool calls receive only the caller's queryable subject scopes")
+    void chat_toolCallScopesFollowCallerSubjects() {
+        LlmChatClient.ToolCall call = new LlmChatClient.ToolCall("call-1", "search_metadata", Map.of());
+        when(llmClient.chatStreaming(anyList(), anyList(), any(), any(), any()))
+            .thenReturn(new LlmChatClient.ChatOutcome(null, List.of(call)))
+            .thenReturn(new LlmChatClient.ChatOutcome("done", List.of()));
+        when(snapshotToolResolver.resolve(any(), eq("search_metadata")))
+            .thenReturn(Optional.of(new SnapshotToolResolver.ResolvedTool(McpToolType.SEARCH_METADATA, null, "search_metadata")));
+        when(snapshotToolResolver.buildScopeItems(any(), any())).thenReturn(List.of(
+            scope(McpDataScopeType.DATA_SOURCE, "ds-1"),
+            scope(McpDataScopeType.SUBJECT, "subject-allowed"),
+            scope(McpDataScopeType.SUBJECT, "subject-denied")));
+        when(permissionService.canSubject("subject-allowed", Permission.VIEW)).thenReturn(true);
+        when(permissionService.canSubject("subject-denied", Permission.VIEW)).thenReturn(false);
+        when(parameterBinder.bind(any(), any())).thenReturn(null);
+        when(toolExecutor.execute(any())).thenReturn(null);
+        var reader = new User();
+        reader.setId("reader-1");
+        reader.setName("reader");
+        reader.setRole(UserRole.USER);
+
+        try (MockedStatic<RequestContext> mocked = mockStatic(RequestContext.class)) {
+            mocked.when(RequestContext::getUser).thenReturn(reader);
+            service.chat(TestFixtures.TEST_MCP_SERVICE_ID, List.of(), "q");
+        }
+
+        var captor = ArgumentCaptor.forClass(ToolExecutionContext.class);
+        verify(toolExecutor).execute(captor.capture());
+        assertThat(captor.getValue().scopeItems()).extracting(McpServiceDataScope::getReferenceId)
+            .containsExactly("subject-allowed");
     }
 }

@@ -1,5 +1,13 @@
 package com.dati.mcp.domain.service;
 
+import com.dati.auth.authentication.User;
+import com.dati.auth.domain.model.UserRole;
+import com.dati.base.RequestContext;
+import com.dati.base.exception.DatiException;
+import com.dati.base.exception.ErrorCode;
+import com.dati.mcp.domain.model.McpDataScopeType;
+import com.dati.mcp.domain.model.McpServiceDataScope;
+import com.dati.mcp.domain.model.McpServiceSnapshot;
 import com.dati.mcp.domain.model.McpToolType;
 import com.dati.mcp.domain.model.McpServiceSnapshot.SnapshotContent;
 import com.dati.mcp.server.resolver.SnapshotToolResolver;
@@ -16,8 +24,10 @@ import com.dati.mcp.server.pojo.ToolTestData;
 import com.dati.mcp.server.pojo.ToolTestRequest;
 import com.dati.mcp.server.pojo.ToolTestResponse;
 import com.dati.mcp.server.pojo.MetricInspection;
+import com.dati.permission.domain.model.Permission;
 import com.dati.semantic.domain.model.OntologyGraph;
 import com.dati.semantic.domain.service.OntologyGraphService;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -27,6 +37,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -40,6 +51,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -73,6 +85,7 @@ class McpToolTestServiceTest {
 
     private McpToolTestService service;
     private LogSpool spool;
+    private PublishedToolDispatcher dispatcher;
 
     @TempDir
     Path spoolDir;
@@ -82,13 +95,46 @@ class McpToolTestServiceTest {
         spool = new LogSpool(spoolDir.toString());
         when(toolExecutor.getToolType()).thenReturn(McpToolType.EXECUTE_SQL);
         when(scopeResolver.resolve(any())).thenAnswer(inv -> inv.getArgument(0));
+        dispatcher = new PublishedToolDispatcher(new SnapshotToolResolver(), new ToolParameterBinder(), List.of(), permissionService);
         service = new McpToolTestService(toolResolver, scopeDAO, List.of(toolExecutor),
-            new ToolParameterBinder(), permissionService, scopeResolver, metricService, relationSnapshotService, ontology, new McpAuditTrail(null, spool, 30));
+            new ToolParameterBinder(), permissionService, scopeResolver, metricService, relationSnapshotService, ontology,
+            new McpAuditTrail(null, spool, 30), dispatcher);
+    }
+
+    @AfterEach
+    void clearContext() {
+        RequestContext.clear();
+    }
+
+    private void useAdmin() {
+        User admin = new User();
+        admin.setId("admin-1");
+        admin.setName("admin");
+        admin.setRole(UserRole.ADMIN);
+        RequestContext.setUser(admin);
+        when(permissionService.isAdmin(admin)).thenReturn(true);
+    }
+
+    private static User regularUser(String id) {
+        User user = new User();
+        user.setId(id);
+        user.setName(id);
+        user.setRole(UserRole.USER);
+        return user;
+    }
+
+    private static com.dati.mcp.repository.po.McpServiceDataScopePO scope(McpDataScopeType type, String referenceId) {
+        var po = new com.dati.mcp.repository.po.McpServiceDataScopePO();
+        po.setServiceId("svc");
+        po.setScopeType(type);
+        po.setReferenceId(referenceId);
+        return po;
     }
 
     @Test
     @DisplayName("Successful execution → returns success=true with data")
     void shouldReturnSuccessResponse() {
+        useAdmin();
         ToolResolver.ResolvedTool resolved = new ToolResolver.ResolvedTool(
             McpToolType.EXECUTE_SQL, true, new ExecuteSqlConfig(), true);
         when(toolResolver.resolve("svc", "EXECUTE_SQL")).thenReturn(resolved);
@@ -108,6 +154,7 @@ class McpToolTestServiceTest {
     @Test
     @DisplayName("executor throws RuntimeException → propagated, not caught")
     void shouldNotCatchRuntimeException() {
+        useAdmin();
         ToolResolver.ResolvedTool resolved = new ToolResolver.ResolvedTool(
             McpToolType.EXECUTE_SQL, true, new ExecuteSqlConfig(), true);
         when(toolResolver.resolve("svc", "EXECUTE_SQL")).thenReturn(resolved);
@@ -124,6 +171,7 @@ class McpToolTestServiceTest {
     @Test
     @DisplayName("invalid arguments → ToolTestError with PARAM_ERROR category")
     void invalidArgumentsMapToParamError() {
+        useAdmin();
         ToolResolver.ResolvedTool resolved = new ToolResolver.ResolvedTool(
             McpToolType.EXECUTE_SQL, true, new ExecuteSqlConfig(), true);
         when(toolResolver.resolve("svc", "EXECUTE_SQL")).thenReturn(resolved);
@@ -149,6 +197,7 @@ class McpToolTestServiceTest {
     })
     @DisplayName("ToolExecuteException → errorCategory mapped correctly")
     void shouldMapToolExecuteExceptionToCorrectCategory(ToolError toolError, String expectedCategory) {
+        useAdmin();
         ToolResolver.ResolvedTool resolved = new ToolResolver.ResolvedTool(
             McpToolType.EXECUTE_SQL, true, new ExecuteSqlConfig(), true);
         when(toolResolver.resolve("svc", "EXECUTE_SQL")).thenReturn(resolved);
@@ -165,10 +214,12 @@ class McpToolTestServiceTest {
     @Test
     @DisplayName("metadata tests hide subject semantics the editor cannot read")
     void metadataTestsFilterUnreadableSubjects() {
+        RequestContext.setUser(regularUser("editor"));
         ToolExecutor searchExecutor = mock(ToolExecutor.class);
         when(searchExecutor.getToolType()).thenReturn(McpToolType.SEARCH_METADATA);
         McpToolTestService searchService = new McpToolTestService(toolResolver, scopeDAO, List.of(searchExecutor),
-            new ToolParameterBinder(), permissionService, scopeResolver, metricService, relationSnapshotService, ontology, new McpAuditTrail(null, spool, 30));
+            new ToolParameterBinder(), permissionService, scopeResolver, metricService, relationSnapshotService, ontology,
+            new McpAuditTrail(null, spool, 30), dispatcher);
         ToolResolver.ResolvedTool resolved = new ToolResolver.ResolvedTool(
             McpToolType.SEARCH_METADATA, true, new com.dati.mcp.domain.model.ToolConfig.SearchMetadataConfig(), true);
         when(toolResolver.resolve("svc", "SEARCH_METADATA")).thenReturn(resolved);
@@ -194,6 +245,7 @@ class McpToolTestServiceTest {
     @ParameterizedTest
     @EnumSource(value = McpToolType.class, names = {"SEARCH_METADATA", "QUERY_METRIC"})
     void draftAndPublishedToolsReceiveOnlyVisibleConcepts(McpToolType type) {
+        RequestContext.setUser(regularUser("editor"));
         var visible = new OntologyGraph.Node("sub", "c", "c", "Product", null, List.of(), "t", "id", null);
         var hidden = new OntologyGraph.Node("hidden", "h", "h", "Private", null, List.of(), "t2", "id", null);
         var graph = new OntologyGraph(List.of(visible), List.of(), List.of());
@@ -210,14 +262,16 @@ class McpToolTestServiceTest {
         when(executor.execute(any())).thenReturn(new SqlExecution("SELECT 1", List.of(), null));
         var binder = new ToolParameterBinder();
         var preview = new McpToolTestService(toolResolver, scopeDAO, List.of(executor), binder,
-            permissionService, scopeResolver, metricService, relationSnapshotService, ontology, new McpAuditTrail(null, spool, 30));
+            permissionService, scopeResolver, metricService, relationSnapshotService, ontology,
+            new McpAuditTrail(null, spool, 30), dispatcher);
         Map<String, Object> args = type == McpToolType.QUERY_METRIC
             ? Map.of("metric", "m") : Map.of("keywords", List.of("product"));
         preview.test("svc", type.name(), new ToolTestRequest(args));
         var frozen = new SnapshotContent();
+        frozen.setDataScopes(List.of(new McpServiceSnapshot.DataScopeDraft("svc", McpDataScopeType.SUBJECT, "sub")));
         frozen.setOntology(new OntologyGraph(List.of(visible, hidden), List.of(), List.of()));
-        new PublishedToolDispatcher(new SnapshotToolResolver(), binder, List.of(executor)).execute("svc", frozen,
-            new SnapshotToolResolver.ResolvedTool(type, type.getDefaultConfig(), type.name()), args, null, "sub"::equals);
+        new PublishedToolDispatcher(new SnapshotToolResolver(), binder, List.of(executor), permissionService).execute("svc", frozen,
+            new SnapshotToolResolver.ResolvedTool(type, type.getDefaultConfig(), type.name()), args, null);
         var contexts = org.mockito.ArgumentCaptor.forClass(ToolExecutionContext.class);
         verify(executor, org.mockito.Mockito.times(2)).execute(contexts.capture());
         assertThat(contexts.getAllValues()).extracting(ToolExecutionContext::ontology).containsExactly(graph, graph);
@@ -226,6 +280,7 @@ class McpToolTestServiceTest {
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void consoleMetricTestsReadTheDraftDefinition(boolean queryEnabled) {
+        RequestContext.setUser(regularUser("editor"));
         var subject = new com.dati.mcp.repository.po.McpServiceDataScopePO();
         subject.setScopeType(com.dati.mcp.domain.model.McpDataScopeType.SUBJECT);
         subject.setReferenceId("subject-1");
@@ -251,7 +306,8 @@ class McpToolTestServiceTest {
             call.getArgument(1) == McpToolType.QUERY_METRIC ? Optional.of(query) : Optional.empty());
         var resolver = new ToolResolver(configs, mock(McpCustomToolDAO.class));
         var preview = new McpToolTestService(resolver, scopeDAO, List.of(new InspectMetricExecutor(mock(MetricTrendTime.class))),
-            new ToolParameterBinder(), permissionService, scopeResolver, metricService, relationSnapshotService, ontology, new McpAuditTrail(null, spool, 30));
+            new ToolParameterBinder(), permissionService, scopeResolver, metricService, relationSnapshotService, ontology,
+            new McpAuditTrail(null, spool, 30), dispatcher);
 
         var result = preview.test("svc", "INSPECT_METRIC", new ToolTestRequest(Map.of("metric", "m1")));
 
@@ -260,5 +316,62 @@ class McpToolTestServiceTest {
         assertThat(inspection.metric().name()).isEqualTo("Edited draft metric");
         assertThat(inspection.ontology().concepts()).containsExactly(node);
         assertThat(inspection.example() != null).isEqualTo(queryEnabled);
+    }
+
+    @Test
+    @DisplayName("tool tests pass only the caller's subject scopes and drop data-source scopes")
+    void toolTestScopesFollowCallerSubjectGrants() {
+        RequestContext.setUser(regularUser("reader"));
+        when(scopeDAO.findAllByServiceId("svc")).thenReturn(List.of(
+            scope(McpDataScopeType.DATA_SOURCE, "ds-1"),
+            scope(McpDataScopeType.SUBJECT, "subject-allowed"),
+            scope(McpDataScopeType.SUBJECT, "subject-denied")));
+        when(permissionService.canSubject("subject-allowed", Permission.VIEW)).thenReturn(true);
+        when(permissionService.canSubject("subject-denied", Permission.VIEW)).thenReturn(false);
+        when(toolResolver.resolve("svc", "EXECUTE_SQL")).thenReturn(new ToolResolver.ResolvedTool(
+            McpToolType.EXECUTE_SQL, true, new ExecuteSqlConfig(), true));
+        when(toolExecutor.execute(any())).thenReturn(new SqlExecution("SELECT 1", List.of(), null));
+
+        ToolTestResponse resp = service.test("svc", "EXECUTE_SQL",
+            new ToolTestRequest(Map.of("data_source_id", "ds-1", "sql", "SELECT 1")));
+
+        assertThat(resp.success()).isTrue();
+        var captor = ArgumentCaptor.forClass(ToolExecutionContext.class);
+        verify(toolExecutor).execute(captor.capture());
+        assertThat(captor.getValue().scopeItems()).extracting(McpServiceDataScope::getReferenceId)
+            .containsExactly("subject-allowed");
+    }
+
+    @Test
+    @DisplayName("an administrator tool test receives the full service scope including data-source scopes")
+    void administratorToolTestReceivesFullServiceScope() {
+        useAdmin();
+        when(scopeDAO.findAllByServiceId("svc")).thenReturn(List.of(
+            scope(McpDataScopeType.DATA_SOURCE, "ds-1"),
+            scope(McpDataScopeType.SUBJECT, "subject-1")));
+        when(toolResolver.resolve("svc", "EXECUTE_SQL")).thenReturn(new ToolResolver.ResolvedTool(
+            McpToolType.EXECUTE_SQL, true, new ExecuteSqlConfig(), true));
+        when(toolExecutor.execute(any())).thenReturn(new SqlExecution("SELECT 1", List.of(), null));
+
+        service.test("svc", "EXECUTE_SQL",
+            new ToolTestRequest(Map.of("data_source_id", "ds-1", "sql", "SELECT 1")));
+
+        var captor = ArgumentCaptor.forClass(ToolExecutionContext.class);
+        verify(toolExecutor).execute(captor.capture());
+        assertThat(captor.getValue().scopeItems()).extracting(McpServiceDataScope::getReferenceId)
+            .containsExactly("ds-1", "subject-1");
+        verify(permissionService, never()).canSubject(any(), any());
+    }
+
+    @Test
+    @DisplayName("a tool test without a service key or user is rejected")
+    void toolTestWithoutCallerIdentityIsRejected() {
+        when(scopeDAO.findAllByServiceId("svc")).thenReturn(List.of());
+
+        assertThatThrownBy(() -> service.test("svc", "EXECUTE_SQL",
+            new ToolTestRequest(Map.of("data_source_id", "ds-1", "sql", "SELECT 1"))))
+            .isInstanceOfSatisfying(DatiException.class,
+                error -> assertThat(error.getCode()).isEqualTo(ErrorCode.PERMISSION_DENIED));
+        verify(toolExecutor, never()).execute(any());
     }
 }

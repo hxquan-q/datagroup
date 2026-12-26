@@ -197,7 +197,7 @@ public class PlaygroundChatService {
             var data = audit.record(serviceId, version, "WEB_CHAT", name, call.arguments(), () -> {
                 var tool = dispatcher.resolve(content, name).filter(resolved -> !resolved.toolType().isGovernanceOnly())
                     .orElseThrow(() -> new ToolExecuteException(ToolError.TOOL_NOT_FOUND));
-                return dispatcher.execute(serviceId, content, tool, call.arguments(), null, subjectId -> true);
+                return dispatcher.execute(serviceId, content, tool, call.arguments(), null);
             });
             return new ToolTrace(call.name(), call.arguments(), true, truncate(JsonUtils.toJson(data)));
         } catch (Exception e) {

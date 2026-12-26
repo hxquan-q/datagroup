@@ -238,7 +238,7 @@ class AssistantChatServiceTest {
         when(dispatcher.resolve(content, type.getToolName())).thenReturn(Optional.of(inspect));
         var detail = new MetricInspection.MetricDetail("m1", "s1", "fpy", "Yield", null, List.of(),
             null, null, null, null, true, null, null, null, null, null, null, 1, null);
-        when(dispatcher.execute(eq("service"), eq(content), eq(inspect), any(), any(), any()))
+        when(dispatcher.execute(eq("service"), eq(content), eq(inspect), any(), any()))
             .thenReturn(new MetricInspection(detail, List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), null));
     }
 

@@ -70,7 +70,7 @@ class AssistantGovernedQueryTest {
         var type = McpToolType.QUERY_METRIC;
         var tool = new ResolvedTool(type, type.getDefaultConfig(), type.getToolName());
         when(tools.resolve(content, type.getToolName())).thenReturn(Optional.of(tool));
-        when(tools.execute(eq("service"), eq(content), eq(tool), eq(args), eq(deadline), any())).thenReturn(data);
+        when(tools.execute(eq("service"), eq(content), eq(tool), eq(args), eq(deadline))).thenReturn(data);
         var result = query.query("service", args, deadline).getFirst();
         verify(permissions).requireMcpService("service", Permission.VIEW);
         assertThat(result.columns()).containsExactly("line", "count");
@@ -97,7 +97,7 @@ class AssistantGovernedQueryTest {
         var type = McpToolType.QUERY_METRIC;
         var tool = new ResolvedTool(type, type.getDefaultConfig(), type.getToolName());
         when(tools.resolve(content, type.getToolName())).thenReturn(Optional.of(tool));
-        when(tools.execute(eq("service"), eq(content), eq(tool), eq(submitted), eq(123L), any())).thenReturn(data);
+        when(tools.execute(eq("service"), eq(content), eq(tool), eq(submitted), eq(123L))).thenReturn(data);
 
         var result = query.run(query.active("service"), submitted, 123L);
         assertThat(result.results().getFirst().evidence().filters()).containsExactlyEntriesOf(Map.of("line", List.of("allowed")));
@@ -136,7 +136,7 @@ class AssistantGovernedQueryTest {
         var type = McpToolType.QUERY_METRIC;
         var tool = new ResolvedTool(type, type.getDefaultConfig(), type.getToolName());
         when(tools.resolve(content, type.getToolName())).thenReturn(Optional.of(tool));
-        when(tools.execute(eq("service"), eq(content), eq(tool), any(), any(), any()))
+        when(tools.execute(eq("service"), eq(content), eq(tool), any(), any()))
             .thenThrow(new ToolExecuteException(ToolError.PARAM_INVALID, "unknown dimension workshop"));
         assertThatThrownBy(() -> query.query("service", Map.of("metric", "m1")))
             .isInstanceOfSatisfying(DatiException.class, error -> {
@@ -152,7 +152,7 @@ class AssistantGovernedQueryTest {
         var tool = new ResolvedTool(type, type.getDefaultConfig(), type.getToolName());
         when(tools.resolve(content, type.getToolName())).thenReturn(Optional.of(tool));
         var filtered = StatementResult.select(List.of("count"), List.of(), false).withRowFiltered(true);
-        when(tools.execute(eq("service"), eq(content), eq(tool), any(), any(), any()))
+        when(tools.execute(eq("service"), eq(content), eq(tool), any(), any()))
             .thenReturn(new MetricExecution(null, Map.of(), List.of(), new SqlExecution("SELECT", List.of(filtered), null)));
 
         var result = query.query("service", Map.of("metric", "m1")).getFirst();
@@ -166,7 +166,7 @@ class AssistantGovernedQueryTest {
         var type = McpToolType.QUERY_METRIC;
         var tool = new ResolvedTool(type, type.getDefaultConfig(), type.getToolName());
         when(tools.resolve(content, type.getToolName())).thenReturn(Optional.of(tool));
-        when(tools.execute(eq("service"), eq(content), eq(tool), any(), any(), any()))
+        when(tools.execute(eq("service"), eq(content), eq(tool), any(), any()))
             .thenThrow(new ToolExecuteException(ToolError.SQL_POLICY_VIOLATION, "multi-statement not allowed"));
         assertThatThrownBy(() -> query.query("service", Map.of("metric", "m1")))
             .isInstanceOfSatisfying(DatiException.class,
@@ -181,7 +181,7 @@ class AssistantGovernedQueryTest {
         var type = McpToolType.QUERY_METRIC;
         var tool = new ResolvedTool(type, type.getDefaultConfig(), type.getToolName());
         when(tools.resolve(content, type.getToolName())).thenReturn(Optional.of(tool));
-        when(tools.execute(eq("service"), eq(content), eq(tool), any(), any(), any()))
+        when(tools.execute(eq("service"), eq(content), eq(tool), any(), any()))
             .thenThrow(new ToolExecuteException(refusal, "line"));
         assertThatThrownBy(() -> query.query("service", Map.of("metric", "m1")))
             .isInstanceOfSatisfying(DatiException.class, error -> {

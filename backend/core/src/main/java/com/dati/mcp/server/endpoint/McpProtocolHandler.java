@@ -188,6 +188,7 @@ public class McpProtocolHandler {
                 new McpSchema.JSONRPCResponse.JSONRPCError(McpSchema.ErrorCodes.INVALID_PARAMS, message, null));
         }
         Map<String, Object> arguments = callReq.arguments() == null ? Map.of() : callReq.arguments();
+        var visible = dispatcher.visibleScopes(serviceId, content);
         var user = RequestContext.getUser();
         String source = null;
         if ((tool.toolType() == McpToolType.EXECUTE_SQL || tool.toolType() == McpToolType.EXECUTE_QUERY_BATCH)
@@ -195,7 +196,7 @@ public class McpProtocolHandler {
             source = requestedSource;
         }
         ZoneId metricZone = ZoneOffset.UTC;
-        boolean unrestricted = user == null || permissions.isAdmin(user);
+        boolean unrestricted = RequestContext.isServiceKeyCall() || permissions.isAdmin(user);
         List<String> rowGrants = List.of();
         if (tool.config() instanceof ParamSqlConfig config) {
             SystemVariableResolver.requireIdentity("Tool " + name, config.getSqlTemplate());
@@ -217,14 +218,15 @@ public class McpProtocolHandler {
                     .distinct().sorted().toList();
             }
         }
-        String permissionScope = user == null ? "anonymous" :
-            JsonUtils.toJson(Arrays.asList(user.getName(), user.getDisplayName(), unrestricted, rowGrants));
+        String permissionScope = user == null ? "service-key" :
+            JsonUtils.toJson(Arrays.asList(user.getName(), user.getDisplayName(), unrestricted, rowGrants,
+                visible.subjects()));
         var scope = new ToolResultCache.Scope(serviceId, versionNumber, user == null ? null : user.getId(),
             permissionScope, SnapshotCacheScope.subjects(content),
             source == null ? SnapshotCacheScope.datasources(content) : Set.of(source));
         ToolTestData data = resultCache.getOrExecute(scope, tool.toolType(), name, arguments,
             metricZone, () -> dispatcher.execute(serviceId, content, tool, arguments, deadline(callTimeoutSeconds),
-                ignored -> true));
+                visible));
         call.success(data);
         if (tool.toolType() == McpToolType.EXECUTE_SQL || tool.toolType() == McpToolType.EXECUTE_QUERY_BATCH) {
             data = withRequestedSql(data, arguments);
