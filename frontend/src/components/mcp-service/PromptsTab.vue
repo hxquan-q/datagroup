@@ -27,7 +27,9 @@ function retry() {
 </script>
 
 <template>
-  <PageSection
+  <WorkSurface
+    fill-available
+    density="compact"
     :title="t('mcpService.prompt.title')"
     :description="t('mcpService.prompt.draftNotice')"
   >
@@ -59,5 +61,5 @@ function retry() {
         />
       </template>
     </div>
-  </PageSection>
+  </WorkSurface>
 </template>

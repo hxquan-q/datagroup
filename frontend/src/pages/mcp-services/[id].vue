@@ -228,7 +228,7 @@ onBeforeUnmount(() => serviceReadController?.abort());
 </script>
 
 <template>
-  <WorkspaceShell content-class="detail-page-content pb-2">
+  <WorkspaceShell content-class="detail-page-content">
     <template #header>
       <DetailPageShell :breadcrumbs="breadcrumbs" :title="service?.name || serviceId">
         <template #badges>
@@ -264,7 +264,11 @@ onBeforeUnmount(() => serviceReadController?.abort());
       />
     </div>
 
-    <div v-else :class="{ 'scope-panel': segment === 'playground' }" data-section-workspace-view>
+    <div
+      v-else
+      :class="{ 'playground-panel': segment === 'playground' }"
+      data-section-workspace-view
+    >
       <RouterView v-slot="{ Component }">
         <component
           :is="Component"
@@ -334,12 +338,8 @@ onBeforeUnmount(() => serviceReadController?.abort());
   display: grid;
   gap: 24px;
 }
-@media (width < 768px) {
-  .scope-panel {
-    padding: 20px;
-    border: 1px solid var(--xiaoai-surface-border);
-    border-radius: var(--xiaoai-surface-radius);
-    background: var(--ep-bg-color);
-  }
+.playground-panel {
+  block-size: 100%;
+  min-block-size: 360px;
 }
 </style>

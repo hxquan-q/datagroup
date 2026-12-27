@@ -119,10 +119,12 @@ function changeSize(size: number) {
 </script>
 
 <template>
-  <div class="people-log-page">
+  <div class="people-log-page section-catalog">
     <DataTableShell
       catalog
       class="people-log-shell"
+      :viewport-label="t('people.loginLogs.tableLabel')"
+      :viewport-key="route.fullPath"
       :total="invalidPage ? 0 : total"
       :page="filters.page"
       :page-size="filters.size"
@@ -219,10 +221,6 @@ function changeSize(size: number) {
 .people-log-page,
 .people-log-shell {
   min-width: 0;
-}
-
-.people-log-shell :deep(.data-table-body) {
-  flex: 1 0 auto;
 }
 
 .people-stale {

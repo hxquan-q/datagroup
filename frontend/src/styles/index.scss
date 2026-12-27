@@ -35,7 +35,6 @@
 
 :root {
   --xiaoai-blue: var(--brand-primary);
-  --xiaoai-page-max: 1440px;
 }
 
 body {
@@ -478,7 +477,7 @@ html.dark .ep-popper.is-dark:not(.ep-popover) {
   block-size: 100%;
   min-block-size: 0;
   gap: min(var(--workspace-block-space), 12px);
-  padding-block-end: 0;
+  padding-block: var(--workspace-block-space) 0;
 }
 
 .sectioned-workspace > :not(.section-layout) {
@@ -498,9 +497,9 @@ html.dark .ep-popper.is-dark:not(.ep-popover) {
 .section-workspace-content {
   min-inline-size: 0;
   min-block-size: 0;
+  padding-block-end: 8px;
   overflow: hidden auto;
   overscroll-behavior: contain;
-  scrollbar-gutter: stable;
 }
 
 /* An explicit master/detail owns its body regions instead of a third vertical scroll. */
@@ -574,22 +573,11 @@ html.dark .ep-popper.is-dark:not(.ep-popover) {
 .list-page,
 .workspace-page {
   display: flex;
-  width: min(var(--xiaoai-page-max), 100%);
+  width: 100%;
   min-width: 0;
   flex-direction: column;
   gap: var(--workspace-block-space);
-  margin-inline: auto;
   padding: var(--workspace-block-space) var(--workspace-gutter);
-}
-
-/* The topbar breadcrumb starts on the same line as the centered page lane. */
-.app-header .header-context:has(> nav) {
-  padding-inline-start: max(
-    var(--workspace-gutter),
-    calc(
-      (100vw - var(--console-sidebar-size) - var(--xiaoai-page-max)) / 2 + var(--workspace-gutter)
-    )
-  );
 }
 
 @media (width >= 768px) {
@@ -942,7 +930,7 @@ html.dark .ep-popper.is-dark:not(.ep-popover) {
   font-size: var(--font-size-page);
   font-weight: 600;
   letter-spacing: -0.015em;
-  line-height: 1.2;
+  line-height: 1.25;
   text-wrap: balance;
 }
 

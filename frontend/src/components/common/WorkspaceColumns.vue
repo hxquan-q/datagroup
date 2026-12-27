@@ -22,6 +22,8 @@ const props = withDefaults(
     stacked?: string[];
     /** Gap between columns. */
     gap?: "16" | "24";
+    /** Stretch the panels to the available workspace height. */
+    fillAvailable?: boolean;
   }>(),
   { collapse: 1024, stacked: () => ["minmax(0, 1fr)"], gap: "24" },
 );
@@ -32,6 +34,7 @@ const tracks = (list: string[]) => list.join(" ");
 <template>
   <div
     class="workspace-columns"
+    :class="{ 'workspace-columns--fill': fillAvailable }"
     :data-collapse="props.collapse"
     :style="{
       '--workspace-columns': tracks(props.columns),
@@ -58,6 +61,25 @@ const tracks = (list: string[]) => list.join(" ");
   align-items: stretch;
   gap: var(--workspace-columns-gap);
   grid-template-columns: var(--workspace-columns);
+}
+
+@media (width >= 768px) {
+  .workspace-columns--fill {
+    display: flex;
+    flex: 1 0 auto;
+    flex-direction: column;
+  }
+
+  .workspace-columns--fill > .workspace-columns-grid {
+    flex: 1 0 auto;
+  }
+
+  [data-section-bounded-content] .workspace-columns--fill,
+  [data-section-bounded-content] .workspace-columns--fill > .workspace-columns-grid {
+    flex: 1 1 0;
+    min-block-size: 0;
+    grid-template-rows: minmax(0, 1fr);
+  }
 }
 
 .workspace-columns-grid > :deep([data-span="full"]) {

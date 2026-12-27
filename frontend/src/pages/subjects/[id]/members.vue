@@ -366,7 +366,11 @@ function personErrorMessage(error: unknown) {
 
 <template>
   <div class="members-workspace">
-    <WorkspaceColumns :columns="['minmax(0, 1fr)', 'minmax(260px, 320px)']" :collapse="900">
+    <WorkspaceColumns
+      fill-available
+      :columns="['minmax(0, 1fr)', 'minmax(260px, 320px)']"
+      :collapse="900"
+    >
       <WorkSurface
         v-if="published.isError.value"
         data-span="full"
@@ -722,6 +726,8 @@ function personErrorMessage(error: unknown) {
 
 <style scoped>
 .members-workspace {
+  display: flex;
+  flex-direction: column;
   min-width: 0;
 }
 .members-toolbar {

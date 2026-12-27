@@ -137,7 +137,7 @@ async function handleDelete(prompt: McpPromptVO) {
     <ul
       v-else
       :aria-label="t('mcpService.prompt.title')"
-      class="m-0 list-none divide-y divide-[var(--stroke-default)] rounded-[var(--radius-panel)] border border-[var(--stroke-default)] bg-[var(--surface-base)] p-0"
+      class="m-0 list-none divide-y divide-[var(--stroke-default)] border-t border-[var(--stroke-default)] p-0"
     >
       <li v-for="prompt in filteredPrompts" :key="prompt.id" class="prompt-row">
         <div class="grid min-w-0 gap-1">

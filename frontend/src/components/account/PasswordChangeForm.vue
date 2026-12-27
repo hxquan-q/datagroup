@@ -39,7 +39,7 @@ const auth = useAuthStore();
 const form = useTemplateRef<HTMLFormElement>("form");
 const rejected = ref("");
 const fieldGridClass = computed(() =>
-  props.variant === "section" ? "grid gap-x-4 gap-y-3 sm:grid-cols-2" : "grid gap-4",
+  props.variant === "section" ? "grid items-start gap-x-4 gap-y-3 sm:grid-cols-2" : "grid gap-4",
 );
 const fullRowClass = computed(() => (props.variant === "section" ? "sm:col-span-2" : ""));
 const inputClass = computed(() => (props.variant === "page" ? "h-11 md:h-10" : ""));

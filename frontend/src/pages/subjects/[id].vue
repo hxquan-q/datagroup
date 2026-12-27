@@ -142,11 +142,7 @@ async function runValidations() {
 </script>
 
 <template>
-  <WorkspaceShell
-    ref="workspace"
-    :ready="Boolean(subject)"
-    content-class="detail-page-content pb-2"
-  >
+  <WorkspaceShell ref="workspace" :ready="Boolean(subject)" content-class="detail-page-content">
     <template #header>
       <DetailPageShell
         :breadcrumbs="breadcrumbs"

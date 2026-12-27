@@ -323,10 +323,7 @@ function handleRetry(turnIdx: number) {
 </script>
 
 <template>
-  <ConversationPane
-    class="w-full max-w-3xl"
-    :class="{ 'h-full min-h-[360px] md:min-h-[420px]': !emptySession }"
-  >
+  <ConversationPane class="playground-conversation" :class="{ 'is-empty': emptySession }">
     <template #toolbar>
       <el-popover v-model:visible="historyOpen" placement="bottom-end" :width="300" trigger="click">
         <template #reference>
@@ -373,11 +370,11 @@ function handleRetry(turnIdx: number) {
       </el-button>
     </template>
 
-    <Conversation class="flex-1 min-h-0">
-      <ConversationContent :class="emptySession ? 'p-0' : undefined">
+    <Conversation :class="emptySession ? 'mt-auto flex-none' : 'min-h-0 flex-1'">
+      <ConversationContent class="mx-auto w-full max-w-4xl" :class="{ 'p-0': emptySession }">
         <ConversationEmptyState
           v-if="!turns.length && !sending"
-          class="size-auto items-start justify-start px-0 py-4 text-left"
+          class="size-auto items-start justify-start px-4 py-4 text-left"
         >
           <div class="flex min-w-0 items-start gap-3">
             <FlaskConical
@@ -479,7 +476,7 @@ function handleRetry(turnIdx: number) {
       <ConversationScrollButton />
     </Conversation>
 
-    <Suggestions v-if="!sending && !restoring && !turns.length" class="px-1 py-1">
+    <Suggestions v-if="emptySession" class="mx-auto w-full max-w-4xl px-4 py-1">
       <Suggestion
         v-for="key in ['suggestion1', 'suggestion2', 'suggestion3']"
         :key="key"
@@ -491,7 +488,7 @@ function handleRetry(turnIdx: number) {
     <PromptInput
       :key="composerRevision"
       :initial-input="input"
-      class="mt-2"
+      class="mx-auto mt-2 w-full max-w-4xl px-4 pb-4"
       @submit="({ text }) => handleSend(text)"
     >
       <PromptInputBody>
@@ -554,3 +551,16 @@ function handleRetry(turnIdx: number) {
     </PromptInput>
   </ConversationPane>
 </template>
+
+<style scoped>
+.playground-conversation {
+  height: 100%;
+  border: 1px solid var(--stroke-default);
+  border-radius: var(--radius-panel);
+  background: var(--surface-default);
+}
+
+.playground-conversation.is-empty > :last-child {
+  margin-block-end: auto;
+}
+</style>

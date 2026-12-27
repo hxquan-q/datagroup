@@ -149,6 +149,7 @@ for (const [width, locale, code] of [
     }
 
     await f.page.getByRole("status", { name: text.loading }).waitFor();
+    await t.waitFor(() => assert.ok(f.reads.length > 0));
     assert.equal(await nav.count(), 0);
     assert.deepEqual(f.reads, ["detail:start"]);
     f.release();

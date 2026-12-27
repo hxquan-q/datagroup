@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ChevronRight } from "@lucide/vue";
-import { useMediaQuery } from "@vueuse/core";
-import { computed, nextTick, ref, watch } from "vue";
+import { useMediaQuery, useResizeObserver } from "@vueuse/core";
+import { computed, ref, watch } from "vue";
 import type { RouteLocationRaw } from "vue-router";
 import { useRoute } from "vue-router";
 import { useI18n } from "vue-i18n";
@@ -48,16 +48,13 @@ function revealLink(link: HTMLElement) {
   else if (box.right > visible.right - 4) wrap.scrollLeft += box.right - visible.right + 12;
 }
 
-// Reveal the active page link when a deep link or Back lands on a section scrolled out of view.
-watch(
-  [() => props.active, () => props.items, tabs],
-  async () => {
-    await nextTick();
-    const selected = tabs.value?.querySelector<HTMLElement>('[aria-current="page"]');
-    if (selected) revealLink(selected);
-  },
-  { immediate: true, flush: "post" },
-);
+function revealActiveTab() {
+  const selected = tabs.value?.querySelector<HTMLElement>('[aria-current="page"]');
+  if (selected) revealLink(selected);
+}
+
+watch([() => props.active, () => props.items, tabs], revealActiveTab, { flush: "post" });
+useResizeObserver(tabs, revealActiveTab);
 
 function onTabsFocusIn(event: FocusEvent) {
   const target = event.target as HTMLElement | null;
@@ -116,6 +113,7 @@ function onTabsFocusIn(event: FocusEvent) {
 
 <style scoped>
 .section-tabs {
+  container-type: inline-size;
   min-inline-size: 0;
   overflow-x: auto;
   overflow-y: hidden;
@@ -129,10 +127,11 @@ function onTabsFocusIn(event: FocusEvent) {
 }
 
 .section-tabs-list {
+  --tab-inset: clamp(4px, 2cqi - 14px, 10px);
   display: flex;
   min-inline-size: max-content;
   align-items: stretch;
-  gap: 24px;
+  gap: calc(var(--tab-inset) + 2px);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -144,11 +143,10 @@ function onTabsFocusIn(event: FocusEvent) {
 
 .section-tab {
   display: inline-flex;
-  min-block-size: 40px;
+  min-block-size: var(--list-row-height);
   align-items: center;
   gap: 6px;
-  margin-block-end: -1px;
-  padding: 0 2px;
+  padding: 0 var(--tab-inset);
   border-block-end: 2px solid transparent;
   color: var(--ink-secondary);
   font-size: var(--font-size-body);
@@ -174,12 +172,6 @@ function onTabsFocusIn(event: FocusEvent) {
   border-block-end-color: var(--brand-link);
   color: var(--brand-link);
   font-weight: 600;
-}
-
-@media (height < 40rem) {
-  .section-tab {
-    min-block-size: 32px;
-  }
 }
 
 .section-nav-mobile {

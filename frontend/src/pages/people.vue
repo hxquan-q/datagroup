@@ -105,4 +105,19 @@ function groupSaved() {
 .people-section {
   min-width: 0;
 }
+
+.people-section :deep(.data-table-shell--viewport thead th) {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--surface-subtle);
+}
+
+[data-section-bounded-content] .people-section :deep(:is(.people-list-panel, .people-detail)) {
+  min-block-size: 0;
+}
+
+[data-section-bounded-content] .people-section :deep(.people-detail) {
+  overflow: auto;
+}
 </style>

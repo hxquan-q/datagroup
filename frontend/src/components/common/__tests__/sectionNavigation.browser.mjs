@@ -110,6 +110,7 @@ async function fixture(
         return json({ access_key: "fixture-key", ip_allowlist: [], call_timeout_seconds: null });
       case "/v1/mcp-services/reporting/tools":
         return json({ prebuilt: [], custom: [] });
+      case "/v1/user-groups":
       case "/v1/mcp-services/reporting/prompts":
       case "/v1/mcp-services/reporting/playground/sessions":
       case "/v1/auth/api-keys":
@@ -271,6 +272,32 @@ test("mobile exposes every subject section with a touch target and keyboard rout
   assert.deepEqual(writes, []);
 });
 
+for (const [route, selector] of [
+  ["/people/groups", ".people-list-panel"],
+  ["/people/login-logs", ".people-log-shell"],
+  ["/mcp-services/reporting/playground", ".conversation-pane"],
+  ["/mcp-services/reporting/scope", ".work-surface"],
+  ["/subjects/quality/members", ".workspace-columns-grid"],
+  ["/settings/account", ".work-surface"],
+]) {
+  test(`wide pages use the available tab and content area on ${route}`, async (t) => {
+    const { page, goto, writes } = await fixture(t, 1920, { height: 1080 });
+    await goto(route);
+    const panel = page.locator(".section-workspace-content").locator(selector).first();
+    await panel.waitFor({ timeout: 6000 });
+    await page.evaluate(() => document.fonts.ready);
+    const main = await page.locator(".app-main").boundingBox();
+    const nav = await page.locator("[data-section-navigation-tabs]").boundingBox();
+    const body = await panel.boundingBox();
+    assert.ok(nav.width >= main.width - 48, `nav ${nav.width}, main ${main.width}`);
+    assert.ok(nav.height >= 40);
+    assert.ok(Math.abs(nav.x - body.x) <= 1);
+    assert.ok(body.y + body.height >= main.y + main.height - 20, JSON.stringify(body));
+    await noOverflow(page);
+    assert.deepEqual(writes, []);
+  });
+}
+
 for (const width of [1440, 1024]) {
   test(`desktop renders subject sections as one flat tab row at ${width}px`, async (t) => {
     const { page, i18n, goto, errors, writes } = await fixture(t, width);
@@ -380,6 +407,38 @@ for (const admin of [false, true]) {
     assert.deepEqual(writes, []);
   });
 }
+
+test("settings and detail pages align their tabs in short desktop windows", async (t) => {
+  const { page, goto } = await fixture(t, 1024, { height: 620 });
+  const nav = page.locator("[data-section-navigation-tabs]");
+  await goto("/settings/account");
+  await nav.waitFor();
+  const settings = await nav.boundingBox();
+  await goto("/people/groups");
+  await nav.waitFor();
+  await assertSameHeight(await nav.boundingBox(), settings, "people and settings");
+});
+
+test("the selected service tab stays in view when the desktop narrows", async (t) => {
+  const { page, goto } = await fixture(t, 1920);
+  await goto("/mcp-services/reporting/qa-logs");
+  const active = page.locator('[data-section-navigation-tabs] [aria-current="page"]');
+  await active.waitFor();
+  await page.evaluate(() => document.fonts.ready);
+  await page.setViewportSize({ width: 1184, height: 768 });
+  const strip = page.locator("[data-section-navigation-tabs]");
+  assert.ok(await strip.evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
+  await page.setViewportSize({ width: 896, height: 580 });
+  await page.waitForFunction(
+    () => {
+      const nav = document.querySelector("[data-section-navigation-tabs]");
+      const link = nav.querySelector('[aria-current="page"]').getBoundingClientRect();
+      return link.right <= nav.getBoundingClientRect().right + 1;
+    },
+    null,
+    { timeout: 2000 },
+  );
+});
 
 test("MCP service tabs are one flat row of sibling sections", async (t) => {
   const { page, i18n, goto, errors, writes } = await fixture(t, 1366, {

@@ -519,7 +519,7 @@ const ignoreReasonId = `${formId}-ignore-reason`;
 const ignoreErrorId = `${formId}-ignore-error`;
 const panel = ref<HTMLElement>();
 const compact = useMediaQuery("(width < 768px)");
-const bounded = useMediaQuery("(min-width: 768px) and (min-height: 30rem)");
+const bounded = useMediaQuery("(min-width: 1024px) and (min-height: 620px)");
 const wide = useMediaQuery("(min-width: 1600px)");
 /** Row action column width: Detail alone when read-only, Detail and the fix link when editable. */
 const actionsColumnWidth = computed(() => {
@@ -1067,38 +1067,72 @@ function openDetail(row: McpQaLogVO) {
       :page="page"
       :page-size="pageSize"
       :page-sizes="[pageSize]"
-      :viewport-label="t('mcpService.qaLogs.recordsLabel')"
+      :viewport-label="bounded ? t('mcpService.qaLogs.recordsLabel') : undefined"
       :viewport-key="viewportKey"
       catalog
       @page-change="page = $event"
     >
       <template #toolbar>
         <div class="qa-toolbar-stack">
-          <div
-            class="qa-triage-strip"
-            role="group"
-            :aria-label="t('mcpService.qaLogs.triageStatus')"
-          >
-            <button
-              type="button"
-              class="qa-triage-pill"
-              :class="{ 'is-active': triageFilter === 'all' }"
-              :aria-pressed="triageFilter === 'all'"
-              @click="updateTriageFilter('all')"
+          <div class="qa-status-row">
+            <div
+              class="qa-triage-strip"
+              role="group"
+              :aria-label="t('mcpService.qaLogs.triageStatus')"
             >
-              {{ t("mcpService.qaLogs.triageAll") }}
-            </button>
-            <button
-              v-for="status in triageStatuses"
-              :key="status"
-              type="button"
-              class="qa-triage-pill"
-              :class="{ 'is-active': triageFilter === status }"
-              :aria-pressed="triageFilter === status"
-              @click="updateTriageFilter(status)"
-            >
-              {{ triageLabel(status) }}
-            </button>
+              <button
+                type="button"
+                class="qa-triage-pill"
+                :class="{ 'is-active': triageFilter === 'all' }"
+                :aria-pressed="triageFilter === 'all'"
+                @click="updateTriageFilter('all')"
+              >
+                {{ t("mcpService.qaLogs.triageAll") }}
+              </button>
+              <button
+                v-for="status in triageStatuses"
+                :key="status"
+                type="button"
+                class="qa-triage-pill"
+                :class="{ 'is-active': triageFilter === status }"
+                :aria-pressed="triageFilter === status"
+                @click="updateTriageFilter(status)"
+              >
+                {{ triageLabel(status) }}
+              </button>
+            </div>
+            <span v-if="editable && !selectedOpenRows.length" class="qa-select-hint">{{
+              t("mcpService.qaLogs.maxSelectHint")
+            }}</span>
+            <div v-if="editable && selectedOpenRows.length" class="qa-selection-bar">
+              <span
+                role="status"
+                class="qa-selection-status"
+                :title="t('mcpService.qaLogs.maxSelectHint')"
+              >
+                {{ t("mcpService.qaLogs.selectedCount", { count: selectedOpenRows.length }) }}
+              </span>
+              <Button
+                class="max-md:min-h-10"
+                variant="default"
+                :disabled="triagePending"
+                @click="batchFixWithAssistant"
+              >
+                <Sparkles :size="14" :stroke-width="1.75" aria-hidden="true" />
+                {{ t("mcpService.qaLogs.batchFixWithAssistant") }}
+              </Button>
+              <Button
+                class="max-md:min-h-10"
+                variant="outline"
+                :disabled="triagePending"
+                @click="openBatchIgnore"
+              >
+                {{ t("mcpService.qaLogs.batchIgnore") }}
+              </Button>
+              <Button class="max-md:min-h-10" variant="ghost" @click="clearSelection">
+                {{ t("common.clear") }}
+              </Button>
+            </div>
           </div>
           <ConsoleToolbar>
             <div class="qa-filters" role="group" :aria-label="t('mcpService.qaLogs.filtersLabel')">
@@ -1177,54 +1211,22 @@ function openDetail(row: McpQaLogVO) {
                 {{ t("mcpService.qaLogs.gapsOnly") }}
               </label>
             </div>
+            <template #actions
+              ><div class="qa-toolbar-actions">
+                <Button class="max-md:min-h-10" variant="outline" @click="applyTextFilters">
+                  {{ t("common.search") }}
+                </Button>
+                <Button
+                  v-if="filtered || keywordDraft || clientAppDraft"
+                  class="max-md:min-h-10"
+                  variant="ghost"
+                  @click="clearFilters"
+                >
+                  {{ t("mcpService.qaLogs.clearFilters") }}
+                </Button>
+              </div></template
+            >
           </ConsoleToolbar>
-        </div>
-      </template>
-      <template #toolbarActions>
-        <div class="qa-toolbar-actions">
-          <span v-if="editable && !selectedOpenRows.length" class="qa-select-hint">{{
-            t("mcpService.qaLogs.maxSelectHint")
-          }}</span>
-          <div v-if="editable && selectedOpenRows.length" class="qa-selection-bar">
-            <span
-              role="status"
-              class="qa-selection-status"
-              :title="t('mcpService.qaLogs.maxSelectHint')"
-            >
-              {{ t("mcpService.qaLogs.selectedCount", { count: selectedOpenRows.length }) }}
-            </span>
-            <Button
-              class="max-md:min-h-10"
-              variant="default"
-              :disabled="triagePending"
-              @click="batchFixWithAssistant"
-            >
-              <Sparkles :size="14" :stroke-width="1.75" aria-hidden="true" />
-              {{ t("mcpService.qaLogs.batchFixWithAssistant") }}
-            </Button>
-            <Button
-              class="max-md:min-h-10"
-              variant="outline"
-              :disabled="triagePending"
-              @click="openBatchIgnore"
-            >
-              {{ t("mcpService.qaLogs.batchIgnore") }}
-            </Button>
-            <Button class="max-md:min-h-10" variant="ghost" @click="clearSelection">
-              {{ t("common.clear") }}
-            </Button>
-          </div>
-          <Button class="max-md:min-h-10" variant="outline" @click="applyTextFilters">
-            {{ t("common.search") }}
-          </Button>
-          <Button
-            v-if="filtered || keywordDraft || clientAppDraft"
-            class="max-md:min-h-10"
-            variant="ghost"
-            @click="clearFilters"
-          >
-            {{ t("mcpService.qaLogs.clearFilters") }}
-          </Button>
         </div>
       </template>
 
@@ -1554,12 +1556,17 @@ function openDetail(row: McpQaLogVO) {
   gap: 10px;
 }
 
+.qa-status-row,
 .qa-triage-strip {
   display: flex;
   min-inline-size: 0;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
+}
+
+.qa-status-row {
+  justify-content: space-between;
 }
 
 .qa-triage-pill {
@@ -1649,7 +1656,6 @@ function openDetail(row: McpQaLogVO) {
 .qa-select-hint {
   color: var(--ink-muted);
   font-size: var(--font-size-support);
-  white-space: nowrap;
 }
 
 .qa-selection-bar {

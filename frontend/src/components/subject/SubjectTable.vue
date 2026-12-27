@@ -71,7 +71,7 @@ function subjectSummary(subject: SubjectVO): string {
     </ul>
     <el-table v-else :data="data" row-key="id" class="console-list-table w-full">
       <!-- @vue-generic {SubjectVO} -->
-      <el-table-column :label="t('common.name')" min-width="200">
+      <el-table-column :label="t('common.name')" min-width="172">
         <template #default="{ row }">
           <ListIdentityCell :label="row.name" :to="to(row)">
             <template #meta>
@@ -82,7 +82,7 @@ function subjectSummary(subject: SubjectVO): string {
           </ListIdentityCell>
         </template>
       </el-table-column>
-      <el-table-column :label="t('subject.datasource')" min-width="140">
+      <el-table-column :label="t('subject.datasource')" min-width="176">
         <template #default="{ row }">
           <ListCellText
             :value="row.datasource_name || row.datasource_id || null"
@@ -90,7 +90,7 @@ function subjectSummary(subject: SubjectVO): string {
           />
         </template>
       </el-table-column>
-      <el-table-column :label="t('subject.directory.linkedTables')" min-width="110" align="right">
+      <el-table-column :label="t('subject.directory.linkedTables')" width="100" align="right">
         <template #default="{ row }">
           <span
             class="tabular-nums"
@@ -100,15 +100,15 @@ function subjectSummary(subject: SubjectVO): string {
           >
         </template>
       </el-table-column>
-      <el-table-column v-if="showAliases" :label="t('common.aliases')" min-width="220">
+      <el-table-column v-if="showAliases" :label="t('common.aliases')" min-width="208">
         <template #default="{ row }">
           <ListCellText :value="row.aliases?.join(', ') || null" />
         </template>
       </el-table-column>
-      <el-table-column v-if="showMetadata" :label="t('common.createdBy')" min-width="104">
+      <el-table-column v-if="showMetadata" :label="t('common.createdBy')" width="96">
         <template #default="{ row }"><ListCellText :value="row.created_user_name" /></template>
       </el-table-column>
-      <el-table-column v-if="showMetadata" :label="t('common.updatedAt')" min-width="150">
+      <el-table-column v-if="showMetadata" :label="t('common.updatedAt')" width="156">
         <template #default="{ row }">{{ formatDateTime(row.updated_at) }}</template>
       </el-table-column>
       <!-- @vue-generic {SubjectVO} -->

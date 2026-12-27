@@ -8,6 +8,7 @@ import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useRoute, useRouter } from "vue-router";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/vue-query";
+import { useElementSize } from "@vueuse/core";
 import { CircleAlert, Upload } from "@lucide/vue";
 import { allPages } from "~/api/http";
 import { listUsers, type UserListQuery } from "~/api/people";
@@ -41,6 +42,10 @@ const router = useRouter();
 const queryClient = useQueryClient();
 const auth = useAuthStore();
 const { filters, keyword, navigate } = useSectionCatalog();
+
+const collapseAt = 900;
+const container = ref<HTMLElement>();
+const { width } = useElementSize(container);
 
 const dept = computed(() => singleQueryValue(route.query.dept));
 const selectedDept = computed(() => dept.value || ALL_DEPTS);
@@ -168,15 +173,18 @@ function imported() {
 </script>
 
 <template>
-  <div class="people-page">
+  <div ref="container" class="people-page section-catalog">
     <WorkspaceColumns
       :columns="['minmax(0, 1fr)', 'minmax(300px, 360px)']"
-      :collapse="900"
+      :collapse="collapseAt"
+      fill-available
       gap="16"
     >
       <DataTableShell
         catalog
         class="people-list-panel"
+        :viewport-label="width >= collapseAt ? t('people.users.tableLabel') : undefined"
+        :viewport-key="route.fullPath"
         :total="invalidPage ? 0 : total"
         :page="filters.page"
         :page-size="filters.size"
@@ -297,10 +305,6 @@ function imported() {
 .people-page,
 .people-list-panel {
   min-width: 0;
-}
-
-.people-list-panel :deep(.data-table-body) {
-  flex: 1 0 auto;
 }
 
 .people-detail {

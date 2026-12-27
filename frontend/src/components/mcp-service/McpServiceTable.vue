@@ -65,7 +65,7 @@ const columns = computed(() => getMcpListColumns(width.value));
       </li>
     </ul>
     <el-table v-else :data="data" row-key="id" class="console-list-table w-full">
-      <el-table-column :label="t('mcpService.serviceName')" min-width="200">
+      <el-table-column :label="t('mcpService.serviceName')" min-width="188">
         <template #default="{ row }">
           <ListIdentityCell
             class="mcp-directory-identity"
@@ -75,12 +75,15 @@ const columns = computed(() => getMcpListColumns(width.value));
           />
         </template>
       </el-table-column>
-      <el-table-column :label="t('mcpService.status.label')" min-width="112">
+      <el-table-column :label="t('mcpService.status.label')" width="104">
         <template #default="{ row }">
           <McpDirectoryStatus :status="row.status" />
         </template>
       </el-table-column>
-      <el-table-column :label="t('mcpService.directory.endpoint')" min-width="220">
+      <el-table-column
+        :label="t('mcpService.directory.endpoint')"
+        :min-width="columns.showMetadata ? 360 : 220"
+      >
         <template #default="{ row }">
           <div
             v-if="row.status === 'PUBLISHED' && row.endpoint_path"
@@ -98,17 +101,17 @@ const columns = computed(() => getMcpListColumns(width.value));
       <el-table-column
         v-if="columns.showToolCount"
         :label="t('mcpService.directory.configuredTools')"
-        min-width="100"
+        width="124"
         align="right"
       >
         <template #default="{ row }">
           <span class="tabular-nums">{{ row.tool_count ?? "—" }}</span>
         </template>
       </el-table-column>
-      <el-table-column v-if="columns.showMetadata" :label="t('common.createdBy')" min-width="104">
+      <el-table-column v-if="columns.showMetadata" :label="t('common.createdBy')" width="96">
         <template #default="{ row }"><ListCellText :value="row.created_user_name" /></template>
       </el-table-column>
-      <el-table-column v-if="columns.showMetadata" :label="t('common.updatedAt')" min-width="150">
+      <el-table-column v-if="columns.showMetadata" :label="t('common.updatedAt')" width="156">
         <template #default="{ row }">{{ formatDateTime(row.updated_at) }}</template>
       </el-table-column>
       <!-- @vue-generic {McpServiceVO} -->

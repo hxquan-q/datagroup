@@ -66,7 +66,7 @@ function sourceSummary(source: DatasourceVO): string {
   </ul>
   <el-table v-else :data="data" row-key="id" class="console-list-table w-full">
     <!-- @vue-generic {DatasourceVO} -->
-    <el-table-column :label="t('common.name')" min-width="210">
+    <el-table-column :label="t('common.name')" min-width="200">
       <template #default="{ row }"
         ><ListIdentityCell :label="row.name" :to="to(row)">
           <template #meta>
@@ -77,23 +77,25 @@ function sourceSummary(source: DatasourceVO): string {
         </ListIdentityCell></template
       >
     </el-table-column>
-    <el-table-column :label="t('common.type')" min-width="112">
+    <el-table-column :label="t('common.type')" width="120">
       <template #default="{ row }"
         ><StatusBadge variant="tag">{{ row.type }}</StatusBadge></template
       >
     </el-table-column>
-    <el-table-column :label="t('datasource.catalog.importedTables')" min-width="116" align="right">
+    <el-table-column :label="t('datasource.catalog.importedTables')" width="116" align="right">
       <template #default="{ row }"
         ><span class="tabular-nums">{{ row.table_count ?? "—" }}</span></template
       >
     </el-table-column>
     <el-table-column v-if="!compactColumns" :label="t('common.description')" min-width="260">
-      <template #default="{ row }"><ListCellText :value="row.description" /></template>
+      <template #default="{ row }">
+        <ListCellText class="source-description" :value="row.description" />
+      </template>
     </el-table-column>
-    <el-table-column v-if="!compactColumns" :label="t('common.createdBy')" min-width="104">
+    <el-table-column v-if="!compactColumns" :label="t('common.createdBy')" width="96">
       <template #default="{ row }"><ListCellText :value="row.created_user_name" /></template>
     </el-table-column>
-    <el-table-column :label="t('common.updatedAt')" min-width="150">
+    <el-table-column :label="t('common.updatedAt')" width="156">
       <template #default="{ row }">{{ formatDateTime(row.updated_at) }}</template>
     </el-table-column>
     <!-- @vue-generic {DatasourceVO} -->
@@ -149,12 +151,15 @@ function sourceSummary(source: DatasourceVO): string {
 .source-description {
   display: -webkit-box;
   overflow: hidden;
-  margin-block-start: 4px;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.source-mobile-row .source-description {
+  margin-block-start: 4px;
   color: var(--ink-secondary);
   font-size: var(--font-size-support);
-  line-height: 1.5;
-  overflow-wrap: anywhere;
 }
 </style>

@@ -141,7 +141,12 @@ onMounted(() => {
 </script>
 
 <template>
-  <WorkSurface density="compact" :title="t('mcpService.tab.dataScope')" v-loading="loading">
+  <WorkSurface
+    fill-available
+    density="compact"
+    :title="t('mcpService.tab.dataScope')"
+    v-loading="loading"
+  >
     <template #actions>
       <el-button :icon="Plus" :disabled="!canEdit" @click="addDialogVisible = true">
         {{ t("mcpService.dataScope.addScope") }}

@@ -7,6 +7,7 @@ meta:
 import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useQuery, useQueryClient } from "@tanstack/vue-query";
+import { useElementSize } from "@vueuse/core";
 import { CircleAlert } from "@lucide/vue";
 import { listPrincipalAcls, listUserGroups, type UserGroupVO } from "~/api/people";
 import { peopleKeys, subjectKeys } from "~/api/query-keys";
@@ -24,6 +25,10 @@ import { Skeleton } from "~/components/ui/skeleton";
 
 const { t } = useI18n();
 const queryClient = useQueryClient();
+
+const collapseAt = 900;
+const container = ref<HTMLElement>();
+const { width } = useElementSize(container);
 
 const searchInput = ref("");
 const appliedKeyword = ref("");
@@ -104,15 +109,18 @@ function groupDeleted() {
 </script>
 
 <template>
-  <div class="people-page">
+  <div ref="container" class="people-page section-catalog">
     <WorkspaceColumns
       :columns="['minmax(0, 1fr)', 'minmax(300px, 360px)']"
-      :collapse="900"
+      :collapse="collapseAt"
+      fill-available
       gap="16"
     >
       <DataTableShell
         catalog
         class="people-list-panel"
+        :viewport-label="width >= collapseAt ? t('people.groups.tableLabel') : undefined"
+        :viewport-key="appliedKeyword"
         :loading="groupsFetching"
         :pagination-disabled="groupsFetching"
         :skeleton="groupsPending"
@@ -210,10 +218,6 @@ function groupDeleted() {
 .people-page,
 .people-list-panel {
   min-width: 0;
-}
-
-.people-list-panel :deep(.data-table-body) {
-  flex: 1 0 auto;
 }
 
 .people-detail {
