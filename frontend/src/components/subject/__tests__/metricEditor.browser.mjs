@@ -7,8 +7,9 @@ import { chromium } from "playwright";
 import en from "../../../locales/en.ts";
 import zh from "../../../locales/zh.ts";
 
-const origin = new URL(process.env.DG_EDITOR_URL || "http://127.0.0.1:5173");
-assert.ok(["127.0.0.1", "localhost", "[::1]"].includes(origin.hostname));
+import { browserOrigin } from "../../../../scripts/browser-origin.mjs";
+
+const origin = browserOrigin(process.env.DG_EDITOR_URL);
 const beforeRedesign = Boolean(process.env.DG_EDITOR_BEFORE);
 const screenshots = process.env.DG_EDITOR_SHOTS;
 const subject = { id: "quality", name: "Quality engineering", data_source_id: "warehouse" };

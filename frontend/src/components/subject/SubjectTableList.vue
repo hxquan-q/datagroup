@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import { computed, ref } from "vue";
 import { CircleAlert, LoaderCircle, Plus, RefreshCw, Unlink } from "@lucide/vue";
 import { ElMessage } from "element-plus";
 import { useI18n } from "vue-i18n";
@@ -15,7 +15,6 @@ import ListIdentityCell from "~/components/common/ListIdentityCell.vue";
 import ListToolbar from "~/components/common/ListToolbar.vue";
 import { Button } from "~/components/ui/button";
 import { confirm } from "~/composables/confirm";
-import { maxCatalogPage } from "~/utils/catalog-query";
 import { useSectionCatalog } from "~/composables/useSectionCatalog";
 import { useAuthStore } from "~/stores/auth";
 import SubjectTablePicker from "./SubjectTablePicker.vue";
@@ -33,7 +32,8 @@ const { width } = useElementSize(container);
 const picker = ref(false);
 const removing = ref(false);
 const columnsTable = ref<TableInfoVO>();
-const { filters, keyword, navigate } = useSectionCatalog("table");
+const { filters, keyword, submitSearch, clearSearch, serverPagination } =
+  useSectionCatalog("table");
 
 const tables = useQuery({
   queryKey: computed(() => subjectKeys.linkedTables(props.subjectId, filters.value)),
@@ -42,44 +42,12 @@ const tables = useQuery({
   meta: { inlineError: true },
 });
 const data = computed(() => tables.data.value?.data ?? []);
-const total = computed(() => tables.data.value?.total ?? 0);
+const { total, correctingPage, changePage, changeSize } = serverPagination(
+  tables.data,
+  tables.isFetching,
+  tables.isError,
+);
 const stale = computed(() => tables.isError.value && data.value.length > 0);
-const lastPage = computed(() => maxCatalogPage(total.value, filters.value.size));
-const invalidPage = computed(() =>
-  Boolean(tables.data.value && filters.value.page > lastPage.value),
-);
-watch(
-  [invalidPage, lastPage, tables.isFetching, tables.isError],
-  ([invalid, page, fetching, error]) => {
-    if (invalid && !fetching && !error) void navigate({ ...filters.value, page }, true);
-  },
-  { immediate: true },
-);
-
-function submitSearch() {
-  const q = keyword.value.trim();
-  keyword.value = q;
-  if (q === filters.value.q && filters.value.page === 1) void tables.refetch();
-  else void navigate({ ...filters.value, q, page: 1 });
-}
-
-function clear() {
-  keyword.value = "";
-  if (filters.value.q || filters.value.page !== 1)
-    void navigate({ ...filters.value, q: "", page: 1 });
-}
-
-function changePage(page: number) {
-  if (!tables.isFetching.value && !invalidPage.value && filters.value.page !== page) {
-    void navigate({ ...filters.value, page });
-  }
-}
-
-function changeSize(size: number) {
-  if (!tables.isFetching.value && filters.value.size !== size) {
-    void navigate({ ...filters.value, size, page: 1 });
-  }
-}
 
 function refresh() {
   if (!tables.isFetching.value) void tables.refetch();
@@ -132,8 +100,8 @@ async function remove(table: TableInfoVO) {
       :viewport-key="filters.q"
       :page="filters.page"
       :page-size="filters.size"
-      :total="invalidPage ? 0 : total"
-      :skeleton="tables.isPending.value || (invalidPage && !tables.isError.value)"
+      :total="total"
+      :skeleton="tables.isPending.value || correctingPage"
       :skeleton-label="t('subject.linkedTables.loading')"
       :pagination-disabled="tables.isFetching.value"
       @page-change="changePage"
@@ -145,8 +113,8 @@ async function remove(table: TableInfoVO) {
           catalog
           class="linked-toolbar--editor"
           :placeholder="t('subject.linkedTables.search')"
-          @search="submitSearch"
-          @clear="clear"
+          @search="submitSearch(tables.refetch)"
+          @clear="clearSearch()"
         >
           <template #actions>
             <Button
@@ -191,7 +159,7 @@ async function remove(table: TableInfoVO) {
           t(filters.q ? 'subject.linkedTables.filteredHint' : 'subject.linkedTables.emptyHint')
         "
       >
-        <Button v-if="filters.q" type="button" variant="outline" @click="clear">
+        <Button v-if="filters.q" type="button" variant="outline" @click="clearSearch()">
           {{ t("common.clearSearch") }}
         </Button>
       </CollectionFeedback>

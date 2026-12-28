@@ -136,5 +136,42 @@ export default defineConfigWithVueTs(
       "vue/no-static-inline-styles": ["error", { allowBinding: true }],
     },
   },
+  {
+    name: "app/workspace-sections",
+    files: ["src/pages/{people,settings}/**/*.vue", "src/pages/{subjects,mcp-services}/*/**/*.vue"],
+    rules: {
+      "vue/no-restricted-html-elements": [
+        "error",
+        ...PAGE_SKELETON_ELEMENTS,
+        {
+          element: [
+            "WorkspaceShell",
+            "workspace-shell",
+            "SectionWorkspace",
+            "section-workspace",
+            "ListPageShell",
+            "list-page-shell",
+            "DetailPageShell",
+            "detail-page-shell",
+            "SectionNav",
+            "section-nav",
+            "EditorPageShell",
+            "editor-page-shell",
+          ],
+          message:
+            "The parent route owns the page and navigation. Use PageSection or DataTableShell for section content.",
+        },
+      ],
+      "vue/no-restricted-class": [
+        "error",
+        ...OFF_SCALE_CLASSES,
+        "table-page",
+        "workspace-page",
+        "section-layout",
+        "section-tabs",
+        "section-tab",
+      ],
+    },
+  },
   skipFormatting,
 );

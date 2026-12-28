@@ -6,8 +6,9 @@ import { chromium } from "playwright";
 import en from "../../../locales/en.ts";
 import zh from "../../../locales/zh.ts";
 
-const origin = new URL(process.env.MCP_DENSITY_ORIGIN || "http://127.0.0.1:5188");
-assert.ok(["127.0.0.1", "localhost", "[::1]"].includes(origin.hostname));
+import { browserOrigin } from "../../../../scripts/browser-origin.mjs";
+
+const origin = browserOrigin(process.env.MCP_DENSITY_ORIGIN, 5188);
 const captures = process.env.MCP_DENSITY_SHOTS;
 const beforeChanges = process.env.MCP_DENSITY_BEFORE === "1";
 const base = "/mcp-services/density";

@@ -7,8 +7,9 @@ import { chromium } from "playwright";
 import en from "../../../locales/en.ts";
 import zh from "../../../locales/zh.ts";
 
-const origin = new URL(process.env.SOURCE_CATALOG_URL || "http://127.0.0.1:5173");
-assert.ok(["127.0.0.1", "localhost", "[::1]"].includes(origin.hostname));
+import { browserOrigin } from "../../../../scripts/browser-origin.mjs";
+
+const origin = browserOrigin(process.env.SOURCE_CATALOG_URL);
 const beforeChange = Boolean(process.env.SOURCE_CATALOG_BEFORE);
 const shots = process.env.SOURCE_CATALOG_SHOTS;
 const factory = {
@@ -236,3 +237,38 @@ if (!beforeChange) {
     await capture(empty.page, "empty-1440");
   });
 }
+
+test("a failed refresh of an expired out-of-range page offers retry after Back", async (t) => {
+  const { page, go, i18n, writes } = await fixture(t);
+  const pageNumber = (n) => page.locator(".ep-pager").getByText(String(n), { exact: true });
+  const first = page.getByRole("link", { name: factory.name, exact: true });
+  const last = page.getByRole("link", { name: "QA source 12", exact: true });
+  await go("?page=2");
+  await last.waitFor();
+  await pageNumber(1).click();
+  await first.waitFor();
+  await pageNumber(2).click();
+  await last.waitFor();
+
+  // A different operator removed the last two records while this page was open.
+  let fail = false;
+  await page.route("**/v1/data-sources?**", (route) => {
+    if (new URL(route.request().url()).searchParams.get("page") !== "2") return route.fallback();
+    if (fail) return route.fulfill({ status: 503, json: {} });
+    return route.fulfill({ json: { data: [], total: 10, total_pages: 1 } });
+  });
+  await page.getByRole("button", { name: i18n.common.refresh, exact: true }).click();
+  await first.waitFor();
+  await page.goBack();
+  await page.clock.setFixedTime(new Date(Date.now() + 60_000));
+  fail = true;
+  await page.goBack();
+  await page.waitForURL(/page=2/);
+  const retry = page.getByRole("button", { name: i18n.datasource.catalog.retry, exact: true });
+  await retry.waitFor({ timeout: 3500 });
+  fail = false;
+  await retry.click();
+  await first.waitFor();
+  assert.equal(new URL(page.url()).searchParams.has("page"), false);
+  assert.deepEqual(writes, []);
+});

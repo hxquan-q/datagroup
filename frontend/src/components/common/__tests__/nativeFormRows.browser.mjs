@@ -7,8 +7,9 @@ import { chromium } from "playwright";
 import en from "../../../locales/en.ts";
 import zh from "../../../locales/zh.ts";
 
-const origin = new URL(process.env.NATIVE_FORM_ORIGIN ?? "http://127.0.0.1:5188");
-assert.ok(["127.0.0.1", "localhost", "[::1]"].includes(origin.hostname));
+import { browserOrigin } from "../../../../scripts/browser-origin.mjs";
+
+const origin = browserOrigin(process.env.NATIVE_FORM_ORIGIN, 5188);
 const shots = process.env.NATIVE_FORM_SHOTS;
 const olderLayout = process.env.NATIVE_FORM_BEFORE === "1";
 const settingsPage = "/settings/assistant/behavior";

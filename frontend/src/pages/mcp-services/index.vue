@@ -4,7 +4,7 @@ meta:
 </route>
 
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import { computed, ref } from "vue";
 import { useLocalStorage } from "@vueuse/core";
 import { useQuery, useQueryClient } from "@tanstack/vue-query";
 import { ElMessage } from "element-plus";
@@ -23,7 +23,7 @@ import McpServiceCardGrid from "~/components/mcp-service/McpServiceCardGrid.vue"
 import McpServiceTable from "~/components/mcp-service/McpServiceTable.vue";
 import {
   mcpDirectoryQuery,
-  readMcpDirectoryQuery,
+  readMcpDirectoryOptions,
   type McpDirectoryQuery,
 } from "~/utils/mcp-directory";
 import { Button } from "~/components/ui/button";
@@ -36,7 +36,7 @@ import {
 } from "~/components/ui/dropdown-menu";
 import { confirm } from "~/composables/confirm";
 import { useAuthStore } from "~/stores/auth";
-import { maxCatalogPage } from "~/utils/catalog-query";
+import { useSectionCatalog } from "~/composables/useSectionCatalog";
 
 const { t } = useI18n();
 const route = useRoute();
@@ -48,12 +48,14 @@ const dialogVisible = ref(false);
 const viewMode = useLocalStorage<"table" | "cards">("xiaoai.mcpServices.view", "table");
 const canManage = computed(() => auth.isAdmin);
 
-const filters = computed(() => readMcpDirectoryQuery(route.query));
-const searchKeyword = ref(filters.value.q);
-watch(
-  () => filters.value.q,
-  (keyword) => (searchKeyword.value = keyword),
-);
+const {
+  filters: catalog,
+  keyword: searchKeyword,
+  submitSearch,
+  clearSearch,
+  serverPagination,
+} = useSectionCatalog();
+const filters = computed(() => ({ ...catalog.value, ...readMcpDirectoryOptions(route.query) }));
 const filtered = computed(() => Boolean(filters.value.q || filters.value.status));
 
 const statusOptions = computed<{ label: string; value: McpDirectoryQuery["status"] }[]>(() => {
@@ -71,9 +73,12 @@ const statusLabel = computed(
   () => statusOptions.value.find((option) => option.value === filters.value.status)?.label,
 );
 
-function openQuery(next: McpDirectoryQuery, replace = false) {
-  const location = { path: "/mcp-services", query: { ...route.query, ...mcpDirectoryQuery(next) } };
-  return replace ? router.replace(location) : router.push(location);
+function openQuery(next: McpDirectoryQuery) {
+  return router.push({
+    path: route.path,
+    hash: route.hash,
+    query: { ...route.query, ...mcpDirectoryQuery(next) },
+  });
 }
 
 const { data, isFetching, isPending, isError, refetch } = useQuery({
@@ -85,35 +90,16 @@ const { data, isFetching, isPending, isError, refetch } = useQuery({
 });
 
 const services = computed(() => data.value?.data ?? []);
-const total = computed(() => data.value?.total ?? 0);
+const { total, correctingPage, changePage, changeSize } = serverPagination(
+  data,
+  isFetching,
+  isError,
+);
 const stale = computed(() => isError.value && services.value.length > 0);
-const lastPage = computed(() => maxCatalogPage(total.value, filters.value.size));
-const invalidPage = computed(() => Boolean(data.value && filters.value.page > lastPage.value));
 // The manage toggle reveals row actions while the current list is fresh; it never filters rows.
 const manageable = computed(
   () => canManage.value && filters.value.manage && !isFetching.value && !isError.value,
 );
-watch(
-  [invalidPage, lastPage, isFetching, isError],
-  ([invalid, page, fetching, error]) => {
-    if (invalid && !fetching && !error) {
-      void openQuery({ ...filters.value, page }, true);
-    }
-  },
-  { immediate: true },
-);
-
-function handleSearch() {
-  const q = searchKeyword.value.trim();
-  searchKeyword.value = q;
-  if (q === filters.value.q && filters.value.page === 1) void refetch();
-  else void openQuery({ ...filters.value, q, page: 1 });
-}
-
-function clearSearch() {
-  searchKeyword.value = "";
-  void openQuery({ ...filters.value, q: "", page: 1 });
-}
 
 function clearFilters() {
   searchKeyword.value = "";
@@ -124,18 +110,6 @@ function changeStatus(value: unknown) {
   const status = statusOptions.value.find((option) => option.value === value);
   if (status && status.value !== filters.value.status) {
     void openQuery({ ...filters.value, status: status.value, page: 1 });
-  }
-}
-
-function changePage(page: number) {
-  if (!isFetching.value && !invalidPage.value && filters.value.page !== page) {
-    void openQuery({ ...filters.value, page });
-  }
-}
-
-function changeSize(size: number) {
-  if (!isFetching.value && filters.value.size !== size) {
-    void openQuery({ ...filters.value, size, page: 1 });
   }
 }
 
@@ -205,12 +179,12 @@ function handleDialogSuccess(id: string) {
       catalog
       :viewport-label="t('mcpService.title')"
       :viewport-key="route.fullPath"
-      :total="invalidPage ? 0 : total"
+      :total="total"
       :page="filters.page"
       :page-size="filters.size"
       :pagination-disabled="isFetching"
       :frameless="viewMode === 'cards'"
-      :skeleton="isPending || (invalidPage && !isError)"
+      :skeleton="isPending || correctingPage"
       :skeleton-label="t('mcpService.directory.loading')"
       :skeleton-variant="viewMode === 'cards' ? 'cards' : 'table'"
       @page-change="changePage"
@@ -222,8 +196,8 @@ function handleDialogSuccess(id: string) {
           catalog
           class="mcp-directory-toolbar"
           :placeholder="t('mcpService.searchPlaceholder')"
-          @search="handleSearch"
-          @clear="clearSearch"
+          @search="submitSearch(refetch)"
+          @clear="clearSearch()"
         >
           <template #actions>
             <div

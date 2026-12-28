@@ -3,8 +3,9 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { chromium } from "playwright";
 
-const origin = new URL(process.env.PEOPLE_ORIGIN || "http://127.0.0.1:5173");
-assert.ok(["127.0.0.1", "localhost", "[::1]"].includes(origin.hostname));
+import { browserOrigin } from "../../../../scripts/browser-origin.mjs";
+
+const origin = browserOrigin(process.env.PEOPLE_ORIGIN);
 
 let browser;
 before(async () => {
@@ -81,6 +82,23 @@ function createBackend(options = {}) {
     return { data, total: data.length, total_pages: 1, page: 1, size: 100 };
   }
 
+  function logPage(url, login) {
+    const page = Number(url.searchParams.get("page"));
+    const size = Number(url.searchParams.get("size"));
+    const keyword = url.searchParams.get("keyword") ?? "";
+    const names = Array.from({ length: 22 }, (_, i) => (i ? `team_${i}` : "admin"));
+    const matches = names.filter((name) => name.includes(keyword));
+    const data = matches.slice((page - 1) * size, page * size).map((name) => ({
+      id: name,
+      created_at: "2026-01-01T08:00:00Z",
+      ...(login
+        ? { login_name: name, result: "SUCCESS" }
+        : { target_type: "USER", target_key: name, action: "CREATE", operator_name: "operator" }),
+    }));
+    const total = matches.length;
+    return { data, total, total_pages: Math.ceil(total / size), page, size };
+  }
+
   async function handle(route) {
     const request = route.request();
     const url = new URL(request.url());
@@ -117,6 +135,8 @@ function createBackend(options = {}) {
       if (pathname === "/v1/assistant/capabilities") {
         return json({ mcp_enabled: false, models: [] });
       }
+      if (pathname === "/v1/login-logs") return json(logPage(url, true));
+      if (pathname === "/v1/admin-audit-logs") return json(logPage(url, false));
       if (pathname === "/v1/users") return json(pageOf(state.users));
       if (pathname === "/v1/users/search") {
         const keyword = (url.searchParams.get("keyword") || "").trim().toLowerCase();
@@ -320,6 +340,131 @@ test("wide people directories share the workspace and distribute column space", 
     }
   }
 });
+
+async function peopleLayout(page, path) {
+  const { width, height } = page.viewportSize();
+  const directory = path === "/people" || path === "/people/groups";
+  const tabs = page.locator("[data-section-navigation-tabs]");
+  await tabs.locator(`a[aria-current="page"][href="${path}"]`).waitFor();
+  await page
+    .locator("[data-section-bounded-content] [data-catalog-content] tbody tr")
+    .first()
+    .waitFor();
+  if (directory) await page.locator(".people-detail-head h2").waitFor();
+
+  const box = (selector) => page.locator(selector).boundingBox();
+  const [header, sidebar, title, strip, list, links] = await Promise.all([
+    box(".app-header"),
+    box(".app-sidebar"),
+    box(".detail-shell h1"),
+    tabs.boundingBox(),
+    box(directory ? ".people-list-panel" : ".people-log-shell"),
+    tabs.getByRole("link").evaluateAll((items) => items.map((el) => el.getBoundingClientRect().y)),
+  ]);
+  assert.deepEqual(links, Array(4).fill(links[0]), path);
+  assert.equal(header.y, 0);
+  assert.equal(header.height, 52);
+  assert.equal(sidebar.x, 0);
+  assert.equal(sidebar.width, 216);
+  assert.equal(sidebar.y, header.height);
+  assert.equal(strip.x, sidebar.width + 24);
+  assert.equal(strip.x + strip.width, width - 24);
+  assert.equal(title.x, strip.x);
+  assert.equal(list.x, strip.x);
+  assert.equal(list.y, strip.y + strip.height + 12);
+  const tableGap = await page.locator("[data-catalog-content]").evaluate((body) => {
+    const table = body.querySelector("table").getBoundingClientRect();
+    return Math.max(
+      Math.abs(table.left - body.getBoundingClientRect().left),
+      Math.abs(table.width - body.clientWidth),
+    );
+  });
+  assert.ok(tableGap <= 1, `${path} table inset or missing width: ${tableGap}px`);
+  const right = directory ? await box(".people-detail") : list;
+  assert.equal(right.y, list.y);
+  assert.equal(right.x + right.width, strip.x + strip.width);
+  assert.equal(right.height, list.height);
+  const bottom = list.y + list.height;
+  assert.ok(bottom <= height && bottom >= height - 12, `${path} bottom: ${bottom}`);
+  if (path !== "/people/groups") {
+    const footer = await box(".data-table-footer");
+    assert.ok(Math.abs(footer.y + footer.height - bottom) <= 1, path);
+  }
+  return { header, sidebar, titleY: title.y, strip, top: list.y, bottom };
+}
+
+async function exerciseLogCatalog(page, path, layout) {
+  const shell = page.locator(".people-log-shell");
+  const input = shell.getByRole("searchbox");
+  const rows = shell.locator("tbody tr");
+  const next = shell.locator(".data-table-pagination .btn-next");
+  async function expectResults(q, number, first, count) {
+    await rows.first().getByText(first, { exact: true }).waitFor();
+    assert.equal(await rows.count(), count);
+    const url = new URL(page.url());
+    assert.equal(url.pathname, path);
+    assert.equal(url.searchParams.get("size"), "20");
+    assert.equal(url.searchParams.get("q"), q || null);
+    assert.equal(url.searchParams.get("page"), number === 1 ? null : String(number));
+    assert.equal(await input.inputValue(), q);
+    assert.equal(await shell.locator(".ep-pager .is-active").innerText(), String(number));
+  }
+
+  await shell.getByRole("combobox", { name: "每页条数" }).press("Enter");
+  await page.getByRole("option", { name: "20 条/页", exact: true }).click();
+  await rows.nth(19).waitFor();
+  await expectResults("", 1, "admin", 20);
+  const scrolled = await shell.locator("[data-catalog-content]").evaluate((body) => {
+    body.scrollTop = body.scrollHeight;
+    return body.scrollTop;
+  });
+  assert.ok(scrolled > 0, path);
+  assert.deepEqual(await peopleLayout(page, path), layout);
+
+  await next.click();
+  await expectResults("", 2, "team_20", 2);
+  await input.fill("  team  ");
+  await input.press("Enter");
+  await expectResults("team", 1, "team_1", 20);
+  await next.click();
+  await expectResults("team", 2, "team_21", 1);
+  assert.deepEqual(await peopleLayout(page, path), layout);
+
+  await shell.getByRole("button", { name: "清除搜索" }).click();
+  await expectResults("", 1, "admin", 20);
+  await page.goBack();
+  await expectResults("team", 2, "team_21", 1);
+  await page.goBack();
+  await expectResults("team", 1, "team_1", 20);
+}
+
+for (const viewport of [
+  { width: 1848, height: 974 },
+  { width: 1366, height: 768 },
+]) {
+  const size = `${viewport.width} × ${viewport.height}`;
+  test(`people tabs retain workspace bounds and log history at ${size}`, async (t) => {
+    const { page, goto, errors } = await openPage(t, { viewport });
+    page.setDefaultTimeout(5000);
+    await goto("/people");
+    await page.locator(".person-login").first().waitFor();
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    const layout = await peopleLayout(page, "/people");
+    const tabs = page.locator("[data-section-navigation-tabs]");
+    for (const [name, path] of [
+      ["用户组", "/people/groups"],
+      ["登录日志", "/people/login-logs"],
+      ["变更记录", "/people/audit-logs"],
+      ["人员", "/people"],
+    ]) {
+      await tabs.getByRole("link", { name, exact: true }).click();
+      await page.waitForURL((url) => url.pathname === path && !url.search);
+      assert.deepEqual(await peopleLayout(page, path), layout, path);
+      if (path.endsWith("-logs")) await exerciseLogCatalog(page, path, layout);
+    }
+    assert.deepEqual(errors, []);
+  });
+}
 
 async function waitForWrite(page, button, method, pathPart) {
   const response = page.waitForResponse(

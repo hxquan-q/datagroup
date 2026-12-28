@@ -4,7 +4,7 @@ meta:
 </route>
 
 <script setup lang="ts">
-import { computed, watch } from "vue";
+import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 import { useRoute, useRouter } from "vue-router";
 import { keepPreviousData, useQuery } from "@tanstack/vue-query";
@@ -25,14 +25,14 @@ import {
   SelectValue,
 } from "~/components/ui/select";
 import { useSectionCatalog } from "~/composables/useSectionCatalog";
-import { maxCatalogPage, singleQueryValue } from "~/utils/catalog-query";
+import { singleQueryValue } from "~/utils/catalog-query";
 
 const ALL_RESULTS = "__all_results__";
 
 const { t } = useI18n();
 const route = useRoute();
 const router = useRouter();
-const { filters, keyword, navigate } = useSectionCatalog();
+const { filters, keyword, submitSearch, clearSearch, serverPagination } = useSectionCatalog();
 
 const result = computed<LoginResult | undefined>(() => {
   const value = singleQueryValue(route.query.result);
@@ -64,33 +64,13 @@ const {
 });
 
 const logs = computed(() => logsData.value?.data ?? []);
-const total = computed(() => logsData.value?.total ?? 0);
-const stale = computed(() => logsFailed.value && logs.value.length > 0);
-const lastPage = computed(() => maxCatalogPage(total.value, filters.value.size));
-const invalidPage = computed(() => Boolean(logsData.value && filters.value.page > lastPage.value));
-const hasFilters = computed(() => Boolean(filters.value.q || result.value));
-
-watch(
-  [invalidPage, lastPage, logsFetching, logsFailed],
-  ([invalid, page, fetching, failed]) => {
-    if (invalid && !fetching && !failed) void navigate({ ...filters.value, page }, true);
-  },
-  { immediate: true },
+const { total, correctingPage, changePage, changeSize } = serverPagination(
+  logsData,
+  logsFetching,
+  logsFailed,
 );
-
-function submitSearch() {
-  const q = keyword.value.trim();
-  keyword.value = q;
-  if (q === filters.value.q && filters.value.page === 1) void refetchLogs();
-  else void navigate({ ...filters.value, q, page: 1 });
-}
-
-function clearSearch() {
-  keyword.value = "";
-  if (filters.value.q || filters.value.page !== 1) {
-    void navigate({ ...filters.value, q: "", page: 1 });
-  }
-}
+const stale = computed(() => logsFailed.value && logs.value.length > 0);
+const hasFilters = computed(() => Boolean(filters.value.q || result.value));
 
 function changeResult(value: unknown) {
   const next = value === ALL_RESULTS || value == null ? "" : String(value);
@@ -104,18 +84,6 @@ function changeResult(value: unknown) {
 function resetFilters() {
   void router.push({ path: route.path });
 }
-
-function changePage(page: number) {
-  if (!logsFetching.value && !invalidPage.value && filters.value.page !== page) {
-    void navigate({ ...filters.value, page });
-  }
-}
-
-function changeSize(size: number) {
-  if (!logsFetching.value && filters.value.size !== size) {
-    void navigate({ ...filters.value, size, page: 1 });
-  }
-}
 </script>
 
 <template>
@@ -125,12 +93,12 @@ function changeSize(size: number) {
       class="people-log-shell"
       :viewport-label="t('people.loginLogs.tableLabel')"
       :viewport-key="route.fullPath"
-      :total="invalidPage ? 0 : total"
+      :total="total"
       :page="filters.page"
       :page-size="filters.size"
       :loading="logsFetching"
       :pagination-disabled="logsFetching"
-      :skeleton="logsPending || (invalidPage && !logsFailed)"
+      :skeleton="logsPending || correctingPage"
       :skeleton-label="t('people.loginLogs.loading')"
       @page-change="changePage"
       @page-size-change="changeSize"
@@ -140,7 +108,7 @@ function changeSize(size: number) {
           v-model="keyword"
           catalog
           :placeholder="t('people.loginLogs.searchPlaceholder')"
-          @search="submitSearch"
+          @search="submitSearch(refetchLogs)"
           @clear="clearSearch"
         >
           <Select :model-value="selectedResult" @update:model-value="changeResult">

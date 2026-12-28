@@ -4,8 +4,9 @@ import { after, before, test } from "node:test";
 import { chromium } from "playwright";
 import en from "../../../locales/en.ts";
 
-const origin = new URL(process.env.VALUE_MATCH_TEST_ORIGIN || "http://127.0.0.1:5173");
-assert.ok(["127.0.0.1", "localhost", "[::1]"].includes(origin.hostname));
+import { browserOrigin } from "../../../../scripts/browser-origin.mjs";
+
+const origin = browserOrigin(process.env.VALUE_MATCH_TEST_ORIGIN);
 const root = "/v1/data-sources/plant";
 const failure = "Alpha metadata update refused";
 let browser;

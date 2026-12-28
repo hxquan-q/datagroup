@@ -122,3 +122,11 @@ jobs:
       - name: Build frontend
         run: pnpm build
         working-directory: frontend
+
+      - name: Install Chromium for layout tests
+        run: pnpm exec playwright install --with-deps --only-shell chromium
+        working-directory: frontend
+
+      - name: Check console layouts and interactions
+        run: pnpm test:layout
+        working-directory: frontend

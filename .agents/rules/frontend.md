@@ -31,9 +31,9 @@ src/
 
 | Layer | Location | Responsibility |
 |---|---|---|
-| UI | `components/ui/` | shadcn-vue components on Reka UI, restyled to the console tokens: the control and overlay layer for every page. Add new ones through the CLI (`components.json`), then align them with the existing ones (pill buttons, 30/26px desktop controls, `--shadow-overlay`, `useOverlayZIndex`). Not auto-registered: import explicitly. |
+| UI | `components/ui/` | shadcn-vue components on Reka UI, restyled to the console tokens: the control and overlay layer for every page. Add new ones through the CLI (`components.json`), then align them with the existing ones (8px control corners, 30/26px desktop controls, `--shadow-overlay`, `useOverlayZIndex`). Not auto-registered: import explicitly. |
 | Vendored | `components/ai-elements/` | AI Elements sources for the chat UI. Update them through the CLI; do not hand-edit. Not auto-registered: import explicitly. |
-| Common | `components/common/`, `components/layouts/` | Cross-feature shells and widgets built on Element Plus (`DataTableShell`, `DetailPageShell`, `SectionNav`, `SegmentedTabs`, `AuthDialog`, charts, editors) and the app layout. |
+| Common | `components/common/`, `components/layouts/` | 跨业务复用的页面外壳、导航、表格和编辑器。先查 [DESIGN.md](../../DESIGN.md) 与现有调用方，优先组合现有插槽和属性。 |
 | Feature | `components/<feature>/` | Business components for one domain (`datasource`, `mcp-service`, `subject`, `assistant`). |
 | Page | `pages/` | Route params, data fetching, and page layout. Compose feature and common components. |
 
@@ -253,11 +253,9 @@ Sidebar navigation lives in `components/layouts/workspaceNavigation.ts`; entries
 
 ## Layout
 
-- Auth pages (`/login`): `RouterView` directly, no layout
-- All other pages: `BaseHeader` + `BaseSide` + `RouterView`
-- Sidebar active state: driven by route `meta.activeMenu`
-- Sidebar width is fixed at `216px` (`--console-sidebar-size`) with no collapse; below 768px it opens as a sheet. The Q&A history column lives inside `ConversationWorkspaceShell`, not the sidebar.
-- Height: `100vh` grid rows (fixed header, remaining body) owned by `AppShell`
+- 登录和修改密码走 `AuthShell`。控制台由 `AppShell` 提供顶栏、侧栏和主内容区。按[路由模板](./design-system.md#route-layout-ownership)选择当前页面的职责。
+- 主题、MCP、人员、设置的父路由统一管理标题和 `SectionNav`。子页填充工作区，列表复用 [useSectionCatalog 和 DataTableShell](../../docs/architecture/catalog-pattern.md#搜索和分页的职责)。不在子页重复创建页面外壳或写负边距抵消父级布局。
+- 按[路由与验收](../../docs/architecture/frontend-layout-rollout.md)复测页面和直接调用方。浏览器测试复用 `scripts/browser-origin.mjs`，通过 `pnpm test:layout` 执行布局回归。
 
 ## Error Handling
 
@@ -285,5 +283,5 @@ Every async operation: try/catch with `notifyError` for API failures (see API La
 | Deletion | `confirm({ tone: "danger" })` from `~/composables/confirm` |
 | Pagination | Search resets page to 1 |
 | Composables | Import from the file, never the `~/composables` barrel |
-| Tests | `__tests__/*.test.ts` next to the source |
+| Tests | Vitest `*.test.ts` and browser journeys `*.browser.mjs` next to the source |
 | Component size | Split past ~500 lines when the feature next changes |

@@ -7,8 +7,9 @@ import { chromium } from "playwright";
 import en from "../../../locales/en.ts";
 import zh from "../../../locales/zh.ts";
 
-const origin = new URL(process.env.SECTION_NAV_ORIGIN || "http://127.0.0.1:5173");
-assert.ok(["127.0.0.1", "localhost", "[::1]"].includes(origin.hostname));
+import { browserOrigin } from "../../../../scripts/browser-origin.mjs";
+
+const origin = browserOrigin(process.env.SECTION_NAV_ORIGIN);
 const shots = process.env.SECTION_NAV_SHOTS;
 const contextQuery = "?q=engineering&page=2&size=10";
 const subject = {
@@ -159,6 +160,7 @@ async function assertSingleRow(page, nav) {
     }),
   );
   for (const link of boxes) {
+    assert.ok(link.height >= 44, JSON.stringify(link));
     assert.ok(
       link.top >= box.y - 1 && link.bottom <= box.y + box.height + 1,
       JSON.stringify({ link, box }),
@@ -276,6 +278,9 @@ for (const [route, selector] of [
   ["/people/groups", ".people-list-panel"],
   ["/people/login-logs", ".people-log-shell"],
   ["/mcp-services/reporting/playground", ".conversation-pane"],
+  ["/mcp-services/reporting/qa-logs", ".data-table-shell"],
+  ["/subjects/quality/terms", ".data-table-shell"],
+  ["/settings/api-keys", ".data-table-shell"],
   ["/mcp-services/reporting/scope", ".work-surface"],
   ["/subjects/quality/members", ".workspace-columns-grid"],
   ["/settings/account", ".work-surface"],
@@ -290,8 +295,14 @@ for (const [route, selector] of [
     const nav = await page.locator("[data-section-navigation-tabs]").boundingBox();
     const body = await panel.boundingBox();
     assert.ok(nav.width >= main.width - 48, `nav ${nav.width}, main ${main.width}`);
-    assert.ok(nav.height >= 40);
+    const content = await page.locator(".section-workspace-content").boundingBox();
+    assert.equal(await page.locator("[data-workspace-shell]").count(), 1);
+    assert.equal(await page.locator(".section-workspace-content .table-page").count(), 0);
+    assert.ok(nav.height >= 44);
+    assert.equal(content.x, nav.x);
+    assert.equal(content.width, nav.width);
     assert.ok(Math.abs(nav.x - body.x) <= 1);
+    if (selector === ".data-table-shell") assert.equal(body.width, content.width);
     assert.ok(body.y + body.height >= main.y + main.height - 20, JSON.stringify(body));
     await noOverflow(page);
     assert.deepEqual(writes, []);

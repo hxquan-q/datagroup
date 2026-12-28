@@ -3,8 +3,9 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { chromium } from "playwright";
 
-const origin = new URL(process.env.MCP_SCOPE_READ_ORIGIN || "http://127.0.0.1:5278");
-assert.ok(["127.0.0.1", "localhost", "[::1]"].includes(origin.hostname));
+import { browserOrigin } from "../../../../scripts/browser-origin.mjs";
+
+const origin = browserOrigin(process.env.MCP_SCOPE_READ_ORIGIN, 5278);
 const serviceId = "scope-recovery-fixture";
 const serviceRoute = "/mcp-services/" + serviceId;
 const api = "/v1" + serviceRoute;

@@ -4,12 +4,12 @@ meta:
 </route>
 
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import { computed, ref } from "vue";
 import { useLocalStorage } from "@vueuse/core";
 import { ElMessage } from "element-plus";
 import { confirm } from "~/composables/confirm";
 import { useI18n } from "vue-i18n";
-import { useRoute, useRouter } from "vue-router";
+import { useRoute } from "vue-router";
 import { useQuery, useQueryClient } from "@tanstack/vue-query";
 import type { DatasourceVO } from "~/api/datasource";
 import { deleteDataSource, getDataSource, listDataSources } from "~/api/datasource";
@@ -22,35 +22,23 @@ import ViewModeToggle from "~/components/common/ViewModeToggle.vue";
 import DatasourceCardGrid from "~/components/datasource/DatasourceCardGrid.vue";
 import { notifyError } from "~/api/http";
 import { useSemanticPackageExport } from "~/composables/useSemanticPackageExport";
-import {
-  maxSourcePage,
-  readSourceCatalogQuery,
-  sourceCatalogQuery,
-  type SourceCatalogQuery,
-} from "~/components/datasource/sourceCatalog";
+import { simpleCatalogQuery } from "~/utils/catalog-query";
+import { useSectionCatalog } from "~/composables/useSectionCatalog";
 
 const { t } = useI18n();
 const route = useRoute();
-const router = useRouter();
 const queryClient = useQueryClient();
 
 const dialogVisible = ref(false);
 const viewMode = useLocalStorage<"table" | "cards">("xiaoai.datasources.view", "table");
 const currentDatasource = ref<DatasourceVO | null>(null);
-const filters = computed(() => readSourceCatalogQuery(route.query));
-const searchKeyword = ref(filters.value.q);
-
-watch(
-  () => filters.value.q,
-  (value) => {
-    searchKeyword.value = value;
-  },
-);
-
-function openQuery(next: SourceCatalogQuery, replace = false) {
-  const location = { query: { ...route.query, ...sourceCatalogQuery(next) } };
-  return replace ? router.replace(location) : router.push(location);
-}
+const {
+  filters,
+  keyword: searchKeyword,
+  submitSearch,
+  clearSearch,
+  serverPagination,
+} = useSectionCatalog();
 
 const { exporting, exportPackage } = useSemanticPackageExport();
 
@@ -63,57 +51,17 @@ const { data, isFetching, isPending, isError, refetch } = useQuery({
   queryFn: ({ queryKey: [, , { page, size, keyword }], signal }) =>
     listDataSources(page, size, keyword || undefined, signal),
 });
-const datasourcePage = computed(() => data.value);
-const datasourceList = computed(() => datasourcePage.value?.data ?? []);
-const total = computed(() => datasourcePage.value?.total ?? 0);
+const datasourceList = computed(() => data.value?.data ?? []);
+const { total, correctingPage, changePage, changeSize } = serverPagination(
+  data,
+  isFetching,
+  isError,
+);
 const stale = computed(() => isError.value && datasourceList.value.length > 0);
-const invalidPage = computed(() =>
-  Boolean(
-    datasourcePage.value && filters.value.page > maxSourcePage(total.value, filters.value.size),
-  ),
-);
-watch(
-  [invalidPage, total],
-  ([invalid]) => {
-    if (invalid && !isError.value) {
-      void openQuery(
-        { ...filters.value, page: maxSourcePage(total.value, filters.value.size) },
-        true,
-      );
-    }
-  },
-  { immediate: true },
-);
 
 const invalidateDatasourceLists = () =>
   queryClient.invalidateQueries({ queryKey: datasourceKeys.lists() });
 const invalidateWorkbench = () => queryClient.invalidateQueries({ queryKey: workbenchKeys.all });
-
-const handleSearch = () => {
-  const q = searchKeyword.value.trim();
-  searchKeyword.value = q;
-  if (q === filters.value.q && filters.value.page === 1) void refetch();
-  else void openQuery({ ...filters.value, q, page: 1 });
-};
-
-const handleClearSearch = () => {
-  searchKeyword.value = "";
-  if (filters.value.q || filters.value.page !== 1) {
-    void openQuery({ ...filters.value, q: "", page: 1 });
-  }
-};
-
-const handlePageChange = (page: number) => {
-  if (page !== filters.value.page && !isPending.value && !invalidPage.value) {
-    void openQuery({ ...filters.value, page });
-  }
-};
-
-const handlePageSizeChange = (size: number) => {
-  if (size !== filters.value.size && !isPending.value) {
-    void openQuery({ ...filters.value, size, page: 1 });
-  }
-};
 
 const handleCreate = () => {
   currentDatasource.value = null;
@@ -127,7 +75,7 @@ const handleEdit = (datasource: DatasourceVO) => {
 
 const datasourcePath = (datasource: DatasourceVO) => ({
   path: `/datasources/${encodeURIComponent(datasource.id)}/tables`,
-  query: sourceCatalogQuery(filters.value),
+  query: simpleCatalogQuery(filters.value),
 });
 
 function prefetchFromLink(event: Event) {
@@ -189,16 +137,16 @@ const handleDelete = async (datasource: DatasourceVO) => {
       catalog
       :viewport-label="t('datasource.title')"
       :viewport-key="route.fullPath"
-      :total="invalidPage ? 0 : total"
+      :total="total"
       :page="filters.page"
       :page-size="filters.size"
       :pagination-disabled="isFetching"
       :frameless="viewMode === 'cards'"
-      :skeleton="isPending || invalidPage"
+      :skeleton="isPending || correctingPage"
       :skeleton-label="t('datasource.catalog.loading')"
       :skeleton-variant="viewMode === 'cards' ? 'cards' : 'table'"
-      @page-change="handlePageChange"
-      @page-size-change="handlePageSizeChange"
+      @page-change="changePage"
+      @page-size-change="changeSize"
       @mouseover="prefetchFromLink"
       @focusin="prefetchFromLink"
     >
@@ -207,8 +155,8 @@ const handleDelete = async (datasource: DatasourceVO) => {
           v-model="searchKeyword"
           catalog
           :placeholder="t('datasource.searchPlaceholder')"
-          @search="handleSearch"
-          @clear="handleClearSearch"
+          @search="submitSearch(refetch)"
+          @clear="clearSearch()"
         >
           <template #actions>
             <ViewModeToggle v-model="viewMode" />
@@ -249,7 +197,7 @@ const handleDelete = async (datasource: DatasourceVO) => {
             : t('datasource.catalog.emptyHint')
         "
       >
-        <Button v-if="filters.q" type="button" variant="outline" @click="handleClearSearch">{{
+        <Button v-if="filters.q" type="button" variant="outline" @click="clearSearch()">{{
           t("common.clearSearch")
         }}</Button>
         <Button v-else type="button" variant="outline" @click="handleCreate">{{

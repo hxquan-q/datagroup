@@ -7,8 +7,9 @@ import en from "../../../locales/en.ts";
 import zh from "../../../locales/zh.ts";
 import { assertJoinPlan, joinPlan } from "../../subject/__tests__/metricJoinFixture.mjs";
 
-const origin = new URL(process.env.MCP_CATALOG_ORIGIN || "http://127.0.0.1:5173");
-assert.ok(["127.0.0.1", "localhost", "[::1]"].includes(origin.hostname));
+import { browserOrigin } from "../../../../scripts/browser-origin.mjs";
+
+const origin = browserOrigin(process.env.MCP_CATALOG_ORIGIN);
 const beforeChanges = process.env.MCP_TOOL_CATALOG_BEFORE === "1";
 const shots = process.env.MCP_CATALOG_SHOTS;
 const base = "/mcp-services/qa-tools";

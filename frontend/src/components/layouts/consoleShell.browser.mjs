@@ -7,8 +7,9 @@ import { chromium } from "playwright";
 import en from "../../locales/en.ts";
 import zh from "../../locales/zh.ts";
 
-const origin = new URL(process.env.CONSOLE_URL || "http://127.0.0.1:5173");
-assert.ok(["127.0.0.1", "localhost", "[::1]"].includes(origin.hostname));
+import { browserOrigin } from "../../../scripts/browser-origin.mjs";
+
+const origin = browserOrigin(process.env.CONSOLE_URL);
 const beforeChange = Boolean(process.env.CONSOLE_BEFORE);
 const shots = process.env.CONSOLE_SHOTS;
 const result = (data) => ({ data, total: data.length, total_pages: 1 });

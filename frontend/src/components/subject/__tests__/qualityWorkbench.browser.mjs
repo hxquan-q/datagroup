@@ -7,8 +7,9 @@ import { chromium } from "playwright";
 import en from "../../../locales/en.ts";
 import zh from "../../../locales/zh.ts";
 
-const origin = new URL(process.env.QUALITY_ORIGIN || "http://127.0.0.1:5173");
-assert.ok(["127.0.0.1", "localhost", "[::1]"].includes(origin.hostname));
+import { browserOrigin } from "../../../../scripts/browser-origin.mjs";
+
+const origin = browserOrigin(process.env.QUALITY_ORIGIN);
 const baseline = Boolean(process.env.QUALITY_BEFORE);
 const shots = process.env.QUALITY_SHOTS;
 const preflightBefore = Boolean(process.env.PREFLIGHT_BEFORE);

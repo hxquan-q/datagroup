@@ -64,7 +64,8 @@ interface Props {
 const props = defineProps<Props>();
 const emit = defineEmits<{ refresh: [] }>();
 
-const { filters, keyword: searchKeyword, navigate } = useSectionCatalog("term");
+const { filters, keyword, submitSearch, clearSearch, changePage, changeSize } =
+  useSectionCatalog("term");
 const client = useQueryClient();
 const directory = useQuery({
   queryKey: computed(() => subjectKeys.terms(props.subjectId, filters.value)),
@@ -96,7 +97,7 @@ watch(
     if (!data || fetching || failed || directory.isPlaceholderData.value) return;
     lastCount.value = { subjectId: props.subjectId, q: query.q, total: data.total };
     const lastPage = maxCatalogPage(data.total, query.size);
-    if (query.page > lastPage) void navigate({ ...query, page: lastPage }, true);
+    if (query.page > lastPage) changePage(lastPage, true);
   },
   { immediate: true },
 );
@@ -146,18 +147,6 @@ const rules: FormRules = {
     { min: 1, max: 64, message: t("common.nameLengthError"), trigger: "blur" },
   ],
 };
-
-function handleSearch() {
-  const q = searchKeyword.value.trim();
-  searchKeyword.value = q;
-  if (filters.value.page === 1 && q === filters.value.q) void directory.refetch();
-  else void navigate({ ...filters.value, q, page: 1 });
-}
-
-function handleClearSearch() {
-  searchKeyword.value = "";
-  handleSearch();
-}
 
 const getTermRelations = (term?: TermVO) => {
   return term?.relations || [];
@@ -619,16 +608,16 @@ const handleRemoveRelation = async (termId: string, relation: TermRelationVO) =>
       :total="total"
       :page="filters.page"
       :page-size="filters.size"
-      @page-change="navigate({ ...filters, page: $event })"
-      @page-size-change="navigate({ ...filters, size: $event, page: 1 })"
+      @page-change="changePage"
+      @page-size-change="changeSize"
     >
       <template #toolbar>
         <ListToolbar
-          v-model="searchKeyword"
+          v-model="keyword"
           catalog
           :placeholder="t('common.search')"
-          @search="handleSearch"
-          @clear="handleClearSearch"
+          @search="submitSearch(directory.refetch)"
+          @clear="clearSearch(directory.refetch)"
         >
           <template #actions>
             <Button v-if="editable" type="button" variant="outline" @click="handleOpenTermDialog()">

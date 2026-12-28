@@ -7,8 +7,9 @@ import { chromium } from "playwright";
 import en from "../../../locales/en.ts";
 import zh from "../../../locales/zh.ts";
 
-const origin = new URL(process.env.SECTION_SCROLL_ORIGIN || "http://127.0.0.1:5173");
-assert.ok(["127.0.0.1", "localhost", "[::1]"].includes(origin.hostname));
+import { browserOrigin } from "../../../../scripts/browser-origin.mjs";
+
+const origin = browserOrigin(process.env.SECTION_SCROLL_ORIGIN);
 const baseline = Boolean(process.env.SECTION_SCROLL_BEFORE);
 const shots = process.env.SECTION_SCROLL_SHOTS;
 const source = "/mcp-services/quality";

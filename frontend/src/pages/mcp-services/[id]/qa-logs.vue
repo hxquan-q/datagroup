@@ -1053,13 +1053,11 @@ function openDetail(row: McpQaLogVO) {
     </section>
   </DefineDetails>
 
-  <ListPageShell :fill-available="bounded" class="qa-workspace !p-0">
-    <template #heading>
-      <PageSection
-        :title="t('mcpService.tab.qaLogs')"
-        :description="t('mcpService.qaLogs.scopeNote')"
-      />
-    </template>
+  <PageSection
+    class="section-catalog"
+    :title="t('mcpService.tab.qaLogs')"
+    :description="t('mcpService.qaLogs.scopeNote')"
+  >
     <DataTableShell
       :loading="isFetching && !isPending && !isError"
       :total="total"
@@ -1439,7 +1437,7 @@ function openDetail(row: McpQaLogVO) {
         </el-table>
       </div>
     </DataTableShell>
-  </ListPageShell>
+  </PageSection>
 
   <Dialog :open="!!selected" @update:open="(open) => !open && (selected = null)">
     <DialogContent
@@ -1546,10 +1544,6 @@ function openDetail(row: McpQaLogVO) {
 </template>
 
 <style scoped>
-.qa-workspace {
-  gap: 0;
-}
-
 .qa-toolbar-stack {
   display: grid;
   min-inline-size: 0;

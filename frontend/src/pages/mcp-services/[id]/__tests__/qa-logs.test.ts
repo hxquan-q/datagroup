@@ -198,16 +198,10 @@ async function renderPage(rows: McpQaLogVO[], editable: boolean) {
       name: `Mock${name}`,
       inheritAttrs: false,
       setup(_, { slots }) {
-        return () => [
-          slots.heading?.(),
-          slots.toolbar?.(),
-          slots.toolbarActions?.(),
-          slots.default?.(),
-        ];
+        return () => [slots.toolbar?.(), slots.toolbarActions?.(), slots.default?.()];
       },
     });
   for (const name of [
-    "ListPageShell",
     "DataTableShell",
     "PageSection",
     "ConsoleToolbar",

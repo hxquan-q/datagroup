@@ -4,12 +4,12 @@ meta:
 </route>
 
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import { computed, ref } from "vue";
 import { useLocalStorage } from "@vueuse/core";
 import { ElMessage } from "element-plus";
 import { CircleAlert, LoaderCircle, Plus, RefreshCw } from "@lucide/vue";
 import { useI18n } from "vue-i18n";
-import { useRoute, useRouter } from "vue-router";
+import { useRoute } from "vue-router";
 import { useQuery, useQueryClient } from "@tanstack/vue-query";
 import type { SubjectVO } from "~/api/subject";
 import { deleteSubject, getSubject, listSubjects } from "~/api/subject";
@@ -23,16 +23,11 @@ import SubjectTable from "~/components/subject/SubjectTable.vue";
 import { Button } from "~/components/ui/button";
 import { confirm } from "~/composables/confirm";
 import { useAuthStore } from "~/stores/auth";
-import {
-  maxCatalogPage,
-  readSimpleCatalogQuery,
-  simpleCatalogQuery,
-  type SimpleCatalogQuery,
-} from "~/utils/catalog-query";
+import { simpleCatalogQuery } from "~/utils/catalog-query";
+import { useSectionCatalog } from "~/composables/useSectionCatalog";
 
 const { t } = useI18n();
 const route = useRoute();
-const router = useRouter();
 const queryClient = useQueryClient();
 const auth = useAuthStore();
 const canManage = computed(() => auth.isAdmin);
@@ -41,12 +36,13 @@ const viewMode = useLocalStorage<"table" | "cards">("xiaoai.subjects.view", "tab
 const dialogVisible = ref(false);
 const currentSubject = ref<SubjectVO | null>(null);
 
-const filters = computed(() => readSimpleCatalogQuery(route.query));
-const searchKeyword = ref(filters.value.q);
-watch(
-  () => filters.value.q,
-  (keyword) => (searchKeyword.value = keyword),
-);
+const {
+  filters,
+  keyword: searchKeyword,
+  submitSearch,
+  clearSearch,
+  serverPagination,
+} = useSectionCatalog();
 
 const { data, isError, isFetching, isPending, refetch } = useQuery({
   queryKey: computed(() => subjectKeys.list(filters.value)),
@@ -57,49 +53,12 @@ const { data, isError, isFetching, isPending, refetch } = useQuery({
 });
 
 const subjects = computed(() => data.value?.data ?? []);
-const total = computed(() => data.value?.total ?? 0);
-const stale = computed(() => isError.value && subjects.value.length > 0);
-const lastPage = computed(() => maxCatalogPage(total.value, filters.value.size));
-const invalidPage = computed(() => Boolean(data.value && filters.value.page > lastPage.value));
-
-function navigate(next: SimpleCatalogQuery, replace = false) {
-  const location = { path: "/subjects", query: { ...route.query, ...simpleCatalogQuery(next) } };
-  return replace ? router.replace(location) : router.push(location);
-}
-
-watch(
-  [invalidPage, lastPage, isFetching, isError],
-  ([invalid, page, fetching, error]) => {
-    if (invalid && !fetching && !error) void navigate({ ...filters.value, page }, true);
-  },
-  { immediate: true },
+const { total, correctingPage, changePage, changeSize } = serverPagination(
+  data,
+  isFetching,
+  isError,
 );
-
-function submitSearch() {
-  const q = searchKeyword.value.trim();
-  searchKeyword.value = q;
-  if (q === filters.value.q && filters.value.page === 1) void refetch();
-  else void navigate({ ...filters.value, q, page: 1 });
-}
-
-function clearSearch() {
-  searchKeyword.value = "";
-  if (filters.value.q || filters.value.page !== 1) {
-    void navigate({ ...filters.value, q: "", page: 1 });
-  }
-}
-
-function changePage(page: number) {
-  if (!isFetching.value && !invalidPage.value && filters.value.page !== page) {
-    void navigate({ ...filters.value, page });
-  }
-}
-
-function changeSize(size: number) {
-  if (!isFetching.value && filters.value.size !== size) {
-    void navigate({ ...filters.value, size, page: 1 });
-  }
-}
+const stale = computed(() => isError.value && subjects.value.length > 0);
 
 function subjectPath(subject: SubjectVO) {
   return {
@@ -183,12 +142,12 @@ function saved() {
       catalog
       :viewport-label="t('subject.title')"
       :viewport-key="route.fullPath"
-      :total="invalidPage ? 0 : total"
+      :total="total"
       :page="filters.page"
       :page-size="filters.size"
       :frameless="viewMode === 'cards'"
       :pagination-disabled="isFetching"
-      :skeleton="isPending || (invalidPage && !isError)"
+      :skeleton="isPending || correctingPage"
       :skeleton-label="t('subject.directory.loading')"
       :skeleton-variant="viewMode === 'cards' ? 'cards' : 'table'"
       @page-change="changePage"
@@ -201,8 +160,8 @@ function saved() {
           v-model="searchKeyword"
           catalog
           :placeholder="t('subject.searchPlaceholder')"
-          @search="submitSearch"
-          @clear="clearSearch"
+          @search="submitSearch(refetch)"
+          @clear="clearSearch()"
         >
           <template #actions>
             <ViewModeToggle v-model="viewMode" />
@@ -241,7 +200,7 @@ function saved() {
           t(filters.q ? 'subject.directory.filteredHint' : 'subject.directory.emptyHint')
         "
       >
-        <Button v-if="filters.q" type="button" variant="outline" @click="clearSearch">
+        <Button v-if="filters.q" type="button" variant="outline" @click="clearSearch()">
           {{ t("common.clearSearch") }}
         </Button>
         <Button v-else-if="canManage" type="button" variant="outline" @click="openEditor()">

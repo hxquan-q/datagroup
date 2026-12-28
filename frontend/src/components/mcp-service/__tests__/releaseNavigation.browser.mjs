@@ -4,8 +4,9 @@ import { chromium } from "playwright";
 import en from "../../../locales/en.ts";
 import zh from "../../../locales/zh.ts";
 
-const origin = new URL(process.env.MCP_RELEASE_NAV_ORIGIN || "http://127.0.0.1:5254");
-assert.ok(["127.0.0.1", "localhost", "[::1]"].includes(origin.hostname));
+import { browserOrigin } from "../../../../scripts/browser-origin.mjs";
+
+const origin = browserOrigin(process.env.MCP_RELEASE_NAV_ORIGIN, 5254);
 const beforeChanges = process.env.MCP_RELEASE_NAV_BEFORE === "1";
 const directory = "/mcp-services";
 const overviewId = "traceability-fixture";

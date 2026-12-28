@@ -48,7 +48,7 @@ const authStore = useAuthStore();
 const loading = ref(false);
 const loadFailed = ref(false);
 const keys = ref<ApiKey[]>([]);
-const { filters, keyword, navigate } = useSectionCatalog();
+const { filters, keyword, submitSearch, changePage, changeSize } = useSectionCatalog();
 const matchedKeys = computed(() =>
   keys.value.filter((key) =>
     key.name.toLocaleLowerCase().includes(filters.value.q.toLocaleLowerCase()),
@@ -63,20 +63,12 @@ const visibleKeys = computed(() =>
 
 watch([filters, matchedKeys, loading, loadFailed], ([query, matches, busy, failed]) => {
   const lastPage = maxCatalogPage(matches.length, query.size);
-  if (!busy && !failed && query.page > lastPage) void navigate({ ...query, page: lastPage }, true);
+  if (!busy && !failed && query.page > lastPage) changePage(lastPage, true);
 });
 
-function changePage(page: number) {
-  const query = filters.value;
-  const replacingInvalidPage = query.page > maxCatalogPage(matchedKeys.value.length, query.size);
-  void navigate({ ...query, page }, replacingInvalidPage);
-}
-
-function searchKeys() {
-  const q = keyword.value.trim();
-  keyword.value = q;
-  void navigate({ ...filters.value, q, page: 1 });
-}
+const invalidPage = computed(
+  () => filters.value.page > maxCatalogPage(matchedKeys.value.length, filters.value.size),
+);
 
 const dialogVisible = ref(false);
 const NEVER_EXPIRES = 0;
@@ -182,15 +174,15 @@ onMounted(loadKeys);
     :page="filters.page"
     :page-size="filters.size"
     :loading="loading"
-    @page-change="changePage"
-    @page-size-change="navigate({ ...filters, size: $event, page: 1 })"
+    @page-change="changePage($event, invalidPage)"
+    @page-size-change="changeSize"
   >
     <template #toolbar>
       <ListToolbar
         v-model="keyword"
         :placeholder="t('apiKeys.searchPlaceholder')"
-        @search="searchKeys"
-        @clear="searchKeys"
+        @search="submitSearch()"
+        @clear="submitSearch()"
       />
     </template>
     <template #toolbarActions>

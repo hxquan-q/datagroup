@@ -31,7 +31,7 @@ import {
 import { Skeleton } from "~/components/ui/skeleton";
 import { useSectionCatalog } from "~/composables/useSectionCatalog";
 import { useAuthStore } from "~/stores/auth";
-import { maxCatalogPage, singleQueryValue } from "~/utils/catalog-query";
+import { singleQueryValue } from "~/utils/catalog-query";
 
 const ALL_DEPTS = "__all_departments__";
 
@@ -40,7 +40,7 @@ const route = useRoute();
 const router = useRouter();
 const queryClient = useQueryClient();
 const auth = useAuthStore();
-const { filters, keyword, navigate } = useSectionCatalog();
+const { filters, keyword, submitSearch, clearSearch, serverPagination } = useSectionCatalog();
 
 const dept = computed(() => singleQueryValue(route.query.dept));
 const selectedDept = computed(() => dept.value || ALL_DEPTS);
@@ -82,10 +82,12 @@ const { data: departmentsData, isError: departmentsFailed } = useQuery({
 });
 
 const users = computed(() => usersData.value?.data ?? []);
-const total = computed(() => usersData.value?.total ?? 0);
+const { total, correctingPage, changePage, changeSize } = serverPagination(
+  usersData,
+  usersFetching,
+  usersFailed,
+);
 const stale = computed(() => usersFailed.value && users.value.length > 0);
-const lastPage = computed(() => maxCatalogPage(total.value, filters.value.size));
-const invalidPage = computed(() => Boolean(usersData.value && filters.value.page > lastPage.value));
 
 const departmentOptions = computed(() => {
   const options = departmentsData.value ?? [];
@@ -111,29 +113,7 @@ const selectedUser = computed(
   () => users.value.find((user) => user.id === selectedId.value) ?? null,
 );
 
-watch(
-  [invalidPage, lastPage, usersFetching, usersFailed],
-  ([invalid, page, fetching, failed]) => {
-    if (invalid && !fetching && !failed) void navigate({ ...filters.value, page }, true);
-  },
-  { immediate: true },
-);
-
 const hasFilters = computed(() => Boolean(filters.value.q || dept.value));
-
-function submitSearch() {
-  const q = keyword.value.trim();
-  keyword.value = q;
-  if (q === filters.value.q && filters.value.page === 1) void refetchUsers();
-  else void navigate({ ...filters.value, q, page: 1 });
-}
-
-function clearSearch() {
-  keyword.value = "";
-  if (filters.value.q || filters.value.page !== 1) {
-    void navigate({ ...filters.value, q: "", page: 1 });
-  }
-}
 
 function changeDept(value: unknown) {
   const next = value === ALL_DEPTS || value == null ? "" : String(value);
@@ -146,18 +126,6 @@ function changeDept(value: unknown) {
 
 function resetFilters() {
   void router.push({ path: route.path });
-}
-
-function changePage(page: number) {
-  if (!usersFetching.value && !invalidPage.value && filters.value.page !== page) {
-    void navigate({ ...filters.value, page });
-  }
-}
-
-function changeSize(size: number) {
-  if (!usersFetching.value && filters.value.size !== size) {
-    void navigate({ ...filters.value, size, page: 1 });
-  }
 }
 
 const importOpen = ref(false);
@@ -174,12 +142,12 @@ function imported() {
       class="people-list-panel"
       :viewport-label="viewportLabel"
       :viewport-key="route.fullPath"
-      :total="invalidPage ? 0 : total"
+      :total="total"
       :page="filters.page"
       :page-size="filters.size"
       :loading="usersFetching"
       :pagination-disabled="usersFetching"
-      :skeleton="usersPending || (invalidPage && !usersFailed)"
+      :skeleton="usersPending || correctingPage"
       :skeleton-label="t('people.users.loading')"
       @page-change="changePage"
       @page-size-change="changeSize"
@@ -189,7 +157,7 @@ function imported() {
           v-model="keyword"
           catalog
           :placeholder="t('people.users.searchPlaceholder')"
-          @search="submitSearch"
+          @search="submitSearch(refetchUsers)"
           @clear="clearSearch"
         >
           <Select :model-value="selectedDept" @update:model-value="changeDept">

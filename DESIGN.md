@@ -1,6 +1,6 @@
 # XIAOAI 前端设计
 
-改页面前先设计任务流程，再从已有页面和组件中选择实现。[设计系统](.agents/rules/design-system.md)维护布局、尺寸、交互和组件清单。[控制台架构](docs/architecture/console-shell-design.md)说明路由如何接入。
+改页面前先设计任务流程，再从已有页面和组件中选择实现。[设计系统](.agents/rules/design-system.md)维护布局、尺寸、交互和组件清单。[控制台架构](docs/architecture/console-shell-design.md)说明路由如何接入。[路由与验收](docs/architecture/frontend-layout-rollout.md)列出各类入口、操作路径和自动检查命令。
 
 ## 动手前确定四件事
 

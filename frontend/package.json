@@ -10,6 +10,8 @@
     "build:all": "pnpm docs:build && pnpm build",
     "preview": "vite preview",
     "test": "vitest run",
+    "test:layout": "node scripts/test-browser.mjs --layout",
+    "test:browser": "node scripts/test-browser.mjs",
     "test:watch": "vitest",
     "typecheck": "vue-tsc -b",
     "lint": "eslint .",

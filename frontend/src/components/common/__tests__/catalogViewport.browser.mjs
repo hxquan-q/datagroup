@@ -7,8 +7,9 @@ import { chromium } from "playwright";
 import en from "../../../locales/en.ts";
 import zh from "../../../locales/zh.ts";
 
-const origin = new URL(process.env.CATALOG_VIEWPORT_ORIGIN ?? "http://127.0.0.1:5188");
-assert.ok(["localhost", "127.0.0.1", "[::1]"].includes(origin.hostname));
+import { browserOrigin } from "../../../../scripts/browser-origin.mjs";
+
+const origin = browserOrigin(process.env.CATALOG_VIEWPORT_ORIGIN, 5188);
 const shots = process.env.CATALOG_VIEWPORT_SHOTS;
 const beforeLayout = process.env.CATALOG_VIEWPORT_BEFORE === "1";
 const catalogs = {
@@ -241,6 +242,8 @@ for (const { width, height } of [
         } else {
           await page.getByRole("link", { name: name(1), exact: true }).waitFor();
         }
+        // Measure and scroll only after fonts have settled the final row heights.
+        await page.evaluate(() => document.fonts.ready.then(() => undefined));
         const box = await geometry(page);
         states[key][count] = box;
         if (shots)
@@ -271,8 +274,7 @@ for (const { width, height } of [
             assert.ok(box.innerRange > 1);
             assert.deepEqual(box.verticalOwners, [true]);
             const region = page.getByRole("region", { name: title, exact: true });
-            await region.focus();
-            await page.keyboard.press("End");
+            await region.press("End");
             await page.waitForFunction(() => {
               const node = document.querySelector("[data-catalog-content]");
               return node.scrollHeight - node.clientHeight - node.scrollTop <= 2;

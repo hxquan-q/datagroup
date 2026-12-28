@@ -7,8 +7,9 @@ import { chromium } from "playwright";
 import en from "../../../locales/en.ts";
 import zh from "../../../locales/zh.ts";
 
-const origin = new URL(process.env.RELATION_EDITOR_ORIGIN || "http://127.0.0.1:5173");
-assert.ok(["127.0.0.1", "localhost", "[::1]"].includes(origin.hostname));
+import { browserOrigin } from "../../../../scripts/browser-origin.mjs";
+
+const origin = browserOrigin(process.env.RELATION_EDITOR_ORIGIN);
 const baseline = Boolean(process.env.RELATION_EDITOR_BEFORE);
 const shots = process.env.RELATION_EDITOR_SHOTS;
 const topic = {
