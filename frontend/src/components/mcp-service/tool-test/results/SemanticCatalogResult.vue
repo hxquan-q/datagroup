@@ -11,6 +11,16 @@ const cardinalityLabel = (value: string) => {
   const key = `ontology.cardinalities.${value}`;
   return te(key) ? t(key) : value;
 };
+
+function grainLabel(value?: string) {
+  if (!value) return "";
+  const labels: Record<string, string> = {
+    day: t("mcpService.toolTest.grainShort.day"),
+    week: t("mcpService.toolTest.grainShort.week"),
+    month: t("mcpService.toolTest.grainShort.month"),
+  };
+  return labels[value.toLowerCase()] ?? value;
+}
 </script>
 
 <template>
@@ -43,7 +53,7 @@ const cardinalityLabel = (value: string) => {
           <template #default="{ row }"><ListCellText :value="row.metric_id" mono /></template>
         </el-table-column>
         <el-table-column prop="grain" :label="t('mcpService.toolTest.metricGrain')" width="64">
-          <template #default="{ row }"><ListCellText :value="row.grain" /></template>
+          <template #default="{ row }"><ListCellText :value="grainLabel(row.grain)" /></template>
         </el-table-column>
         <el-table-column :label="t('mcpService.toolTest.dimensions')" min-width="110">
           <template #default="{ row }">

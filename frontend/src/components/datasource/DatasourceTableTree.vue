@@ -334,7 +334,7 @@ defineExpose({ outsideFilter, clearSearch, openMatch });
               aria-hidden="true"
             />
             <span class="tree-schema">{{ row.schema }}</span>
-            <span class="tree-count">{{ row.count }}</span>
+            <span v-if="groups.length > 1" class="tree-count">{{ row.count }}</span>
           </template>
           <template v-else>
             <span
@@ -460,12 +460,7 @@ defineExpose({ outsideFilter, clearSearch, openMatch });
 }
 
 .tree-count {
-  font-family: var(--font-mono);
   flex: none;
-  padding: 1px 6px;
-  border: 1px solid var(--stroke-default);
-  border-radius: var(--radius-pill);
-  background: var(--surface-default);
   color: var(--ink-secondary);
   font-size: var(--font-size-support);
   font-variant-numeric: tabular-nums;

@@ -241,7 +241,7 @@ function grantsChanged() {
       </template>
 
       <p v-if="group.built_in" class="people-empty-line">
-        {{ t("people.groups.builtInMembersHint", { count: group.member_count }) }}
+        {{ t("people.groups.builtInMembersHint") }}
       </p>
       <div
         v-else-if="membersPending"

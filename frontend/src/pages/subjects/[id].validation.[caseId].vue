@@ -33,7 +33,6 @@ import {
 } from "~/api/validation-case";
 import { allPages, notifyError } from "~/api/http";
 import { subjectKeys } from "~/api/query-keys";
-import type { InfoListItem } from "~/components/common/InfoList.vue";
 import ParameterInput from "~/components/mcp-service/ParameterInput.vue";
 import { useDirtySnapshot, workspaceListLocation } from "~/composables/useWorkspaceRoute";
 
@@ -132,25 +131,6 @@ const assertionOptions = computed(() => [
   { value: "METRIC_VALUE", label: t("validation.metricValueAssertion") },
   { value: "METRIC_RECONCILIATION", label: t("validation.reconciliationAssertion") },
 ]);
-const summaryFacts = computed<InfoListItem[]>(() =>
-  [
-    { key: "metric", label: t("validation.metric"), value: selectedMetric.value?.name, wrap: true },
-    {
-      key: "dimensions",
-      label: t("validation.dimensions"),
-      value: form.value.dimensions.join(", "),
-      wrap: true,
-    },
-    {
-      key: "assertion",
-      label: t("validation.assertionType"),
-      value: assertionOptions.value.find((option) => option.value === form.value.assertion_type)
-        ?.label,
-    },
-    { key: "owner", label: t("validation.owner"), value: form.value.owner },
-  ].filter((item) => Boolean(item.value)),
-);
-
 function syncArgumentsJson() {
   form.value.argumentsJson = JSON.stringify(structuredArguments.value || {}, null, 2);
 }
@@ -477,7 +457,7 @@ async function save() {
             />
           </el-form-item>
           <el-form-item
-            v-else
+            v-else-if="['ROW_COUNT', 'METRIC_VALUE'].includes(form.assertion_type || '')"
             :label="t('validation.expectedValue')"
             :required="form.assertion_type === 'METRIC_VALUE'"
             :error="fieldError('expected_value')"
@@ -485,11 +465,7 @@ async function save() {
             <Input
               id="case-field-expected_value"
               v-model.trim="form.expected_value"
-              :disabled="
-                restricted ||
-                saving ||
-                !['ROW_COUNT', 'METRIC_VALUE'].includes(form.assertion_type || '')
-              "
+              :disabled="restricted || saving"
             />
           </el-form-item>
           <template v-if="hasTolerance">
@@ -506,12 +482,6 @@ async function save() {
         </div>
       </PageSection>
     </el-form>
-
-    <template #aside>
-      <PageSection :level="3" :title="t('validation.reviewTitle')">
-        <InfoList :items="summaryFacts" />
-      </PageSection>
-    </template>
   </EditorPageShell>
 </template>
 

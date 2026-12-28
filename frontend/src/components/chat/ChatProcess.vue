@@ -63,7 +63,7 @@ function formatArguments(value: string) {
 
 <template>
   <ChainOfThought
-    v-if="reasoning || tools.length"
+    v-if="tools.length || (active && reasoning)"
     :model-value="open"
     class="min-w-0 max-w-none space-y-0"
     @update:model-value="onToggle"
@@ -77,8 +77,11 @@ function formatArguments(value: string) {
       </span>
     </ChainOfThoughtHeader>
     <ChainOfThoughtContent class="my-1 space-y-3 border-s border-border ps-3">
-      <p v-if="reasoning" class="break-words text-body text-muted-foreground">
-        {{ active ? t("assistantChat.reasoningProgress") : t("assistantChat.reasoningComplete") }}
+      <p
+        v-if="active && reasoning && !tools.length"
+        class="break-words text-body text-muted-foreground"
+      >
+        {{ t("assistantChat.reasoningProgress") }}
       </p>
       <ChainOfThoughtStep
         v-for="tool in tools"

@@ -33,17 +33,17 @@ const summaryType = computed(() => {
           {{ step.success ? t("mcpService.release.pass") : t("mcpService.toolTest.failed") }}
         </StatusBadge>
         <span class="step-sql font-mono">{{ step.sql.slice(0, 120) }}</span>
-        <CollapsibleTrigger v-if="step.error || !step.execution" as-child>
+        <CollapsibleTrigger as-child>
           <Button type="button" variant="link" size="sm">
-            {{ t("mcpService.toolTest.stepSql", { index: i + 1 }) }}
+            {{ t("mcpService.toolTest.stepSql") }}
           </Button>
         </CollapsibleTrigger>
       </div>
       <CollapsibleContent>
-        <SqlViewer :value="step.sql" :label="t('mcpService.toolTest.stepSql', { index: i + 1 })" />
+        <SqlViewer :value="step.sql" :label="t('mcpService.toolTest.stepSql')" />
       </CollapsibleContent>
       <pre v-if="step.error" class="step-error">{{ step.error }}</pre>
-      <SqlExecutionResult v-else-if="step.execution" :data="step.execution" />
+      <SqlExecutionResult v-else-if="step.execution" :data="step.execution" :show-sql="false" />
     </Collapsible>
   </div>
 </template>

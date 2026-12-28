@@ -88,7 +88,9 @@ const evidenceFacts = computed<InfoListItem[]>(() => [
     value: props.data.dimensions.join(", "),
     wrap: true,
   },
-  ...(errorMessages.value.length ? [{ key: "error", label: "error" }] : []),
+  ...(errorMessages.value.length
+    ? [{ key: "error", label: t("mcpService.audit.errorMessage") }]
+    : []),
 ]);
 const statusText = computed(() => {
   if (failedResults.value.length) {

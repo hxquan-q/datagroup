@@ -11,7 +11,6 @@ import { useI18n } from "vue-i18n";
 import { saveColumnMetadata, type TableColumnVO } from "~/api/column";
 import { notifyError } from "~/api/http";
 import { tableInfoKeys } from "~/api/query-keys";
-import { formatDateTime } from "~/composables/datetime";
 import { confirmValueMatchingToggle, isValueMatchingSupported } from "~/composables/valueMatching";
 
 const props = defineProps<{
@@ -171,35 +170,39 @@ async function requestValueMatchingChange(column: TableColumnVO) {
           />
         </template>
       </el-table-column>
-      <!-- @vue-generic {TableColumnVO} -->
-      <el-table-column prop="updated_at" :label="t('common.updatedAt')" width="168">
-        <template #default="{ row }">
-          <span class="font-mono tabular-nums">{{
-            row.updated_at ? formatDateTime(row.updated_at) : "—"
-          }}</span>
-        </template>
-      </el-table-column>
     </template>
     <!-- @vue-generic {TableColumnVO} -->
     <el-table-column v-else :label="t('column.valueMatching')" min-width="160">
       <template #default="{ row }">
-        <Switch
+        <div
           v-if="isValueMatchingSupported(row.column_type)"
-          :model-value="switchValue(row)"
-          :aria-busy="togglePending(row)"
-          :disabled="!row.id || togglePending(row)"
-          :aria-label="`${t('column.valueMatching')} ${row.name}`"
-          @update:model-value="requestValueMatchingChange(row)"
+          class="flex flex-wrap items-center gap-x-3 gap-y-1"
         >
-          <template #thumb>
-            <LoaderCircle
-              v-if="togglePending(row)"
-              :size="16"
-              class="animate-spin text-primary motion-reduce:animate-none"
-              aria-hidden="true"
-            />
-          </template>
-        </Switch>
+          <Switch
+            :model-value="switchValue(row)"
+            :aria-busy="togglePending(row)"
+            :disabled="!row.id || togglePending(row)"
+            :aria-label="`${t('column.valueMatching')} ${row.name}`"
+            @update:model-value="requestValueMatchingChange(row)"
+          >
+            <template #thumb>
+              <LoaderCircle
+                v-if="togglePending(row)"
+                :size="16"
+                class="animate-spin text-primary motion-reduce:animate-none"
+                aria-hidden="true"
+              />
+            </template>
+          </Switch>
+          <Button
+            v-if="switchValue(row)"
+            type="button"
+            variant="link"
+            @click="emit('openValues', row)"
+          >
+            {{ t("column.manageValues") }}
+          </Button>
+        </div>
         <TooltipProvider v-else>
           <Tooltip>
             <TooltipTrigger as-child>
@@ -217,7 +220,7 @@ async function requestValueMatchingChange(column: TableColumnVO) {
     </el-table-column>
     <!-- @vue-generic {TableColumnVO} -->
     <el-table-column
-      v-if="section !== 'structure'"
+      v-if="section === 'governance'"
       class-name="console-action-column"
       :label="t('common.actions')"
       width="104"
@@ -226,21 +229,8 @@ async function requestValueMatchingChange(column: TableColumnVO) {
     >
       <template #default="{ row }">
         <div class="table-actions">
-          <Button
-            v-if="section === 'governance'"
-            type="button"
-            variant="link"
-            @click="emit('openMetadata', row)"
-          >
+          <Button type="button" variant="link" @click="emit('openMetadata', row)">
             {{ t("common.edit") }}
-          </Button>
-          <Button
-            v-else-if="switchValue(row) && isValueMatchingSupported(row.column_type)"
-            type="button"
-            variant="link"
-            @click="emit('openValues', row)"
-          >
-            {{ t("column.manageValues") }}
           </Button>
         </div>
       </template>

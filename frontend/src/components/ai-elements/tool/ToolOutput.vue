@@ -4,6 +4,7 @@ import type { DynamicToolUIPart, ToolUIPart } from "./types"
 import type { HTMLAttributes } from 'vue'
 import { cn } from '~/lib/utils'
 import { computed, isVNode } from 'vue'
+import { useI18n } from "vue-i18n"
 
 
 export type ToolPart = ToolUIPart | DynamicToolUIPart
@@ -15,6 +16,7 @@ interface Props extends /* @vue-ignore */ HTMLAttributes {
 }
 
 const props = defineProps<Props>()
+const { t } = useI18n()
 
 const showOutput = computed(() => props.output || props.errorText)
 
@@ -40,7 +42,7 @@ const formattedOutput = computed(() => {
     <h4
       class="font-medium text-muted-foreground text-xs uppercase tracking-wide"
     >
-      {{ props.errorText ? "Error" : "Result" }}
+      {{ props.errorText ? t("mcpService.audit.errorMessage") : t("playground.resultLabel") }}
     </h4>
     <div
       :class="

@@ -346,7 +346,7 @@ function handleRetry(turnIdx: number) {
           </Button>
         </PopoverTrigger>
         <PopoverContent
-          align="end"
+          align="start"
           class="w-[min(300px,92vw)] p-2"
           :aria-label="t('playground.history')"
           @interact-outside="confirmRequest && $event.preventDefault()"
@@ -434,18 +434,11 @@ function handleRetry(turnIdx: number) {
                       :description="call.success ? undefined : t('playground.toolFailed')"
                     >
                       <div class="space-y-1 text-xs">
-                        <details class="group">
-                          <summary
-                            class="cursor-pointer text-muted-foreground hover:text-foreground select-none"
-                          >
-                            {{ t("playground.ioDetails") }}
-                          </summary>
-                          <ToolInput :input="call.arguments" class="mt-1" />
-                          <ToolOutput
-                            :output="call.success ? call.result_preview : undefined"
-                            :error-text="call.success ? undefined : call.result_preview"
-                          />
-                        </details>
+                        <ToolInput :input="call.arguments" class="mt-1" />
+                        <ToolOutput
+                          :output="call.success ? call.result_preview : undefined"
+                          :error-text="call.success ? undefined : call.result_preview"
+                        />
                       </div>
                     </ChainOfThoughtStep>
                   </ChainOfThoughtContent>
@@ -475,7 +468,6 @@ function handleRetry(turnIdx: number) {
                   <span class="ml-2 text-xs tabular-nums">
                     {{
                       t("playground.statsLine", {
-                        tools: turn.stats.tools,
                         seconds: turn.stats.seconds,
                       })
                     }}

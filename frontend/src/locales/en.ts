@@ -574,10 +574,6 @@ export default {
       targetExisting: "Imports into the data source “{name}”",
       running: "Connecting to the target and comparing…",
       failed: "Preview failed",
-      skippedSummary: "Items that will be skipped: {count}.",
-      listSeparator: ", ",
-      moreSkipped: "and more",
-      viewSkipped: "View skipped items",
       stale: "The target changed after this preview. Preview again before importing.",
       applying: "Importing. Large packages can take a few minutes; keep this page open.",
       draftNote:
@@ -1005,7 +1001,7 @@ export default {
     dictionaryTemplateFile: "field-dictionary-template.xlsx",
     dictionaryTemplateFailed: "Failed to download the template. Please try again.",
     dictionaryHint:
-      "Fill in the blank template, or upload an existing dictionary whose first row is a header with table_name, column_name and at least one of business_name, description or aliases.",
+      "The first row must be a header with table_name, column_name and at least one of business_name, description or aliases.",
     subjectSelect: "Select the subject to configure",
     generate: "Generate draft",
     empty: "No suggestions generated; check the dictionary or add instructions",
@@ -1034,7 +1030,6 @@ export default {
     providerName: "Provider name",
     providerDesc: "Description (optional)",
     apiKeyKeep: "Leave blank to keep the existing key",
-    enabled: "Enabled",
     disabled: "Disabled",
     enable: "Enable",
     disable: "Disable",
@@ -1078,7 +1073,6 @@ export default {
       query: { name: "Query data", prompt: "Query the selected MCP service for: " },
     },
     reasoningProgress: "Analyzing the request…",
-    reasoningComplete: "Request analyzed",
     welcomeDetailWithoutMcp: "Explore metric definitions and business terms.",
     emptyTitle: "Your semantic configuration assistant",
     readConversation: "Read conversation",
@@ -1383,10 +1377,9 @@ export default {
       mappingRow: "Field mapping {row}",
       removeMapping: "Remove mapping {row}",
       executionTitle: "SQL and query limits",
-      executionHint:
-        "Manage the SQL template, named parameters, timeout and row limit without executing a query.",
+      executionHint: "Does not execute SQL on save.",
       summaryTitle: "Draft summary",
-      summaryHint: "The summary follows your edits. The live release is unaffected.",
+      summaryHint: "The live release is unaffected.",
       range: "Enter a whole number between 1 and {max}.",
     },
     joinPlan: "Join plan",
@@ -1501,10 +1494,8 @@ export default {
       FOREIGN_KEY_CONSTRAINT: "Database foreign key constraint",
     },
     editor: {
-      createHelp:
-        "Choose the two tables and their join columns. This defines semantic joins; it does not change the source database.",
-      editHelp:
-        "Edit the join columns, cardinality or notes. The two tables of a saved relation are fixed.",
+      createHelp: "This defines semantic joins; it does not change the source database.",
+      editHelp: "The two tables of a saved relation are fixed.",
       factHint: "Start from the event, transaction or measure.",
       dimensionHint: "Join to the lookup or reference table.",
       pickTable: "Select a table",
@@ -1647,7 +1638,6 @@ export default {
       filterHint: "Change the search or status filter to find another check.",
       clearFilters: "Clear filters",
       deleteTitle: "Delete validation check?",
-      detailHint: "Latest result, metric and execution details.",
     },
     title: "Validation Cases",
     sectionQuestion: "Question & Metric",
@@ -1657,7 +1647,6 @@ export default {
     createButton: "New Case",
     createTitle: "Create Validation Case",
     editTitle: "Edit Validation Case",
-    reviewTitle: "Review validation case",
     emptyList: "No validation cases yet",
     healthScore: "Health Score",
     totalCases: "Enabled Cases",
@@ -1937,22 +1926,19 @@ export default {
     stopped: "(generation stopped)",
     noModels: "No models available",
     processTrace: "Process trace ({count} steps)",
+    resultLabel: "Result",
     toolFailed: "Call failed",
-    ioDetails: "Input/output details",
-    statsLine: "{tools} tool calls · {seconds}s",
+    statsLine: "Elapsed {seconds}s",
     emptyTitle: "Experience Chat",
     suggestion1: "What tables are there?",
     suggestion2: "What is the first pass yield?",
     suggestion3: "First pass yield grouped by line",
-    empty: "Ask a question to start, e.g.: what tables exist? how many orders?",
     placeholder: "Type a question. Enter to send, Shift+Enter for newline",
     send: "Send",
     reset: "Clear",
     thinking: "Calling tools and thinking…",
     emptyReply: "(empty reply)",
     sendFailed: "Failed to send",
-    traceOk: "OK",
-    traceFailed: "Failed",
   },
 
   mcpService: {
@@ -2015,7 +2001,7 @@ export default {
       probeHttp: "Check reachability",
       authenticateHttp: "Verify with service key",
       probeResult:
-        "REACHABLE means the address responded with an authentication requirement. Choose Verify with service key to check the key, the published revision and the tool catalog.",
+        "REACHABLE means the address responded with an authentication requirement; it does not prove the service key or version.",
       externalOrigin: "External origin",
       originHint:
         "The server returned only {path}. Enter the service origin reachable from your agent, which may differ from the console origin.",
@@ -2036,13 +2022,12 @@ export default {
       prepareHint:
         "On the machine that runs the agent, set {env} to the service key, then download this Python 3 script. The script reads the key from that variable.",
       prepareProbeHint:
-        "Download this Python 3 script on the machine that runs the agent. The reachability check reads no key.",
+        "Run the script on the machine that runs the external Agent; the connectivity check reads no key.",
       downloadVerifier: "Download verifier",
       runHint:
         "From the download directory, confirm the endpoint belongs to your deployment, then run:",
       localTerminal: "Local terminal",
       copyCommand: "Copy verification command",
-      resultTitle: "Read the terminal result.",
       resultHint:
         "PASS confirms the service key, published version and tool catalog. It neither executes SQL nor checks metric values. This console does not receive the result.",
       copyEndpoint: "Copy service endpoint",
@@ -2059,8 +2044,10 @@ export default {
       verifyStep: "Verify access",
       manageKey: "Manage service key",
       inlineKey: "Put the key in the snippets",
+      difyKeyHint:
+        "Enter 'Bearer ' followed by the service key in the Dify header (tick 'Put the key in the snippets' above to fill in the full value).",
       keyEnvHint:
-        "On the machine that runs the client, set the environment variable {env} to the key; the configuration below references it. If the key leaks, regenerate it under Service key.",
+        "On the machine that runs the client, set the environment variable {env} to the key; the configuration below references it. If the key leaks, regenerate it under Access control.",
       inlineKeyHint:
         "The configuration below contains the plaintext key, for clients that only accept form input. Keep it out of repositories and chats.",
       keyFromManager:
@@ -2096,8 +2083,7 @@ export default {
         identifier: "Server identifier",
         header: "Header name",
         headerValue: "Header value",
-        headerPlaceholder:
-          "Bearer <service key> (select Put the key in the snippets to show the full value)",
+        headerPlaceholder: "Bearer <service key>",
       },
     },
     serviceKey: {
@@ -2291,7 +2277,7 @@ export default {
         subjectImpact: "Subject release impact",
         directSources: "Direct data sources",
         directSourcesHelp:
-          "These are direct service scopes, not subjects with quality checks. Publishing still checks the scope and access.",
+          "Data sources attached directly to the service are not included in the per-subject preflight reports above.",
         viewScope: "View service scope",
         serviceChecks: "Service configuration",
         noEdit: "You can view this draft. Publish actions require service edit access.",
@@ -2543,7 +2529,6 @@ export default {
       duration: "Time (ms)",
       cache: "Cache",
       guardrail: "Guardrail",
-      viewSql: "View SQL",
       empty: "No audit entries match these filters.",
       loadError: "Unable to load audit entries.",
       toolPlaceholder: "Filter by tool name",
@@ -2686,7 +2671,6 @@ export default {
       totalCalls: "Calls, last 15 days",
       todayCalls: "Today's Calls",
       successRate: "Success Rate",
-      rateHealthy: "Healthy",
       rateDegraded: "Degraded",
       rateCritical: "Critical",
       avgDuration: "Avg Duration",
@@ -2718,8 +2702,7 @@ export default {
       replayFailed: "Could not replay this invocation",
       rowsMatch: "rows match",
       rowsDiffer: "rows differ",
-      sqlDrift: "SQL Drift",
-      sqlChanged: "Generated SQL changed",
+      sqlChanged: "Changed",
       emptyLogs: "No invocation logs found",
       logsLoading: "Loading external invocation logs…",
       logLoadError: "Unable to load external invocation logs",
@@ -2743,8 +2726,6 @@ export default {
       logDetailTitle: "Invocation Detail",
       executionInfo: "Execution Info",
       method: "MCP Method",
-      statDate: "Stat Date",
-      logId: "Invocation ID",
     },
     createButton: "New Service",
     searchPlaceholder: "Search by name or code...",
@@ -2882,8 +2863,6 @@ export default {
       maxRows: "Max Rows",
       timeout: "Timeout",
       annotationsSection: "MCP Annotations",
-      annotationsSectionHint:
-        "Declares runtime behavior hints to guide LLMs and clients for permission decisions and safe retries (omitted if unset).",
       annotationUnset: "Unset",
       annotationYes: "Yes",
       annotationNo: "No",
@@ -3041,6 +3020,7 @@ export default {
       grain_day: "Day",
       grain_week: "Week (Monday start)",
       grain_month: "Month",
+      grainShort: { day: "Day", week: "Week", month: "Month" },
       trendStart: "Start (inclusive)",
       trendEnd: "End (exclusive)",
       trendWindowRequired: "Enter both start and end for a trend query.",
@@ -3071,7 +3051,7 @@ export default {
       batchStatements: "Statements (blank-line separated)",
       batchStatementsPlaceholder: "Separate SELECTs with blank lines, max 10",
       batchStep: "Step {index}",
-      stepSql: "View SQL for step {index}",
+      stepSql: "View full SQL",
       batchSummary: "{total} statements: {succeeded} succeeded, {failed} failed",
       maskedHint: "Masked columns: {columns}",
       objectType: "Object Type",
@@ -3081,6 +3061,14 @@ export default {
         routine: "Procedures and functions",
         trigger: "Triggers",
         event: "Events",
+      },
+      objectTypeLabels: {
+        table: "Table",
+        view: "View",
+        procedure: "Procedure",
+        function: "Function",
+        trigger: "Trigger",
+        event: "Event",
       },
       objectPattern: "Name or comment contains",
       objectPatternPlaceholder: "Empty to list all",
@@ -3169,7 +3157,6 @@ export default {
       failed: "Failed",
       fieldDescription: "Description",
       fieldAliases: "Aliases",
-      fieldUnchanged: "Unchanged",
       fieldModified: "Modified",
       noDescription: "(No description)",
       noAliases: "(No aliases)",
@@ -3211,7 +3198,7 @@ export default {
     accessScope: { LOCAL: "Local only", LAN: "Local network", PUBLIC: "Public network" },
     saved: "Network settings saved",
     connectivity: "Connectivity Check",
-    connectivityHint: "Pick a published service; the server requests the external address above.",
+    connectivityHint: "The server requests the external address above.",
     service: "Published MCP service",
     serviceListFailed: "Could not load published MCP services.",
     noServices: "No published MCP services",
@@ -3364,7 +3351,7 @@ export default {
     },
     reset: {
       title: "Reset password for {name}",
-      description: "Set a new password for {name} ({loginName}).",
+      description: "Login name: {loginName}",
       consequencesTitle: "After confirming:",
       consequences: {
         session:
@@ -3390,7 +3377,7 @@ export default {
       membersEmpty: "No members yet",
       builtIn: "Built-in",
       allUsersHint: "Everyone is a built-in group that contains every account.",
-      builtInMembersHint: "Includes all {count} accounts; members cannot be added or removed.",
+      builtInMembersHint: "Includes all accounts; members cannot be added or removed.",
       addMembersAction: "Add",
       addMembersTitle: "Add members to {name}",
       addMembersDescription:
@@ -3540,15 +3527,8 @@ export default {
     },
     import: {
       title: "Import people",
-      description:
-        "Download the template, choose the filled file for a preview, then confirm to create accounts. Up to 500 accounts per file.",
+      description: "Up to 500 accounts per file.",
       close: "Close",
-      steps: {
-        label: "Import steps",
-        download: "Download template",
-        preview: "Choose file and preview",
-        confirm: "Confirm import",
-      },
       download: {
         title: "Download template",
         description:

@@ -414,7 +414,7 @@ test("the members page keeps long names and departments readable at 390px", asyn
     "the long department stays inside its option",
   );
 
-  await page.locator(".members-workspace").getByText(labels.title, { exact: true }).first().click();
+  await page.getByRole("heading", { level: 1 }).first().click();
   await listbox.waitFor({ state: "hidden" });
 
   await page.getByRole("button", { name: labels.add, exact: true }).click();

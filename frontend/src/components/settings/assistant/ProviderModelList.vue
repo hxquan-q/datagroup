@@ -79,15 +79,10 @@ function modelActions(model: ModelVO) {
             {{ t("assistantSettings.defaultModel") }}
           </StatusBadge>
           <StatusBadge
-            :tone="model.enabled ? (model.chat_capable ? 'success' : 'warning') : 'neutral'"
+            v-if="!model.enabled || !model.chat_capable"
+            :tone="model.enabled ? 'warning' : 'neutral'"
           >
-            {{
-              !model.enabled
-                ? t("assistantSettings.disabled")
-                : model.chat_capable
-                  ? t("assistantSettings.enabled")
-                  : settingsT("notAvailableInChat")
-            }}
+            {{ model.enabled ? settingsT("notAvailableInChat") : t("assistantSettings.disabled") }}
           </StatusBadge>
           <span v-if="model.reasoning_efforts.length" class="text-xs text-[var(--ink-secondary)]">
             {{ t("assistantChat.reasoningEffort") }}：{{

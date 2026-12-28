@@ -255,7 +255,7 @@ function memberMeta(entry: AclEntry) {
   if (isAllUsers(entry))
     return t("subjectWorkspace.members.memberCount", { count: entry.member_count ?? 0 });
   if (entry.principal_type === "USER")
-    return entry.login_name || t("subjectWorkspace.members.typeUser");
+    return entry.login_name && entry.login_name !== memberName(entry) ? entry.login_name : "";
   return t("subjectWorkspace.members.memberCount", { count: entry.member_count ?? 0 });
 }
 function memberType(entry: AclEntry) {
@@ -401,16 +401,13 @@ function personErrorMessage(error: unknown) {
         <p class="surface-note">{{ t("subjectWorkspace.members.noPublishedServicesHint") }}</p>
       </WorkSurface>
 
-      <WorkSurface :title="t('subjectWorkspace.members.title')">
-        <template #actions>
-          <Button type="button" @click="openAdd">
-            <Plus :size="16" :stroke-width="1.75" aria-hidden="true" />
-            {{ t("subjectWorkspace.members.add") }}
-          </Button>
-        </template>
-
+      <WorkSurface>
         <ListToolbar v-model="keyword" catalog :placeholder="t('subjectWorkspace.members.search')">
           <template #actions>
+            <Button type="button" @click="openAdd">
+              <Plus :size="16" :stroke-width="1.75" aria-hidden="true" />
+              {{ t("subjectWorkspace.members.add") }}
+            </Button>
             <Button
               type="button"
               variant="outline"
@@ -467,7 +464,9 @@ function personErrorMessage(error: unknown) {
             <li v-for="entry in filteredMembers" :key="entry.id">
               <div class="min-w-0">
                 <div class="members-name">{{ memberName(entry) }}</div>
-                <div class="members-meta">{{ memberType(entry) }} · {{ memberMeta(entry) }}</div>
+                <div class="members-meta">
+                  {{ [memberType(entry), memberMeta(entry)].filter(Boolean).join(" · ") }}
+                </div>
                 <div class="members-meta">
                   {{ entry.created_by_name || entry.created_by || "—" }} ·
                   {{ entry.created_at ? formatDateTime(entry.created_at) : "—" }}
@@ -492,7 +491,7 @@ function personErrorMessage(error: unknown) {
               <template #default="{ row }">
                 <ListIdentityCell
                   :label="memberName(asAclEntry(row))"
-                  :identifier="memberMeta(asAclEntry(row))"
+                  :identifier="memberMeta(asAclEntry(row)) || undefined"
                 />
               </template>
             </el-table-column>
@@ -587,9 +586,9 @@ function personErrorMessage(error: unknown) {
                 }}</StatusBadge>
               </dd>
             </div>
-            <div>
+            <div v-if="canAsk">
               <dt>{{ t("subjectWorkspace.members.permissionSource") }}</dt>
-              <dd class="min-w-0 break-words">{{ canAsk ? askSources : "—" }}</dd>
+              <dd class="min-w-0 break-words">{{ askSources }}</dd>
             </div>
           </dl>
         </div>

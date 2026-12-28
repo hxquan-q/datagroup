@@ -147,7 +147,10 @@ const isItemUnchanged = (r: ResultItem) => {
         </div>
 
         <!-- UPDATE body (Diff comparison) -->
-        <div v-else class="p-3 flex flex-col gap-3 text-body bg-[var(--ep-bg-color)]">
+        <div
+          v-else-if="!isItemUnchanged(r)"
+          class="p-3 flex flex-col gap-3 text-body bg-[var(--ep-bg-color)]"
+        >
           <!-- Description diff -->
           <div
             class="diff-section border border-[var(--ep-border-color-lighter)] rounded p-2.5 bg-[var(--ep-fill-color-lighter)]"
@@ -157,15 +160,10 @@ const isItemUnchanged = (r: ResultItem) => {
                 {{ t("mcpService.toolTest.fieldDescription") }}
               </span>
               <StatusBadge
-                :tone="
-                  isDescModified(r.old?.description, r.new?.description) ? 'warning' : 'neutral'
-                "
+                v-if="isDescModified(r.old?.description, r.new?.description)"
+                tone="warning"
               >
-                {{
-                  isDescModified(r.old?.description, r.new?.description)
-                    ? t("mcpService.toolTest.fieldModified")
-                    : t("mcpService.toolTest.fieldUnchanged")
-                }}
+                {{ t("mcpService.toolTest.fieldModified") }}
               </StatusBadge>
             </div>
 
@@ -222,12 +220,8 @@ const isItemUnchanged = (r: ResultItem) => {
               <span class="text-xs font-semibold text-[var(--ep-text-color-secondary)]">
                 {{ t("mcpService.toolTest.fieldAliases") }}
               </span>
-              <StatusBadge :tone="aliasesDiff(r).isModified ? 'warning' : 'neutral'">
-                {{
-                  aliasesDiff(r).isModified
-                    ? t("mcpService.toolTest.fieldModified")
-                    : t("mcpService.toolTest.fieldUnchanged")
-                }}
+              <StatusBadge v-if="aliasesDiff(r).isModified" tone="warning">
+                {{ t("mcpService.toolTest.fieldModified") }}
               </StatusBadge>
             </div>
 

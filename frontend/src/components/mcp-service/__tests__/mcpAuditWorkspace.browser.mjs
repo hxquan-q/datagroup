@@ -257,7 +257,7 @@ for (const [width, height, lang] of [
   [390, 844, "zh"],
 ]) {
   test(`an audit record shows its generated SQL from its details at ${width}px`, async (t) => {
-    const { page, labels } = await open(t, { width, height, lang });
+    const { page } = await open(t, { width, height, lang });
     const detail = (lang === "zh" ? zh : en).common.detail;
     const table = page.locator(".data-table-shell");
     await table.getByText("fixture_tool_1", { exact: true }).waitFor();
@@ -277,8 +277,8 @@ for (const [width, height, lang] of [
       await table.locator(".ep-table__expand-icon").first().click();
       details = table.locator(".audit-row-details");
     }
-    await details.getByRole("button", { name: labels.audit.viewSql }).click();
-    const viewer = page.getByRole("dialog").getByRole("textbox", { name: "SQL" });
+    const viewer = details.getByRole("textbox", { name: "SQL" });
+    await viewer.waitFor();
     assert.equal(await viewer.innerText(), "SELECT 1 AS fixture_value");
   });
 }

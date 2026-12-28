@@ -6,15 +6,6 @@ export const semanticWorkbookZh = {
       workbook: "业务工作簿",
       aiDictionary: "AI 非标准字典",
     },
-    steps: {
-      label: "工作簿导入步骤",
-      exportTitle: "导出模板",
-      exportDesc: "下载当前主题 Excel 模板并离线修订",
-      previewTitle: "上传与预览",
-      previewDesc: "选择修订后的 .xlsx 核对差异与冲突",
-      applyTitle: "确认导入",
-      applyDesc: "保存可写入项，按需起草新指标需求",
-    },
     export: {
       action: "导出工作簿",
       running: "正在导出…",
@@ -164,15 +155,6 @@ export const semanticWorkbookEn = {
       label: "Dictionary import method",
       workbook: "Business workbook",
       aiDictionary: "AI non-standard dictionary",
-    },
-    steps: {
-      label: "Workbook import steps",
-      exportTitle: "Export template",
-      exportDesc: "Download the subject Excel template and edit offline",
-      previewTitle: "Upload & preview",
-      previewDesc: "Choose the edited .xlsx to review diffs and conflicts",
-      applyTitle: "Confirm import",
-      applyDesc: "Save writable items and draft new metric requests",
     },
     export: {
       action: "Export workbook",

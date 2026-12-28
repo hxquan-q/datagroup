@@ -51,9 +51,10 @@ const status = computed<{ tone: StatusTone; text: string }>(() => {
 });
 const coverage = computed(() => {
   const subjects = props.report?.subjects ?? [];
-  return subjects.length > 1
+  const available = subjects.filter((subject) => subject.check !== null).length;
+  return subjects.length > 1 && available < subjects.length
     ? t("mcpService.release.workbench.subjectCoverage", {
-        available: subjects.filter((subject) => subject.check !== null).length,
+        available,
         total: subjects.length,
       })
     : undefined;
@@ -61,8 +62,7 @@ const coverage = computed(() => {
 const firstSubject = computed(
   () =>
     props.report?.subjects.find((subject) => subject.check?.blockers.length)?.id ??
-    props.report?.subjects.find((subject) => !subject.check)?.id ??
-    props.report?.subjects[0]?.id,
+    props.report?.subjects.find((subject) => !subject.check)?.id,
 );
 const fallbackSubject = ref<string>();
 watch(

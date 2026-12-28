@@ -78,9 +78,6 @@ const prerequisiteHints = computed(() => ({
         wrap
       />
       <p class="verify-hint">
-        <strong class="text-[var(--ink-primary)]">{{
-          t("mcpService.accessConfig.resultTitle")
-        }}</strong>
         {{
           t(
             probeOnly

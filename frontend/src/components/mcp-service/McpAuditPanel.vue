@@ -17,7 +17,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "~/components/ui/select";
-import { Dialog, DialogContent, DialogTitle } from "~/components/ui/dialog";
 import DataTableSkeleton from "~/components/common/DataTableSkeleton.vue";
 
 const SqlViewer = defineAsyncComponent(() => import("~/components/common/editors/SqlViewer.vue"));
@@ -33,7 +32,6 @@ const toolDraft = ref("");
 type AuditStatus = "all" | "SUCCESS" | "ERROR";
 const status = ref<AuditStatus>("all");
 const time = ref<[Date, Date]>();
-const selectedSql = ref<string>();
 type AuditPage = components["schemas"]["PageResponseMcpAuditEvent"];
 type AuditEvent = components["schemas"]["McpAuditEvent"];
 const [DefineDetails, ReuseDetails] = createReusableTemplate<{ row: AuditEvent }>();
@@ -126,7 +124,6 @@ function detailItems(row: AuditEvent): InfoListItem[] {
           },
         ]
       : []),
-    ...(row.generated_sql ? [{ key: "sql", label: "SQL" }] : []),
   ];
 }
 watch([tool, status, from, to, serviceId], () => {
@@ -202,13 +199,8 @@ function retry() {
 
 <template>
   <DefineDetails v-slot="{ row }">
-    <InfoList :items="detailItems(row)">
-      <template #sql>
-        <Button type="button" variant="link" @click="selectedSql = row.generated_sql">
-          {{ t("mcpService.audit.viewSql") }}
-        </Button>
-      </template>
-    </InfoList>
+    <InfoList :items="detailItems(row)" />
+    <SqlViewer v-if="row.generated_sql" :value="row.generated_sql" label="SQL" class="mt-3" />
   </DefineDetails>
   <div class="audit-workspace">
     <p class="audit-scope-note">{{ t("mcpService.audit.scopeNote") }}</p>
@@ -383,19 +375,6 @@ function retry() {
         </el-table>
       </div>
     </DataTableShell>
-    <Dialog
-      :open="!!selectedSql"
-      @update:open="
-        (open) => {
-          if (!open) selectedSql = undefined;
-        }
-      "
-    >
-      <DialogContent :aria-describedby="undefined" class="max-w-[calc(100%-2rem)] sm:max-w-2xl">
-        <DialogTitle>SQL</DialogTitle>
-        <SqlViewer v-if="selectedSql" :value="selectedSql" label="SQL" />
-      </DialogContent>
-    </Dialog>
   </div>
 </template>
 

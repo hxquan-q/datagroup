@@ -129,7 +129,7 @@ const totalLogs = computed(() => logsPage.value?.total ?? 0);
 const successRateHealth = computed<{ tone: StatusTone; label: string } | null>(() => {
   const rate = stats.value?.success_rate;
   if (rate == null || !stats.value?.total_calls) return null;
-  if (rate >= 95) return { tone: "success", label: t("mcpService.stats.rateHealthy") };
+  if (rate >= 95) return null;
   if (rate >= 90) return { tone: "warning", label: t("mcpService.stats.rateDegraded") };
   return { tone: "danger", label: t("mcpService.stats.rateCritical") };
 });
@@ -149,8 +149,6 @@ const executionItems = computed<InfoListItem[]>(() => {
     { key: "clientIp", label: t("mcpService.stats.clientIp"), value: log.client_ip, mono: true },
     { key: "clientApp", label: t("mcpService.stats.clientApp"), value: log.client_app, wrap: true },
     { key: "clientVersion", label: t("mcpService.stats.clientVersion"), value: log.client_version },
-    { key: "statDate", label: t("mcpService.stats.statDate"), value: log.stat_date },
-    { key: "logId", label: t("mcpService.stats.logId"), value: log.id, mono: true, copyable: true },
   ];
 });
 
@@ -182,7 +180,7 @@ const replayItems = computed<InfoListItem[]>(() => {
     items.push({ key: "replayRows", label: t("mcpService.stats.rowCount") });
   }
   if (result.sql_changed) {
-    items.push({ key: "sqlDrift", label: t("mcpService.stats.sqlDrift") });
+    items.push({ key: "sqlDrift", label: t("mcpService.stats.executedSql") });
   }
   return items;
 });
@@ -280,12 +278,16 @@ const toolDistributionOption = computed<EChartsCoreOption>(() => {
           `<strong>${escapeHtml(tool.tool_name)}</strong>`,
           `${t("mcpService.stats.callCount")}: ${tool.call_count}`,
           `${t("mcpService.stats.successRate")}: ${tool.success_rate}%`,
+          `${t("mcpService.stats.share")}: ${tool.percentage}%`,
         ].join("<br/>");
       },
     },
     xAxis: {
       type: "value",
       minInterval: 1,
+      axisLabel: {
+        formatter: "{value}%",
+      },
     },
     yAxis: {
       type: "category",
@@ -298,9 +300,9 @@ const toolDistributionOption = computed<EChartsCoreOption>(() => {
     },
     series: [
       {
-        name: t("mcpService.stats.callCount"),
+        name: t("mcpService.stats.share"),
         type: "bar",
-        data: tools.map((tool) => tool.call_count),
+        data: tools.map((tool) => tool.percentage),
         barMaxWidth: 16,
         label: {
           show: true,

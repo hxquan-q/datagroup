@@ -35,15 +35,13 @@ function subjectSummary(subject: SubjectVO): string {
         <div class="min-w-0">
           <ListIdentityCell :label="subject.name" :to="to(subject)">
             <template v-if="subjectSummary(subject)" #meta>
-              <span
-                class="min-w-0 truncate"
-                :title="`${subjectSummary(subject)} · ID: ${subject.id}`"
-                >{{ subjectSummary(subject) }}</span
-              >
+              <span class="min-w-0 truncate" :title="subjectSummary(subject)">{{
+                subjectSummary(subject)
+              }}</span>
             </template>
           </ListIdentityCell>
           <div class="subject-row-meta">
-            <ListCellText :value="subject.datasource_name || subject.datasource_id || null" />
+            <ListCellText :value="subject.datasource_name || null" />
             <span v-if="subject.table_count != null" class="shrink-0 tabular-nums">
               {{ t("subject.directory.tableCount", { count: subject.table_count }) }}
             </span>
@@ -71,7 +69,7 @@ function subjectSummary(subject: SubjectVO): string {
         <template #default="{ row }">
           <ListIdentityCell :label="row.name" :to="to(row)">
             <template v-if="subjectSummary(row)" #meta>
-              <span class="min-w-0 truncate" :title="`${subjectSummary(row)} · ID: ${row.id}`">{{
+              <span class="min-w-0 truncate" :title="subjectSummary(row)">{{
                 subjectSummary(row)
               }}</span>
             </template>
@@ -80,10 +78,7 @@ function subjectSummary(subject: SubjectVO): string {
       </el-table-column>
       <el-table-column :label="t('subject.datasource')" min-width="176">
         <template #default="{ row }">
-          <ListCellText
-            :value="row.datasource_name || row.datasource_id || null"
-            :mono="!row.datasource_name"
-          />
+          <ListCellText :value="row.datasource_name || null" />
         </template>
       </el-table-column>
       <el-table-column :label="t('subject.directory.linkedTables')" width="100" align="right">

@@ -304,7 +304,7 @@ export function metricDraftLaunch(
 import { computed, useTemplateRef } from "vue";
 import { useEventBus, useMediaQuery } from "@vueuse/core";
 import { useI18n } from "vue-i18n";
-import { Check, CircleAlert, Download, LoaderCircle, Sparkles, Upload } from "@lucide/vue";
+import { CircleAlert, Download, LoaderCircle, Sparkles, Upload } from "@lucide/vue";
 import { notifyError } from "~/api/http";
 import {
   WORKBOOK_ACTIONS,
@@ -374,57 +374,7 @@ const {
   exportWorkbook,
 } = panel;
 
-type WorkbookStepId = "export" | "preview" | "apply";
-type WorkbookStepState = "done" | "active" | "upcoming";
-
-interface WorkbookStep {
-  id: WorkbookStepId;
-  index: number;
-  title: string;
-  description: string;
-  state: WorkbookStepState;
-}
-
 const busy = computed(() => previewing.value || applying.value);
-const steps = computed<WorkbookStep[]>(() => {
-  const hasFile = Boolean(file.value);
-  const hasPreview = Boolean(preview.value);
-  const hasResult = Boolean(result.value);
-  const exportState: WorkbookStepState = hasFile || hasPreview || hasResult ? "done" : "active";
-  const previewState: WorkbookStepState = hasResult
-    ? "done"
-    : hasFile || hasPreview || stale.value
-      ? "active"
-      : "upcoming";
-  const applyState: WorkbookStepState = hasResult
-    ? "done"
-    : hasPreview && !stale.value
-      ? "active"
-      : "upcoming";
-  return [
-    {
-      id: "export",
-      index: 1,
-      title: t("semanticWorkbook.steps.exportTitle"),
-      description: t("semanticWorkbook.steps.exportDesc"),
-      state: exportState,
-    },
-    {
-      id: "preview",
-      index: 2,
-      title: t("semanticWorkbook.steps.previewTitle"),
-      description: t("semanticWorkbook.steps.previewDesc"),
-      state: previewState,
-    },
-    {
-      id: "apply",
-      index: 3,
-      title: t("semanticWorkbook.steps.applyTitle"),
-      description: t("semanticWorkbook.steps.applyDesc"),
-      state: applyState,
-    },
-  ];
-});
 const summary = computed(() => summarizeWorkbookRows(preview.value?.rows ?? []));
 const counts = computed(() => countWorkbookRows(preview.value?.rows ?? []));
 const compact = useMediaQuery("(max-width: 639px)");
@@ -475,25 +425,6 @@ function rowKey(row: SemanticWorkbookPreviewRow, index: number) {
 
 <template>
   <WorkSurface fill-available>
-    <ol class="workbook-steps" :aria-label="t('semanticWorkbook.steps.label')">
-      <li
-        v-for="step in steps"
-        :key="step.id"
-        class="workbook-step"
-        :class="`is-${step.state}`"
-        :aria-current="step.state === 'active' ? 'step' : undefined"
-      >
-        <span class="workbook-step-index" aria-hidden="true">
-          <Check v-if="step.state === 'done'" :size="14" :stroke-width="1.75" />
-          <template v-else>{{ step.index }}</template>
-        </span>
-        <div class="workbook-step-copy">
-          <span class="workbook-step-title">{{ step.title }}</span>
-          <span class="workbook-step-desc">{{ step.description }}</span>
-        </div>
-      </li>
-    </ol>
-
     <PageSection
       :level="3"
       :title="t('semanticWorkbook.import.title')"
@@ -895,102 +826,6 @@ function rowKey(row: SemanticWorkbookPreviewRow, index: number) {
 </template>
 
 <style scoped>
-.workbook-steps {
-  display: grid;
-  min-width: 0;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.workbook-step {
-  display: flex;
-  min-width: 0;
-  align-items: flex-start;
-  gap: 10px;
-  padding: 12px 14px;
-  border: 1px solid var(--stroke-default);
-  border-radius: var(--radius-control);
-  background: var(--surface-default);
-  transition:
-    border-color var(--xiaoai-motion),
-    background-color var(--xiaoai-motion);
-}
-
-.workbook-step.is-active {
-  border-color: var(--selection-border);
-  background: var(--surface-default);
-}
-
-.workbook-step.is-done,
-.workbook-step.is-upcoming {
-  border-color: var(--stroke-default);
-  background: var(--surface-subtle);
-}
-
-.workbook-step-index {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  margin-top: 1px;
-  border-radius: var(--radius-pill);
-  background: var(--surface-subtle);
-  color: var(--ink-secondary);
-  font-size: var(--font-size-support);
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  line-height: 1;
-}
-
-.workbook-step.is-active .workbook-step-index {
-  background: var(--brand-primary);
-  color: var(--brand-on-primary);
-}
-
-.workbook-step.is-done .workbook-step-index {
-  background: var(--brand-soft);
-  color: var(--brand-link);
-}
-
-.workbook-step.is-upcoming .workbook-step-index {
-  border: 1px solid var(--stroke-default);
-  background: var(--surface-subtle);
-  color: var(--ink-secondary);
-}
-
-.workbook-step-copy {
-  display: flex;
-  min-width: 0;
-  flex: 1;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.workbook-step-title {
-  color: var(--ink-heading);
-  font-size: var(--font-size-body);
-  font-weight: 600;
-  line-height: 1.4;
-}
-
-.workbook-step.is-upcoming .workbook-step-title {
-  color: var(--ink-secondary);
-}
-
-.workbook-step-desc {
-  color: var(--ink-secondary);
-  font-size: var(--font-size-support);
-  line-height: 1.4;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .workbook-section-body {
   display: flex;
   min-width: 0;
@@ -1423,15 +1258,6 @@ function rowKey(row: SemanticWorkbookPreviewRow, index: number) {
 }
 
 @media (width < 768px) {
-  .workbook-steps {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 8px;
-  }
-
-  .workbook-step-desc {
-    white-space: normal;
-  }
-
   .workbook-table-scroll--details {
     overflow-x: visible;
   }
@@ -1519,7 +1345,6 @@ function rowKey(row: SemanticWorkbookPreviewRow, index: number) {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .workbook-step,
   .workbook-file-row,
   .workbook-metric-item {
     transition: none;

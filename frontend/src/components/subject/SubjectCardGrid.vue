@@ -34,10 +34,7 @@ const { t } = useI18n();
 
       <div class="subject-card-source" :aria-label="t('subject.datasource')">
         <Database :size="15" :stroke-width="1.75" aria-hidden="true" />
-        <ListCellText
-          :value="subject.datasource_name || subject.datasource_id || null"
-          :mono="!subject.datasource_name"
-        />
+        <ListCellText :value="subject.datasource_name || null" />
       </div>
       <p v-if="subject.description" class="subject-card-description" :title="subject.description">
         {{ subject.description }}

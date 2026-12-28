@@ -2,12 +2,10 @@
 import { CircleAlert, LoaderCircle } from "@lucide/vue";
 import { computed, nextTick, ref, useTemplateRef } from "vue";
 import { useI18n } from "vue-i18n";
-import { categoryLabel, type SemanticPackagePreview } from "~/api/semantic-package";
+import { type SemanticPackagePreview } from "~/api/semantic-package";
 import { Button } from "~/components/ui/button";
 import SemanticPackageCategoryTable from "./SemanticPackageCategoryTable.vue";
 import SemanticPackageSkippedList from "./SemanticPackageSkippedList.vue";
-
-const SKIPPED_SAMPLE = 3;
 
 const props = defineProps<{
   preview: SemanticPackagePreview;
@@ -18,7 +16,7 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ back: []; apply: []; repreview: [] }>();
 
-const { t, locale } = useI18n();
+const { t } = useI18n();
 const details = useTemplateRef<HTMLElement>("details");
 const skippedCategory = ref<string | null>(null);
 const busy = computed(() => props.applying || props.previewing);
@@ -30,14 +28,6 @@ const description = computed(() =>
       : "semanticPackage.preview.targetExisting",
     { name: props.preview.target.name },
   ),
-);
-const skippedTotal = computed(() =>
-  props.preview.categories.reduce((total, category) => total + category.skipped, 0),
-);
-const skippedSample = computed(() =>
-  props.preview.skipped
-    .slice(0, SKIPPED_SAMPLE)
-    .map((item) => `${categoryLabel(item.category, t)} ${item.key}`),
 );
 
 async function showSkipped(category: string | null) {
@@ -74,26 +64,6 @@ async function showSkipped(category: string | null) {
         <span class="min-w-0">{{ warning.message }}</span>
       </li>
     </ul>
-
-    <div v-if="skippedTotal > 0" class="package-notice">
-      <CircleAlert :size="16" :stroke-width="1.75" aria-hidden="true" />
-      <p class="m-0 min-w-0 flex-1">
-        {{
-          t("semanticPackage.preview.skippedSummary", {
-            count: skippedTotal.toLocaleString(locale),
-          })
-        }}
-        <span v-if="skippedSample.length" class="font-mono text-xs">{{
-          skippedSample.join(t("semanticPackage.preview.listSeparator"))
-        }}</span>
-        <template v-if="preview.skipped.length > SKIPPED_SAMPLE">
-          {{ t("semanticPackage.preview.moreSkipped") }}</template
-        >
-      </p>
-      <Button v-if="preview.skipped.length" type="button" variant="link" @click="showSkipped(null)">
-        {{ t("semanticPackage.preview.viewSkipped") }}
-      </Button>
-    </div>
 
     <SemanticPackageCategoryTable
       :categories="preview.categories"

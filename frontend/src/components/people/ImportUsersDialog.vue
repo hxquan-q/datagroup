@@ -83,43 +83,6 @@ watch(
   },
 );
 
-const activeStep = computed<"download" | "preview" | "confirm">(() => {
-  if (canImport.value) return "confirm";
-  if (file.value || templateDownloaded.value) return "preview";
-  return "download";
-});
-
-const steps = computed(() => [
-  {
-    id: "download",
-    index: 1,
-    title: t("people.import.steps.download"),
-    state:
-      activeStep.value === "download" && !templateDownloaded.value
-        ? "active"
-        : activeStep.value !== "download" || templateDownloaded.value
-          ? "done"
-          : "upcoming",
-  },
-  {
-    id: "preview",
-    index: 2,
-    title: t("people.import.steps.preview"),
-    state:
-      activeStep.value === "confirm"
-        ? "done"
-        : activeStep.value === "preview"
-          ? "active"
-          : "upcoming",
-  },
-  {
-    id: "confirm",
-    index: 3,
-    title: t("people.import.steps.confirm"),
-    state: activeStep.value === "confirm" ? "active" : "upcoming",
-  },
-]);
-
 const fileErrorMessage = computed(() =>
   fileError.value ? t(`people.import.errors.${fileError.value}`) : "",
 );
@@ -146,24 +109,6 @@ function clearChosenFile() {
         <DialogTitle>{{ t("people.import.title") }}</DialogTitle>
         <DialogDescription>{{ t("people.import.description") }}</DialogDescription>
       </DialogHeader>
-
-      <ol class="import-steps" :aria-label="t('people.import.steps.label')">
-        <li
-          v-for="step in steps"
-          :key="step.id"
-          class="import-step"
-          :class="`is-${step.state}`"
-          :aria-current="step.state === 'active' ? 'step' : undefined"
-        >
-          <span class="import-step-index" aria-hidden="true">
-            <Check v-if="step.state === 'done'" :size="14" :stroke-width="1.75" />
-            <template v-else>{{ step.index }}</template>
-          </span>
-          <span class="import-step-copy">
-            <span class="import-step-title">{{ step.title }}</span>
-          </span>
-        </li>
-      </ol>
 
       <section class="import-panel" aria-labelledby="import-step-download">
         <div class="import-panel-head">
@@ -330,78 +275,6 @@ function clearChosenFile() {
 </template>
 
 <style scoped>
-.import-steps {
-  display: grid;
-  gap: 10px;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.import-step {
-  display: flex;
-  min-width: 0;
-  align-items: flex-start;
-  gap: 10px;
-  padding: 10px 12px;
-  border: 1px solid var(--stroke-default);
-  border-radius: var(--radius-control);
-  background: var(--surface-default);
-}
-
-.import-step.is-active {
-  border-color: var(--selection-border);
-}
-
-.import-step.is-done,
-.import-step.is-upcoming {
-  background: var(--surface-subtle);
-}
-
-.import-step-index {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  border-radius: var(--radius-pill);
-  background: var(--surface-subtle);
-  color: var(--ink-secondary);
-  font-size: var(--font-size-support);
-  font-weight: 600;
-  line-height: 1;
-}
-
-.import-step.is-active .import-step-index {
-  background: var(--brand-primary);
-  color: var(--brand-on-primary);
-}
-
-.import-step.is-done .import-step-index {
-  background: var(--brand-soft);
-  color: var(--brand-link);
-}
-
-.import-step.is-upcoming .import-step-title {
-  color: var(--ink-secondary);
-}
-
-.import-step-copy {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.import-step-title {
-  color: var(--ink-heading);
-  font-size: var(--font-size-body);
-  font-weight: 600;
-  line-height: 1.4;
-}
-
 .import-panel {
   display: flex;
   min-width: 0;
@@ -584,11 +457,5 @@ function clearChosenFile() {
   width: 64px;
   text-align: end;
   font-variant-numeric: tabular-nums;
-}
-
-@media (width < 768px) {
-  .import-steps {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 </style>

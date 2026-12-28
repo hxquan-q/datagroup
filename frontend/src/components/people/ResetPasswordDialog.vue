@@ -95,6 +95,7 @@ const { visible, closeAfterSuccess, close } = createDialogModel({
 
 const personName = computed(() => (props.user ? displayPersonName(props.user) : ""));
 const loginName = computed(() => props.user?.name ?? "");
+const showLogin = computed(() => Boolean(loginName.value && loginName.value !== personName.value));
 
 watch(
   () => props.modelValue,
@@ -125,11 +126,14 @@ const submit = handleSubmit(
 
 <template>
   <Dialog v-model:open="visible">
-    <DialogContent class="max-h-[92dvh] w-[min(34rem,94vw)] gap-5 overflow-y-auto p-5 sm:p-6">
+    <DialogContent
+      v-bind="showLogin ? {} : { 'aria-describedby': undefined }"
+      class="max-h-[92dvh] w-[min(34rem,94vw)] gap-5 overflow-y-auto p-5 sm:p-6"
+    >
       <DialogHeader class="gap-1.5 pr-6">
         <DialogTitle>{{ t("people.reset.title", { name: personName }) }}</DialogTitle>
-        <DialogDescription>
-          {{ t("people.reset.description", { name: personName, loginName }) }}
+        <DialogDescription v-if="showLogin">
+          {{ t("people.reset.description", { loginName }) }}
         </DialogDescription>
       </DialogHeader>
 

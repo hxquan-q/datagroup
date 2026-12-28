@@ -24,6 +24,7 @@ import { RadioGroup, RadioGroupItem } from "~/components/ui/radio-group";
 import { Textarea } from "~/components/ui/textarea";
 import { useDatasourceDetail } from "~/composables/useDatasourceTables";
 import { toTypedSchema } from "~/lib/form-schema";
+import { useSystemStore } from "~/stores/system";
 
 const props = defineProps<{
   source: SemanticPackageDataSource;
@@ -34,6 +35,7 @@ const props = defineProps<{
 const emit = defineEmits<{ back: []; submit: [target: SemanticPackageTarget] }>();
 
 const { t } = useI18n();
+const systemStore = useSystemStore();
 const formElement = useTemplateRef<HTMLFormElement>("form");
 const pickerId = useId();
 const modeId = useId();
@@ -248,7 +250,15 @@ function submit() {
 
       <fieldset v-if="mode === 'NEW'" class="grid gap-4" :disabled="previewing">
         <InfoList
-          :items="[{ key: 'type', label: t('datasource.databaseType'), value: source.type }]"
+          :items="[
+            {
+              key: 'type',
+              label: t('datasource.databaseType'),
+              value:
+                systemStore.supportedDatabaseTypes.find((item) => item.type === source.type)
+                  ?.label || source.type,
+            },
+          ]"
         />
         <FormField v-slot="{ componentField }" name="name">
           <FormItem>

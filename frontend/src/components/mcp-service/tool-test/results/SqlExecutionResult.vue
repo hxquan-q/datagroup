@@ -4,13 +4,13 @@ import { CircleCheck, CircleX } from "@lucide/vue";
 import type { SqlExecution, SelectResult, WriteResult } from "~/api/mcp-tool-test";
 import SqlViewer from "~/components/common/editors/SqlViewer.vue";
 
-defineProps<{ data: SqlExecution }>();
+withDefaults(defineProps<{ data: SqlExecution; showSql?: boolean }>(), { showSql: true });
 
 const { t } = useI18n();
 </script>
 
 <template>
-  <div class="output-block">
+  <div v-if="showSql" class="output-block">
     <div class="output-block-title">
       {{ t("mcpService.toolTest.executedSql") }}
     </div>
@@ -44,7 +44,7 @@ const { t } = useI18n();
         <template v-else>
           <CircleX class="text-[var(--ep-color-danger)]" :size="16" aria-hidden="true" />
         </template>
-        <span>{{
+        <span v-if="data.results.length > 1">{{
           t(
             r.type === "SELECT"
               ? "mcpService.toolTest.queryResult"
@@ -76,7 +76,7 @@ const { t } = useI18n();
       </div>
 
       <!-- Card body -->
-      <div class="result-card-body p-0">
+      <div v-if="!r.success || r.type === 'SELECT'" class="result-card-body p-0">
         <!-- SELECT success -->
         <template v-if="r.success && r.type === 'SELECT'">
           <el-table
@@ -93,16 +93,6 @@ const { t } = useI18n();
               <template #default="{ row }"><ListCellText :value="row[ci]" /></template>
             </el-table-column>
           </el-table>
-        </template>
-        <!-- WRITE success -->
-        <template v-else-if="r.success && r.type === 'WRITE'">
-          <div class="write-result flex items-center gap-2.5 py-3.5 px-4 text-body">
-            {{
-              t("mcpService.toolTest.affectedRows", {
-                count: (r as WriteResult).affected_rows,
-              })
-            }}
-          </div>
         </template>
         <!-- Failed -->
         <template v-else>

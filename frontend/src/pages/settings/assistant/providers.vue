@@ -368,12 +368,8 @@ async function changeModel(model: ModelVO, action: ModelOperation["action"]) {
                 <h3 class="console-card-title truncate" :title="provider.name">
                   {{ provider.name }}
                 </h3>
-                <StatusBadge :tone="provider.enabled ? 'success' : 'neutral'">
-                  {{
-                    provider.enabled
-                      ? t("assistantSettings.enabled")
-                      : t("assistantSettings.disabled")
-                  }}
+                <StatusBadge v-if="!provider.enabled" tone="neutral">
+                  {{ t("assistantSettings.disabled") }}
                 </StatusBadge>
               </div>
               <div

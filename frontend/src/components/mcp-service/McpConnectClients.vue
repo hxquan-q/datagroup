@@ -90,6 +90,15 @@ const active = computed(() => {
   return { ...client, label: clientLabel(client.key) };
 });
 const workbuddy = computed(() => active.value.key.startsWith("workbuddy"));
+const keyHintKey = computed(() =>
+  inlineKey.value
+    ? "mcpService.connect.inlineKeyHint"
+    : active.value.key === "dify"
+      ? "mcpService.connect.difyKeyHint"
+      : workbuddy.value
+        ? "mcpService.connect.workbuddyKeyHint"
+        : "mcpService.connect.keyEnvHint",
+);
 const setup = computed(() =>
   clientSetup(
     connection.value,
@@ -248,16 +257,7 @@ watch(
                 <label :for="inlineKeyId">{{ t("mcpService.connect.inlineKey") }}</label>
               </div>
               <p class="connect-hint">
-                {{
-                  t(
-                    inlineKey
-                      ? "mcpService.connect.inlineKeyHint"
-                      : workbuddy
-                        ? "mcpService.connect.workbuddyKeyHint"
-                        : "mcpService.connect.keyEnvHint",
-                    { env },
-                  )
-                }}
+                {{ t(keyHintKey, { env }) }}
               </p>
             </template>
           </li>

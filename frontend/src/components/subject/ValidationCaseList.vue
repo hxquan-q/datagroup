@@ -35,13 +35,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "~/components/ui/select";
-import {
-  Sheet,
-  SheetContent,
-  SheetHeader,
-  SheetTitle,
-  SheetDescription,
-} from "~/components/ui/sheet";
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from "~/components/ui/sheet";
 import { formatDateTime } from "~/composables/datetime";
 import { confirm } from "~/composables/confirm";
 import { maxCatalogPage, readSimpleCatalogQuery, simpleCatalogQuery } from "~/utils/catalog-query";
@@ -345,48 +339,50 @@ const detailFacts = computed<InfoListItem[]>(() => {
     value: value == null ? null : toDisplayString(value),
     wrap: true,
   });
-  facts.push(
-    make("last-message", "validation.lastMessage", visibleCheckMessage(row, t)),
-    make(
-      "last-run",
-      "validation.lastRunAt",
-      row.last_run_at ? formatDateTime(row.last_run_at) : null,
-    ),
-    make("last-revision", "validation.lastMetricRevision", row.last_metric_revision),
-    make(
-      "duration",
-      "validation.duration",
-      row.last_duration_ms == null ? null : row.last_duration_ms + "ms",
-    ),
-  );
-  if (row.assertion_type === "METRIC_VALUE")
+  const message = visibleCheckMessage(row, t);
+  if (message) facts.push(make("last-message", "validation.lastMessage", message));
+  if (row.last_run_at)
+    facts.push(make("last-run", "validation.lastRunAt", formatDateTime(row.last_run_at)));
+  if (row.last_metric_revision != null)
+    facts.push(make("last-revision", "validation.lastMetricRevision", row.last_metric_revision));
+  if (row.last_duration_ms != null)
+    facts.push(make("duration", "validation.duration", row.last_duration_ms + "ms"));
+  if (
+    row.assertion_type === "METRIC_VALUE" &&
+    row.expected_value != null &&
+    row.expected_value !== ""
+  )
     facts.push(make("expected", "validation.expectedValue", row.expected_value));
   if (row.assertion_type === "METRIC_RECONCILIATION") {
-    facts.push(
-      make("baseline", "validation.baselineMetric", metricLabel(row.baseline_metric_id)),
-      make("metric-value", "validation.metricValueAssertion", row.last_evidence?.metric_value),
-      make("baseline-value", "validation.baselineValue", row.last_evidence?.baseline_value),
-    );
+    if (row.baseline_metric_id)
+      facts.push(
+        make("baseline", "validation.baselineMetric", metricLabel(row.baseline_metric_id)),
+      );
+    if (row.last_evidence?.metric_value != null)
+      facts.push(
+        make("metric-value", "validation.metricValueAssertion", row.last_evidence?.metric_value),
+      );
+    if (row.last_evidence?.baseline_value != null)
+      facts.push(
+        make("baseline-value", "validation.baselineValue", row.last_evidence?.baseline_value),
+      );
   }
   if (row.assertion_type === "METRIC_VALUE" || row.assertion_type === "METRIC_RECONCILIATION") {
-    facts.push(
-      make("absolute-tolerance", "validation.absoluteTolerance", row.absolute_tolerance),
-      make("relative-tolerance", "validation.relativeTolerance", row.relative_tolerance),
-    );
+    if (row.absolute_tolerance != null && row.absolute_tolerance !== "")
+      facts.push(
+        make("absolute-tolerance", "validation.absoluteTolerance", row.absolute_tolerance),
+      );
+    if (row.relative_tolerance != null && row.relative_tolerance !== "")
+      facts.push(
+        make("relative-tolerance", "validation.relativeTolerance", row.relative_tolerance),
+      );
   }
   return facts;
 });
 </script>
 
 <template>
-  <PageSection class="quality-workspace" :title="t('validation.title')">
-    <template #actions>
-      <Button v-if="editable" type="button" @click="openEditor('new')">
-        <Plus :size="16" :stroke-width="1.75" aria-hidden="true" />{{
-          t("validation.createButton")
-        }}
-      </Button>
-    </template>
+  <PageSection class="quality-workspace">
     <div ref="root" class="quality-results min-w-0 space-y-3">
       <dl v-if="!list.isPending.value && (!list.isError.value || stale)" class="quality-summary">
         <div>
@@ -442,6 +438,11 @@ const detailFacts = computed<InfoListItem[]>(() => {
                   }}</SelectItem>
                 </SelectContent>
               </Select>
+              <Button v-if="editable" type="button" @click="openEditor('new')">
+                <Plus :size="16" :stroke-width="1.75" aria-hidden="true" />{{
+                  t("validation.createButton")
+                }}
+              </Button>
               <Button
                 v-if="editable"
                 type="button"
@@ -586,6 +587,7 @@ const detailFacts = computed<InfoListItem[]>(() => {
 
       <Sheet :open="Boolean(detailCase)" @update:open="setOpen">
         <SheetContent
+          :aria-describedby="undefined"
           class="w-full max-w-[640px] overflow-y-auto p-4 sm:max-w-[640px] sm:p-6"
           @open-auto-focus="
             (event) => {
@@ -609,7 +611,6 @@ const detailFacts = computed<InfoListItem[]>(() => {
               <SheetTitle
                 ><span ref="evidenceTitle" tabindex="-1">{{ detailCase.name }}</span></SheetTitle
               >
-              <SheetDescription>{{ t("validation.workbench.detailHint") }}</SheetDescription>
             </SheetHeader>
             <div v-if="editable" class="flex flex-wrap items-center gap-2">
               <Button

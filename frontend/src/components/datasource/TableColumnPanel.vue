@@ -350,12 +350,14 @@ function openValues(column: TableColumnVO) {
 <template>
   <section ref="columnPanel" class="column-panel" :aria-label="qualifiedName" tabindex="-1">
     <header class="workbench-row panel-head">
-      <h2 class="panel-title">
-        <span class="panel-title-name" :title="qualifiedName">{{ qualifiedName }}</span>
-        <span v-if="table.description" class="panel-title-note" :title="table.description">
+      <div class="min-w-0">
+        <h2 class="panel-title">
+          <span class="panel-title-name" :title="qualifiedName">{{ qualifiedName }}</span>
+        </h2>
+        <p v-if="table.description" class="panel-title-note" :title="table.description">
           {{ table.description }}
-        </span>
-      </h2>
+        </p>
+      </div>
       <div class="panel-actions">
         <Button type="button" variant="outline" @click="emit('sync')">{{
           t("tableInfo.syncColumns")
@@ -524,8 +526,6 @@ function openValues(column: TableColumnVO) {
   display: flex;
   min-width: 0;
   overflow: hidden;
-  align-items: baseline;
-  gap: 12px;
   margin: 0;
   color: var(--ink-heading);
   font-size: var(--font-size-section);
@@ -534,7 +534,6 @@ function openValues(column: TableColumnVO) {
   line-height: 1.35;
 }
 
-/* Keep the table name whole; the description truncates first. */
 .panel-title-name {
   flex-shrink: 0;
   max-width: 100%;
@@ -545,11 +544,11 @@ function openValues(column: TableColumnVO) {
 }
 
 .panel-title-note {
-  flex-shrink: 1;
-  min-width: 0;
+  max-width: 100%;
+  margin: 4px 0 0;
   overflow: hidden;
-  color: var(--ep-text-color-secondary);
-  font-size: var(--font-size-body);
+  color: var(--ink-secondary);
+  font-size: var(--font-size-support);
   font-weight: 400;
   text-overflow: ellipsis;
   white-space: nowrap;

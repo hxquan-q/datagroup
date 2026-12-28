@@ -884,7 +884,9 @@ for (const mobile of [false, true]) {
       await capture(page, label);
       return;
     }
-    await page.getByText(coverage, { exact: true }).waitFor();
+    await f.waitForScopeReads(14);
+    await f.waitForIdleScopes();
+    await page.locator("[data-release-refresh]:not([disabled])").waitFor();
     assert.equal(f.scopeReadPaths.length, 14);
     assert.equal(f.getPeakScopeReads(), 4);
     await target.press("Enter");
@@ -896,7 +898,9 @@ for (const mobile of [false, true]) {
     await page.waitForFunction(
       () => document.activeElement?.getAttribute("data-release-selected") === "true",
     );
-    await page.getByText(coverage, { exact: true }).waitFor();
+    await f.waitForScopeReads(28);
+    await f.waitForIdleScopes();
+    await page.locator("[data-release-refresh]:not([disabled])").waitFor();
     assert.equal(await chosen.evaluate((el) => el === document.activeElement), true);
     assert.equal(new URL(page.url()).searchParams.get("mcp_q"), "wide scope");
     assert.equal(f.scopeReadPaths.length, 28);
@@ -941,10 +945,10 @@ for (const mobile of [false, true]) {
       .press("Enter");
     await healthy.focus();
     await page
-      .getByText(copy.subjectCoverage.replace("{available}", "14").replace("{total}", "14"), {
-        exact: true,
-      })
-      .waitFor();
+      .getByRole("button", { name: copy.retryFailed.replace("{count}", "1"), exact: true })
+      .waitFor({ state: "detached" });
+    await f.waitForScopeReads(15);
+    await f.waitForIdleScopes();
     assert.equal(
       await linkNode.evaluate((el) => el.isConnected && document.activeElement === el),
       true,

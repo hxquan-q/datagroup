@@ -214,6 +214,7 @@ async function renderPage(locale: "en" | "zh" = "en") {
     }),
   );
   for (const name of [
+    "ConsoleToolbar",
     "WorkspaceColumns",
     "WorkSurface",
     "CollectionFeedback",

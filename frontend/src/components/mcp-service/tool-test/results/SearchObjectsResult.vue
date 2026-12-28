@@ -1,9 +1,19 @@
 <script setup lang="ts">
+import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 import type { DbObject, DbObjectSearch } from "~/api/mcp-tool-test";
 
 defineProps<{ data: DbObjectSearch }>();
 const { t } = useI18n();
+
+const objectTypeLabels = computed<Record<DbObject["type"], string>>(() => ({
+  TABLE: t("mcpService.toolTest.objectTypeLabels.table"),
+  VIEW: t("mcpService.toolTest.objectTypeLabels.view"),
+  PROCEDURE: t("mcpService.toolTest.objectTypeLabels.procedure"),
+  FUNCTION: t("mcpService.toolTest.objectTypeLabels.function"),
+  TRIGGER: t("mcpService.toolTest.objectTypeLabels.trigger"),
+  EVENT: t("mcpService.toolTest.objectTypeLabels.event"),
+}));
 
 function details(object: DbObject): string[] {
   const lines: string[] = [];
@@ -46,7 +56,7 @@ function details(object: DbObject): string[] {
       class="object-item flex flex-col gap-1"
     >
       <div class="flex items-center gap-2 min-w-0">
-        <StatusBadge variant="tag">{{ object.type }}</StatusBadge>
+        <StatusBadge variant="tag">{{ objectTypeLabels[object.type] ?? object.type }}</StatusBadge>
         <span class="font-mono text-sm truncate">{{ object.name }}</span>
       </div>
       <p v-if="object.comment" class="m-0 text-xs text-[var(--ink-secondary)]">

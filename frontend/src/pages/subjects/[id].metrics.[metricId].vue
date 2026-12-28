@@ -144,16 +144,40 @@ const breadcrumbs = computed(() => [
 ]);
 const reviewFacts = computed<InfoListItem[]>(() =>
   [
-    { key: "code", label: t("metric.code"), value: form.value.code, mono: true, copyable: true },
-    { key: "owner", label: t("metric.owner"), value: form.value.owner },
-    { key: "grain", label: t("metric.grain"), value: form.value.grain },
-    {
-      key: "dims",
-      label: t("metric.allowedDimensions"),
-      value: form.value.allowed_dimensions?.length ?? 0,
-    },
-    { key: "parameters", label: t("metric.parameters"), value: parameterCount.value },
-  ].filter((item) => Boolean(item.value) || item.value === 0),
+    ...(tab.value !== "identity"
+      ? [
+          {
+            key: "code",
+            label: t("metric.code"),
+            value: form.value.code,
+            mono: true,
+            copyable: true,
+          },
+          { key: "owner", label: t("metric.owner"), value: form.value.owner },
+        ]
+      : []),
+    ...(tab.value !== "calculation"
+      ? [{ key: "grain", label: t("metric.grain"), value: form.value.grain }]
+      : []),
+    ...(tab.value !== "dimensions"
+      ? [
+          {
+            key: "dims",
+            label: t("metric.allowedDimensions"),
+            value: form.value.allowed_dimensions?.length || undefined,
+          },
+        ]
+      : []),
+    ...(tab.value !== "execution"
+      ? [
+          {
+            key: "parameters",
+            label: t("metric.parameters"),
+            value: parameterCount.value || undefined,
+          },
+        ]
+      : []),
+  ].filter((item) => Boolean(item.value)),
 );
 
 function emptyForm(): MetricForm {
@@ -640,10 +664,10 @@ async function save() {
       </div>
     </form>
 
-    <template #aside>
+    <template v-if="reviewFacts.length" #aside>
       <PageSection
         :title="t('metric.editor.summaryTitle')"
-        :description="t('metric.editor.summaryHint')"
+        :description="isEdit ? t('metric.editor.summaryHint') : undefined"
       >
         <InfoList :items="reviewFacts" />
       </PageSection>
