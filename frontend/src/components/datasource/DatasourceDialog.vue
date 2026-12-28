@@ -1,4 +1,13 @@
 <script setup lang="ts">
+import { LoaderCircle } from "@lucide/vue";
+import { Button } from "~/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "~/components/ui/dialog";
 import { ref, computed, onScopeDispose, watch } from "vue";
 import { ElMessage } from "element-plus";
 import { useQueryClient } from "@tanstack/vue-query";
@@ -62,6 +71,11 @@ const formData = ref<DataSourcePayload>({
 const visible = computed({
   get: () => props.modelValue,
   set: (value) => emit("update:modelValue", value),
+});
+
+let opener: HTMLElement | null;
+watch(visible, (open) => {
+  if (open) opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
 });
 
 const isEdit = computed(() => !!props.datasource);
@@ -202,30 +216,53 @@ const handleCancel = () => {
 </script>
 
 <template>
-  <el-dialog
-    v-model="visible"
-    :title="isEdit ? t('datasource.editTitle') : t('datasource.createTitle')"
-    width="35%"
-    :close-on-click-modal="false"
-  >
-    <p v-if="errorMessage" role="alert" class="mb-4 text-sm text-[var(--ep-color-danger)]">
-      {{ errorMessage }}
-    </p>
+  <Dialog v-model:open="visible">
+    <DialogContent
+      :aria-describedby="undefined"
+      class="max-h-[92dvh] w-[94vw] max-w-xl gap-5 overflow-y-auto p-5 sm:p-6"
+      @pointer-down-outside.prevent
+      @close-auto-focus.prevent="opener?.focus()"
+    >
+      <DialogHeader class="pr-6">
+        <DialogTitle>{{
+          isEdit ? t("datasource.editTitle") : t("datasource.createTitle")
+        }}</DialogTitle>
+      </DialogHeader>
+      <p v-if="errorMessage" role="alert" class="text-body text-destructive">
+        {{ errorMessage }}
+      </p>
+      <p v-else-if="verified" role="status" class="text-body text-[var(--status-success)]">
+        {{ t("datasource.testSuccess") }}
+      </p>
 
-    <p v-else-if="verified" role="status" class="mb-4 text-sm text-[var(--ep-color-success)]">
-      {{ t("datasource.testSuccess") }}
-    </p>
+      <DatasourceForm ref="formRef" v-model="formData" :is-edit="isEdit" :disabled="submitting" />
 
-    <DatasourceForm ref="formRef" v-model="formData" :is-edit="isEdit" :disabled="submitting" />
-
-    <template #footer>
-      <el-button @click="handleCancel">{{ t("common.cancel") }}</el-button>
-      <el-button :loading="testing" :disabled="submitting" @click="handleTestConnection">
-        {{ t("common.testConnection") }}
-      </el-button>
-      <el-button type="primary" :loading="submitting" @click="handleSubmit">
-        {{ isEdit ? t("common.update") : t("common.create") }}
-      </el-button>
-    </template>
-  </el-dialog>
+      <DialogFooter>
+        <Button type="button" variant="outline" @click="handleCancel">
+          {{ t("common.cancel") }}
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          :disabled="testing || submitting"
+          @click="handleTestConnection"
+        >
+          <LoaderCircle
+            v-if="testing"
+            class="animate-spin motion-reduce:animate-none"
+            aria-hidden="true"
+          />
+          {{ t("common.testConnection") }}
+        </Button>
+        <Button type="button" :disabled="submitting" @click="handleSubmit">
+          <LoaderCircle
+            v-if="submitting"
+            class="animate-spin motion-reduce:animate-none"
+            aria-hidden="true"
+          />
+          {{ isEdit ? t("common.update") : t("common.create") }}
+        </Button>
+      </DialogFooter>
+    </DialogContent>
+  </Dialog>
 </template>

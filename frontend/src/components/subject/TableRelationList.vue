@@ -3,7 +3,23 @@ import { computed, defineAsyncComponent, onScopeDispose, ref, watch } from "vue"
 import { useRoute, useRouter } from "vue-router";
 import { useI18n } from "vue-i18n";
 import { useQuery, useQueryClient } from "@tanstack/vue-query";
-import { ElMessage, ElMessageBox } from "element-plus";
+import { ElMessage } from "element-plus";
+import { confirm } from "~/composables/confirm";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "~/components/ui/dialog";
+import { Empty, EmptyDescription, EmptyHeader } from "~/components/ui/empty";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "~/components/ui/select";
 import { LoaderCircle, Plus, RefreshCw, WandSparkles } from "@lucide/vue";
 import { getSubjectTables } from "~/api/subject";
 import { useElementSize, useMediaQuery } from "@vueuse/core";
@@ -96,6 +112,7 @@ const linkedRelation = computed(() =>
 const dialogVisible = ref(false);
 const editing = ref<TableRelationVO | null>(null);
 const recommendVisible = ref(false);
+let opener: HTMLElement | null = null;
 const recommending = ref(false);
 const confirmingKey = ref("");
 const recommendations = ref<TableRelationRecommendationVO[]>([]);
@@ -208,6 +225,7 @@ async function loadRecommendations() {
 function openRecommendations() {
   if (!editable.value) return;
   selectedRecommendations.value = [];
+  opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   recommendVisible.value = true;
   void loadRecommendations();
 }
@@ -296,15 +314,18 @@ async function confirmGraphBatch(items: TableRelationRecommendationVO[]) {
 
 async function remove(row: TableRelationVO) {
   if (!editable.value) return;
+  const accepted = await confirm({
+    title: t("common.warning"),
+    description: t("relation.deleteConfirm"),
+    tone: "danger",
+  });
+  if (!accepted) return;
   try {
-    await ElMessageBox.confirm(t("relation.deleteConfirm"), t("common.warning"), {
-      type: "warning",
-    });
     await deleteTableRelation(row.id);
     ElMessage.success(t("relation.deleteSuccess"));
     relationsChanged();
   } catch (error) {
-    if (error !== "cancel" && error !== "close") notifyError(error, t("common.operationFailed"));
+    notifyError(error, t("common.operationFailed"));
   }
 }
 </script>
@@ -502,145 +523,155 @@ async function remove(row: TableRelationVO) {
         </el-table>
       </DataTableShell>
 
-      <el-dialog
-        v-model="recommendVisible"
-        :title="t('relation.recommendTitle')"
-        width="min(1080px, calc(100vw - 32px))"
-        destroy-on-close
-      >
-        <div
-          class="relation-recommend-header mb-3 flex flex-col gap-3 md:flex-row md:items-center md:justify-between"
+      <Dialog v-model:open="recommendVisible">
+        <DialogContent
+          class="max-h-[92dvh] w-[calc(100%-2rem)] max-w-[1080px] overflow-y-auto p-4 sm:p-5"
+          @close-auto-focus.prevent="opener?.focus()"
         >
-          <div class="text-xs leading-5 text-[var(--ink-secondary)]">
-            {{ t("relation.recommendSubtitle") }}
-          </div>
-          <el-button
+          <DialogHeader class="pr-5 text-left">
+            <DialogTitle>{{ t("relation.recommendTitle") }}</DialogTitle>
+            <DialogDescription>{{ t("relation.recommendSubtitle") }}</DialogDescription>
+          </DialogHeader>
+          <Button
             v-if="editable"
-            type="primary"
-            size="small"
-            :disabled="!selectedRecommendations.length"
-            :loading="batchConfirming"
+            type="button"
+            size="sm"
+            class="justify-self-end"
+            :disabled="batchConfirming || !selectedRecommendations.length"
             @click="confirmSelectedRecommendations"
           >
-            {{ t("relation.batchConfirm", { count: selectedRecommendations.length }) }}
-          </el-button>
-        </div>
-        <CollectionFeedback
-          v-if="recommendationsFailed"
-          kind="error"
-          :title="t('relation.recommendationsFailed')"
-          :description="t('relation.editor.listRetry')"
-        >
-          <Button
-            type="button"
-            variant="outline"
-            :disabled="recommending"
-            @click="loadRecommendations()"
-          >
             <LoaderCircle
-              v-if="recommending"
-              :size="16"
-              :stroke-width="1.75"
+              v-if="batchConfirming"
               class="motion-safe:animate-spin"
               aria-hidden="true"
             />
-            {{ t("relation.editor.retry") }}
+            {{ t("relation.batchConfirm", { count: selectedRecommendations.length }) }}
           </Button>
-        </CollectionFeedback>
-        <el-table
-          v-else
-          v-loading="recommending"
-          :data="recommendations"
-          max-height="520"
-          class="console-responsive-table w-full"
-          @selection-change="selectedRecommendations = $event"
-        >
-          <el-table-column v-if="editable" type="selection" width="42" />
-          <el-table-column :label="t('relation.factTable')" min-width="190">
-            <template #default="{ row }">
-              <div class="font-semibold text-[var(--ink-heading)]">
-                {{ tableLabel(row.fact_table_id, row.fact_table_name) }}
-              </div>
-              <code class="relation-column-code">{{ row.fact_column }}</code>
-            </template>
-          </el-table-column>
-          <el-table-column :label="t('relation.dimensionTable')" min-width="170">
-            <template #default="{ row }">
-              <div class="font-semibold text-[var(--ink-heading)]">
-                {{ tableLabel(row.dimension_table_id, row.dimension_table_name) }}
-              </div>
-              <code class="relation-column-code">{{ row.dimension_column }}</code>
-            </template>
-          </el-table-column>
-          <el-table-column :label="t('relation.source')" width="95" align="center">
-            <template #default="{ row }">
-              <StatusBadge variant="tag">{{
-                row.source === "FOREIGN_KEY"
-                  ? t("relation.sourcePhysical")
-                  : t("relation.sourceInferred")
-              }}</StatusBadge>
-            </template>
-          </el-table-column>
-          <el-table-column :label="t('relation.confidence')" width="85" align="center">
-            <template #default="{ row }">
-              <StatusBadge :tone="confidenceTone(row.confidence)">{{
-                confidenceLabel(row.confidence)
-              }}</StatusBadge>
-            </template>
-          </el-table-column>
-          <el-table-column :label="t('relation.score')" width="70" align="center">
-            <template #default="{ row }">{{ row.score ?? "-" }}</template>
-          </el-table-column>
-          <el-table-column :label="t('relation.evidence')" min-width="150">
-            <template #default="{ row }">
-              <div class="flex flex-wrap gap-1">
-                <StatusBadge v-for="code in row.evidence || []" :key="code" variant="tag">{{
-                  evidenceLabel(code)
-                }}</StatusBadge>
-              </div>
-            </template>
-          </el-table-column>
-          <el-table-column :label="t('relation.cardinality')" width="145">
-            <template #default="{ row }">
-              <el-select
-                v-model="row.cardinality"
-                size="small"
-                class="w-full"
-                :disabled="!editable"
-              >
-                <el-option
-                  v-for="item in REL_CARDINALITIES"
-                  :key="item"
-                  :label="cardinalityLabel(item)"
-                  :value="item"
-                />
-              </el-select>
-            </template>
-          </el-table-column>
-          <!-- @vue-generic {TableRelationRecommendationVO} -->
-          <el-table-column
-            v-if="editable"
-            class-name="console-action-column"
-            fixed="right"
-            :label="t('common.actions')"
-            width="96"
-            align="center"
+          <CollectionFeedback
+            v-if="recommendationsFailed"
+            kind="error"
+            :title="t('relation.recommendationsFailed')"
+            :description="t('relation.editor.listRetry')"
           >
-            <template #default="{ row }">
-              <el-button
-                type="primary"
-                link
-                :loading="confirmingKey === recommendationKey(row)"
-                @click="confirmRecommendation(row)"
-                >{{ t("relation.confirm") }}</el-button
-              >
+            <Button
+              type="button"
+              variant="outline"
+              :disabled="recommending"
+              @click="loadRecommendations()"
+            >
+              <LoaderCircle
+                v-if="recommending"
+                :size="16"
+                :stroke-width="1.75"
+                class="motion-safe:animate-spin"
+                aria-hidden="true"
+              />
+              {{ t("relation.editor.retry") }}
+            </Button>
+          </CollectionFeedback>
+          <el-table
+            v-else
+            v-loading="recommending"
+            :data="recommendations"
+            max-height="520"
+            class="console-responsive-table w-full"
+            @selection-change="selectedRecommendations = $event"
+          >
+            <el-table-column v-if="editable" type="selection" width="42" />
+            <el-table-column :label="t('relation.factTable')" min-width="190">
+              <template #default="{ row }">
+                <div class="font-semibold text-[var(--ink-heading)]">
+                  {{ tableLabel(row.fact_table_id, row.fact_table_name) }}
+                </div>
+                <code class="relation-column-code">{{ row.fact_column }}</code>
+              </template>
+            </el-table-column>
+            <el-table-column :label="t('relation.dimensionTable')" min-width="170">
+              <template #default="{ row }">
+                <div class="font-semibold text-[var(--ink-heading)]">
+                  {{ tableLabel(row.dimension_table_id, row.dimension_table_name) }}
+                </div>
+                <code class="relation-column-code">{{ row.dimension_column }}</code>
+              </template>
+            </el-table-column>
+            <el-table-column :label="t('relation.source')" width="95" align="center">
+              <template #default="{ row }">
+                <StatusBadge variant="tag">{{
+                  row.source === "FOREIGN_KEY"
+                    ? t("relation.sourcePhysical")
+                    : t("relation.sourceInferred")
+                }}</StatusBadge>
+              </template>
+            </el-table-column>
+            <el-table-column :label="t('relation.confidence')" width="85" align="center">
+              <template #default="{ row }">
+                <StatusBadge :tone="confidenceTone(row.confidence)">{{
+                  confidenceLabel(row.confidence)
+                }}</StatusBadge>
+              </template>
+            </el-table-column>
+            <el-table-column :label="t('relation.score')" width="70" align="center">
+              <template #default="{ row }">{{ row.score ?? "-" }}</template>
+            </el-table-column>
+            <el-table-column :label="t('relation.evidence')" min-width="150">
+              <template #default="{ row }">
+                <div class="flex flex-wrap gap-1">
+                  <StatusBadge v-for="code in row.evidence || []" :key="code" variant="tag">{{
+                    evidenceLabel(code)
+                  }}</StatusBadge>
+                </div>
+              </template>
+            </el-table-column>
+            <el-table-column :label="t('relation.cardinality')" width="145">
+              <template #default="{ row }">
+                <Select v-model="row.cardinality" :disabled="!editable">
+                  <SelectTrigger :aria-label="t('relation.cardinality')">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem v-for="item in REL_CARDINALITIES" :key="item" :value="item">
+                      {{ cardinalityLabel(item) }}
+                    </SelectItem>
+                  </SelectContent>
+                </Select>
+              </template>
+            </el-table-column>
+            <!-- @vue-generic {TableRelationRecommendationVO} -->
+            <el-table-column
+              v-if="editable"
+              class-name="console-action-column"
+              fixed="right"
+              :label="t('common.actions')"
+              width="96"
+              align="center"
+            >
+              <template #default="{ row }">
+                <Button
+                  type="button"
+                  variant="link"
+                  size="sm"
+                  :disabled="confirmingKey === recommendationKey(row)"
+                  @click="confirmRecommendation(row)"
+                >
+                  <LoaderCircle
+                    v-if="confirmingKey === recommendationKey(row)"
+                    class="motion-safe:animate-spin"
+                    aria-hidden="true"
+                  />
+                  {{ t("relation.confirm") }}
+                </Button>
+              </template>
+            </el-table-column>
+            <template #empty>
+              <Empty>
+                <EmptyHeader>
+                  <EmptyDescription>{{ t("relation.emptyRecommendations") }}</EmptyDescription>
+                </EmptyHeader>
+              </Empty>
             </template>
-          </el-table-column>
-          <template #empty
-            ><el-empty :description="t('relation.emptyRecommendations')" :image-size="88"
-          /></template>
-        </el-table>
-      </el-dialog>
+          </el-table>
+        </DialogContent>
+      </Dialog>
 
       <TableRelationEditor
         v-model="dialogVisible"
@@ -714,12 +745,6 @@ async function remove(row: TableRelationVO) {
   border-radius: var(--radius-control);
   background: var(--surface-subtle);
   color: var(--ink-heading);
-}
-.relation-recommend-header {
-  padding: 10px 12px;
-  border: 1px solid var(--stroke-default);
-  border-radius: var(--radius-control);
-  background: var(--surface-subtle);
 }
 .relation-column-code {
   display: inline-block;

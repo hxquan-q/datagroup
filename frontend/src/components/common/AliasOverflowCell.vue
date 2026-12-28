@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
+import { Button } from "~/components/ui/button";
+import { Popover, PopoverContent, PopoverTrigger } from "~/components/ui/popover";
+import StatusBadge from "./StatusBadge.vue";
 import { useElementSize } from "@vueuse/core";
 
 const props = withDefaults(
@@ -48,8 +51,7 @@ async function fitChips() {
   for (;;) {
     await nextTick();
     if (run !== fitRun) return;
-    const tags = [...(rowRef.value?.querySelectorAll(".semantic-alias-tag") ?? [])];
-    const contents = tags.map((tag) => tag.querySelector(".ep-tag__content") ?? tag);
+    const contents = [...(rowRef.value?.querySelectorAll(".semantic-alias-tag") ?? [])];
     const cramped = contents.some(
       (content) => content.clientWidth + 1 < Math.min(content.scrollWidth, READABLE_CHIP_TEXT),
     );
@@ -90,52 +92,48 @@ watch(detailOpen, (open) => {
 
 <template>
   <div v-if="aliases.length" ref="rowRef" class="semantic-chip-row">
-    <el-tag
+    <StatusBadge
       v-for="alias in visibleAliases"
       :key="alias"
-      size="small"
-      type="info"
-      class="semantic-alias-tag"
+      variant="tag"
       :title="alias"
+      class="min-w-0 max-w-28 shrink"
     >
-      {{ alias }}
-    </el-tag>
-
-    <el-popover
-      v-if="showDetail"
-      v-model:visible="detailOpen"
-      trigger="click"
-      placement="bottom"
-      :width="300"
-    >
-      <template #reference>
-        <el-button size="small" class="semantic-overflow-button">
+      <span class="semantic-alias-tag truncate">{{ alias }}</span>
+    </StatusBadge>
+    <Popover v-if="showDetail" v-model:open="detailOpen">
+      <PopoverTrigger as-child>
+        <Button type="button" size="xs" variant="secondary" class="semantic-overflow-button">
           {{ hiddenCount > 0 ? `+${hiddenCount}` : t("common.detail") }}
-        </el-button>
-      </template>
-      <div class="chip-detail-card">
-        <div class="chip-detail-header">
-          <div>
-            <div class="chip-detail-title">{{ t("common.aliases") }}</div>
-            <div class="chip-detail-meta">{{ ownerName }} · {{ aliases.length }}</div>
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent class="w-75 max-w-[calc(100vw-2rem)]" :aria-label="t('common.aliases')">
+        <div class="chip-detail-card">
+          <div class="chip-detail-header">
+            <div>
+              <div class="chip-detail-title">{{ t("common.aliases") }}</div>
+              <div class="chip-detail-meta">{{ ownerName }} · {{ aliases.length }}</div>
+            </div>
+            <Button
+              v-if="editable"
+              type="button"
+              variant="link"
+              @click="
+                detailOpen = false;
+                emit('edit');
+              "
+            >
+              {{ t("common.edit") }}
+            </Button>
           </div>
-          <el-button v-if="editable" link type="primary" size="small" @click="emit('edit')">
-            {{ t("common.edit") }}
-          </el-button>
+          <div class="flex flex-wrap gap-1">
+            <StatusBadge v-for="alias in aliases" :key="alias" variant="tag">
+              <span class="whitespace-normal break-all">{{ alias }}</span>
+            </StatusBadge>
+          </div>
         </div>
-        <div class="flex flex-wrap gap-1">
-          <el-tag
-            v-for="alias in aliases"
-            :key="alias"
-            size="small"
-            type="info"
-            class="semantic-alias-tag"
-          >
-            {{ alias }}
-          </el-tag>
-        </div>
-      </div>
-    </el-popover>
+      </PopoverContent>
+    </Popover>
   </div>
   <span v-else class="text-sm text-[var(--ep-text-color-placeholder)]">-</span>
 </template>

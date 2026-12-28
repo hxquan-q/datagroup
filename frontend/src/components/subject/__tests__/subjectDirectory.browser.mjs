@@ -387,7 +387,10 @@ if (!baseline) {
       assert.equal(await name.inputValue(), draft.name);
       assert.equal(await description.inputValue(), draft.description);
       assert.equal(
-        await dialog.getByText("Manufacturing analytics", { exact: true }).isVisible(),
+        await dialog
+          .locator(".subject-datasource-picker .ep-select__selection")
+          .getByText("Manufacturing analytics", { exact: true })
+          .isVisible(),
         true,
       );
       assert.equal(await dialog.getByText("FPY", { exact: true }).isVisible(), true);
@@ -479,7 +482,13 @@ for (const config of [{ width: 1366 }, { width: 390, mobile: true }]) {
     assert.equal(await page.getByRole("option", { name: "Old warehouse", exact: true }).count(), 0);
     await capture(page, "source-search-latest-" + config.width);
     await current.click();
-    assert.equal(await dialog.getByText("New warehouse", { exact: true }).isVisible(), true);
+    assert.equal(
+      await dialog
+        .locator(".subject-datasource-picker .ep-select__selection")
+        .getByText("New warehouse", { exact: true })
+        .isVisible(),
+      true,
+    );
     assert.deepEqual(writes, []);
     assert.deepEqual(errors, []);
   });
@@ -501,7 +510,10 @@ for (const config of [{ width: 1366 }, { width: 390, mobile: true }]) {
     await picker.click();
     await picker.fill("ledger");
     await page.getByRole("option", { name: "Ledger warehouse", exact: true }).click();
-    await dialog.getByText("Ledger warehouse", { exact: true }).waitFor();
+    await dialog
+      .locator(".subject-datasource-picker .ep-select__selection")
+      .getByText("Ledger warehouse", { exact: true })
+      .waitFor();
     assert.deepEqual(terms, ["ledger"]);
     assert.deepEqual(writes, []);
     assert.deepEqual(errors, []);
@@ -558,7 +570,10 @@ test("a failed data source lookup retries the same search without losing the top
   await menu().click();
   await page.getByRole("menuitem", { name: messages.common.edit }).click();
   const edit = page.getByRole("dialog", { name: messages.subject.editTitle });
-  await edit.getByText(inspection.datasource_name, { exact: true }).waitFor();
+  await edit
+    .locator(".subject-datasource-picker .ep-select__selection")
+    .getByText(inspection.datasource_name, { exact: true })
+    .waitFor();
   assert.equal(await edit.getByRole("combobox").isDisabled(), true);
   assert.equal(reads.length, beforeEdit);
   assert.deepEqual(reads.filter(Boolean), ["ledger", "ledger", "ledger"]);

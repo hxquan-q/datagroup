@@ -4,6 +4,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "~/component
 import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 import type { MetricVO } from "~/api/metric";
+import PageSection from "~/components/common/PageSection.vue";
 import type { InfoListItem } from "~/components/common/InfoList.vue";
 import { metricDefinitionKind, metricDimensionRows } from "./metricCatalogState";
 
@@ -64,21 +65,23 @@ const missingLabels = computed(() => {
 
 <template>
   <div class="metric-definition-body" aria-labelledby="metric-definition-title">
-    <div class="definition-section">
-      <h3>{{ t("subjectWorkspace.metrics.definition") }}</h3>
+    <PageSection :level="3" compact-heading :title="t('subjectWorkspace.metrics.definition')">
       <p v-if="metric.description" class="definition-text">{{ metric.description }}</p>
       <p v-else class="definition-text is-muted">
         {{ t("subjectWorkspace.metrics.noDescription") }}
       </p>
-    </div>
+    </PageSection>
 
-    <div v-if="configuredMapping.length" class="definition-section">
-      <h3>{{ t("subjectWorkspace.metrics.mapping") }}</h3>
+    <PageSection
+      v-if="configuredMapping.length"
+      :level="3"
+      compact-heading
+      :title="t('subjectWorkspace.metrics.mapping')"
+    >
       <InfoList layout="inline" :items="configuredMapping" />
-    </div>
+    </PageSection>
 
-    <div class="definition-section">
-      <h3>{{ t("subjectWorkspace.metrics.expression") }}</h3>
+    <PageSection :level="3" compact-heading :title="t('subjectWorkspace.metrics.expression')">
       <div v-if="expressions.length" class="expression-block">
         <div v-for="item in expressions" :key="item.key" class="expression-line">
           <span v-if="item.label" class="expression-label">{{ item.label }}</span>
@@ -86,41 +89,43 @@ const missingLabels = computed(() => {
         </div>
       </div>
       <p v-else class="definition-text is-muted">—</p>
-    </div>
+    </PageSection>
 
     <div v-if="dimensions.length || metric.aliases?.length" class="definition-columns">
-      <div v-if="dimensions.length" class="definition-section">
-        <h3>{{ t("metric.allowedDimensions") }}</h3>
-        <dl class="dimension-list">
-          <div v-for="item in dimensions" :key="item.name" class="dimension-row">
-            <dt>{{ item.name }}</dt>
-            <dd>
-              <span v-if="item.field" class="inline-flex max-w-full items-center gap-1">
-                <code>{{ item.field }}</code>
-                <CopyButton
-                  :text="item.field"
-                  :label="t('common.copyNamed', { name: item.field })"
-                />
-              </span>
-              <span v-else>{{ t("subjectWorkspace.metrics.unmappedDimension") }}</span>
-              <p v-if="item.description">{{ item.description }}</p>
-            </dd>
-          </div>
-        </dl>
+      <div v-if="dimensions.length" class="min-w-0">
+        <PageSection :level="3" compact-heading :title="t('metric.allowedDimensions')">
+          <dl class="dimension-list">
+            <div v-for="item in dimensions" :key="item.name" class="dimension-row">
+              <dt>{{ item.name }}</dt>
+              <dd>
+                <span v-if="item.field" class="inline-flex max-w-full items-center gap-1">
+                  <code>{{ item.field }}</code>
+                  <CopyButton
+                    :text="item.field"
+                    :label="t('common.copyNamed', { name: item.field })"
+                  />
+                </span>
+                <span v-else>{{ t("subjectWorkspace.metrics.unmappedDimension") }}</span>
+                <p v-if="item.description">{{ item.description }}</p>
+              </dd>
+            </div>
+          </dl>
+        </PageSection>
       </div>
-      <div v-if="metric.aliases?.length" class="definition-section">
-        <h3>{{ t("common.aliases") }}</h3>
-        <div class="chip-row">
-          <el-tag
-            v-for="alias in metric.aliases"
-            :key="alias"
-            size="small"
-            type="info"
-            class="semantic-alias-tag"
-          >
-            {{ alias }}
-          </el-tag>
-        </div>
+      <div v-if="metric.aliases?.length" class="min-w-0">
+        <PageSection :level="3" compact-heading :title="t('common.aliases')">
+          <div class="chip-row">
+            <el-tag
+              v-for="alias in metric.aliases"
+              :key="alias"
+              size="small"
+              type="info"
+              class="semantic-alias-tag"
+            >
+              {{ alias }}
+            </el-tag>
+          </div>
+        </PageSection>
       </div>
     </div>
     <Collapsible v-if="missingLabels.length" class="missing-fields">
@@ -139,25 +144,9 @@ const missingLabels = computed(() => {
 
 <style scoped>
 .metric-definition-body {
-  display: grid;
   container-type: inline-size;
   min-width: 0;
-  gap: 16px;
   padding: 12px;
-}
-
-.definition-section {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.definition-section h3 {
-  margin: 0;
-  color: var(--ink-heading);
-  font-size: var(--font-size-support);
-  font-weight: 600;
 }
 
 .definition-text {
@@ -209,6 +198,7 @@ const missingLabels = computed(() => {
 
 .definition-columns {
   display: grid;
+  margin-top: 16px;
   grid-template-columns: minmax(0, 1fr);
   gap: 16px 24px;
 }
@@ -254,6 +244,7 @@ const missingLabels = computed(() => {
 }
 
 .missing-fields {
+  margin-top: 16px;
   border-block-start: 1px solid var(--stroke-default);
 }
 .missing-trigger {

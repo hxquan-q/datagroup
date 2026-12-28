@@ -2,10 +2,12 @@
 import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useQuery } from "@tanstack/vue-query";
-import { LoaderCircle, RefreshCw, Search } from "@lucide/vue";
+import { LoaderCircle, RefreshCw } from "@lucide/vue";
 import { getColumnValues, type ColumnValueVO } from "~/api/column";
 import { normalizeError } from "~/api/error";
 import { useTableColumns } from "~/composables/useDatasourceTables";
+import DataTableSkeleton from "~/components/common/DataTableSkeleton.vue";
+import ListToolbar from "~/components/common/ListToolbar.vue";
 import { Button } from "~/components/ui/button";
 import {
   Sheet,
@@ -114,36 +116,27 @@ function valueErrorMessage(error: unknown) {
         </SheetDescription>
       </SheetHeader>
 
-      <div
-        class="flex shrink-0 flex-wrap items-center gap-2 border-b border-[var(--stroke-default)] p-3"
-      >
-        <el-input
-          v-model="keyword"
-          clearable
-          class="min-w-48 flex-1"
-          :placeholder="t('subject.tableColumns.search')"
-          :aria-label="t('subject.tableColumns.search')"
-        >
-          <template #prefix>
-            <Search :size="15" :stroke-width="1.75" aria-hidden="true" />
+      <div class="shrink-0 border-b border-[var(--stroke-default)] p-3">
+        <ListToolbar v-model="keyword" catalog :placeholder="t('subject.tableColumns.search')">
+          <template #actions>
+            <Button
+              type="button"
+              variant="outline"
+              size="icon"
+              :aria-label="t('common.refresh')"
+              :title="t('common.refresh')"
+              :disabled="columnsQuery.isFetching.value || valuesQuery.isFetching.value"
+              @click="refresh"
+            >
+              <LoaderCircle
+                v-if="columnsQuery.isFetching.value || valuesQuery.isFetching.value"
+                class="size-4 animate-spin"
+                aria-hidden="true"
+              />
+              <RefreshCw v-else :size="16" :stroke-width="1.75" aria-hidden="true" />
+            </Button>
           </template>
-        </el-input>
-        <Button
-          type="button"
-          variant="outline"
-          size="icon"
-          :aria-label="t('common.refresh')"
-          :title="t('common.refresh')"
-          :disabled="columnsQuery.isFetching.value || valuesQuery.isFetching.value"
-          @click="refresh"
-        >
-          <LoaderCircle
-            v-if="columnsQuery.isFetching.value || valuesQuery.isFetching.value"
-            class="size-4 animate-spin"
-            aria-hidden="true"
-          />
-          <RefreshCw v-else :size="16" :stroke-width="1.75" aria-hidden="true" />
-        </Button>
+        </ListToolbar>
       </div>
 
       <p
@@ -163,9 +156,7 @@ function valueErrorMessage(error: unknown) {
             {{ t("common.refresh") }}
           </Button>
         </div>
-        <div v-else-if="columnsQuery.isPending.value" class="grid gap-2 p-4" aria-busy="true">
-          <div v-for="row in 6" :key="row" class="h-4 w-full animate-pulse rounded bg-muted" />
-        </div>
+        <DataTableSkeleton v-else-if="columnsQuery.isPending.value" />
         <Empty v-else-if="!filteredColumns.length" class="py-8">
           <EmptyHeader>
             <EmptyDescription>
@@ -214,9 +205,9 @@ function valueErrorMessage(error: unknown) {
           </el-table-column>
           <el-table-column :label="t('common.actions')" width="88" align="right">
             <template #default="{ row }">
-              <el-button link type="primary" size="small" @click="selectColumn(row)">
+              <Button type="button" variant="link" size="sm" @click="selectColumn(row)">
                 {{ t("subject.tableColumns.viewValues") }}
-              </el-button>
+              </Button>
             </template>
           </el-table-column>
           <template #empty>
@@ -234,9 +225,9 @@ function valueErrorMessage(error: unknown) {
           <h3 class="text-sm font-semibold text-[var(--ink-heading)]">
             {{ t("subject.tableColumns.valuesTitle", { name: activeColumn.name }) }}
           </h3>
-          <el-button link type="primary" size="small" @click="selectColumn(activeColumn)">
+          <Button type="button" variant="link" size="sm" @click="selectColumn(activeColumn)">
             {{ t("common.close") }}
-          </el-button>
+          </Button>
         </header>
         <div class="min-h-0 flex-1 overflow-y-auto px-4 pb-3">
           <div v-if="valuesQuery.isPending.value" class="flex items-center gap-2 py-3 text-xs">

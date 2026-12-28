@@ -52,7 +52,7 @@ import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { useQuery, useQueryClient } from "@tanstack/vue-query";
 import { ElMessage } from "element-plus";
-import { LoaderCircle, Plus, RefreshCw, Search } from "@lucide/vue";
+import { LoaderCircle, Plus, RefreshCw } from "@lucide/vue";
 import { normalizeError, notifyError } from "~/api/error";
 import {
   grantAcl,
@@ -68,6 +68,8 @@ import type { AclEntry } from "~/api/types";
 import { useSubjectPublishedServices } from "~/composables/useSubjectWorkbench";
 import { confirm } from "~/composables/confirm";
 import { formatDateTime } from "~/composables/datetime";
+import DataTableSkeleton from "~/components/common/DataTableSkeleton.vue";
+import ListToolbar from "~/components/common/ListToolbar.vue";
 import { Button } from "~/components/ui/button";
 import {
   Dialog,
@@ -404,39 +406,28 @@ function personErrorMessage(error: unknown) {
           </Button>
         </template>
 
-        <div class="members-toolbar">
-          <el-input
-            v-model="keyword"
-            clearable
-            class="members-search"
-            :placeholder="t('subjectWorkspace.members.search')"
-            :aria-label="t('subjectWorkspace.members.search')"
-          >
-            <template #prefix>
-              <Search :size="16" :stroke-width="1.75" aria-hidden="true" />
-            </template>
-          </el-input>
-          <Button
-            type="button"
-            variant="outline"
-            size="icon"
-            :aria-label="t('common.refresh')"
-            :title="t('common.refresh')"
-            :disabled="membersQuery.isFetching.value"
-            @click="refreshMembers"
-          >
-            <LoaderCircle
-              v-if="membersQuery.isFetching.value"
-              class="size-4 animate-spin"
-              aria-hidden="true"
-            />
-            <RefreshCw v-else :size="16" :stroke-width="1.75" aria-hidden="true" />
-          </Button>
-        </div>
+        <ListToolbar v-model="keyword" catalog :placeholder="t('subjectWorkspace.members.search')">
+          <template #actions>
+            <Button
+              type="button"
+              variant="outline"
+              size="icon"
+              :aria-label="t('common.refresh')"
+              :title="t('common.refresh')"
+              :disabled="membersQuery.isFetching.value"
+              @click="refreshMembers"
+            >
+              <LoaderCircle
+                v-if="membersQuery.isFetching.value"
+                class="size-4 animate-spin"
+                aria-hidden="true"
+              />
+              <RefreshCw v-else :size="16" :stroke-width="1.75" aria-hidden="true" />
+            </Button>
+          </template>
+        </ListToolbar>
 
-        <div v-if="membersQuery.isPending.value" class="members-skeleton" aria-busy="true">
-          <div v-for="row in 4" :key="row" class="h-4 w-full animate-pulse rounded bg-muted" />
-        </div>
+        <DataTableSkeleton v-if="membersQuery.isPending.value" />
         <CollectionFeedback
           v-else-if="membersQuery.isError.value && !members.length"
           kind="error"
@@ -479,12 +470,13 @@ function personErrorMessage(error: unknown) {
                   {{ entry.created_at ? formatDateTime(entry.created_at) : "—" }}
                 </div>
               </div>
-              <el-button
-                link
-                type="danger"
+              <Button
+                type="button"
+                size="sm"
+                variant="link-destructive"
                 :disabled="removingKey === principalKey(entry.principal_type, entry.principal_id)"
                 @click="removeMember(entry)"
-                >{{ t("subjectWorkspace.members.remove") }}</el-button
+                >{{ t("subjectWorkspace.members.remove") }}</Button
               >
             </li>
           </ul>
@@ -521,15 +513,16 @@ function personErrorMessage(error: unknown) {
             </el-table-column>
             <el-table-column :label="t('common.actions')" width="84" align="right">
               <template #default="{ row }">
-                <el-button
-                  link
-                  type="danger"
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="link-destructive"
                   :disabled="removingKey === principalKey(row.principal_type, row.principal_id)"
                   :aria-label="
                     t('subjectWorkspace.members.removeNamed', { name: memberName(asAclEntry(row)) })
                   "
                   @click="removeMember(asAclEntry(row))"
-                  >{{ t("subjectWorkspace.members.remove") }}</el-button
+                  >{{ t("subjectWorkspace.members.remove") }}</Button
                 >
               </template>
             </el-table-column>
@@ -729,22 +722,6 @@ function personErrorMessage(error: unknown) {
   display: flex;
   flex-direction: column;
   min-width: 0;
-}
-.members-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-.members-search {
-  min-width: 180px;
-  flex: 1 1 240px;
-  max-width: 360px;
-}
-.members-skeleton {
-  display: grid;
-  gap: 12px;
-  padding-block: 8px;
 }
 .members-stale {
   padding: 8px 12px;

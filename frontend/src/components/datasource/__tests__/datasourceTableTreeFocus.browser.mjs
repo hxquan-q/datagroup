@@ -67,7 +67,7 @@ async function workbench(t, { mobile = false, active = "east", seededTables = ta
 async function enterFilteredTree(page, keyword) {
   const search = page
     .getByRole("navigation", { name: en.tableInfo.treeLabel })
-    .getByRole("textbox");
+    .getByRole("searchbox");
   await search.fill(keyword);
   const tree = page.getByRole("tree", { name: en.tableInfo.treeLabel });
   await tree.waitFor();
@@ -133,7 +133,7 @@ test("clearing a 601-table filter restores the virtualized selection and the mou
   await fieldFilter.fill("599");
   const originalPanel = await panel.elementHandle();
   const directory = page.getByRole("navigation", { name: en.tableInfo.treeLabel });
-  const search = directory.getByRole("textbox");
+  const search = directory.getByRole("searchbox");
   const clear = page.getByRole("button", { name: en.common.clearSearch, exact: true });
   const openMatch = page.getByRole("button", { name: en.tableInfo.openMatch, exact: true });
   await search.fill("   ");

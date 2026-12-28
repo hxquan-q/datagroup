@@ -5,11 +5,13 @@ meta:
 </route>
 
 <script setup lang="ts">
+import { Button } from "~/components/ui/button";
+import { LoaderCircle, Power, PowerOff } from "@lucide/vue";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRoute } from "vue-router";
-import { ElMessage, ElMessageBox } from "element-plus";
+import { ElMessage } from "element-plus";
+import { confirm } from "~/composables/confirm";
 import { useI18n } from "vue-i18n";
-import { Power, PowerOff } from "@lucide/vue";
 import { useQueryClient } from "@tanstack/vue-query";
 import { useEventBus } from "@vueuse/core";
 import type { McpServiceDiffVO, McpServiceVO } from "~/api/mcp-service";
@@ -162,20 +164,12 @@ const afterChange = () => {
 
 const handleDisable = async () => {
   if (!serviceEditable.value || statusChanging.value) return;
-  try {
-    await ElMessageBox.confirm(
-      t("mcpService.disableConfirmMsg"),
-      t("mcpService.disableConfirmTitle"),
-      {
-        confirmButtonText: t("common.confirm"),
-        cancelButtonText: t("common.cancel"),
-        type: "warning",
-      },
-    );
-  } catch {
-    return;
-  }
-  if (!serviceEditable.value || statusChanging.value) return;
+  const accepted = await confirm({
+    title: t("mcpService.disableConfirmTitle"),
+    description: t("mcpService.disableConfirmMsg"),
+    tone: "danger",
+  });
+  if (!accepted || !serviceEditable.value || statusChanging.value) return;
   statusChanging.value = true;
   try {
     await disableMcpService(serviceId);
@@ -301,26 +295,33 @@ onBeforeUnmount(() => serviceReadController?.abort());
                 v-if="serviceEditable && (serviceRead === 'loaded' || statusChanging)"
                 #actions
               >
-                <el-button
+                <Button
                   v-if="service.status === 'PUBLISHED'"
-                  round
-                  plain
-                  type="danger"
-                  :icon="PowerOff"
-                  :loading="statusChanging"
+                  type="button"
+                  variant="outline"
+                  class="text-destructive hover:text-destructive"
+                  :disabled="statusChanging"
                   @click="handleDisable"
-                >
+                  ><LoaderCircle
+                    v-if="statusChanging"
+                    class="animate-spin motion-reduce:animate-none"
+                    aria-hidden="true"
+                  /><PowerOff v-else aria-hidden="true" />
                   {{ t("mcpService.disable") }}
-                </el-button>
-                <el-button
+                </Button>
+                <Button
                   v-else-if="service.status === 'DISABLED'"
-                  round
-                  :icon="Power"
-                  :loading="statusChanging"
+                  type="button"
+                  variant="outline"
+                  :disabled="statusChanging"
                   @click="handleEnable"
-                >
+                  ><LoaderCircle
+                    v-if="statusChanging"
+                    class="animate-spin motion-reduce:animate-none"
+                    aria-hidden="true"
+                  /><Power v-else aria-hidden="true" />
                   {{ t("mcpService.enable") }}
-                </el-button>
+                </Button>
               </template>
               <StatusBadge :tone="statusTone(service.status)">
                 {{ statusLabel(service.status) }}

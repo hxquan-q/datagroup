@@ -97,7 +97,7 @@ for (const mobile of [true, false]) {
     const sender = await authorizedSession(t, mobile, "description-local-sender");
     await sender.page.goto(originalUrl);
     const sourcePanel = sender.page.getByRole("region", { name: tableName, exact: true });
-    const query = sourcePanel.getByRole("textbox", {
+    const query = sourcePanel.getByRole("searchbox", {
       name: en.column.searchPlaceholder,
       exact: true,
     });
@@ -135,7 +135,7 @@ for (const mobile of [true, false]) {
     );
     assert.equal(
       await targetPanel
-        .getByRole("textbox", { name: en.column.searchPlaceholder, exact: true })
+        .getByRole("searchbox", { name: en.column.searchPlaceholder, exact: true })
         .inputValue(),
       "",
     );

@@ -72,7 +72,7 @@ defineExpose({
       :required="p.required"
       :prop="p.name"
     >
-      <ParameterInput :parameter="p" v-model="form[p.name]" />
+      <ParameterInput v-model="form[p.name]" :parameter="p" :teleported="false" />
     </el-form-item>
   </el-form>
 </template>

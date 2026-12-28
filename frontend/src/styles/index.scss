@@ -184,36 +184,6 @@ body {
     0 0 0 3px color-mix(in srgb, var(--ep-color-primary) 20%, transparent);
 }
 
-/* Element Plus redeclares these vars on the component class after this sheet loads, so :root raises specificity. */
-:root .ep-dialog,
-:root .ep-message-box {
-  --ep-dialog-border-radius: var(--radius-panel);
-  --ep-dialog-title-font-size: var(--font-size-section);
-  --ep-messagebox-border-radius: var(--radius-panel);
-  --ep-messagebox-font-size: var(--font-size-section);
-  --ep-messagebox-padding-primary: 16px;
-  border: 1px solid var(--stroke-default);
-  background-color: var(--surface-default);
-}
-
-.ep-dialog__title,
-.ep-message-box__title {
-  font-weight: 600;
-}
-
-/* One footer rhythm: buttons sit 12px apart whether or not a wrapper element is used. */
-.ep-dialog__footer {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 12px;
-
-  .ep-button + .ep-button {
-    margin-left: 0;
-  }
-}
-
 body {
   margin: 0;
   background: var(--surface-canvas);
@@ -242,20 +212,6 @@ code {
   .ep-table__cell,
   .el-table__cell {
     padding-block: 6px;
-  }
-
-  .ep-table__row,
-  .el-table__row {
-    .ep-button--link,
-    .el-button--link {
-      opacity: 0.85;
-    }
-    &:hover {
-      .ep-button--link,
-      .el-button--link {
-        opacity: 1;
-      }
-    }
   }
 }
 
@@ -810,12 +766,6 @@ html.dark .ep-popper.is-dark:not(.ep-popover) {
       text-decoration: underline;
     }
   }
-
-  /* Link buttons drop their 2px padding and 1px border so the label meets the column edge. */
-  :is(.ep-button, .el-button).is-link {
-    padding-inline: 0;
-    border-inline-width: 0;
-  }
 }
 
 .surface-aside {
@@ -948,15 +898,8 @@ html.dark .ep-popper.is-dark:not(.ep-popover) {
   gap: 8px;
   white-space: nowrap;
 
-  .ep-button,
-  .el-button {
+  button {
     flex-shrink: 0;
-  }
-
-  /* Link buttons drop their 2px padding and 1px border so the label meets the column edge. */
-  :is(.ep-button, .el-button).is-link {
-    padding-inline: 0;
-    border-inline-width: 0;
   }
 }
 
@@ -1211,24 +1154,6 @@ html.dark .ep-popper.is-dark:not(.ep-popover) {
 
 // auto-fill keeps the same column tracks across sibling groups, so a group with
 // fewer cards stays on the grid of the group above instead of stretching.
-.console-card-grid {
-  display: grid;
-  grid-template-columns: repeat(
-    auto-fill,
-    minmax(min(100%, var(--console-card-column, 320px)), 1fr)
-  );
-  grid-auto-rows: 1fr;
-  gap: 16px;
-}
-
-// Fixed sets such as metric tiles share the full row.
-.console-card-grid--stretch {
-  grid-template-columns: repeat(
-    auto-fit,
-    minmax(min(100%, var(--console-card-column, 320px)), 1fr)
-  );
-}
-
 .console-card {
   display: flex;
   min-width: 0;
@@ -1279,10 +1204,6 @@ html.dark .ep-popper.is-dark:not(.ep-popover) {
 }
 
 /* ============ Dialogs and form feedback ============ */
-.ep-dialog,
-.el-dialog {
-  max-width: calc(100vw - 32px);
-}
 
 .tool-test-field-error {
   margin: 0;
@@ -1292,28 +1213,6 @@ html.dark .ep-popper.is-dark:not(.ep-popover) {
 }
 
 @media (width < 768px) {
-  .ep-dialog,
-  .el-dialog {
-    width: 100% !important;
-    max-width: 100%;
-    height: 100dvh;
-    margin: 0 !important;
-    border-radius: 0;
-    display: flex;
-    flex-direction: column;
-  }
-
-  :is(.ep-drawer, .el-drawer):not(.mobile-navigation) {
-    width: 100% !important;
-  }
-
-  .ep-dialog__body,
-  .el-dialog__body {
-    flex: 1 1 auto;
-    min-height: 0;
-    overflow-y: auto;
-  }
-
   .ep-form-item,
   .el-form-item {
     align-items: stretch;
@@ -1333,11 +1232,6 @@ html.dark .ep-popper.is-dark:not(.ep-popover) {
   .el-form-item__content {
     margin-left: 0 !important;
   }
-
-  .ep-message-box,
-  .el-message-box {
-    width: calc(100vw - 32px) !important;
-  }
 }
 
 /* ============ Responsive ============ */
@@ -1351,11 +1245,6 @@ html.dark .ep-popper.is-dark:not(.ep-popover) {
   .heading-actions,
   .detail-actions {
     flex-wrap: wrap;
-  }
-
-  .console-card-grid {
-    grid-template-columns: minmax(0, 1fr);
-    grid-auto-rows: auto;
   }
 }
 

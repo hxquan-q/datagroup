@@ -1,8 +1,18 @@
 <script setup lang="ts">
+import { Button } from "~/components/ui/button";
+import {
+  Copy,
+  Flag,
+  Link,
+  LoaderCircle,
+  Pencil,
+  RotateCcw,
+  ThumbsDown,
+  ThumbsUp,
+} from "@lucide/vue";
 import { defineAsyncComponent } from "vue";
 import { useI18n } from "vue-i18n";
 import { RouterLink } from "vue-router";
-import { Copy, Flag, Link, Pencil, RotateCcw, ThumbsDown, ThumbsUp } from "@lucide/vue";
 import {
   canReportFailureGap,
   type AssistantFeedback,
@@ -109,15 +119,19 @@ const { t } = useI18n();
       />
     </template>
     <div v-for="query in turn.artifacts.queries" :key="query.id">
-      <el-button
+      <Button
         v-if="!queriesDisabled"
-        link
-        type="primary"
-        :loading="rerunning.has(query.id)"
+        type="button"
+        variant="link"
+        :disabled="rerunning.has(query.id)"
         @click="emit('rerun', turn.id, query.id)"
-      >
+        ><LoaderCircle
+          v-if="rerunning.has(query.id)"
+          class="animate-spin motion-reduce:animate-none"
+          aria-hidden="true"
+        />
         {{ t("assistantChat.rerunQuery") }}
-      </el-button>
+      </Button>
       <AssistantQueryResult
         v-for="(result, i) in rerunResults[query.id]?.results"
         :key="i"

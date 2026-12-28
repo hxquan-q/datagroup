@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, ref, watch } from "vue";
-import { ElMessage, ElMessageBox } from "element-plus";
+import { ElMessage } from "element-plus";
+import { confirm } from "~/composables/confirm";
 import { Settings } from "@lucide/vue";
 import { useI18n } from "vue-i18n";
 import McpDraftToolFilterBar from "./McpDraftToolFilterBar.vue";
@@ -91,15 +92,13 @@ const handleToggle = async (tool: McpToolVO) => {
   if (!props.editable) return;
   try {
     if (!tool.enabled && isWriteTool(tool)) {
-      await ElMessageBox.confirm(
-        t("mcpService.tool.writeEnableConfirm", { name: toolTypeLabel(tool.tool_type) }),
-        t("mcpService.tool.writeRiskTitle"),
-        {
-          type: "warning",
-          confirmButtonText: t("common.confirm"),
-          cancelButtonText: t("common.cancel"),
-        },
-      );
+      const accepted = await confirm({
+        title: t("mcpService.tool.writeRiskTitle"),
+        description: t("mcpService.tool.writeEnableConfirm", {
+          name: toolTypeLabel(tool.tool_type),
+        }),
+      });
+      if (!accepted) return;
     }
     if (!props.editable) return;
     await updateTool(props.serviceId, tool.id, {
@@ -110,7 +109,7 @@ const handleToggle = async (tool: McpToolVO) => {
     ElMessage.success(t("common.saveSuccess"));
     emit("refresh");
   } catch (e) {
-    if (e !== "cancel") notifyError(e, t("common.operationFailed"));
+    notifyError(e, t("common.operationFailed"));
   }
 };
 
@@ -122,15 +121,11 @@ const applyReadOnlyPreset = async () => {
     return;
   }
   try {
-    await ElMessageBox.confirm(
-      t("mcpService.tool.readOnlyPresetConfirm", { count: targets.length }),
-      t("mcpService.tool.readOnlyPreset"),
-      {
-        type: "warning",
-        confirmButtonText: t("common.confirm"),
-        cancelButtonText: t("common.cancel"),
-      },
-    );
+    const accepted = await confirm({
+      title: t("mcpService.tool.readOnlyPreset"),
+      description: t("mcpService.tool.readOnlyPresetConfirm", { count: targets.length }),
+    });
+    if (!accepted) return;
     for (const tool of targets) {
       if (!props.editable) return;
       await updateTool(props.serviceId, tool.id, { tool_type: tool.tool_type, enabled: false });
@@ -138,7 +133,7 @@ const applyReadOnlyPreset = async () => {
     ElMessage.success(t("mcpService.tool.readOnlyPresetDone"));
     emit("refresh");
   } catch (e) {
-    if (e !== "cancel") notifyError(e, t("common.operationFailed"));
+    notifyError(e, t("common.operationFailed"));
   }
 };
 
@@ -192,7 +187,9 @@ const toolTypeLabel = (status: string) => {
       :total="tools.length"
     />
     <template v-if="editable" #actions>
-      <el-button @click="applyReadOnlyPreset">{{ t("mcpService.tool.readOnlyPreset") }}</el-button>
+      <Button type="button" variant="outline" @click="applyReadOnlyPreset">{{
+        t("mcpService.tool.readOnlyPreset")
+      }}</Button>
     </template>
   </ConsoleToolbar>
   <p class="mb-3 text-xs text-[var(--ink-secondary)]">
@@ -206,7 +203,7 @@ const toolTypeLabel = (status: string) => {
     :title="t(`mcpService.tool.groups.${group.key}`)"
     :level="3"
   >
-    <div class="console-card-grid">
+    <ResourceCardGrid :count="group.tools.length">
       <McpToolCatalogCard
         v-for="tool in group.tools"
         :key="tool.id"
@@ -262,7 +259,7 @@ const toolTypeLabel = (status: string) => {
           </McpToolCardActions>
         </template>
       </McpToolCatalogCard>
-    </div>
+    </ResourceCardGrid>
   </PageSection>
 
   <ExecuteSqlConfigDialog

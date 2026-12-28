@@ -1,6 +1,6 @@
 import { computed, onUnmounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
-import { ElMessageBox } from "element-plus";
+import { confirm } from "./confirm";
 import {
   cancelAssistantTurn,
   createAssistantConversation,
@@ -105,30 +105,36 @@ export function useAssistantChat(options: Options) {
     if (busy.value || loading.value) return;
     try {
       if (remove) {
-        await ElMessageBox.confirm(t("assistantChat.deleteWarning"), t("assistantChat.delete"), {
-          type: "warning",
+        const accepted = await confirm({
+          title: t("assistantChat.delete"),
+          description: t("assistantChat.deleteWarning"),
+          confirmText: t("common.delete"),
+          tone: "danger",
         });
+        if (!accepted) return;
         await deleteAssistantConversation(item.id);
         options.discardDraft?.(item.id);
         if (current.value === item.id && newChat(!!options.conversationDeleted)) {
           options.conversationDeleted?.();
         }
       } else {
-        const { value } = await ElMessageBox.prompt(
-          t("assistantChat.titleLabel"),
-          t("assistantChat.rename"),
-          {
-            inputValue: item.title || "",
-            inputValidator: (value) => !!value.trim() && value.trim().length <= 120,
-            inputErrorMessage: t("assistantChat.titleInvalid"),
-          },
+        const title = ref(item.title || "");
+        const error = computed(() =>
+          title.value.trim() && title.value.trim().length <= 120
+            ? ""
+            : t("assistantChat.titleInvalid"),
         );
-        const updated = await renameAssistantConversation(item.id, value.trim());
+        const accepted = await confirm({
+          title: t("assistantChat.rename"),
+          input: { label: t("assistantChat.titleLabel"), model: title, error },
+        });
+        if (!accepted) return;
+        const updated = await renameAssistantConversation(item.id, title.value.trim());
         if (current.value === item.id) currentTitle.value = updated.title;
       }
       options.historyChanged();
     } catch (error) {
-      if (error !== "cancel" && error !== "close") notifyError(error, t("common.operationFailed"));
+      notifyError(error, t("common.operationFailed"));
     }
   }
 

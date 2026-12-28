@@ -1,5 +1,6 @@
 <!-- frontend/src/components/common/editors/SqlEditor.vue — minimal SQL editor for free-form input -->
 <script setup lang="ts">
+import { Button } from "~/components/ui/button";
 import { useId } from "vue";
 import { useVModel } from "@vueuse/core";
 import { sql } from "@codemirror/lang-sql";
@@ -39,13 +40,14 @@ const cm = useCodeMirror({
           >*</span
         >{{ label }}
       </span>
-      <el-button
-        :icon="isFullscreen ? Minimize2 : Maximize2"
-        size="small"
-        text
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-sm"
         :aria-label="isFullscreen ? t('common.exitFullscreen') : t('common.fullscreen')"
         @click="toggle"
-      />
+        ><component :is="isFullscreen ? Minimize2 : Maximize2" aria-hidden="true"
+      /></Button>
     </div>
     <div :ref="cm.containerRef" class="cm-editor-wrapper sql-editor flex-1" />
   </div>

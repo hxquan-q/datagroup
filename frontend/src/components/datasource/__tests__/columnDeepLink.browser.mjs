@@ -128,7 +128,7 @@ for (const mobile of [false, true]) {
 
 test("a column link reveals its field through a search that hides it", async (t) => {
   const { page, panel } = await open(t, false, `table=${tableId}`);
-  const search = panel.getByRole("textbox", { name: en.column.searchPlaceholder, exact: true });
+  const search = panel.getByRole("searchbox", { name: en.column.searchPlaceholder, exact: true });
   await panel.getByRole("button", { name: "stock_1", exact: true }).waitFor();
   await search.fill("stock_2");
   // An in-app link to the page that is already open keeps the panel and its search.
@@ -151,7 +151,7 @@ test("opening a field description from a column link drops the link and survives
   const { page, panel, errors } = await open(t, false, `table=${tableId}&column=${target}`);
   await panel.locator("tr.column-link-target").waitFor();
   await panel
-    .getByRole("textbox", { name: en.column.searchPlaceholder, exact: true })
+    .getByRole("searchbox", { name: en.column.searchPlaceholder, exact: true })
     .fill("stock_1");
   await panel
     .getByRole("button", {

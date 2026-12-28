@@ -4,6 +4,8 @@ meta:
 </route>
 
 <script setup lang="ts">
+import { Button } from "~/components/ui/button";
+import { LoaderCircle } from "@lucide/vue";
 import { useLeaveGuard } from "~/composables/useWorkspaceRoute";
 import { computed, onMounted, ref } from "vue";
 import { useMediaQuery } from "@vueuse/core";
@@ -184,12 +186,22 @@ async function check() {
             </el-form-item>
           </div>
           <FormActionBar :dirty="dirty">
-            <el-button type="primary" native-type="submit" :disabled="!dirty" :loading="saving">
+            <Button type="submit" :disabled="saving || checking || !dirty"
+              ><LoaderCircle
+                v-if="saving"
+                class="animate-spin motion-reduce:animate-none"
+                aria-hidden="true"
+              />
               {{ t("common.save") }}
-            </el-button>
-            <el-button v-if="dirty" @click="syncSettings(settings)">{{
-              t("common.discard")
-            }}</el-button>
+            </Button>
+            <Button
+              v-if="dirty"
+              type="button"
+              variant="outline"
+              :disabled="saving || checking"
+              @click="syncSettings(settings)"
+              >{{ t("common.discard") }}</Button
+            >
           </FormActionBar>
         </el-form>
       </PageSection>
@@ -210,7 +222,9 @@ async function check() {
             >{{ t("networkAccess.serviceListFailed") }}
             {{ resolveErrorMessage(servicesError, "") }}</span
           >
-          <el-button @click="loadServices">{{ t("common.refresh") }}</el-button>
+          <Button type="button" variant="outline" @click="loadServices">{{
+            t("common.refresh")
+          }}</Button>
         </div>
         <p v-else-if="!services.length" role="status" class="text-sm text-muted-foreground">
           {{ t("networkAccess.noServices") }}
@@ -236,13 +250,17 @@ async function check() {
               />
             </el-select>
           </el-form-item>
-          <el-button
-            native-type="submit"
-            :disabled="!serviceCode || dirty || saving"
-            :loading="checking"
-          >
+          <Button
+            type="submit"
+            variant="outline"
+            :disabled="checking || !serviceCode || dirty || saving"
+            ><LoaderCircle
+              v-if="checking"
+              class="animate-spin motion-reduce:animate-none"
+              aria-hidden="true"
+            />
             {{ t("networkAccess.check") }}
-          </el-button>
+          </Button>
         </el-form>
         <div role="status">
           <div v-if="result" class="probe-result">
@@ -333,7 +351,9 @@ async function check() {
       <EmptyHeader>
         <EmptyTitle>{{ t("common.loadFailed") }}</EmptyTitle>
       </EmptyHeader>
-      <el-button @click="loadSettings">{{ t("common.refresh") }}</el-button>
+      <Button type="button" variant="outline" @click="loadSettings">{{
+        t("common.refresh")
+      }}</Button>
     </Empty>
   </WorkSurface>
 </template>

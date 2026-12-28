@@ -117,7 +117,7 @@ for (const mobile of [true, false]) {
     await expectStatus(en.common.total.replace("{total}", "1"));
     assert.equal(await region.getAttribute("aria-busy"), "false");
 
-    const search = panel.getByRole("textbox", { name: en.column.searchPlaceholder, exact: true });
+    const search = panel.getByRole("searchbox", { name: en.column.searchPlaceholder, exact: true });
     if (mobile) await search.tap();
     else await search.focus();
     await page.keyboard.insertText("no matching column");

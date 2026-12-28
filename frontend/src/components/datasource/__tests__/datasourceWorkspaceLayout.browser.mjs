@@ -261,7 +261,12 @@ test("crowded short workbench scrolls the table catalogue and field rows separat
   const meta = page.locator(".detail-shell-meta");
   assert.equal(await meta.isVisible(), true);
   assert.equal(
-    await meta.getByText(`${i18n.common.type}: ${datasource.type}`, { exact: true }).count(),
+    await meta
+      .locator("dt")
+      .filter({ hasText: i18n.common.type })
+      .locator("+ dd")
+      .getByText(datasource.type, { exact: true })
+      .count(),
     1,
   );
   const body = page.locator(".column-panel .data-table-body");
@@ -286,7 +291,7 @@ test("crowded short workbench scrolls the table catalogue and field rows separat
 
   // Searching the real table catalog changes the real selected table, keeps return context,
   // and the field-search result belongs to that table (it is not an old filtered table row).
-  const search = page.getByRole("textbox", { name: i18n.tableInfo.treeSearchPlaceholder });
+  const search = page.getByRole("searchbox", { name: i18n.tableInfo.treeSearchPlaceholder });
   await search.fill("warehouse_station_30");
   await tree.getByRole("treeitem", { name: "warehouse_station_30" }).waitFor();
   await tree.focus();
@@ -297,7 +302,7 @@ test("crowded short workbench scrolls the table catalogue and field rows separat
       url.searchParams.get("q") === "warehouse" && url.searchParams.get("table") === "station-30",
   );
   await page.getByRole("button", { name: "station-30_field_01", exact: true }).first().waitFor();
-  await page.getByRole("textbox", { name: i18n.column.searchPlaceholder }).fill("field_36");
+  await page.getByRole("searchbox", { name: i18n.column.searchPlaceholder }).fill("field_36");
   await page.getByRole("button", { name: "station-30_field_36", exact: true }).first().waitFor();
   assert.equal(await page.getByText("measurements_field_01", { exact: true }).count(), 0);
   assert.equal((await workArea(page)).main.offset, 0);

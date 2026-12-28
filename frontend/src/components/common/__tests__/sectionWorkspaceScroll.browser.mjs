@@ -1348,7 +1348,9 @@ test("term relations name the schema and link to the table and field; failed fie
     await fieldLink.getAttribute("href"),
     "/datasources/factory/tables?table=sales-orders&column=order_id",
   );
-  await row.getByRole("button", { name: "+1", exact: true }).click();
+  await row
+    .getByRole("button", { name: `+1 ${en.subject.linkedEntities} · ${term.name}`, exact: true })
+    .click();
   const tableLink = page.getByRole("link", { name: "archive.orders", exact: true });
   await tableLink.waitFor();
   assert.equal(
@@ -1363,7 +1365,7 @@ test("term relations name the schema and link to the table and field; failed fie
   for (const schema of ["sales", "archive"])
     await dialog.getByRole("row").filter({ hasText: schema }).click();
   for (const name of ["sales.orders", "archive.orders"])
-    await dialog.getByRole("radio", { name: new RegExp("^" + name.replace(".", "\\.")) }).waitFor();
+    await dialog.getByRole("tab", { name: new RegExp("^" + name.replace(".", "\\.")) }).waitFor();
   const failure = dialog.getByRole("alert").filter({ hasText: en.subject.fieldsLoadFailed });
   await failure.waitFor();
   assert.equal(await dialog.getByText(en.subject.noFieldsInTable, { exact: true }).count(), 0);
@@ -1374,7 +1376,7 @@ test("term relations name the schema and link to the table and field; failed fie
   await dialog.getByRole("row").filter({ hasText: "sales" }).waitFor({ state: "detached" });
   columnsFail = false;
   await failure.getByRole("button", { name: en.subject.retryFields, exact: true }).click();
-  await dialog.locator(".ep-checkbox").filter({ hasText: "order_id" }).waitFor();
+  await dialog.getByRole("checkbox", { name: "order_id", exact: true }).waitFor();
   check();
 });
 
@@ -1540,3 +1542,137 @@ for (const viewport of [
     check();
   });
 }
+
+test("key creation trims the name, resets expiry and removes the once-only value on close", async (t) => {
+  const { page, open, check } = await fixture(t, { width: 1366, height: 768 });
+  const posts = [];
+  await page.route("**/v1/auth/api-keys", (route) => {
+    const request = route.request();
+    if (request.method() !== "POST") return route.fallback();
+    posts.push(request.postDataJSON());
+    return route.fulfill({ json: { key: "synthetic-copy-only" } });
+  });
+  await open(settingsRoute);
+  await page.getByText(apiKeys[0].name, { exact: true }).waitFor();
+  const create = page.getByRole("button", { name: en.apiKeys.create, exact: true });
+  await create.click();
+  const dialog = page.getByRole("dialog", { name: en.apiKeys.create, exact: true });
+  const field = dialog.getByRole("textbox");
+  await field.fill("  ");
+  await field.press("Enter");
+  await dialog
+    .getByText(en.common.required.replace("{name}", en.apiKeys.name), { exact: true })
+    .waitFor();
+  assert.equal(posts.length, 0);
+  assert.equal(await field.evaluate((el) => el === document.activeElement), true);
+  await field.fill("  Review  ");
+  await dialog.getByRole("combobox").click();
+  await page.getByRole("option", { name: en.apiKeys.days30, exact: true }).click();
+  await field.press("Enter");
+  const result = page.getByRole("dialog", { name: en.apiKeys.createdTitle, exact: true });
+  await result.getByRole("button", { name: en.common.copy, exact: true }).waitFor();
+  assert.equal(await result.getByRole("textbox").inputValue(), "synthetic-copy-only");
+  assert.deepEqual(posts, [{ name: "Review", expires_in_days: 30 }]);
+  await result.getByRole("button", { name: en.common.confirm }).click();
+  await result.waitFor({ state: "detached" });
+  assert.equal(await page.locator("#created-api-key").count(), 0);
+  await create.click();
+  await dialog.getByRole("combobox").getByText(en.apiKeys.never, { exact: true }).waitFor();
+  assert.equal(await field.inputValue(), "");
+  await dialog.getByRole("button", { name: en.common.cancel }).click();
+  check();
+});
+
+test("compact term actions return keyboard focus to the menu trigger on cancel", async (t) => {
+  const { page, open, check } = await fixture(t, { width: 1100, height: 768 });
+  await open(subjectRoute);
+  const row = page.getByRole("row").filter({ has: page.getByText(terms[0].name, { exact: true }) });
+  const trigger = row.getByRole("button", { name: en.common.actions, exact: true });
+  await trigger.press("Enter");
+  await page.getByRole("menuitem", { name: en.common.edit, exact: true }).press("Enter");
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: en.common.cancel, exact: true }).click();
+  await dialog.waitFor({ state: "detached" });
+  await page.waitForFunction((el) => document.activeElement === el, await trigger.elementHandle());
+  check();
+});
+
+test("a pending network save protects the address draft through a failed request", async (t) => {
+  const { page, open, check } = await fixture(t, { width: 1366, height: 768 });
+  const release = Promise.withResolvers();
+  const started = Promise.withResolvers();
+  t.after(() => release.resolve());
+  await page.route("**/v1/system/network-access", async (route) => {
+    if (route.request().method() === "GET")
+      return route.fulfill({
+        json: {
+          public_base_url: "https://service.example",
+          access_scope: "LOCAL",
+          listen_address: "127.0.0.1",
+          listen_port: 8085,
+          interfaces: [],
+        },
+      });
+    started.resolve();
+    await release.promise;
+    return route.fulfill({ status: 503, json: {} });
+  });
+  await open("/settings/network-access");
+  const address = page.getByLabel(en.networkAccess.baseUrl, { exact: true });
+  await address.fill("https://draft.example");
+  const discard = page.getByRole("button", { name: en.common.discard, exact: true });
+  await page.getByRole("button", { name: en.common.save, exact: true }).click();
+  await started.promise;
+  assert.equal(await discard.isDisabled(), true);
+  release.resolve();
+  await page.waitForFunction((el) => !el.disabled, await discard.elementHandle());
+  assert.equal(await address.inputValue(), "https://draft.example");
+  await discard.click();
+  assert.equal(await address.inputValue(), "https://service.example");
+  check();
+});
+
+test("a disabled fix action cannot open another log row during triage", async (t) => {
+  const { page, open, check } = await fixture(t, { width: 1440, height: 900 });
+  const gate = Promise.withResolvers();
+  t.after(() => gate.resolve());
+  const rows = ["RESOLVED", "OPEN"].map((triage_status, i) => ({
+    id: "log-" + i,
+    service_id: service.id,
+    question: "Fixture question " + i,
+    answer_summary: "Fixture summary " + i,
+    triage_status,
+    created_at: timestamp,
+    updated_at: timestamp,
+  }));
+  const path = "/v1" + source + "/qa-logs";
+  await page.route("**" + path + "?**", (route) => route.fulfill({ json: paged(rows) }));
+  await page.route("**" + path + "/triage", async (route) => {
+    await gate.promise;
+    return route.fulfill({ status: 503, json: {} });
+  });
+  await open(source + "/qa-logs");
+  const row = (i) => page.getByRole("row").filter({ hasText: rows[i].question });
+  await row(0).getByRole("button", { name: en.common.detail, exact: true }).click();
+  const detail = page.getByRole("dialog");
+  await Promise.all([
+    page.waitForRequest("**" + path + "/triage"),
+    detail.getByRole("button", { name: en.mcpService.qaLogs.reopen, exact: true }).click(),
+  ]);
+  await page.keyboard.press("Escape");
+  await detail.waitFor({ state: "hidden" });
+  const fix = row(1).getByRole("button", {
+    name: en.mcpService.qaLogs.fixWithAssistant,
+    exact: true,
+  });
+  assert.ok(await fix.isDisabled());
+  const rect = await fix.boundingBox();
+  await page.mouse.click(rect.x + rect.width / 2, rect.y + rect.height / 2);
+  await page.evaluate(
+    () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+  );
+  assert.equal(await detail.isVisible(), false);
+  gate.resolve();
+  await page.waitForFunction((el) => !el.disabled, await fix.elementHandle());
+  check();
+});

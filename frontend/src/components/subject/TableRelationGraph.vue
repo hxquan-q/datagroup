@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { Button } from "~/components/ui/button";
+import { Empty, EmptyHeader, EmptyDescription } from "~/components/ui/empty";
 import { useElementSize } from "@vueuse/core";
 import { useI18n } from "vue-i18n";
 import { RotateCcw, Search, Sparkles } from "@lucide/vue";
@@ -130,15 +132,20 @@ function confirmBatch() {
           :placeholder="t('relation.searchTables')"
           class="!w-48"
         />
-        <el-button size="small" :disabled="!focusedTableId" @click="toggleShowAll">{{
-          showAllTables ? t("relation.focusedOnly") : t("relation.showAll")
-        }}</el-button>
-        <el-button size="small" :icon="RotateCcw" @click="resetView">{{
-          t("relation.resetView")
-        }}</el-button>
-        <el-button size="small" type="primary" plain :icon="Sparkles" @click="relayout">{{
-          t("relation.relayout")
-        }}</el-button>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          :disabled="!focusedTableId"
+          @click="toggleShowAll"
+          >{{ showAllTables ? t("relation.focusedOnly") : t("relation.showAll") }}</Button
+        >
+        <Button type="button" variant="outline" size="sm" @click="resetView"
+          ><RotateCcw aria-hidden="true" />{{ t("relation.resetView") }}</Button
+        >
+        <Button type="button" variant="outline" size="sm" @click="relayout"
+          ><Sparkles aria-hidden="true" />{{ t("relation.relayout") }}</Button
+        >
       </div>
     </div>
 
@@ -221,11 +228,11 @@ function confirmBatch() {
             />
           </template>
         </VueFlow>
-        <el-empty
-          v-if="!visibleTables.length && !loading"
-          :description="t('relation.emptyList')"
-          :image-size="90"
-        />
+        <Empty v-if="!visibleTables.length && !loading"
+          ><EmptyHeader
+            ><EmptyDescription>{{ t("relation.emptyList") }}</EmptyDescription></EmptyHeader
+          ></Empty
+        >
       </div>
 
       <div
@@ -301,32 +308,46 @@ function confirmBatch() {
             </div>
           </div>
           <div v-if="editable && selectedEdge.recommendation" class="mt-5 flex flex-col gap-2">
-            <el-button plain @click="confirm(selectedEdge)">{{ t("relation.confirm") }}</el-button>
-            <el-button @click="toggleBatch(selectedEdge)">{{
+            <Button type="button" variant="outline" @click="confirm(selectedEdge)">{{
+              t("relation.confirm")
+            }}</Button>
+            <Button type="button" variant="outline" @click="toggleBatch(selectedEdge)">{{
               batchKeys.has(selectedEdge.key) ? t("relation.removeBatch") : t("relation.addBatch")
-            }}</el-button>
+            }}</Button>
           </div>
-          <el-button
+          <Button
             v-else-if="editable && selectedEdge.kind === 'confirmed'"
+            type="button"
+            variant="outline"
             class="mt-3"
             @click="edit(selectedEdge)"
           >
             {{ t("common.edit") }}
-          </el-button>
+          </Button>
         </template>
-        <el-empty v-else :description="t('relation.selectEdgeTip')" :image-size="86" />
+        <Empty v-else
+          ><EmptyHeader
+            ><EmptyDescription>{{ t("relation.selectEdgeTip") }}</EmptyDescription></EmptyHeader
+          ></Empty
+        >
         <div v-if="editable" class="mt-5 border-t border-[var(--ep-border-color-lighter)] pt-4">
           <div class="mb-2 text-xs text-[var(--ep-text-color-secondary)]">
             {{ t("relation.batchTray", { count: batchEdges.length }) }}
           </div>
           <div class="flex gap-2">
-            <el-button size="small" :disabled="!batchEdges.length" @click="confirmBatch">{{
-              t("relation.batchConfirm", { count: batchEdges.length })
-            }}</el-button><el-button
-              size="small"
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              :disabled="!batchEdges.length"
+              @click="confirmBatch"
+              >{{ t("relation.batchConfirm", { count: batchEdges.length }) }}</Button><Button
+              type="button"
+              variant="outline"
+              size="sm"
               :disabled="!batchEdges.length"
               @click="clearBatch"
-              >{{ t("common.clear") }}</el-button
+              >{{ t("common.clear") }}</Button
             >
           </div>
         </div>
@@ -377,9 +398,6 @@ function confirmBatch() {
   }
 }
 
-.relation-toolbar-actions :deep(.ep-button + .ep-button) {
-  margin-left: 0;
-}
 .relation-flow {
   min-height: 620px;
   color: var(--ink-primary);

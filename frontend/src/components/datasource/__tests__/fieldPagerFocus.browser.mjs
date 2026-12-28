@@ -69,7 +69,7 @@ async function fixture(t, nextDescription, { holdRefresh = false } = {}) {
   });
   await page.goto(new URL("/datasources/plant/tables?table=items", origin).href);
   const panel = page.getByRole("region", { name: "warehouse.items", exact: true });
-  const search = panel.getByRole("textbox", { name: en.column.searchPlaceholder, exact: true });
+  const search = panel.getByRole("searchbox", { name: en.column.searchPlaceholder, exact: true });
   const first = panel.getByRole("button", { name: "item_01", exact: true });
   const field = panel.getByRole("button", { name: "item_21", exact: true });
   await first.waitFor();

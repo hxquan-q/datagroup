@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, useId, useTemplateRef, watch } from "vue";
 import { useVirtualList } from "@vueuse/core";
-import { ChevronRight, Search } from "@lucide/vue";
+import { ChevronRight } from "@lucide/vue";
 import { useI18n } from "vue-i18n";
 import type { TableInfoVO } from "~/api/tableinfo";
 
@@ -277,15 +277,13 @@ defineExpose({ outsideFilter, clearSearch, openMatch });
 <template>
   <nav class="table-tree" :aria-label="t('tableInfo.treeLabel')">
     <div class="tree-head">
-      <el-input
+      <ListToolbar
         v-model="keyword"
+        catalog
         class="tree-search"
+        native-clear
         :placeholder="t('tableInfo.treeSearchPlaceholder')"
-        :aria-label="t('tableInfo.treeSearchPlaceholder')"
-        clearable
-      >
-        <template #prefix><Search :size="15" :stroke-width="1.75" aria-hidden="true" /></template>
-      </el-input>
+      />
       <p class="tree-caption" role="status">
         {{
           searching
@@ -387,19 +385,6 @@ defineExpose({ outsideFilter, clearSearch, openMatch });
   flex-direction: column;
   gap: 10px;
   padding: 12px 12px 8px;
-}
-
-.tree-search :deep(.ep-input__wrapper) {
-  border: 1px solid var(--stroke-default);
-  border-radius: var(--radius-control);
-  background: var(--surface-default);
-  box-shadow: none;
-  transition: border-color var(--xiaoai-motion);
-}
-
-.tree-search :deep(.ep-input__wrapper.is-focus) {
-  border-color: var(--brand-primary);
-  box-shadow: none;
 }
 
 .tree-caption,

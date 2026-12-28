@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { Button } from "~/components/ui/button";
+import { LoaderCircle } from "@lucide/vue";
 import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import type { McpToolVO } from "~/api/mcp-tool";
@@ -162,15 +164,19 @@ const handleTestClick = async () => {
       />
 
       <div class="execute-area">
-        <el-button
-          :type="stacked ? 'default' : 'primary'"
-          round
-          :loading="loading"
+        <Button
+          type="button"
+          :variant="stacked ? 'outline' : 'default'"
           class="w-full"
+          :disabled="loading"
           @click="handleTestClick"
-        >
+          ><LoaderCircle
+            v-if="loading"
+            class="animate-spin motion-reduce:animate-none"
+            aria-hidden="true"
+          />
           {{ t("mcpService.toolTest.runTest") }}
-        </el-button>
+        </Button>
       </div>
     </div>
 

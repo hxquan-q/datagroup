@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Button } from "~/components/ui/button";
 import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import type { ReviewProposal } from "./assistantDiff";
@@ -66,9 +67,9 @@ watch(
       @select="select(proposal.id, $event)"
     />
     <div v-if="pending.length" class="flex flex-wrap items-center gap-2">
-      <el-button
-        size="small"
-        type="primary"
+      <Button
+        type="button"
+        size="sm"
         :disabled="batchBusy || !selected.length"
         @click="
           decide(
@@ -78,10 +79,11 @@ watch(
         "
       >
         {{ t("assistantChat.applySelected", { count: selected.length }) }}
-      </el-button>
-      <el-button
-        size="small"
-        class="!m-0"
+      </Button>
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
         :disabled="batchBusy"
         @click="
           decide(
@@ -91,7 +93,7 @@ watch(
         "
       >
         {{ t("assistantChat.rejectAll") }}
-      </el-button>
+      </Button>
     </div>
   </div>
 </template>

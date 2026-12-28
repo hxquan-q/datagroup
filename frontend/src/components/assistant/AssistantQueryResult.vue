@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Button } from "~/components/ui/button";
 import { computed, useTemplateRef } from "vue";
 import type { EChartsOption } from "echarts";
 import { Download, ImageDown } from "@lucide/vue";
@@ -137,18 +138,18 @@ const option = computed<EChartsOption>(() => {
     <header class="flex items-center justify-between gap-2">
       <h3>{{ t("assistantChat.queryResult") }}</h3>
       <div class="inline-flex items-center gap-2.5">
-        <el-button v-if="chart" link type="primary" size="small" @click="downloadChartPng">
+        <Button v-if="chart" type="button" variant="link" size="sm" @click="downloadChartPng">
           <span class="inline-flex items-center gap-1">
             <ImageDown :size="15" :stroke-width="1.75" aria-hidden="true" />
             <span>{{ t("assistantChat.exportChart") }}</span>
           </span>
-        </el-button>
-        <el-button link type="primary" size="small" @click="downloadQueryResultCsv(result)">
+        </Button>
+        <Button type="button" variant="link" size="sm" @click="downloadQueryResultCsv(result)">
           <span class="inline-flex items-center gap-1">
             <Download :size="15" :stroke-width="1.75" aria-hidden="true" />
             <span>{{ t("assistantChat.exportCsv") }}</span>
           </span>
-        </el-button>
+        </Button>
       </div>
     </header>
     <div

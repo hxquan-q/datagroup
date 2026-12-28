@@ -2,12 +2,25 @@
 import { ref, computed, watch } from "vue";
 import { ElMessage } from "element-plus";
 import { useI18n } from "vue-i18n";
-import { Plus, Trash2, Menu, Database } from "@lucide/vue";
+import { Button } from "~/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "~/components/ui/dialog";
+import { Plus, Trash2, Menu, Database, LoaderCircle } from "@lucide/vue";
 import type { McpServicePayload, DataScopeItem } from "~/api/mcp-service";
 import { createMcpService } from "~/api/mcp-service";
 import { notifyError } from "~/api/http";
 
 const { t } = useI18n();
+let opener: HTMLElement | null = null;
+
+function rememberOpener() {
+  opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+}
 
 interface Props {
   modelValue: boolean;
@@ -91,78 +104,94 @@ const handleCancel = () => {
 </script>
 
 <template>
-  <el-dialog
-    v-model="visible"
-    :title="t('mcpService.createTitle')"
-    width="min(640px, calc(100vw - 24px))"
-    :close-on-click-modal="false"
-    destroy-on-close
-  >
-    <PageSection :title="t('mcpService.nameAndDescription')" :level="3">
-      <McpServiceForm ref="formRef" v-model="formData" />
-    </PageSection>
+  <Dialog v-model:open="visible">
+    <DialogContent
+      class="max-h-[92dvh] w-[calc(100%-1.5rem)] max-w-[640px] min-w-0 grid-cols-1 gap-4 overflow-y-auto p-4 sm:p-5"
+      :aria-describedby="undefined"
+      @pointer-down-outside.prevent
+      @open-auto-focus="rememberOpener"
+      @close-auto-focus.prevent="opener?.focus()"
+    >
+      <DialogHeader class="pr-6">
+        <DialogTitle>{{ t("mcpService.createTitle") }}</DialogTitle>
+      </DialogHeader>
 
-    <PageSection :title="t('mcpService.create.dataScopeSection')" :level="3">
-      <template #actions>
-        <el-button round :icon="Plus" @click="scopePickerVisible = true">
-          {{ t("mcpService.create.addDataScope") }}
-        </el-button>
-      </template>
+      <PageSection :title="t('mcpService.nameAndDescription')" :level="3">
+        <McpServiceForm ref="formRef" v-model="formData" />
+      </PageSection>
 
-      <div v-if="(formData.data_scopes?.length ?? 0) === 0" class="scope-empty">
-        {{ t("mcpService.create.emptyDataScope") }}
-      </div>
+      <PageSection :title="t('mcpService.create.dataScopeSection')" :level="3">
+        <template #actions>
+          <Button type="button" variant="outline" @click="scopePickerVisible = true">
+            <Plus aria-hidden="true" />
+            {{ t("mcpService.create.addDataScope") }}
+          </Button>
+        </template>
 
-      <ul v-else class="scope-selection">
-        <li
-          v-for="(item, index) in formData.data_scopes"
-          :key="`${item.scope_type}-${item.reference_id}`"
-          class="scope-row"
-        >
-          <div class="flex min-w-0 items-center gap-2">
-            <el-icon class="text-[var(--ink-secondary)]" aria-hidden="true">
-              <Database v-if="item.scope_type === 'DATA_SOURCE'" aria-hidden="true" />
-              <Menu v-else />
-            </el-icon>
-            <span class="truncate text-sm text-[var(--ep-text-color-primary)]">
-              {{ item.reference_name || item.reference_id }}
-            </span>
-            <StatusBadge variant="tag">
-              {{ item.scope_type === "DATA_SOURCE" ? t("common.dataSource") : t("common.subject") }}
-            </StatusBadge>
-          </div>
-          <el-button
-            link
-            type="danger"
-            :icon="Trash2"
-            :aria-label="
-              t('mcpService.configuration.removeScope', {
-                name: item.reference_name || item.reference_id,
-              })
-            "
-            @click="handleRemoveScope(index)"
+        <div v-if="(formData.data_scopes?.length ?? 0) === 0" class="scope-empty">
+          {{ t("mcpService.create.emptyDataScope") }}
+        </div>
+
+        <ul v-else class="scope-selection">
+          <li
+            v-for="(item, index) in formData.data_scopes"
+            :key="`${item.scope_type}-${item.reference_id}`"
+            class="scope-row"
           >
-            {{ t("common.delete") }}
-          </el-button>
-        </li>
-      </ul>
+            <div class="flex min-w-0 items-center gap-2">
+              <el-icon class="text-[var(--ink-secondary)]" aria-hidden="true">
+                <Database v-if="item.scope_type === 'DATA_SOURCE'" aria-hidden="true" />
+                <Menu v-else />
+              </el-icon>
+              <span class="truncate text-sm text-[var(--ep-text-color-primary)]">
+                {{ item.reference_name || item.reference_id }}
+              </span>
+              <StatusBadge variant="tag">
+                {{
+                  item.scope_type === "DATA_SOURCE" ? t("common.dataSource") : t("common.subject")
+                }}
+              </StatusBadge>
+            </div>
+            <Button
+              type="button"
+              variant="link-destructive"
+              :aria-label="
+                t('mcpService.configuration.removeScope', {
+                  name: item.reference_name || item.reference_id,
+                })
+              "
+              @click="handleRemoveScope(index)"
+            >
+              <Trash2 aria-hidden="true" />
+              {{ t("common.delete") }}
+            </Button>
+          </li>
+        </ul>
 
-      <p class="scope-note">{{ t("mcpService.create.dataScopeAccessModeHint") }}</p>
-    </PageSection>
+        <p class="scope-note">{{ t("mcpService.create.dataScopeAccessModeHint") }}</p>
+      </PageSection>
 
-    <ScopePicker
-      v-model="scopePickerVisible"
-      :existing-items="formData.data_scopes || []"
-      @confirm="handleScopeConfirm"
-    />
+      <ScopePicker
+        v-model="scopePickerVisible"
+        :existing-items="formData.data_scopes || []"
+        @confirm="handleScopeConfirm"
+      />
 
-    <template #footer>
-      <el-button round @click="handleCancel">{{ t("common.cancel") }}</el-button>
-      <el-button round type="primary" :loading="submitting" @click="handleSubmit">
-        {{ t("common.create") }}
-      </el-button>
-    </template>
-  </el-dialog>
+      <DialogFooter>
+        <Button type="button" variant="outline" @click="handleCancel">
+          {{ t("common.cancel") }}
+        </Button>
+        <Button type="button" :disabled="submitting" :aria-busy="submitting" @click="handleSubmit">
+          <LoaderCircle
+            v-if="submitting"
+            class="animate-spin motion-reduce:animate-none"
+            aria-hidden="true"
+          />
+          {{ t("common.create") }}
+        </Button>
+      </DialogFooter>
+    </DialogContent>
+  </Dialog>
 </template>
 
 <style scoped>

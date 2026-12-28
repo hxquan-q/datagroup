@@ -1,4 +1,13 @@
 <script setup lang="ts">
+import { LoaderCircle } from "@lucide/vue";
+import { Button } from "~/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "~/components/ui/dialog";
 import { useQueryClient } from "@tanstack/vue-query";
 import { computed, onScopeDispose, reactive, ref, watch } from "vue";
 import { ElMessage } from "element-plus";
@@ -6,7 +15,10 @@ import { useI18n } from "vue-i18n";
 import { saveColumnMetadata, type TableColumnVO } from "~/api/column";
 import { notifyError } from "~/api/http";
 import { relationColumnKeys, tableInfoKeys } from "~/api/query-keys";
-import { confirmValueMatchingToggle, isValueMatchingSupported } from "~/composables/valueMatching";
+import { Switch } from "~/components/ui/switch";
+
+import { isValueMatchingSupported, confirmValueMatchingToggle } from "~/composables/valueMatching";
+import { Textarea } from "~/components/ui/textarea";
 import type { InfoListItem } from "~/components/common/InfoList.vue";
 
 const props = defineProps<{
@@ -67,13 +79,22 @@ function open(target: TableColumnVO, session: number) {
   visible.value = true;
 }
 
-function closeDialog(done?: () => void) {
+function closeDialog() {
   closedSession = openedSession;
   visible.value = false;
-  done?.();
 }
 
 watch([() => props.datasourceId, () => props.tableId], () => closeDialog(), { flush: "sync" });
+
+async function setValueMatching(enabled: boolean) {
+  const draft = column.value;
+  if (!draft) return;
+  if (!enabled) {
+    const confirmed = await confirmValueMatchingToggle(draft);
+    if (!confirmed || !visible.value || column.value !== draft) return;
+  }
+  draft.extract_value_enabled = enabled;
+}
 
 async function save() {
   const draft = column.value;
@@ -114,44 +135,56 @@ defineExpose({ open });
 </script>
 
 <template>
-  <el-dialog
-    v-model="visible"
-    :title="t('column.editTitle')"
-    width="600px"
-    :before-close="closeDialog"
-    @closed="emit('closed', closedSession)"
-  >
-    <template v-if="column">
-      <InfoList class="mb-4" :items="facts" />
-      <el-form :model="column" label-width="120px">
-        <el-form-item :label="t('common.aliases')">
-          <AliasTagEditor v-model="column.aliases" />
-        </el-form-item>
-        <el-form-item :label="t('column.description')">
-          <el-input
-            v-model="column.description"
-            :placeholder="t('column.enterDescription')"
-            type="textarea"
-            :autosize="{ minRows: 3, maxRows: 10 }"
+  <Dialog :open="visible" @update:open="!$event && closeDialog()">
+    <DialogContent
+      :aria-describedby="undefined"
+      class="max-h-[92dvh] w-[94vw] max-w-[600px] overflow-y-auto p-5 sm:p-6"
+      @close-auto-focus.prevent="emit('closed', closedSession)"
+    >
+      <DialogHeader class="pr-6">
+        <DialogTitle>{{ t("column.editTitle") }}</DialogTitle>
+      </DialogHeader>
+      <template v-if="column">
+        <InfoList :items="facts" />
+        <FormFieldRows>
+          <FormFieldRow :label="t('common.aliases')" group>
+            <AliasTagEditor v-model="column.aliases" />
+          </FormFieldRow>
+          <FormFieldRow v-slot="{ id }" :label="t('column.description')">
+            <Textarea
+              :id="id"
+              v-model="column.description"
+              :placeholder="t('column.enterDescription')"
+              :rows="3"
+              class="max-h-[calc(10lh+1rem)] min-h-[calc(3lh+1rem)] [field-sizing:content]"
+            />
+          </FormFieldRow>
+          <FormFieldRow v-slot="{ id }" :label="t('column.valueMatching')">
+            <Switch
+              v-if="isValueMatchingSupported(column.column_type)"
+              :id="id"
+              :model-value="Boolean(column.extract_value_enabled)"
+              @update:model-value="setValueMatching"
+            />
+            <span v-else class="text-xs text-muted-foreground">
+              {{ t("column.valueMatchingUnsupported") }}
+            </span>
+          </FormFieldRow>
+        </FormFieldRows>
+      </template>
+      <DialogFooter>
+        <Button type="button" variant="outline" @click="closeDialog">
+          {{ t("common.cancel") }}
+        </Button>
+        <Button type="button" :disabled="!column?.id || saving" @click="save">
+          <LoaderCircle
+            v-if="saving"
+            class="animate-spin motion-reduce:animate-none"
+            aria-hidden="true"
           />
-        </el-form-item>
-        <el-form-item :label="t('column.valueMatching')">
-          <el-switch
-            v-if="isValueMatchingSupported(column.column_type)"
-            v-model="column.extract_value_enabled"
-            :before-change="() => confirmValueMatchingToggle(column!)"
-          />
-          <span v-else class="text-xs text-[var(--ep-text-color-placeholder)]">
-            {{ t("column.valueMatchingUnsupported") }}
-          </span>
-        </el-form-item>
-      </el-form>
-    </template>
-    <template #footer>
-      <el-button @click="closeDialog()">{{ t("common.cancel") }}</el-button>
-      <el-button type="primary" :disabled="!column?.id" :loading="saving" @click="save">{{
-        t("common.save")
-      }}</el-button>
-    </template>
-  </el-dialog>
+          {{ t("common.save") }}
+        </Button>
+      </DialogFooter>
+    </DialogContent>
+  </Dialog>
 </template>

@@ -14,6 +14,29 @@ const COMPOSABLES_BY_FILE = {
 // Page content is composed from components/common blocks; see design-system.md §6.6.
 const PAGE_SKELETON_ELEMENTS = [
   {
+    element: ["ElButton", "el-button", "ElEmpty", "el-empty", "ElSkeleton", "el-skeleton"],
+    message: "Use the shared Button, Empty and Skeleton from components/ui.",
+  },
+  {
+    element: [
+      "el-dialog",
+      "ElDialog",
+      "el-drawer",
+      "ElDrawer",
+      "el-popover",
+      "ElPopover",
+      "el-dropdown",
+      "ElDropdown",
+      "el-tooltip",
+      "ElTooltip",
+    ],
+    message: "Use the shared Dialog, Sheet, Popover, Tooltip or DropdownMenu from components/ui.",
+  },
+  {
+    element: ["el-tabs", "ElTabs", "el-tab-pane", "ElTabPane"],
+    message: "Use SectionNav for route sections or SegmentedTabs for local views.",
+  },
+  {
     element: ["el-row", "ElRow", "el-col", "ElCol"],
     message: "Lay out page content with Tailwind grid or flex utilities.",
   },
@@ -30,6 +53,8 @@ const PAGE_SKELETON_ELEMENTS = [
 // Type, radius and table rules from design-system.md §4–5.
 // Shadows are not listed: overlays such as menus and popovers may use them.
 const OFF_SCALE_CLASSES = [
+  "console-card-grid",
+  "console-card-grid--stretch",
   // Use text-body (14px), text-xs (12px) or another Tailwind font size.
   "/(^|:)!?text-\\[\\d+(\\.\\d+)?(px|rem)\\]!?$/",
   // rounded-xl maps to --radius-card (12px); larger steps and literal radii are off the pill/card/panel scale.
@@ -85,7 +110,19 @@ export default defineConfigWithVueTs(
     name: "app/imports",
     files: ["src/**/*.{ts,tsx,vue}"],
     rules: {
-      "no-restricted-imports": ["error", { paths: [COMPOSABLES_BY_FILE] }],
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            COMPOSABLES_BY_FILE,
+            {
+              name: "element-plus",
+              importNames: ["ElMessageBox"],
+              message: "Use confirm() from ~/composables/confirm.",
+            },
+          ],
+        },
+      ],
     },
   },
   {

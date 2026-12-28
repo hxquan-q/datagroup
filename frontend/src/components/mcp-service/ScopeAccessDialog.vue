@@ -1,6 +1,16 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
+import { Button } from "~/components/ui/button";
+import { RadioGroup, RadioGroupItem } from "~/components/ui/radio-group";
+import { LoaderCircle } from "@lucide/vue";
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "~/components/ui/dialog";
 import type { FormInstance, FormRules } from "element-plus";
 import type { DataScopeAccessMode, DataScopeItem } from "~/api/mcp-service";
 import { getSchemas } from "~/api/datasource";
@@ -8,6 +18,11 @@ import { notifyError } from "~/api/http";
 import { accessModeOf, normalizeAllowedSchemas } from "~/utils/data-scope";
 
 const { t } = useI18n();
+let opener: HTMLElement | null = null;
+
+function rememberOpener() {
+  opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+}
 
 interface Props {
   modelValue: boolean;
@@ -132,118 +147,88 @@ const handleConfirm = async () => {
 </script>
 
 <template>
-  <el-dialog
-    v-model="visible"
-    :title="t('mcpService.dataScope.accessDialogTitle')"
-    width="min(540px, 92vw)"
-    :close-on-click-modal="false"
-    append-to-body
-    destroy-on-close
-  >
-    <el-form ref="formRef" :model="form" :rules="rules" label-position="top">
-      <el-form-item :label="t('mcpService.dataScope.accessMode')">
-        <div class="flex flex-col gap-2.5 w-full">
-          <div
-            v-for="option in modeOptions"
-            :key="option.value"
-            class="mode-card"
-            :class="{ active: form.access_mode === option.value }"
-            @click="form.access_mode = option.value"
+  <Dialog v-model:open="visible">
+    <DialogContent
+      class="max-h-[92dvh] w-[calc(100%-1.5rem)] max-w-[540px] min-w-0 grid-cols-1 gap-4 overflow-y-auto p-4 sm:p-5"
+      :aria-describedby="undefined"
+      @pointer-down-outside.prevent
+      @open-auto-focus="rememberOpener"
+      @close-auto-focus.prevent="opener?.focus()"
+    >
+      <DialogHeader class="pr-6">
+        <DialogTitle>{{ t("mcpService.dataScope.accessDialogTitle") }}</DialogTitle>
+      </DialogHeader>
+
+      <el-form ref="formRef" :model="form" :rules="rules" label-position="top">
+        <el-form-item :label="t('mcpService.dataScope.accessMode')">
+          <RadioGroup
+            v-model="form.access_mode"
+            orientation="vertical"
+            class="w-full"
+            :aria-label="t('mcpService.dataScope.accessMode')"
           >
-            <div class="flex items-start gap-3">
-              <el-radio :model-value="form.access_mode" :value="option.value" class="mode-radio" />
-              <div class="flex flex-col gap-0.5 flex-1 min-w-0">
-                <span class="mode-title">{{ option.label }}</span>
-                <span class="mode-desc">{{ option.description }}</span>
-              </div>
-            </div>
-          </div>
-        </div>
-      </el-form-item>
+            <label
+              v-for="option in modeOptions"
+              :key="option.value"
+              class="flex cursor-pointer items-start gap-3"
+            >
+              <RadioGroupItem :value="option.value" class="mt-1" />
+              <span class="flex min-w-0 flex-1 flex-col gap-0.5">
+                <span class="text-body font-medium">{{ option.label }}</span>
+                <span class="text-xs text-muted-foreground">{{ option.description }}</span>
+              </span>
+            </label>
+          </RadioGroup>
+        </el-form-item>
 
-      <el-form-item
-        v-if="isSchemaScope"
-        prop="allowed_schemas"
-        :label="t('mcpService.dataScope.allowedSchemas')"
-      >
-        <el-select
-          v-model="form.allowed_schemas"
-          multiple
-          filterable
-          allow-create
-          default-first-option
-          clearable
-          collapse-tags
-          collapse-tags-tooltip
-          :max-collapse-tags="3"
-          class="w-full"
-          :loading="loadingSchemas"
-          :placeholder="t('mcpService.dataScope.allowedSchemasPlaceholder')"
+        <el-form-item
+          v-if="isSchemaScope"
+          prop="allowed_schemas"
+          :label="t('mcpService.dataScope.allowedSchemas')"
         >
-          <el-option
-            v-for="schema in schemaOptions"
-            :key="schema"
-            :label="schema"
-            :value="schema"
+          <el-select
+            v-model="form.allowed_schemas"
+            :teleported="false"
+            multiple
+            filterable
+            allow-create
+            default-first-option
+            clearable
+            collapse-tags
+            collapse-tags-tooltip
+            :max-collapse-tags="3"
+            class="w-full"
+            :loading="loadingSchemas"
+            :placeholder="t('mcpService.dataScope.allowedSchemasPlaceholder')"
+          >
+            <el-option
+              v-for="schema in schemaOptions"
+              :key="schema"
+              :label="schema"
+              :value="schema"
+            />
+            <template #empty>
+              <div class="px-3 py-4 text-center text-xs text-[var(--ep-text-color-secondary)]">
+                {{ loadingSchemas ? t("common.loading") : t("mcpService.dataScope.noSchemas") }}
+              </div>
+            </template>
+          </el-select>
+        </el-form-item>
+      </el-form>
+
+      <DialogFooter>
+        <Button type="button" variant="outline" :disabled="saving" @click="handleCancel">
+          {{ t("common.cancel") }}
+        </Button>
+        <Button type="button" :disabled="saving" :aria-busy="saving" @click="handleConfirm">
+          <LoaderCircle
+            v-if="saving"
+            class="animate-spin motion-reduce:animate-none"
+            aria-hidden="true"
           />
-          <template #empty>
-            <div class="px-3 py-4 text-center text-xs text-[var(--ep-text-color-secondary)]">
-              {{ loadingSchemas ? t("common.loading") : t("mcpService.dataScope.noSchemas") }}
-            </div>
-          </template>
-        </el-select>
-      </el-form-item>
-    </el-form>
-
-    <template #footer>
-      <el-button :disabled="saving" @click="handleCancel">
-        {{ t("common.cancel") }}
-      </el-button>
-      <el-button type="primary" :loading="saving" @click="handleConfirm">
-        {{ t("common.confirm") }}
-      </el-button>
-    </template>
-  </el-dialog>
+          {{ t("common.confirm") }}
+        </Button>
+      </DialogFooter>
+    </DialogContent>
+  </Dialog>
 </template>
-
-<style scoped>
-.mode-card {
-  border: 1px solid var(--ep-border-color-lighter);
-  border-radius: var(--radius-control);
-  padding: 12px 14px;
-  cursor: pointer;
-  background-color: var(--ep-bg-color);
-  transition: all 0.2s ease;
-}
-
-.mode-card:hover {
-  border-color: var(--ep-color-primary-light-5);
-}
-
-.mode-card.active {
-  border-color: var(--ep-color-primary);
-  background-color: var(--ep-color-primary-light-9);
-}
-
-.mode-radio {
-  margin-right: 0;
-  height: auto;
-  margin-top: 2px;
-}
-
-.mode-radio :deep(.ep-radio__label) {
-  display: none;
-}
-
-.mode-title {
-  font-size: var(--font-size-body);
-  font-weight: 600;
-  color: var(--ep-text-color-primary);
-}
-
-.mode-desc {
-  font-size: var(--font-size-support);
-  line-height: 1.5;
-  color: var(--ep-text-color-secondary);
-}
-</style>

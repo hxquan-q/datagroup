@@ -95,7 +95,7 @@ async function fixture(t, mobile) {
     panel,
     field,
     dialog: page.getByRole("dialog", { name: en.column.editTitle, exact: true }),
-    filter: panel.getByRole("textbox", { name: en.column.searchPlaceholder, exact: true }),
+    filter: panel.getByRole("searchbox", { name: en.column.searchPlaceholder, exact: true }),
     columnReads,
     writes,
   };

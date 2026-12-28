@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Empty, EmptyHeader, EmptyDescription } from "~/components/ui/empty";
 import { useI18n } from "vue-i18n";
 import { Coins, Network } from "@lucide/vue";
 import type { SemanticCatalog } from "~/api/mcp-tool-test";
@@ -83,10 +84,13 @@ const cardinalityLabel = (value: string) => {
         </el-table-column>
       </el-table>
     </section>
-    <el-empty
-      v-if="!data.metrics.length && !data.relations.length"
-      :description="t('mcpService.toolTest.emptySemanticCatalog')"
-    />
+    <Empty v-if="!data.metrics.length && !data.relations.length"
+      ><EmptyHeader
+        ><EmptyDescription>{{
+          t("mcpService.toolTest.emptySemanticCatalog")
+        }}</EmptyDescription></EmptyHeader
+      ></Empty
+    >
   </div>
 </template>
 

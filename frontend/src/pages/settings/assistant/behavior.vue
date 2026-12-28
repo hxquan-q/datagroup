@@ -4,12 +4,13 @@ meta:
 </route>
 
 <script setup lang="ts">
-import {
-  ElMessage,
-  type FormInstance,
-  type FormRules,
-  type InputNumberInstance,
-} from "element-plus";
+import { type FormInstance, type FormRules, type InputNumberInstance } from "element-plus";
+import { RadioGroupRoot, RadioGroupItem } from "reka-ui";
+import { Button } from "~/components/ui/button";
+import { ButtonGroup } from "~/components/ui/button-group";
+import { Skeleton } from "~/components/ui/skeleton";
+import { LoaderCircle } from "@lucide/vue";
+import { toast } from "vue-sonner";
 import { computed, nextTick, ref, shallowRef, useTemplateRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { normalizeError, resolveErrorMessage } from "~/api/error";
@@ -42,8 +43,8 @@ const settingsT = useAssistantSettingsMessages();
 const { useResource, refreshConfiguration, report } = useAssistantConfiguration();
 
 const activeScope = ref<AssistantBehaviorScope>("chat");
-const scopeSelector = useTemplateRef<{ $el: HTMLElement }>("scope-selector");
-const scopeModel = ref<AssistantBehaviorScope>("chat");
+const scopeSelector = useTemplateRef<HTMLElement>("scope-selector");
+const scopes = ["chat", "platform"] as const;
 const switchingScope = ref(false);
 const chatQuery = useResource("settings-chat", () => getAssistantSettings("chat"), {
   inlineError: true,
@@ -86,14 +87,13 @@ const dirty = computed(() => {
 
 const confirmDiscard = useLeaveGuard(dirty);
 
-async function switchScope(next: string | number | boolean | undefined) {
+async function switchScope(next: unknown) {
   if (
     (next !== "chat" && next !== "platform") ||
     next === activeScope.value ||
     saving.value ||
     switchingScope.value
   ) {
-    scopeModel.value = activeScope.value;
     return;
   }
   switchingScope.value = true;
@@ -108,8 +108,6 @@ async function switchScope(next: string | number | boolean | undefined) {
       form.value = undefined;
     }
   } finally {
-    // Let the real Element Plus radio model restore the checked state after cancel.
-    scopeModel.value = activeScope.value;
     switchingScope.value = false;
   }
 }
@@ -138,7 +136,7 @@ async function discardDraft(event: MouseEvent) {
   formRef.value?.clearValidate();
   if (event.detail === 0) {
     await nextTick();
-    scopeSelector.value?.$el.querySelector<HTMLInputElement>("input:checked")?.focus();
+    scopeSelector.value?.querySelector<HTMLElement>('[aria-checked="true"]')?.focus();
   }
 }
 
@@ -162,7 +160,7 @@ async function saveBehavior() {
       scope,
     );
     saved.value = current;
-    ElMessage.success(t("common.saveSuccess"));
+    toast.success(t("common.saveSuccess"));
     await refreshConfiguration();
   } catch (error) {
     report(error, t("common.operationFailed"));
@@ -180,44 +178,63 @@ async function saveBehavior() {
         activeScope === 'platform' ? settingsT('scopePlatformHint') : settingsT('scopeChatHint')
       "
     >
-      <template #actions>
-        <el-radio-group
-          ref="scope-selector"
-          v-model="scopeModel"
-          class="behavior-scopes"
-          size="small"
-          :disabled="saving"
-          :aria-label="t('assistantSettings.tab_behavior')"
-          @change="switchScope"
-        >
-          <el-radio-button value="chat">{{ settingsT("scopeChat") }}</el-radio-button>
-          <el-radio-button value="platform">{{ settingsT("scopePlatform") }}</el-radio-button>
-        </el-radio-group>
+      <template #actions
+        ><div ref="scope-selector">
+          <RadioGroupRoot
+            as-child
+            :model-value="activeScope"
+            orientation="horizontal"
+            :disabled="saving"
+            :aria-label="t('assistantSettings.tab_behavior')"
+            @update:model-value="switchScope"
+          >
+            <ButtonGroup role="radiogroup">
+              <RadioGroupItem v-for="scope in scopes" :key="scope" :value="scope" as-child>
+                <Button
+                  type="button"
+                  variant="outline"
+                  class="min-h-11 md:min-h-0 data-[state=checked]:bg-brand-soft data-[state=checked]:text-brand-link"
+                  @keydown.enter.prevent="switchScope(scope)"
+                  >{{ settingsT(scope === "chat" ? "scopeChat" : "scopePlatform") }}</Button
+                >
+              </RadioGroupItem>
+            </ButtonGroup>
+          </RadioGroupRoot>
+        </div>
       </template>
 
-      <el-skeleton v-if="isPending" :rows="5" animated />
+      <Skeleton v-if="isPending" class="h-56 w-full" />
       <Empty v-else-if="isError && !dirty" class="min-h-[200px]">
         <EmptyHeader>
           <EmptyTitle>{{ t("common.loadFailed") }}</EmptyTitle>
           <EmptyDescription>{{ readError }}</EmptyDescription>
         </EmptyHeader>
         <EmptyContent>
-          <el-button @click="currentQuery.refetch()">{{ t("common.refresh") }}</el-button>
+          <Button variant="outline" @click="currentQuery.refetch()">{{
+            t("common.refresh")
+          }}</Button>
         </EmptyContent>
       </Empty>
 
       <div v-else-if="isError" role="status" class="mb-3 flex flex-wrap items-center gap-2 text-sm">
         {{ readError }}
-        <el-button :loading="currentQuery.isFetching.value" @click="currentQuery.refetch()">{{
-          t("common.refresh")
-        }}</el-button>
+        <Button
+          variant="outline"
+          :disabled="currentQuery.isFetching.value"
+          @click="currentQuery.refetch()"
+          ><LoaderCircle
+            v-if="currentQuery.isFetching.value"
+            class="animate-spin"
+            aria-hidden="true"
+          />{{ t("common.refresh") }}</Button
+        >
       </div>
       <el-form
         v-if="form && (!isError || dirty)"
         ref="behavior-form"
         :model="form"
         :rules="rules"
-        class="behavior-form w-full"
+        class="w-full"
         label-position="top"
         :disabled="saving"
         @submit.prevent="saveBehavior"
@@ -292,10 +309,19 @@ async function saveBehavior() {
         </FormFieldRows>
 
         <FormActionBar :dirty="dirty">
-          <el-button type="primary" native-type="submit" :disabled="!dirty" :loading="saving">{{
-            t("common.save")
-          }}</el-button>
-          <el-button v-if="dirty" @click="discardDraft">{{ t("common.discard") }}</el-button>
+          <Button type="submit" :disabled="!dirty || saving"
+            ><LoaderCircle v-if="saving" class="animate-spin" aria-hidden="true" />{{
+              t("common.save")
+            }}</Button
+          >
+          <Button
+            v-if="dirty"
+            type="button"
+            variant="outline"
+            :disabled="saving"
+            @click="discardDraft"
+            >{{ t("common.discard") }}</Button
+          >
         </FormActionBar>
       </el-form>
     </PageSection>
@@ -303,10 +329,6 @@ async function saveBehavior() {
 </template>
 
 <style scoped>
-.behavior-form {
-  max-inline-size: 56rem;
-}
-
 .behavior-option {
   display: grid;
   width: 100%;
@@ -326,12 +348,5 @@ async function saveBehavior() {
   color: var(--ink-secondary);
   font-size: var(--font-size-support);
   line-height: 1.4;
-}
-@media (max-width: 767px) {
-  .behavior-scopes :deep(.ep-radio-button__inner) {
-    display: inline-flex;
-    min-height: 44px;
-    align-items: center;
-  }
 }
 </style>

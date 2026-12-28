@@ -4,6 +4,7 @@ meta:
 </route>
 
 <script setup lang="ts">
+import { LoaderCircle } from "@lucide/vue";
 import { computed, nextTick, ref, useTemplateRef, watch } from "vue";
 import { ElMessage, type FormInstance, type FormRules } from "element-plus";
 import { useI18n } from "vue-i18n";
@@ -153,15 +154,14 @@ async function save() {
           compact
         />
         <FormActionBar :dirty="isDirty" :updated-at="service.updated_at ?? null">
-          <el-button
-            type="primary"
-            native-type="submit"
-            round
-            :loading="saving"
-            :disabled="!isDirty"
-          >
+          <Button type="submit" :disabled="saving || !isDirty"
+            ><LoaderCircle
+              v-if="saving"
+              class="animate-spin motion-reduce:animate-none"
+              aria-hidden="true"
+            />
             {{ t("common.save") }}
-          </el-button>
+          </Button>
         </FormActionBar>
       </el-form>
     </PageSection>

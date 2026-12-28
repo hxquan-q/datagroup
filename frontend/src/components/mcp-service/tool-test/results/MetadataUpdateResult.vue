@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Empty, EmptyHeader, EmptyDescription } from "~/components/ui/empty";
 import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 import { CircleCheck, CircleX } from "@lucide/vue";
@@ -278,10 +279,13 @@ const isItemUnchanged = (r: ResultItem) => {
       </div>
     </template>
 
-    <el-empty
-      v-if="data.results.length === 0"
-      :description="t('mcpService.toolTest.emptyResult')"
-    />
+    <Empty v-if="data.results.length === 0"
+      ><EmptyHeader
+        ><EmptyDescription>{{
+          t("mcpService.toolTest.emptyResult")
+        }}</EmptyDescription></EmptyHeader
+      ></Empty
+    >
   </div>
 </template>
 

@@ -91,7 +91,7 @@ async function fixture(t, { failure = false } = {}) {
   await next.click();
   await started.promise;
   async function reopen() {
-    await dialog.locator(".ep-drawer__close-btn").click();
+    await dialog.getByRole("button", { name: en.common.close, exact: true }).click();
     await dialog.waitFor({ state: "hidden" });
     await page.getByRole("button", { name: en.metadataSync.title, exact: true }).click();
     await text("fresh-page-one").waitFor();

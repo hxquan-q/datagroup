@@ -45,32 +45,6 @@ const ElUploadStub = defineComponent({
   },
 });
 
-const ElButtonStub = defineComponent({
-  name: "ElButtonStub",
-  inheritAttrs: false,
-  props: {
-    icon: [Object, Function],
-    link: Boolean,
-    plain: Boolean,
-    loading: Boolean,
-    disabled: Boolean,
-    nativeType: String,
-    type: String,
-  },
-  setup(props, { attrs, slots }) {
-    return () =>
-      h(
-        "button",
-        {
-          ...attrs,
-          type: props.nativeType === "submit" ? "submit" : "button",
-          disabled: props.disabled || props.loading,
-        },
-        slots.default?.(),
-      );
-  },
-});
-
 const ElInputStub = defineComponent({
   name: "ElInputStub",
   inheritAttrs: false,
@@ -110,7 +84,6 @@ async function renderDictionary(
     }),
   );
   app.component("ElUpload", ElUploadStub);
-  app.component("ElButton", ElButtonStub);
   app.component("ElInput", ElInputStub);
   app.component("ElTable", ElSlotStub);
   app.component("ElTableColumn", ElSlotStub);

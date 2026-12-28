@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Empty, EmptyHeader, EmptyDescription } from "~/components/ui/empty";
 import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 import { Coins, Menu } from "@lucide/vue";
@@ -109,10 +110,13 @@ const getDbTypeLabel = (type?: string) => {
       </template>
     </div>
 
-    <el-empty
-      v-if="!data.data_sources?.length && !data.terms?.length"
-      :description="t('mcpService.toolTest.emptyTableAndTermList')"
-    />
+    <Empty v-if="!data.data_sources?.length && !data.terms?.length"
+      ><EmptyHeader
+        ><EmptyDescription>{{
+          t("mcpService.toolTest.emptyTableAndTermList")
+        }}</EmptyDescription></EmptyHeader
+      ></Empty
+    >
   </div>
 </template>
 

@@ -1,5 +1,15 @@
 <script setup lang="ts">
 import { ref, computed, watch, nextTick, useId } from "vue";
+import { LoaderCircle } from "@lucide/vue";
+import { Button } from "~/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "~/components/ui/dialog";
+import { Textarea } from "~/components/ui/textarea";
 import { ElMessage } from "element-plus";
 import { useI18n } from "vue-i18n";
 import type { FormInstance, FormRules } from "element-plus";
@@ -31,6 +41,7 @@ const emit = defineEmits<Emits>();
 const formRef = ref<FormInstance>();
 const submitting = ref(false);
 
+let opener: HTMLElement | null = null;
 const formId = useId();
 const formData = ref<CreateSubjectRequest & { aliases: string[] }>({
   name: "",
@@ -114,7 +125,9 @@ watch(
   () => props.modelValue,
   (newVal) => {
     search.value = "";
+    datasourcePickerOpen.value = false;
     if (newVal) {
+      opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
       if (!props.subject) {
         resetForm();
       }
@@ -163,107 +176,140 @@ const handleSubmit = async () => {
   }
 };
 
-const handleCancel = () => {
-  visible.value = false;
-};
+function setOpen(open: boolean) {
+  if (!submitting.value) visible.value = open;
+}
+
+function onPickerEscape(event: KeyboardEvent) {
+  if (datasourcePickerOpen.value || event.isComposing) return;
+  event.preventDefault();
+  event.stopPropagation();
+  setOpen(false);
+}
 </script>
 
 <template>
-  <el-dialog
-    v-model="visible"
-    :title="isEdit ? t('subject.editTitle') : t('subject.createTitle')"
-    width="min(560px, calc(100vw - 32px))"
-    :close-on-click-modal="false"
-    :close-on-press-escape="!submitting"
-    :show-close="!submitting"
-    destroy-on-close
-  >
-    <el-form
-      :id="formId"
-      ref="formRef"
-      :disabled="submitting"
-      :model="formData"
-      :rules="rules"
-      label-position="top"
-      @submit.prevent="handleSubmit"
+  <Dialog :open="visible" @update:open="setOpen">
+    <DialogContent
+      :aria-describedby="undefined"
+      class="max-h-[92dvh] w-[calc(100%-2rem)] max-w-[560px] overflow-y-auto p-4 sm:p-5"
+      :class="{ '[&>button:last-child]:hidden': submitting }"
+      @pointer-down-outside.prevent
+      @close-auto-focus.prevent="opener?.focus()"
     >
-      <el-form-item :label="t('common.name')" prop="name">
-        <el-input
-          v-model="formData.name"
-          :placeholder="t('common.placeholder.name')"
-          maxlength="64"
-          show-word-limit
-        />
-      </el-form-item>
-
-      <el-form-item :label="t('common.aliases')">
-        <fieldset
-          class="m-0 min-w-0 max-w-full border-0 p-0"
-          :disabled="submitting"
-          :aria-label="t('common.aliases')"
-        >
-          <SubjectAliasEditor ref="aliasEditor" v-model="formData.aliases" />
-        </fieldset>
-      </el-form-item>
-
-      <el-form-item :label="t('common.description')">
-        <el-input
-          v-model="formData.description"
-          :placeholder="t('common.placeholder.description')"
-          type="textarea"
-          :rows="3"
-          maxlength="500"
-        />
-      </el-form-item>
-
-      <el-form-item :label="t('subject.datasource')" prop="datasource_id">
-        <el-select
-          v-model="formData.datasource_id"
-          :placeholder="t('subject.selectDatasource')"
-          :disabled="isEdit"
-          :loading="!isEdit && (searchPending || sources.isFetching.value)"
-          :debounce="0"
-          :no-data-text="
-            t(
-              searchFailed
-                ? 'common.loadFailed'
-                : search
-                  ? 'common.noSearchResults'
-                  : 'datasource.emptyList',
-            )
-          "
-          filterable
-          remote
-          :remote-method="searchDatasources"
-          class="w-full"
-          @visible-change="datasourcePickerOpen = $event"
-          @keydown.enter.capture="retryOnEnter"
-        >
-          <el-option
-            v-if="subject"
-            :value="subject.datasource_id"
-            :label="subject.datasource_name || subject.datasource_id"
+      <DialogHeader class="pr-5 text-left">
+        <DialogTitle>{{ isEdit ? t("subject.editTitle") : t("subject.createTitle") }}</DialogTitle>
+      </DialogHeader>
+      <el-form
+        :id="formId"
+        ref="formRef"
+        :disabled="submitting"
+        :model="formData"
+        :rules="rules"
+        label-position="top"
+        @submit.prevent="handleSubmit"
+      >
+        <el-form-item :label="t('common.name')" prop="name">
+          <el-input
+            v-model="formData.name"
+            :placeholder="t('common.placeholder.name')"
+            maxlength="64"
+            show-word-limit
           />
-          <template v-else>
-            <el-option v-for="ds in datasources" :key="ds.id" :label="ds.name" :value="ds.id" />
-          </template>
-          <template v-if="searchFailed" #empty>
-            <div class="flex flex-wrap items-center gap-2 px-3 py-2 text-sm" role="status">
-              {{ t("datasource.catalog.loadFailed") }}
-              <el-button class="max-md:min-h-11" @mousedown.prevent @click.stop="sources.refetch()">
-                {{ t("common.refresh") }}
-              </el-button>
-            </div>
-          </template>
-        </el-select>
-      </el-form-item>
-    </el-form>
+        </el-form-item>
 
-    <template #footer>
-      <el-button :disabled="submitting" @click="handleCancel">{{ t("common.cancel") }}</el-button>
-      <el-button type="primary" :loading="submitting" :form="formId" native-type="submit">
-        {{ isEdit ? t("common.update") : t("common.create") }}
-      </el-button>
-    </template>
-  </el-dialog>
+        <el-form-item :label="t('common.aliases')">
+          <fieldset
+            class="m-0 min-w-0 max-w-full border-0 p-0"
+            :disabled="submitting"
+            :aria-label="t('common.aliases')"
+          >
+            <SubjectAliasEditor ref="aliasEditor" v-model="formData.aliases" />
+          </fieldset>
+        </el-form-item>
+
+        <el-form-item :label="t('common.description')">
+          <Textarea
+            v-model="formData.description"
+            :aria-label="t('common.description')"
+            :disabled="submitting"
+            :placeholder="t('common.placeholder.description')"
+            :rows="3"
+            maxlength="500"
+          />
+        </el-form-item>
+
+        <el-form-item :label="t('subject.datasource')" prop="datasource_id">
+          <el-select
+            v-model="formData.datasource_id"
+            :placeholder="t('subject.selectDatasource')"
+            :disabled="isEdit || submitting"
+            :teleported="false"
+            :aria-label="t('subject.datasource')"
+            :loading="!isEdit && (searchPending || sources.isFetching.value)"
+            :debounce="0"
+            :no-data-text="
+              t(
+                searchFailed
+                  ? 'common.loadFailed'
+                  : search
+                    ? 'common.noSearchResults'
+                    : 'datasource.emptyList',
+              )
+            "
+            filterable
+            remote
+            :remote-method="searchDatasources"
+            class="subject-datasource-picker w-full"
+            @visible-change="datasourcePickerOpen = $event"
+            @keydown.esc.capture="onPickerEscape"
+            @keydown.enter.capture="retryOnEnter"
+          >
+            <el-option
+              v-if="subject"
+              :value="subject.datasource_id"
+              :label="subject.datasource_name || subject.datasource_id"
+            />
+            <template v-else>
+              <el-option v-for="ds in datasources" :key="ds.id" :label="ds.name" :value="ds.id" />
+            </template>
+            <template v-if="searchFailed" #empty>
+              <div class="flex flex-wrap items-center gap-2 px-3 py-2 text-sm" role="status">
+                {{ t("datasource.catalog.loadFailed") }}
+                <Button
+                  type="button"
+                  variant="outline"
+                  class="max-md:min-h-11"
+                  :disabled="submitting"
+                  @mousedown.prevent
+                  @click.stop="sources.refetch()"
+                >
+                  {{ t("common.refresh") }}
+                </Button>
+              </div>
+            </template>
+          </el-select>
+        </el-form-item>
+      </el-form>
+      <DialogFooter>
+        <Button type="button" variant="outline" :disabled="submitting" @click="setOpen(false)">
+          {{ t("common.cancel") }}
+        </Button>
+        <Button type="submit" :disabled="submitting" :form="formId">
+          <LoaderCircle v-if="submitting" class="motion-safe:animate-spin" aria-hidden="true" />
+          {{ isEdit ? t("common.update") : t("common.create") }}
+        </Button>
+      </DialogFooter>
+    </DialogContent>
+  </Dialog>
 </template>
+
+<style scoped>
+.subject-datasource-picker :deep(.ep-select__popper) {
+  position: static !important;
+  inset: auto !important;
+  width: 100% !important;
+  max-width: 100%;
+  margin-top: 6px;
+}
+</style>

@@ -7,7 +7,8 @@ import {
   watch,
   type ComponentPublicInstance,
 } from "vue";
-import { ElMessage, ElMessageBox } from "element-plus";
+import { confirm } from "./confirm";
+import { ElMessage } from "element-plus";
 import type { InputInstance } from "element-plus";
 import { useI18n } from "vue-i18n";
 import {
@@ -246,16 +247,12 @@ export function useColumnValuesEditor(datasourceId: () => string, tableId: () =>
     pendingExtractions.add(session.key);
     try {
       if (overwrite) {
-        try {
-          await ElMessageBox.confirm(t("column.extractOverwriteConfirm"), t("common.warning"), {
-            type: "warning",
-            autofocus: false,
-            confirmButtonText: t("common.confirm"),
-            cancelButtonText: t("common.cancel"),
-          });
-        } catch {
-          return;
-        }
+        const accepted = await confirm({
+          title: t("common.warning"),
+          description: t("column.extractOverwriteConfirm"),
+          tone: "danger",
+        });
+        if (!accepted) return;
       }
 
       if (!session.isCurrent()) return;

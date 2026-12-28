@@ -1,8 +1,15 @@
 <script setup lang="ts">
-import { ref, computed, onMounted } from "vue";
+import { ref, computed, onMounted, useId } from "vue";
 import { useI18n } from "vue-i18n";
 import type { FormInstance, FormRules } from "element-plus";
 import type { DataSourcePayload } from "~/api/datasource";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "~/components/ui/select";
 import { useSystemStore } from "~/stores/system";
 
 // i18n
@@ -22,6 +29,7 @@ const props = withDefaults(defineProps<Props>(), { isEdit: false });
 
 // 表单引用
 const formRef = ref<FormInstance>();
+const typeId = useId();
 
 // 支持的数据库类型列表
 const supportedTypes = computed(() => systemStore.supportedDatabaseTypes);
@@ -112,75 +120,81 @@ defineExpose({
 </script>
 
 <template>
-  <el-form
-    ref="formRef"
-    :model="modelValue"
-    :rules="rules"
-    label-width="120px"
-    :disabled="disabled"
-    @submit.prevent
-  >
-    <el-form-item :label="t('datasource.connectionName')" prop="name">
-      <el-input
-        v-model="modelValue.name"
-        :placeholder="t('common.placeholder.name')"
-        maxlength="64"
-      />
-    </el-form-item>
-
-    <el-form-item :label="t('datasource.databaseType')" prop="type">
-      <el-select
-        v-model="modelValue.type"
-        :placeholder="t('common.placeholder.type')"
-        class="w-full"
-      >
-        <el-option
-          v-for="item in supportedTypes"
-          :key="item.type"
-          :label="item.label"
-          :value="item.type"
-        />
-      </el-select>
-    </el-form-item>
-
-    <el-form-item :label="t('datasource.jdbcUrl')" prop="jdbc_url">
-      <el-input
-        v-model="modelValue.jdbc_url"
-        :placeholder="jdbcUrlPlaceholder"
-        :rows="2"
-        type="textarea"
-        maxlength="256"
-      />
-    </el-form-item>
-
-    <el-form-item :label="t('common.username')" prop="username">
-      <el-input v-model="modelValue.username" :placeholder="t('common.username')" maxlength="64" />
-    </el-form-item>
-
-    <el-form-item :label="t('common.password')" prop="password">
-      <div class="w-full">
+  <el-form ref="formRef" :model="modelValue" :rules="rules" :disabled="disabled" @submit.prevent>
+    <FormFieldRows v-slot="{ formItemProps }" element-plus>
+      <el-form-item v-bind="formItemProps" :label="t('datasource.connectionName')" prop="name">
         <el-input
-          v-model="modelValue.password"
-          type="password"
-          :placeholder="passwordPlaceholder"
-          maxlength="512"
-          autocomplete="new-password"
-          show-password
+          v-model="modelValue.name"
+          :placeholder="t('common.placeholder.name')"
+          maxlength="64"
         />
-        <div v-if="isEdit" class="mt-1 text-xs leading-4 text-[var(--ep-text-color-placeholder)]">
-          {{ t("datasource.passwordEditHint") }}
-        </div>
-      </div>
-    </el-form-item>
+      </el-form-item>
 
-    <el-form-item :label="t('common.description')" prop="description">
-      <el-input
-        v-model="modelValue.description"
-        :placeholder="t('common.placeholder.description')"
-        :rows="3"
-        type="textarea"
-        maxlength="1024"
-      />
-    </el-form-item>
+      <el-form-item
+        v-bind="formItemProps"
+        :label="t('datasource.databaseType')"
+        :for="typeId"
+        prop="type"
+      >
+        <Select
+          v-model="modelValue.type"
+          :disabled="disabled"
+          @update:model-value="formRef?.clearValidate('type')"
+        >
+          <SelectTrigger :id="typeId" class="w-full" :aria-label="t('datasource.databaseType')">
+            <SelectValue :placeholder="t('common.placeholder.type')" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem v-for="item in supportedTypes" :key="item.type" :value="item.type">
+              {{ item.label }}
+            </SelectItem>
+          </SelectContent>
+        </Select>
+      </el-form-item>
+
+      <el-form-item v-bind="formItemProps" :label="t('datasource.jdbcUrl')" prop="jdbc_url">
+        <el-input
+          v-model="modelValue.jdbc_url"
+          :placeholder="jdbcUrlPlaceholder"
+          :rows="2"
+          type="textarea"
+          maxlength="256"
+        />
+      </el-form-item>
+
+      <el-form-item v-bind="formItemProps" :label="t('common.username')" prop="username">
+        <el-input
+          v-model="modelValue.username"
+          :placeholder="t('common.username')"
+          maxlength="64"
+        />
+      </el-form-item>
+
+      <el-form-item v-bind="formItemProps" :label="t('common.password')" prop="password">
+        <div class="w-full">
+          <el-input
+            v-model="modelValue.password"
+            type="password"
+            :placeholder="passwordPlaceholder"
+            maxlength="512"
+            autocomplete="new-password"
+            show-password
+          />
+          <div v-if="isEdit" class="mt-1 text-xs leading-4 text-[var(--ep-text-color-placeholder)]">
+            {{ t("datasource.passwordEditHint") }}
+          </div>
+        </div>
+      </el-form-item>
+
+      <el-form-item v-bind="formItemProps" :label="t('common.description')" prop="description">
+        <el-input
+          v-model="modelValue.description"
+          :placeholder="t('common.placeholder.description')"
+          :rows="3"
+          type="textarea"
+          maxlength="1024"
+        />
+      </el-form-item>
+    </FormFieldRows>
   </el-form>
 </template>

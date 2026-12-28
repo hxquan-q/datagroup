@@ -1,7 +1,16 @@
 <script setup lang="ts">
 import { computed, onScopeDispose, ref, watch } from "vue";
 import { useQuery, useQueryClient } from "@tanstack/vue-query";
-import { ElMessageBox } from "element-plus";
+import { LoaderCircle } from "@lucide/vue";
+import { Button } from "~/components/ui/button";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from "~/components/ui/sheet";
+import { confirm } from "~/composables/confirm";
 import { useI18n } from "vue-i18n";
 import { listMetadataSyncLogs, triggerMetadataSync } from "~/api/metadata-sync";
 import { datasourceKeys, metadataSyncKeys, relationColumnKeys } from "~/api/query-keys";
@@ -30,6 +39,7 @@ const page = ref(1);
 const pageSize = 10;
 const total = ref(0);
 const syncing = ref(false);
+let opener: HTMLElement | null;
 let drawerRevision = 0;
 let disposed = false;
 onScopeDispose(() => (disposed = true));
@@ -69,7 +79,10 @@ watch(
 watch(
   () => props.modelValue,
   (open) => {
-    if (open && !visible.value) page.value = 1;
+    if (open && !visible.value) {
+      opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      page.value = 1;
+    }
     visible.value = open;
   },
   // The table page can open with the drawer showing, from a ?syncLog=1 link.
@@ -94,18 +107,11 @@ async function handleSyncNow() {
   const sourceId = props.datasourceId;
   const revision = drawerRevision;
   const ownsDrawer = () => !disposed && visible.value && drawerRevision === revision;
-  const confirmed = await ElMessageBox.confirm(
-    t("metadataSync.syncConfirm"),
-    t("metadataSync.syncNow"),
-    {
-      type: "warning",
-      confirmButtonText: t("metadataSync.syncNow"),
-      cancelButtonText: t("common.cancel"),
-    },
-  ).then(
-    () => true,
-    () => false,
-  );
+  const confirmed = await confirm({
+    title: t("metadataSync.syncNow"),
+    description: t("metadataSync.syncConfirm"),
+    confirmText: t("metadataSync.syncNow"),
+  });
   if (!confirmed || !ownsDrawer() || syncing.value) return;
   syncing.value = true;
   try {
@@ -144,83 +150,82 @@ function changeTypeLabel(changeType: string): string {
 </script>
 
 <template>
-  <el-drawer v-model="visible" size="min(720px, 100vw)" @close="handleClose">
-    <template #header="{ titleId, titleClass }">
-      <div class="drawer-header">
-        <span :id="titleId" :class="titleClass">{{ t("metadataSync.title") }}</span>
-        <el-button type="primary" size="small" :loading="syncing" @click="handleSyncNow">
-          {{ t("metadataSync.syncNow") }}
-        </el-button>
-      </div>
-    </template>
-    <div v-loading="loading" class="flex flex-col gap-4">
-      <p class="text-xs leading-5 text-[var(--ep-text-color-secondary)]">
-        {{ t("metadataSync.description") }}
-      </p>
-      <div v-if="errorMessage && !loading" class="space-y-2 py-2">
-        <p role="alert" class="text-sm text-[var(--ep-color-danger)]">{{ errorMessage }}</p>
-        <el-button size="small" @click="logsQuery.refetch()">{{ t("common.refresh") }}</el-button>
-      </div>
-      <Empty v-else-if="!loading && logs.length === 0" class="py-6">
-        <EmptyHeader>
-          <EmptyDescription>{{ t("metadataSync.empty") }}</EmptyDescription>
-        </EmptyHeader>
-      </Empty>
-      <div v-for="log in logs" :key="log.id" class="sync-log-entry">
-        <div class="sync-log-header">
-          <StatusBadge :tone="statusTone(log.status)">{{
-            t(`metadataSync.status.${log.status}`, log.status)
-          }}</StatusBadge>
-          <span class="sync-log-time">{{ formatDateTime(log.created_at) }}</span>
-          <span class="sync-log-meta">{{
-            t("metadataSync.duration", { ms: log.duration_ms })
-          }}</span>
-          <span v-if="log.change_count > 0" class="sync-log-meta">{{
-            t("metadataSync.changeCount", { count: log.change_count })
-          }}</span>
+  <Sheet :open="visible" @update:open="!$event && handleClose()">
+    <SheetContent @close-auto-focus.prevent="opener?.focus()">
+      <SheetHeader>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <SheetTitle>{{ t("metadataSync.title") }}</SheetTitle>
+          <Button type="button" size="sm" :disabled="syncing" @click="handleSyncNow">
+            <LoaderCircle
+              v-if="syncing"
+              class="animate-spin motion-reduce:animate-none"
+              aria-hidden="true"
+            />
+            {{ t("metadataSync.syncNow") }}
+          </Button>
         </div>
-        <div v-if="log.error_message" class="sync-log-error">{{ log.error_message }}</div>
-        <el-table
-          v-if="log.changes && log.changes.length > 0"
-          :data="log.changes"
-          size="small"
-          class="console-responsive-table console-list-table sync-log-changes"
-        >
-          <el-table-column prop="table_name" :label="t('metadataSync.table')" min-width="140">
-            <template #default="{ row }"><ListCellText :value="row.table_name" /></template>
-          </el-table-column>
-          <el-table-column :label="t('metadataSync.change')" min-width="150">
-            <template #default="{ row }">
-              {{ changeTypeLabel(row.change_type) }}
-            </template>
-          </el-table-column>
-          <el-table-column prop="detail" :label="t('metadataSync.detail')" min-width="180">
-            <template #default="{ row }"><ListCellText :value="row.detail" /></template>
-          </el-table-column>
-        </el-table>
+        <SheetDescription>{{ t("metadataSync.description") }}</SheetDescription>
+      </SheetHeader>
+      <div v-loading="loading" class="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 pb-6">
+        <div v-if="errorMessage && !loading" class="space-y-2 py-2">
+          <p role="alert" class="text-sm text-[var(--ep-color-danger)]">{{ errorMessage }}</p>
+          <Button type="button" variant="outline" size="sm" @click="logsQuery.refetch()">
+            {{ t("common.refresh") }}
+          </Button>
+        </div>
+        <Empty v-else-if="!loading && logs.length === 0" class="py-6">
+          <EmptyHeader>
+            <EmptyDescription>{{ t("metadataSync.empty") }}</EmptyDescription>
+          </EmptyHeader>
+        </Empty>
+        <div v-for="log in logs" :key="log.id" class="sync-log-entry">
+          <div class="sync-log-header">
+            <StatusBadge :tone="statusTone(log.status)">{{
+              t(`metadataSync.status.${log.status}`, log.status)
+            }}</StatusBadge>
+            <span class="sync-log-time">{{ formatDateTime(log.created_at) }}</span>
+            <span class="sync-log-meta">{{
+              t("metadataSync.duration", { ms: log.duration_ms })
+            }}</span>
+            <span v-if="log.change_count > 0" class="sync-log-meta">{{
+              t("metadataSync.changeCount", { count: log.change_count })
+            }}</span>
+          </div>
+          <div v-if="log.error_message" class="sync-log-error">{{ log.error_message }}</div>
+          <el-table
+            v-if="log.changes && log.changes.length > 0"
+            :data="log.changes"
+            size="small"
+            class="console-responsive-table console-list-table sync-log-changes"
+          >
+            <el-table-column prop="table_name" :label="t('metadataSync.table')" min-width="140">
+              <template #default="{ row }"><ListCellText :value="row.table_name" /></template>
+            </el-table-column>
+            <el-table-column :label="t('metadataSync.change')" min-width="150">
+              <template #default="{ row }">
+                {{ changeTypeLabel(row.change_type) }}
+              </template>
+            </el-table-column>
+            <el-table-column prop="detail" :label="t('metadataSync.detail')" min-width="180">
+              <template #default="{ row }"><ListCellText :value="row.detail" /></template>
+            </el-table-column>
+          </el-table>
+        </div>
+        <el-pagination
+          v-if="total > pageSize"
+          layout="prev, pager, next"
+          :total="total"
+          :page-size="pageSize"
+          :current-page="page"
+          class="justify-end"
+          @current-change="page = $event"
+        />
       </div>
-      <el-pagination
-        v-if="total > pageSize"
-        layout="prev, pager, next"
-        :total="total"
-        :page-size="pageSize"
-        :current-page="page"
-        class="justify-end"
-        @current-change="page = $event"
-      />
-    </div>
-  </el-drawer>
+    </SheetContent>
+  </Sheet>
 </template>
 
 <style scoped>
-.drawer-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  width: 100%;
-  padding-right: 32px;
-}
-
 .sync-log-entry {
   display: flex;
   flex-direction: column;

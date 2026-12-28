@@ -1,7 +1,9 @@
 # XIAOAI Design System
 
+> 页面改版先按 [DESIGN.md](../../DESIGN.md) 确认任务流程、复用对象和状态归属。
+>
 > **Project**: XIAOAI — Intelligent Data Q&A Platform
-> **Stack**: Vue 3 + TypeScript + Element Plus + TailwindCSS 4
+> **Stack**: Vue 3 + TypeScript + TailwindCSS 4 + shadcn-vue / Reka UI + Element Plus
 > **Visual direction**: refined enterprise data console — crisp white chrome and working surfaces (`#ffffff`) on a cool slate-tinted canvas (`#f2f5fa`) separated by 1px hairlines without card shadows, deep slate headings (`#0f172a`) and one brand blue (`#2563eb`) for primary actions, selection and links
 
 XIAOAI is a professional data product, not a marketing site. Use a cool slate-tinted canvas, flat white working surfaces separated by hairlines, deep slate headings, clear typographic hierarchy, and one brand blue color. Light mode has no black blocks.
@@ -16,7 +18,7 @@ Group each action with the object it affects. Use a semantic heading for the obj
 4. **Density is contextual**: overview surfaces are spacious; operational tables remain compact but breathable.
 5. **Use the same palette in both themes**: use dark-specific low-chroma slate surfaces and accessible brand blue contrast rather than simple inversion.
 
-Tailwind owns layout, spacing and type; do not build page skeletons with `el-row`, `el-col` or `el-card`, and show read-only facts with `InfoList` instead of `el-descriptions`. ESLint (`vue/no-restricted-html-elements`) rejects all four in `src/pages` and `src/components`. Build controls and overlays from `components/ui` (shadcn-vue on Reka UI): buttons, inputs, selects, checkboxes, radios, switches, tag and number inputs, forms, dialogs, confirmations, sheets (drawers), popovers, menus, tooltips, empty states and skeletons. Element Plus stays for heavy data controls (tables, date pickers, trees, pagination and cascaders). Detail and settings pages list their sections in a horizontal `SectionNav` tab strip above the content; in-panel switches use `SegmentedTabs` (§6.5). Pages still on Element Plus controls move over when they are redesigned. CodeMirror, Vue Flow and ECharts should consume shared visual tokens rather than independently introducing a product palette.
+Tailwind owns layout, spacing and type; do not build page skeletons with `el-row`, `el-col` or `el-card`, and show read-only facts with `InfoList` instead of `el-descriptions`. ESLint (`vue/no-restricted-html-elements`) rejects all four in `src/pages` and `src/components`. Build controls and overlays from `components/ui` (shadcn-vue on Reka UI): buttons, inputs, selects, checkboxes, radios, switches, tag and number inputs, forms, dialogs, confirmations, sheets (drawers), popovers, menus, tooltips, empty states and skeletons. Element Plus stays for heavy data controls (tables, date pickers, trees, pagination and cascaders). Detail and settings pages list their sections in a horizontal `SectionNav` tab strip above the content; in-panel switches use `SegmentedTabs` (§6.5). Use the existing page blocks first. ESLint also rejects Element Plus buttons, empty states, skeletons, dialogs, drawers, menus, tooltips, popovers, tab implementations and the legacy card grid. CodeMirror, Vue Flow and ECharts should consume shared visual tokens rather than independently introducing a product palette.
 
 ## 2. Application Shell
 
@@ -38,7 +40,7 @@ Rules:
 - An open Platform Assistant has fixed controls and paged history. Its full conversation is an explicit content view: reading it suspends scrolling and keyboard interaction in the page underneath until the user returns to the workspace. Do not put two vertical reading panes side by side.
 - Sidebar width is fixed at `216px` (`--console-sidebar-size`) at every desktop width from 1024px up; there is no collapse control and no rail state. The Q&A conversation history lives in the content area (`ConversationWorkspaceShell`), not in the sidebar. On phones the same navigation opens in a full-height sheet.
 - Sidebar navigation uses Lucide icons. Every item keeps a `title` and an accessible label.
-- Sidebar order: 问数; 数据源, 业务主题, MCP 服务, 人员与权限; 设置 (API 密钥, 管理员另有模型服务, 助手行为, 网络访问) sits at the bottom. Entries marked `admin` show as greyed-out text (`aria-disabled="true"`, not focusable) for non-administrators; the remaining entries stay clickable.
+- Sidebar order: 问数, 工作台; 数据源, 业务主题, MCP 服务, 人员与权限; 设置 (我的账号, API 密钥, 管理员另有模型服务, 助手行为, 网络访问) sits at the bottom. Entries marked `admin` show as greyed-out text (`aria-disabled="true"`, not focusable) for non-administrators; the remaining entries stay clickable.
 - Use the shared focus and selection tokens for active navigation, not gradients.
 - Do not place page content inside extra nested white frames. Pages should sit directly on the canvas.
 - Compose dedicated table pages with `ListPageShell`, `DataTableShell` and the shared toolbar slot. Desktop filters and pagination sit against single dividers, not separate cards; keep mobile wrapping and touch sizing.
@@ -142,7 +144,7 @@ Shape and elevation:
 - Use 8px for controls, 12px for object cards, work surfaces and dialogs, 6px for read-only status badges, and fully round ends for status dots. In Tailwind `rounded-sm` maps to `--radius-control`, `rounded-md` / `rounded-lg` to `--radius-panel` and `rounded-xl` to `--radius-card`; ESLint rejects `rounded-2xl` and larger, which fall outside the scale.
 - Collection pages (home, service cards, subject and data source cards) use object cards: white, 12px radius and a single outline. Interactive cards highlight the border on hover without adding a shadow.
 - Work pages (detail, editor, tree-and-table) use one work surface: 12px radius, 1px hairline, no shadow. Do not nest cards inside it. The workbench KPI band (`.workbench-facts`) is one continuous framed strip with 1px vertical dividers between metrics.
-- Overlays use `--shadow-overlay`. Dialogs (Reka `DialogContent` / `DialogScrollContent` and Element Plus `el-dialog` / `ElMessageBox`) use 12px radius, `--surface-default` background and a 1px `--stroke-default` border; close buttons share the same ghost hover and visible focus ring. Dialog footers align actions right with 12px gaps and at most one filled primary button; dialog inputs stay on white background with 1px stroke and 8px radius. Do not use Tailwind `shadow-*` utilities or literal shadows.
+- Overlays use `--shadow-overlay`. Dialogs (Reka `DialogContent` / `DialogScrollContent` and shared `AlertDialogContent`) use 12px radius, `--surface-default` background and a 1px `--stroke-default` border; close buttons share the same ghost hover and visible focus ring. Dialog footers align actions right with 12px gaps and at most one filled primary button; dialog inputs stay on white background with 1px stroke and 8px radius. Do not use Tailwind `shadow-*` utilities or literal shadows.
 - `components/ui` overlays take their z-index from Element Plus's counter when they open (`useOverlayZIndex` in `lib/overlay.ts`), so mixed Reka and Element Plus stacks layer in opening order. Do not give them `z-*` classes. Inside a Reka dialog, sheet or popover, Element Plus popper controls (date picker, cascader, tree select) need `:teleported="false"`: a teleported panel lands outside the Reka focus trap and, under a modal, cannot take clicks. Keep such controls out of scrolling containers there, which would clip the panel.
 - Motion uses `--xiaoai-motion` and respects `prefers-reduced-motion`.
 - Tables use flat rows with 1px dividers; ESLint rejects `stripe` on `el-table`.
@@ -181,14 +183,14 @@ Only show what the API can back. Stats are per natural day, so the runtime card 
 - Toolbar controls belong in `DataTableShell`'s `toolbar` slot so search/filter, table, and pagination read as one workbench surface.
 - Page tables sit directly on the canvas with a hairline toolbar divider, table header/row separators, and footer divider; first and last cells align with the toolbar edges. Tables inside dialogs or pickers keep the flat neutral panel frame (1px border, `12px` radius). Do not box a table inside another card.
 - Tables use quiet light-gray headers, horizontal row separators, compact action links, and no zebra striping.
-- Desktop: `14px` table body; data, virtual tree and field rows `40px` (`--table-row-min`); field table header `32px` and field text `12px`; clickable list rows and single-row toolbars `44px` (`--list-row-height`); controls `30px / 26px`. Below 768px retain existing touch target sizes, stacked rows and wrapping tools.
+- Desktop: `14px` table body; data rows `40px` (`--table-row-min`); desktop schema tree and field rows `28px`, field table header `32px` and field text `12px`; clickable list rows and single-row toolbars `44px` (`--list-row-height`); controls `30px / 26px`. Below 768px retain existing touch target sizes, stacked rows and wrapping tools.
 - Tables load with `v-loading`; cards and panels with `Skeleton`. A view-level empty state — a tab body or a collection grid — uses `Empty` (`components/ui/empty`) with contextual copy and at most one action that fixes the state; a single line inside a panel keeps `.surface-empty`.
 
 ### 6.5 Detail pages
 
 - Start with a flat breadcrumb/title/action header directly on the canvas. Do not wrap it in a card.
-- MCP service, subject and settings routes mount `WorkspaceShell`: `#header` or `catalogTitle` reuses the existing heading, `#navigation` supplies authorized links, and the default slot gives the active section its one body. When the resource is unavailable, set `ready=false` and render `#state` without a navigation or phantom scrollbar.
-- Sections are links in `SectionNav` rendered as one flat row of sibling tabs at the top of `.section-layout` on a 40px strip above the body taking the full content lane; each section is its own route segment and the active one has `aria-current="page"` (underline and label in `--brand-link`). There are no groups, hover flyouts or count/preview badges. Overflowing links scroll horizontally inside the strip only. The strip fits every tab on one row at 1366px on the MCP service, subject and settings pages. Below 768px opening navigation displays the same flat links in a full-height sheet. The workspace header and navigation do not move with `[data-section-scroll]`. On short viewports (height below 40rem) the tab strip compresses to 32px and the layout gap to 8px; below 30rem the workspace detail header drops its secondary fact row and further compresses spacing so a list keeps its first full row visible.
+- MCP service, subject, people and settings routes mount `WorkspaceShell`: `#header` or `catalogTitle` reuses the existing heading, `#navigation` supplies authorized links, and the default slot gives the active section its one body. When the resource is unavailable, set `ready=false` and render `#state` without a navigation or phantom scrollbar.
+- Sections are links in `SectionNav` rendered as one flat row of sibling tabs at the top of `.section-layout` on a strip with a minimum tab height of 44px (`--list-row-height`) above the body taking the full content lane; each section is its own route segment and the active one has `aria-current="page"` (underline and label in `--brand-link`). There are no groups, hover flyouts or count/preview badges. Overflowing links scroll horizontally inside the strip only. The strip fits every tab on one row at 1366px on the MCP service, subject, people and settings pages. Below 768px opening navigation displays the same flat links in a full-height sheet. The workspace header and navigation do not move with `[data-section-scroll]`. Keep this minimum height on short desktops. Allow the section body to scroll and reduce spacing around the header. Below 30rem secondary workspace facts may be hidden.
 - `SegmentedTabs` is for in-panel switches: use the shared blue underline and Reka UI roving focus for arrow-key navigation.
 - Complex edits of a child object (metric, validation case, prompt, custom tool) open as a nested route with a breadcrumb and back link, not in a dialog or a card.
 - Content panels are independent quiet surfaces; avoid multiple nested frames and avoid colored gradient panel borders.
@@ -206,7 +208,7 @@ Only show what the API can back. Stats are per natural day, so the runtime card 
 | Workbench | `ListPageShell` with `DetailPageShell` heading | `WorkspaceColumns` and `WorkSurface` |
 | Data sources, subjects, MCP directories | `ListPageShell` with `DetailPageShell` heading | `DataTableShell` with toolbar and pagination or a resource grid |
 | Data dictionary | `ObjectWorkbenchShell` | Schema tree and field panel |
-| Subject, MCP service and settings sections | Parent `WorkspaceShell` with `SectionNav` | Sections inherit the parent header and scroll region. Lists use `DataTableShell`, forms use `PageSection` and `FormActionBar`, overviews use `WorkspaceColumns` and `WorkSurface`. |
+| Subject, MCP service, people and settings sections | Parent `WorkspaceShell` with `SectionNav` | Sections inherit the parent header and scroll region. Lists use `DataTableShell`, forms use `PageSection` and `FormActionBar`, overviews use `WorkspaceColumns` and `WorkSurface`. |
 | Subject metrics and concepts | `MasterDetailWorkspace` inside the subject section | Independent list and detail bodies; narrow screens select a record and return to the list. |
 | Metric, validation case, tool and prompt editors | `EditorPageShell` | Fields, optional aside, save and cancel actions |
 | Data Q&A and MCP playground | `ConversationPane` | Toolbar, transcript and composer. Q&A adds `ConversationWorkspaceShell`: above 960px its 260px history column sits at the start of the content area, and from 1280px the artifact preview joins as a third column; the playground inherits its service section. |
@@ -214,6 +216,18 @@ Only show what the API can back. Stats are per natural day, so the runtime card 
 Redirect routes use the destination's template.
 
 For paginated directories inside a section, give `DataTableShell` a localized `viewport-label` and an applied `viewport-key`. Intermediate column wrappers use `section-catalog`. The table claims its section on desktop, keeps the toolbar and pagination visible, and returns scrolling to the section on phones and short windows. Store submitted filters and pagination in the URL so reload and browser Back restore the directory. For a primary form in a section, use `WorkSurface fill-available` so the surface fills the desktop lane and grows with long content. Full-row text fields follow the surface width, while bounded values such as a timeout may use shorter controls. Editable settings use the shared leave guard for route changes, browser refresh and explicit sign-out until a save or discard clears the draft.
+
+### 组件与交互
+
+| 场景 | 复用入口 | 必须保留的行为 |
+| --- | --- | --- |
+| 目录与详情 | `ListPageShell`、`DetailPageShell`、`WorkspaceShell` | 由父级提供标题和主操作。正文使用主区可用宽度，桌面沿用外壳的 24px 边距。禁止给整页加居中限宽、嵌套外壳或重复内边距。 |
+| 路由与视图切换 | `SectionNav`、`SegmentedTabs`、`ViewModeToggle` | 可收藏的栏目用路由链接，返回时恢复当前项。面板内切换用方向键，已有 Reka `TabsRoot` 和 `TabsContent` 时用 `embedded` 保留关联。互斥设置值保留单选语义，取消切换时保留原值、草稿和焦点。 |
+| 列表与卡片 | `DataTableShell`、`ListToolbar`、`ResourceCardGrid` | 搜索与筛选进 `#toolbar`，刷新和附加操作进 `#toolbarActions`。输入防抖，回车立即提交，清空和新筛选回第一页。远程查询按最后一次请求展示。表格和卡片共用筛选、分页、权限和行操作。短列表也要填满桌面内容区，不按行数收缩。 |
+| 内容与操作 | `PageSection`、`InfoList`、`StatusBadge`、`ListIdentityCell`、`ListRowActions`、`CopyButton` | 名称定位对象，技术标识可复制，长值能查看全文。复制、菜单和行点击各只触发自己的动作。页面只有一个实心主操作，危险操作独立确认。 |
+| 编辑与反馈 | `FormFieldRows`、`FormFieldRow`、`FormActionBar`、`useLeaveGuard` | 对齐标签和错误信息。校验失败定位字段，保存中防重入，失败保留草稿，保存成功或明确放弃后才清除。密钥只在必要时显示，关闭即清空。 |
+| 浮层与确认 | `Dialog`、`Sheet`、`Popover`、`DropdownMenu`、`confirm()` | 短表单用弹窗，辅助详情用抽屉，关联摘要用浮层，行操作用菜单，复杂编辑走子路由。打开时焦点进入，Esc 只关闭最上层，退出还焦点。确认时复查当前对象，切换对象后不提交过期操作。 |
+| 专用工作区 | 复用上表的数据字典、主从详情、对话和编辑器模板 | 保留树与字段的独立滚动、当前记录、会话历史和草稿。窄屏切换视图时有返回路径。加载、首次为空、筛选无匹配、读取失败分别呈现，失败提供重试。 |
 
 ### 6.6 Page building blocks
 
@@ -263,7 +277,7 @@ Use this layout where users pick one object from a large hierarchy and work on i
 
 - The tree is an object picker inside the page's single content surface, not a second sidebar (§6.5). It groups tables by schema, filters by name, comment and alias, virtualizes rows, and supports Arrow, Home, End, Enter and Space through `aria-activedescendant`. Below 768px it becomes a native select.
 - The workbench is one surface: `12px` radius, 1px border, no shadow. Tree column `300px`, desktop field panel inset `16px`.
-- Right panel title `17px` monospace; field rows `40px`. The right panel's title, search field, table header and first column share one left edge. Search fields and header controls share the control radius. Section switches use the shared underline.
+- Right panel title `17px` monospace; desktop field rows `28px`. The right panel's title, search field, table header and first column share one left edge. Search fields and header controls share the control radius. Section switches use the shared underline.
 - Reuse `DatasourceTableTree` for a two-level picker loaded at once. Use `el-tree` for lazy loading, checkboxes or drag; `el-tree-v2` for thousands of nodes loaded at once.
 - The section switch (structure, governance, value matching) is a segmented control inside the right panel, not a second tab rail.
 - Columns the API cannot fill yet (nullable, semantic mapping, referenced by) stay hidden rather than showing placeholders.

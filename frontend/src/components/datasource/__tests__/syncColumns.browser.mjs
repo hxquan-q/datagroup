@@ -96,11 +96,11 @@ async function fixture(t, { ok = true, overwrite = true } = {}) {
     await page.getByText("beta_field", { exact: true }).first().waitFor();
     await openSync();
   }
-  return { calls, confirm, dialog, heading, page, reads, refreshed, release, switchToBeta };
+  return { calls, confirm, dialog, page, reads, refreshed, release, switchToBeta };
 }
 
 test("a completed alpha sync does not close or refetch the unrelated beta editor", async (t) => {
-  const { calls, confirm, dialog, heading, page, reads, refreshed, release, switchToBeta } =
+  const { calls, confirm, dialog, page, reads, refreshed, release, switchToBeta } =
     await fixture(t);
   await switchToBeta();
   const betaReads = reads.filter((table) => table === "beta").length;
@@ -116,7 +116,13 @@ test("a completed alpha sync does not close or refetch the unrelated beta editor
   );
   assert.equal(await page.getByText(en.tableInfo.syncSuccess, { exact: true }).count(), 0);
   assert.equal(await dialog.isVisible(), true);
-  assert.equal(await heading("beta").isVisible(), true);
+  assert.equal(await dialog.getByText("sample.beta", { exact: true }).isVisible(), true);
+  assert.equal(
+    await page
+      .getByRole("heading", { name: "sample.beta", exact: true, includeHidden: true })
+      .isVisible(),
+    true,
+  );
   assert.equal(reads.filter((table) => table === "beta").length, betaReads);
 
   await dialog.getByRole("button", { name: en.common.cancel, exact: true }).click();

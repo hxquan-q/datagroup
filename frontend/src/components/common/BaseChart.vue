@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Skeleton } from "~/components/ui/skeleton";
 import { shallowRef, useTemplateRef, watch } from "vue";
 import VChart from "vue-echarts";
 import { use, type EChartsCoreOption } from "echarts/core";
@@ -60,7 +61,7 @@ watch(
     :loading="loading"
     autoresize
   />
-  <el-skeleton v-else :style="{ height }" :rows="3" animated />
+  <Skeleton v-else :style="{ height }" />
 </template>
 
 <style scoped>

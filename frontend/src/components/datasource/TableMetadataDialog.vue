@@ -1,4 +1,13 @@
 <script setup lang="ts">
+import { LoaderCircle } from "@lucide/vue";
+import { Button } from "~/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "~/components/ui/dialog";
 import { useQueryClient } from "@tanstack/vue-query";
 import { computed, onScopeDispose, reactive, ref, watch } from "vue";
 import { ElMessage } from "element-plus";
@@ -6,13 +15,15 @@ import { useI18n } from "vue-i18n";
 import { notifyError } from "~/api/http";
 import { tableInfoKeys } from "~/api/query-keys";
 import { updateTable, type TableInfoVO } from "~/api/tableinfo";
+import { Textarea } from "~/components/ui/textarea";
 import type { InfoListItem } from "~/components/common/InfoList.vue";
 
 const props = defineProps<{ datasourceId: string }>();
 const { t } = useI18n();
 const queryClient = useQueryClient();
 const visible = ref(false);
-const table = ref<(TableInfoVO & { aliases: string[] }) | null>(null);
+let opener: HTMLElement | null;
+const table = ref<(TableInfoVO & { aliases: string[]; description: string }) | null>(null);
 const pending = reactive(new Set<string>());
 const targetKey = (sourceId: string, tableId: string) => JSON.stringify([sourceId, tableId]);
 const saving = computed(
@@ -31,13 +42,17 @@ const facts = computed<InfoListItem[]>(() => [
 ]);
 
 function open(target: TableInfoVO) {
-  table.value = { ...target, aliases: [...(target.aliases ?? [])] };
+  opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  table.value = {
+    ...target,
+    description: target.description ?? "",
+    aliases: [...(target.aliases ?? [])],
+  };
   visible.value = true;
 }
 
-function closeDialog(done?: () => void) {
+function closeDialog() {
   visible.value = false;
-  done?.();
 }
 
 watch(
@@ -76,26 +91,45 @@ defineExpose({ open });
 </script>
 
 <template>
-  <el-dialog v-model="visible" :title="t('common.edit')" width="600px" :before-close="closeDialog">
-    <template v-if="table">
-      <InfoList layout="inline" class="mb-4" :items="facts" />
-      <el-form :model="table" label-width="120px">
-        <el-form-item :label="t('common.aliases')">
-          <AliasTagEditor v-model="table.aliases" />
-        </el-form-item>
-        <el-form-item :label="t('common.description')">
-          <el-input
-            v-model="table.description"
-            :placeholder="t('common.placeholder.description')"
-            type="textarea"
-            :autosize="{ minRows: 3, maxRows: 10 }"
+  <Dialog v-model:open="visible">
+    <DialogContent
+      :aria-describedby="undefined"
+      class="max-h-[92dvh] w-[94vw] max-w-[600px] overflow-y-auto p-5 sm:p-6"
+      @close-auto-focus.prevent="opener?.focus()"
+    >
+      <DialogHeader class="pr-6">
+        <DialogTitle>{{ t("common.edit") }}</DialogTitle>
+      </DialogHeader>
+      <template v-if="table">
+        <InfoList layout="inline" :items="facts" />
+        <FormFieldRows>
+          <FormFieldRow :label="t('common.aliases')" group>
+            <AliasTagEditor v-model="table.aliases" />
+          </FormFieldRow>
+          <FormFieldRow v-slot="{ id }" :label="t('common.description')">
+            <Textarea
+              :id="id"
+              v-model="table.description"
+              :placeholder="t('common.placeholder.description')"
+              :rows="3"
+              class="max-h-[calc(10lh+1rem)] min-h-[calc(3lh+1rem)] [field-sizing:content]"
+            />
+          </FormFieldRow>
+        </FormFieldRows>
+      </template>
+      <DialogFooter>
+        <Button type="button" variant="outline" @click="closeDialog">
+          {{ t("common.cancel") }}
+        </Button>
+        <Button type="button" :disabled="saving" @click="save">
+          <LoaderCircle
+            v-if="saving"
+            class="animate-spin motion-reduce:animate-none"
+            aria-hidden="true"
           />
-        </el-form-item>
-      </el-form>
-    </template>
-    <template #footer>
-      <el-button @click="closeDialog()">{{ t("common.cancel") }}</el-button>
-      <el-button type="primary" :loading="saving" @click="save">{{ t("common.save") }}</el-button>
-    </template>
-  </el-dialog>
+          {{ t("common.save") }}
+        </Button>
+      </DialogFooter>
+    </DialogContent>
+  </Dialog>
 </template>

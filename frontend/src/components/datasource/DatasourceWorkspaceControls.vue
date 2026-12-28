@@ -43,7 +43,6 @@ async function afterClose(event: Event) {
   openHistoryOnClose = false;
   event.preventDefault();
   await nextTick();
-  // Element Plus records the focused element as the drawer's return target.
   const opener = actionsTrigger.value?.$el;
   if (!(opener instanceof HTMLButtonElement) || !opener.isConnected) return;
   opener.focus();
@@ -108,12 +107,19 @@ async function afterClose(event: Event) {
     </DropdownMenuContent>
   </DropdownMenu>
   <template v-else>
-    <el-button round :icon="RefreshCw" :loading="refreshing" @click="emit('refresh')">
+    <Button type="button" variant="outline" :disabled="refreshing" @click="emit('refresh')">
+      <LoaderCircle
+        v-if="refreshing"
+        class="animate-spin motion-reduce:animate-none"
+        aria-hidden="true"
+      />
+      <RefreshCw v-else :size="16" :stroke-width="1.75" aria-hidden="true" />
       {{ t("common.refresh") }}
-    </el-button>
-    <el-button round :icon="History" @click="emit('history')">
+    </Button>
+    <Button type="button" variant="outline" @click="emit('history')">
+      <History :size="16" :stroke-width="1.75" aria-hidden="true" />
       {{ t("metadataSync.title") }}
-    </el-button>
+    </Button>
     <DropdownMenu v-if="editable">
       <DropdownMenuTrigger as-child>
         <Button type="button" variant="outline" :aria-busy="exporting || undefined">

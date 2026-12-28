@@ -1,10 +1,12 @@
-import { shallowRef } from "vue";
+import { shallowRef, type Ref } from "vue";
 
 export interface ConfirmOptions {
   title: string;
   description?: string;
   confirmText?: string;
   cancelText?: string;
+  /** Validated text for a single-field action such as renaming a conversation. */
+  input?: { label: string; model: Ref<string>; error: Readonly<Ref<string>> };
   /** `danger` styles the confirm button as destructive, for deletes and other irreversible actions. */
   tone?: "default" | "danger";
 }

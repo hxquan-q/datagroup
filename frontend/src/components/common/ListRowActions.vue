@@ -1,5 +1,14 @@
 <script setup lang="ts">
-import { Ellipsis } from "@lucide/vue";
+import { computed, useTemplateRef } from "vue";
+import { useMediaQuery } from "@vueuse/core";
+import { Button } from "~/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "~/components/ui/dropdown-menu";
+import { Ellipsis, LoaderCircle } from "@lucide/vue";
 import { useI18n } from "vue-i18n";
 
 interface RowAction {
@@ -13,72 +22,63 @@ interface RowAction {
 
 const props = defineProps<{ actions: RowAction[] }>();
 const { t } = useI18n();
+const trigger = useTemplateRef<InstanceType<typeof Button>>("trigger");
+let pending: RowAction | undefined;
+function afterClose(event: Event) {
+  if (!pending) return;
+  event.preventDefault();
+  trigger.value?.$el.focus();
+  const action = pending;
+  pending = undefined;
+  action.run();
+}
+
+const compact = useMediaQuery("(width < 1280px)");
+const inlineActions = computed(() =>
+  compact.value ? [] : props.actions.filter((item) => item.inline),
+);
+const menuActions = computed(() =>
+  compact.value ? props.actions : props.actions.filter((item) => !item.inline),
+);
 </script>
 
 <template>
   <div class="table-actions" @click.stop>
-    <el-button
-      v-for="action in props.actions.filter((item) => item.inline)"
+    <Button
+      v-for="action in inlineActions"
       :key="action.label"
-      class="desktop-action"
-      link
-      :type="action.danger ? 'danger' : 'primary'"
-      :disabled="action.disabled"
-      :loading="action.loading"
+      type="button"
+      :variant="action.danger ? 'link-destructive' : 'link'"
+      :disabled="action.disabled || action.loading"
       @click="action.run"
     >
+      <LoaderCircle v-if="action.loading" class="animate-spin" aria-hidden="true" />
       {{ action.label }}
-    </el-button>
-    <el-dropdown
-      trigger="click"
-      :class="{ 'mobile-menu': props.actions.every((item) => item.inline) }"
-    >
-      <el-button
-        link
-        :icon="Ellipsis"
-        class="row-action-trigger"
-        :aria-label="t('common.actions')"
-      />
-      <template #dropdown>
-        <el-dropdown-menu>
-          <el-dropdown-item
-            v-for="action in props.actions"
-            :key="action.label"
-            :class="{ 'desktop-hidden-action': action.inline }"
-            :disabled="action.disabled || action.loading"
-            @click="action.run"
-          >
-            <span :class="{ 'text-[var(--ep-color-danger)]': action.danger }">{{
-              action.label
-            }}</span>
-          </el-dropdown-item>
-        </el-dropdown-menu>
-      </template>
-    </el-dropdown>
+    </Button>
+    <DropdownMenu v-if="menuActions.length">
+      <DropdownMenuTrigger as-child>
+        <Button
+          ref="trigger"
+          type="button"
+          variant="ghost"
+          size="icon"
+          class="max-md:size-10"
+          :aria-label="t('common.actions')"
+        >
+          <Ellipsis aria-hidden="true" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" @close-auto-focus="afterClose">
+        <DropdownMenuItem
+          v-for="action in menuActions"
+          :key="action.label"
+          :class="{ 'text-destructive': action.danger }"
+          :disabled="action.disabled || action.loading"
+          @select="pending = action"
+        >
+          {{ action.label }}
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   </div>
 </template>
-
-<style scoped>
-.row-action-trigger {
-  min-width: 32px;
-  min-height: var(--ep-component-size-small);
-}
-/* Dropdown items are teleported to the body, so they never carry this component's scope attribute. */
-@media (min-width: 1280px) {
-  :global(.ep-dropdown-menu__item.desktop-hidden-action),
-  .mobile-menu {
-    display: none;
-  }
-}
-@media (width < 1280px) {
-  .desktop-action {
-    display: none;
-  }
-}
-@media (width < 768px) {
-  .row-action-trigger {
-    min-width: 40px;
-    min-height: 40px;
-  }
-}
-</style>

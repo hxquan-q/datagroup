@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from "vue";
-import { ElMessageBox } from "element-plus";
+import { confirm } from "~/composables/confirm";
 import { useI18n } from "vue-i18n";
 import { CircleAlert, Trash2, Pencil, Menu, Plus, Database } from "@lucide/vue";
 import type { DataScopeAccessMode, DataScopeItem } from "~/api/mcp-service";
@@ -113,15 +113,12 @@ const handleAccessConfirm = async (payload: {
 };
 
 const handleRemove = async (index: number) => {
-  try {
-    await ElMessageBox.confirm(t("mcpService.dataScope.deleteConfirm"), t("common.confirm"), {
-      confirmButtonText: t("common.confirm"),
-      cancelButtonText: t("common.cancel"),
-      type: "warning",
-    });
-  } catch {
-    return;
-  }
+  const accepted = await confirm({
+    title: t("common.confirm"),
+    description: t("mcpService.dataScope.deleteConfirm"),
+    tone: "danger",
+  });
+  if (!accepted) return;
 
   await persistItems(items.value.filter((_, i) => i !== index));
 };
@@ -142,15 +139,16 @@ onMounted(() => {
 
 <template>
   <WorkSurface
+    v-loading="loading"
     fill-available
     density="compact"
     :title="t('mcpService.tab.dataScope')"
-    v-loading="loading"
   >
     <template #actions>
-      <el-button :icon="Plus" :disabled="!canEdit" @click="addDialogVisible = true">
+      <Button type="button" variant="outline" :disabled="!canEdit" @click="addDialogVisible = true"
+        ><Plus aria-hidden="true" />
         {{ t("mcpService.dataScope.addScope") }}
-      </el-button>
+      </Button>
     </template>
 
     <Alert v-if="scopeRead === 'failed'">
@@ -241,16 +239,15 @@ onMounted(() => {
         </div>
 
         <div class="scope-actions">
-          <el-button
-            link
+          <Button
+            type="button"
+            variant="link-destructive"
             class="scope-remove"
-            type="danger"
-            :icon="Trash2"
             :disabled="saving"
             @click="handleRemove(index)"
-          >
+            ><Trash2 aria-hidden="true" />
             {{ t("common.delete") }}
-          </el-button>
+          </Button>
         </div>
       </li>
     </ul>

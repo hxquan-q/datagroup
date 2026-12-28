@@ -4,9 +4,32 @@ meta:
 </route>
 
 <script setup lang="ts">
-import { Box, ChevronDown, ChevronRight, Plus } from "@lucide/vue";
-import { ElMessage, type FormInstance, type FormRules } from "element-plus";
-import { computed, ref, useTemplateRef, watch } from "vue";
+import { Box, ChevronDown, ChevronRight, Plus, LoaderCircle } from "@lucide/vue";
+import { Button } from "~/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "~/components/ui/dialog";
+import { Input } from "~/components/ui/input";
+import { Label } from "~/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "~/components/ui/select";
+import { toast } from "vue-sonner";
+import { useForm, useField } from "vee-validate";
+import { toTypedSchema } from "~/lib/form-schema";
+import { z } from "zod";
+import { Skeleton } from "~/components/ui/skeleton";
+import { Checkbox } from "~/components/ui/checkbox";
+import { FormControl, FormField, FormItem, FormLabel, FormMessage } from "~/components/ui/form";
+import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import {
   createModel,
@@ -56,57 +79,52 @@ const modelsByProvider = computed(() => {
 const collapsed = ref<Record<string, boolean>>({});
 const dialogOpen = ref(false);
 const editing = ref<ProviderVO>();
-const formRef = useTemplateRef<FormInstance>("provider-form");
-const form = ref({ name: "", baseUrl: "", apiKey: "", description: "" });
-const saving = ref(false);
+const required = (name: string) => z.string().trim().min(1, t("common.required", { name }));
+const {
+  values: form,
+  resetForm,
+  handleSubmit,
+  isSubmitting: saving,
+} = useForm({
+  initialValues: { name: "", baseUrl: "", apiKey: "", description: "" },
+  validationSchema: computed(() =>
+    toTypedSchema(
+      z.object({
+        name: required(t("assistantSettings.providerName")),
+        baseUrl: required(settingsT("baseUrl")),
+        apiKey: z.string(),
+        description: z.string().trim(),
+      }),
+    ),
+  ),
+});
+watch(dialogOpen, (open) => {
+  if (!open) resetForm();
+});
 const busyProvider = ref<string>();
 const testingProvider = ref<string>();
 
 const efforts: AssistantReasoningEffort[] = ["low", "medium", "high"];
 const modelDialogOpen = ref(false);
 const editingModel = ref<ModelVO>();
-const modelFormRef = useTemplateRef<FormInstance>("model-form");
+const {
+  value: modelName,
+  errorMessage: modelError,
+  resetField: resetModel,
+  validate: validateModel,
+} = useField<string>(
+  "modelName",
+  computed(() => toTypedSchema(required(t("assistantSettings.modelName")))),
+  { standalone: true, initialValue: "" },
+);
 const savingModel = ref(false);
 const busyModel = ref<string>();
 const modelForm = ref({
   providerId: "",
-  modelName: "",
+
   reasoningEfforts: [] as AssistantReasoningEffort[],
   defaultEffort: "" as AssistantReasoningEffort | "",
 });
-
-const rules = computed<FormRules>(() => ({
-  name: [
-    {
-      required: true,
-      whitespace: true,
-      message: t("common.required", { name: t("assistantSettings.providerName") }),
-    },
-  ],
-  baseUrl: [
-    {
-      required: true,
-      whitespace: true,
-      message: t("common.required", { name: settingsT("baseUrl") }),
-    },
-  ],
-}));
-
-const modelRules = computed<FormRules>(() => ({
-  providerId: [
-    {
-      required: true,
-      message: t("common.required", { name: t("assistantSettings.providerName") }),
-    },
-  ],
-  modelName: [
-    {
-      required: true,
-      whitespace: true,
-      message: t("common.required", { name: t("assistantSettings.modelName") }),
-    },
-  ],
-}));
 
 watch(
   () => modelForm.value.reasoningEfforts,
@@ -120,8 +138,7 @@ watch(
 const keyWillBeCleared = computed(
   () =>
     editing.value?.api_key_masked &&
-    editing.value.base_url.trim().replace(/\/+$/, "") !==
-      form.value.baseUrl.trim().replace(/\/+$/, ""),
+    editing.value.base_url.trim().replace(/\/+$/, "") !== form.baseUrl.trim().replace(/\/+$/, ""),
 );
 
 function formatHost(url: string) {
@@ -143,39 +160,33 @@ function toggleExpand(providerId: string) {
 
 function openProvider(provider?: ProviderVO) {
   editing.value = provider;
-  form.value = {
-    name: provider?.name ?? "",
-    baseUrl: provider?.base_url ?? "",
-    apiKey: "",
-    description: provider?.description ?? "",
-  };
+  resetForm({
+    values: {
+      name: provider?.name ?? "",
+      baseUrl: provider?.base_url ?? "",
+      apiKey: "",
+      description: provider?.description ?? "",
+    },
+  });
   dialogOpen.value = true;
 }
 
-async function saveProvider() {
-  if (saving.value || !formRef.value) return;
-  const valid = await formRef.value.validate().catch(() => false);
-  if (!valid || saving.value) return;
-  saving.value = true;
+const saveProvider = handleSubmit(async ({ name, baseUrl, apiKey, description }) => {
   try {
     const provider = editing.value;
-    const { name, baseUrl, apiKey, description } = form.value;
-    const fields = { name: name.trim(), base_url: baseUrl.trim(), description: description.trim() };
+    const fields = { name, base_url: baseUrl, description };
     if (provider) {
       await updateProvider(provider.id, { ...fields, ...(apiKey ? { api_key: apiKey } : {}) });
     } else {
       await createProvider({ ...fields, api_key: apiKey });
     }
-    form.value.apiKey = "";
     dialogOpen.value = false;
-    ElMessage.success(t("common.saveSuccess"));
+    toast.success(t("common.saveSuccess"));
     await refreshConfiguration();
   } catch (error) {
     report(error, t("common.operationFailed"));
-  } finally {
-    saving.value = false;
   }
-}
+});
 
 async function toggleProvider(provider: ProviderVO) {
   busyProvider.value = provider.id;
@@ -199,7 +210,7 @@ async function removeProvider(provider: ProviderVO) {
     });
     if (!confirmed) return;
     await deleteProvider(provider.id);
-    ElMessage.success(t("common.deleteSuccess"));
+    toast.success(t("common.deleteSuccess"));
     await refreshConfiguration();
   } catch (error) {
     report(error, t("common.operationFailed"));
@@ -213,11 +224,11 @@ async function discoverModels(provider: ProviderVO) {
   try {
     const result = await testProvider(provider.id);
     if (!result.ok) {
-      ElMessage.error(t("assistantSettings.testFailed"));
+      toast.error(t("assistantSettings.testFailed"));
       return;
     }
     collapsed.value[provider.id] = false;
-    ElMessage.success(t("assistantSettings.testSuccess", { count: result.models.length }));
+    toast.success(t("assistantSettings.testSuccess", { count: result.models.length }));
     await refreshConfiguration();
   } catch (error) {
     report(error, t("assistantSettings.testFailed"));
@@ -228,9 +239,10 @@ async function discoverModels(provider: ProviderVO) {
 
 function openAddModel(provider: ProviderVO) {
   editingModel.value = undefined;
+  resetModel();
   modelForm.value = {
     providerId: provider.id,
-    modelName: "",
+
     reasoningEfforts: [],
     defaultEffort: "",
   };
@@ -239,9 +251,10 @@ function openAddModel(provider: ProviderVO) {
 
 function openEditModel(model: ModelVO) {
   editingModel.value = model;
+  resetModel();
   modelForm.value = {
     providerId: model.provider_id,
-    modelName: model.model_name,
+
     reasoningEfforts: [...model.reasoning_efforts],
     defaultEffort: model.default_reasoning_effort ?? "",
   };
@@ -249,23 +262,23 @@ function openEditModel(model: ModelVO) {
 }
 
 async function saveModel() {
-  if (savingModel.value || !modelFormRef.value) return;
-  const valid = await modelFormRef.value.validate().catch(() => false);
-  if (!valid || savingModel.value) return;
+  if (savingModel.value || !modelForm.value.providerId) return;
+  if (!editingModel.value && !(await validateModel()).valid) return;
+  if (savingModel.value) return;
   savingModel.value = true;
   try {
-    const { providerId, modelName, defaultEffort, reasoningEfforts } = modelForm.value;
+    const { providerId, defaultEffort, reasoningEfforts } = modelForm.value;
     if (editingModel.value) {
       await updateAssistantModel(editingModel.value.id, {
         reasoning_efforts: efforts.filter((effort) => reasoningEfforts.includes(effort)),
         default_reasoning_effort: defaultEffort || null,
       });
     } else {
-      await createModel(providerId, modelName.trim());
+      await createModel(providerId, modelName.value.trim());
       collapsed.value[providerId] = false;
     }
     modelDialogOpen.value = false;
-    ElMessage.success(t("common.saveSuccess"));
+    toast.success(t("common.saveSuccess"));
     await refreshConfiguration();
   } catch (error) {
     report(error, t("common.operationFailed"));
@@ -302,23 +315,24 @@ async function changeModel(model: ModelVO, action: "toggle" | "allowChat" | "def
 <template>
   <PageSection :description="settingsT('sharedModelsHint')">
     <template #actions>
-      <el-button
-        type="primary"
-        :icon="Plus"
+      <Button
+        type="button"
         :disabled="isPending || isError || !!(busyProvider || testingProvider)"
         @click="openProvider()"
-      >
+        ><Plus aria-hidden="true" />
         {{ t("assistantSettings.addProvider") }}
-      </el-button>
+      </Button>
     </template>
     <div class="flex min-w-0 flex-col gap-3">
-      <el-skeleton v-if="isPending" :rows="3" animated />
+      <Skeleton v-if="isPending" class="h-36 w-full" />
       <Empty v-else-if="isError" class="min-h-[200px]">
         <EmptyHeader>
           <EmptyTitle>{{ t("common.loadFailed") }}</EmptyTitle>
         </EmptyHeader>
         <EmptyContent>
-          <el-button @click="retryLoad()">{{ t("common.refresh") }}</el-button>
+          <Button type="button" variant="outline" @click="retryLoad()">{{
+            t("common.refresh")
+          }}</Button>
         </EmptyContent>
       </Empty>
       <Empty v-else-if="!providers?.length" class="min-h-[200px]">
@@ -392,56 +406,57 @@ async function changeModel(model: ModelVO, action: "toggle" | "allowChat" | "def
           </div>
 
           <div class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
-            <el-button
-              size="small"
-              type="primary"
-              plain
-              :loading="testingProvider === provider.id"
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
               :disabled="!!(busyProvider || testingProvider)"
               @click="discoverModels(provider)"
-            >
+              ><LoaderCircle
+                v-if="testingProvider === provider.id"
+                class="animate-spin"
+                aria-hidden="true"
+              />
               {{ settingsT("discoverModels") }}
-            </el-button>
-            <el-button
-              size="small"
-              :icon="Plus"
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
               :disabled="!!(busyProvider || testingProvider)"
               @click="openAddModel(provider)"
-            >
+              ><Plus aria-hidden="true" />
               {{ t("assistantSettings.addModel") }}
-            </el-button>
-            <el-button
-              link
-              type="primary"
-              class="!ml-0"
+            </Button>
+            <Button
+              type="button"
+              variant="link"
               :disabled="!!(busyProvider || testingProvider)"
               @click="openProvider(provider)"
             >
               {{ t("common.edit") }}
-            </el-button>
-            <el-button
-              link
-              type="primary"
-              class="!ml-0"
+            </Button>
+            <Button
+              type="button"
+              variant="link"
               :disabled="!!(busyProvider || testingProvider)"
               @click="toggleProvider(provider)"
             >
               {{
                 provider.enabled ? t("assistantSettings.disable") : t("assistantSettings.enable")
               }}
-            </el-button>
-            <el-button
-              link
-              type="danger"
-              class="!ml-0"
+            </Button>
+            <Button
+              type="button"
+              variant="link-destructive"
               :disabled="!!(busyProvider || testingProvider)"
               @click="removeProvider(provider)"
             >
               {{ t("common.delete") }}
-            </el-button>
-            <el-button
-              link
-              class="!ml-0"
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
               :aria-label="
                 collapsed[provider.id] ? settingsT('expandModels') : settingsT('collapseModels')
               "
@@ -455,7 +470,7 @@ async function changeModel(model: ModelVO, action: "toggle" | "allowChat" | "def
                 aria-hidden="true"
               />
               <ChevronDown v-else :size="16" :stroke-width="1.75" aria-hidden="true" />
-            </el-button>
+            </Button>
           </div>
         </div>
 
@@ -474,129 +489,173 @@ async function changeModel(model: ModelVO, action: "toggle" | "allowChat" | "def
       </WorkSurface>
     </div>
 
-    <el-dialog
-      v-model="dialogOpen"
-      :title="editing ? t('assistantSettings.editProvider') : t('assistantSettings.addProvider')"
-      width="480px"
-      :close-on-click-modal="false"
-      :close-on-press-escape="!saving"
-      :show-close="!saving"
-      destroy-on-close
-      @closed="form.apiKey = ''"
-    >
-      <el-form
-        id="assistant-provider-form"
-        ref="provider-form"
-        :model="form"
-        :rules="rules"
-        label-position="top"
-        :disabled="saving"
-        @submit.prevent="saveProvider"
+    <Dialog :open="dialogOpen" @update:open="!saving && (dialogOpen = $event)">
+      <DialogContent
+        class="max-h-[92dvh] overflow-y-auto"
+        :aria-describedby="undefined"
+        @interact-outside.prevent
       >
-        <el-form-item :label="t('assistantSettings.providerName')" prop="name">
-          <el-input v-model="form.name" />
-        </el-form-item>
-        <el-form-item :label="settingsT('baseUrl')" prop="baseUrl">
-          <el-input
-            v-model="form.baseUrl"
-            inputmode="url"
-            placeholder="https://api.example.com/v1"
-            autocomplete="off"
-            :spellcheck="false"
-          />
-        </el-form-item>
-        <el-form-item :label="settingsT('apiKey')" prop="apiKey">
-          <el-input v-model="form.apiKey" type="password" autocomplete="new-password" />
-          <p class="m-0 mt-1 text-body leading-normal text-[var(--ep-text-color-secondary)]">
-            {{
-              keyWillBeCleared
-                ? settingsT("apiKeyUrlChanged")
-                : editing?.api_key_masked
-                  ? t("assistantSettings.apiKeyKeep")
-                  : settingsT("apiKeyOptional")
-            }}
-          </p>
-        </el-form-item>
-        <el-form-item :label="t('assistantSettings.providerDesc')" prop="description">
-          <el-input v-model="form.description" />
-        </el-form-item>
-      </el-form>
-      <template #footer>
-        <el-button :disabled="saving" @click="dialogOpen = false">
-          {{ t("common.cancel") }}
-        </el-button>
-        <el-button
-          type="primary"
-          native-type="submit"
-          form="assistant-provider-form"
-          :loading="saving"
+        <DialogHeader
+          ><DialogTitle>{{
+            editing ? t("assistantSettings.editProvider") : t("assistantSettings.addProvider")
+          }}</DialogTitle></DialogHeader
         >
-          {{ t("common.save") }}
-        </el-button>
-      </template>
-    </el-dialog>
+        <form class="grid gap-4" @submit.prevent="!saving && saveProvider($event)">
+          <FormField v-slot="{ componentField }" name="name">
+            <FormItem>
+              <FormLabel>{{ t("assistantSettings.providerName") }}</FormLabel>
+              <FormControl><Input v-bind="componentField" :readonly="saving" /></FormControl>
 
-    <el-dialog
-      v-model="modelDialogOpen"
-      :title="editingModel ? settingsT('configureReasoning') : t('assistantSettings.addModel')"
-      width="460px"
-      :close-on-click-modal="false"
-      :close-on-press-escape="!savingModel"
-      :show-close="!savingModel"
-      destroy-on-close
-    >
-      <el-form
-        id="assistant-model-form"
-        ref="model-form"
-        :model="modelForm"
-        :rules="modelRules"
-        label-position="top"
-        :disabled="savingModel"
-        @submit.prevent="saveModel"
-      >
-        <template v-if="!editingModel">
-          <el-form-item :label="t('assistantSettings.modelName')" prop="modelName">
-            <el-input v-model="modelForm.modelName" placeholder="deepseek-v4-1-flash-1017" />
-          </el-form-item>
-        </template>
-        <template v-else>
-          <p class="m-0 mb-4 font-mono text-body text-[var(--ep-text-color-secondary)]">
-            {{ editingModel.model_name }}
-          </p>
-          <el-form-item :label="settingsT('reasoningEfforts')">
-            <el-checkbox-group v-model="modelForm.reasoningEfforts">
-              <el-checkbox v-for="effort in efforts" :key="effort" :value="effort">
-                {{ settingsT(effort) }}
-              </el-checkbox>
-            </el-checkbox-group>
-          </el-form-item>
-          <el-form-item :label="settingsT('defaultEffort')">
-            <el-select v-model="modelForm.defaultEffort" class="w-full">
-              <el-option value="" :label="settingsT('noDefaultEffort')" />
-              <el-option
-                v-for="effort in modelForm.reasoningEfforts"
-                :key="effort"
-                :value="effort"
-                :label="settingsT(effort)"
-              />
-            </el-select>
-          </el-form-item>
-        </template>
-      </el-form>
-      <template #footer>
-        <el-button :disabled="savingModel" @click="modelDialogOpen = false">
-          {{ t("common.cancel") }}
-        </el-button>
-        <el-button
-          type="primary"
-          native-type="submit"
-          form="assistant-model-form"
-          :loading="savingModel"
+              <FormMessage />
+            </FormItem>
+          </FormField>
+          <FormField v-slot="{ componentField }" name="baseUrl">
+            <FormItem>
+              <FormLabel>{{ settingsT("baseUrl") }}</FormLabel>
+              <FormControl
+                ><Input
+                  v-bind="componentField"
+                  inputmode="url"
+                  placeholder="https://api.example.com/v1"
+                  autocomplete="off"
+                  :spellcheck="false"
+                  :readonly="saving"
+              /></FormControl>
+
+              <FormMessage />
+            </FormItem>
+          </FormField>
+          <FormField v-slot="{ componentField }" name="apiKey">
+            <FormItem>
+              <FormLabel>{{ settingsT("apiKey") }}</FormLabel>
+              <FormControl
+                ><Input
+                  v-bind="componentField"
+                  type="password"
+                  autocomplete="new-password"
+                  aria-describedby="provider-key-hint"
+                  :readonly="saving"
+              /></FormControl>
+              <p id="provider-key-hint" class="text-xs text-muted-foreground">
+                {{
+                  keyWillBeCleared
+                    ? settingsT("apiKeyUrlChanged")
+                    : editing?.api_key_masked
+                      ? t("assistantSettings.apiKeyKeep")
+                      : settingsT("apiKeyOptional")
+                }}
+              </p>
+              <FormMessage />
+            </FormItem>
+          </FormField>
+          <FormField v-slot="{ componentField }" name="description">
+            <FormItem>
+              <FormLabel>{{ t("assistantSettings.providerDesc") }}</FormLabel>
+              <FormControl><Input v-bind="componentField" :readonly="saving" /></FormControl>
+
+              <FormMessage />
+            </FormItem>
+          </FormField>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              :disabled="saving"
+              @click="dialogOpen = false"
+              >{{ t("common.cancel") }}</Button
+            >
+            <Button type="submit" :disabled="saving"
+              ><LoaderCircle v-if="saving" class="animate-spin" aria-hidden="true" />{{
+                t("common.save")
+              }}</Button
+            >
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+
+    <Dialog :open="modelDialogOpen" @update:open="!savingModel && (modelDialogOpen = $event)">
+      <DialogContent :aria-describedby="undefined" @interact-outside.prevent>
+        <DialogHeader
+          ><DialogTitle>{{
+            editingModel ? settingsT("configureReasoning") : t("assistantSettings.addModel")
+          }}</DialogTitle></DialogHeader
         >
-          {{ t("common.save") }}
-        </el-button>
-      </template>
-    </el-dialog>
+        <form class="grid gap-4" @submit.prevent="saveModel">
+          <div v-if="!editingModel" class="grid gap-2">
+            <Label for="assistant-model-name">{{ t("assistantSettings.modelName") }}</Label>
+            <Input
+              id="assistant-model-name"
+              v-model="modelName"
+              :disabled="savingModel"
+              :aria-invalid="!!modelError"
+              placeholder="deepseek-v4-1-flash-1017"
+            />
+            <p v-if="modelError" role="alert" class="text-sm text-destructive">{{ modelError }}</p>
+          </div>
+          <template v-else>
+            <p class="break-all font-mono text-body text-muted-foreground">
+              {{ editingModel.model_name }}
+            </p>
+            <fieldset :disabled="savingModel">
+              <legend class="mb-2 text-body font-medium">
+                {{ settingsT("reasoningEfforts") }}
+              </legend>
+              <div class="flex flex-wrap gap-4">
+                <Label v-for="effort in efforts" :key="effort" class="flex items-center gap-2">
+                  <Checkbox
+                    :model-value="modelForm.reasoningEfforts.includes(effort)"
+                    @update:model-value="
+                      modelForm.reasoningEfforts = $event
+                        ? [...modelForm.reasoningEfforts, effort]
+                        : modelForm.reasoningEfforts.filter((item) => item !== effort)
+                    "
+                  />
+                  {{ settingsT(effort) }}
+                </Label>
+              </div>
+            </fieldset>
+            <div class="grid gap-2">
+              <Label for="assistant-default-effort">{{ settingsT("defaultEffort") }}</Label>
+              <Select
+                :model-value="modelForm.defaultEffort || 'none'"
+                :disabled="savingModel"
+                @update:model-value="
+                  modelForm.defaultEffort = efforts.find((item) => item === $event) ?? ''
+                "
+              >
+                <SelectTrigger id="assistant-default-effort" class="w-full"
+                  ><SelectValue
+                /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none">{{ settingsT("noDefaultEffort") }}</SelectItem>
+                  <SelectItem
+                    v-for="effort in modelForm.reasoningEfforts"
+                    :key="effort"
+                    :value="effort"
+                    >{{ settingsT(effort) }}</SelectItem
+                  >
+                </SelectContent>
+              </Select>
+            </div>
+          </template>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              :disabled="savingModel"
+              @click="modelDialogOpen = false"
+              >{{ t("common.cancel") }}</Button
+            >
+            <Button type="submit" :disabled="savingModel"
+              ><LoaderCircle v-if="savingModel" class="animate-spin" aria-hidden="true" />{{
+                t("common.save")
+              }}</Button
+            >
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   </PageSection>
 </template>
 

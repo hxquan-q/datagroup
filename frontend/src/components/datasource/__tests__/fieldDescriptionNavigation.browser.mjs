@@ -135,7 +135,7 @@ async function fixture(t, mobile, locale = mobile ? "zh" : "en", options = {}) {
 
 test("Unicode selection follows the actual row after Escape and tapping Close", async (t) => {
   const { page, panel, copy, labels, reads, additional } = await fixture(t, true);
-  const search = panel.getByRole("textbox", { name: copy.column.searchPlaceholder });
+  const search = panel.getByRole("searchbox", { name: copy.column.searchPlaceholder });
   const firstOpener = panel.getByRole("button", { name: labels.open, exact: true });
   await search.fill("stock");
   await firstOpener.tap();
@@ -165,7 +165,7 @@ test("mobile browser Back closes the current reader before leaving the filtered 
   const { page, panel, copy, labels, reads, writes } = await fixture(t, true, "zh", {
     startFromList: true,
   });
-  const search = panel.getByRole("textbox", { name: copy.column.searchPlaceholder });
+  const search = panel.getByRole("searchbox", { name: copy.column.searchPlaceholder });
   await search.fill("stock");
   await panel.getByRole("button", { name: labels.open, exact: true }).tap();
   await page.getByRole("dialog", { name: labels.reader, exact: true }).waitFor();
@@ -248,7 +248,7 @@ for (const switchTable of [false, true]) {
 for (const mobile of [true, false]) {
   test(`${mobile ? "390px touch" : "1440px keyboard"} can replay a reader URL after narrowing the field filter`, async (t) => {
     const { page, panel, copy, labels, reads, writes } = await fixture(t, mobile);
-    const filter = panel.getByRole("textbox", { name: copy.column.searchPlaceholder });
+    const filter = panel.getByRole("searchbox", { name: copy.column.searchPlaceholder });
     const opener = panel.getByRole("button", { name: labels.open, exact: true });
     const reader = page.getByRole("dialog", { name: labels.reader, exact: true });
     await filter.fill("stock");

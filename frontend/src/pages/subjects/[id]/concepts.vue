@@ -1,11 +1,11 @@
 <script setup lang="ts">
+import { ArrowUpRight, LoaderCircle, Plus, RefreshCw } from "@lucide/vue";
 import { computed, defineAsyncComponent, nextTick, ref, useTemplateRef, watch } from "vue";
 import { createReusableTemplate, useMediaQuery } from "@vueuse/core";
 import { useQuery, useQueryClient } from "@tanstack/vue-query";
 import { useRoute } from "vue-router";
 import { useI18n } from "vue-i18n";
 import { ElMessage } from "element-plus";
-import { ArrowUpRight, Plus, RefreshCw } from "@lucide/vue";
 import { allPages, notifyError } from "~/api/http";
 import {
   deleteConcept,
@@ -298,19 +298,26 @@ async function remove(kind: "concept" | "relation", id: string) {
   >
     <PageSection :title="t('ontology.title')" :description="t('ontology.subtitle')" compact-heading>
       <template #actions>
-        <el-button
-          :icon="RefreshCw"
-          :loading="loading"
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
           :aria-label="t('common.refresh')"
           :title="t('common.refresh')"
+          :disabled="loading"
           @click="refresh()"
-        />
-        <el-button
+          ><LoaderCircle
+            v-if="loading"
+            class="animate-spin motion-reduce:animate-none"
+            aria-hidden="true" /><RefreshCw v-else aria-hidden="true"
+        /></Button>
+        <Button
           v-if="admin"
-          :icon="Plus"
+          type="button"
+          variant="outline"
           :disabled="loading || failed || (createMode === 'relation' && !tableRelations.length)"
           @click="drawer = { mode: createMode }"
-          >{{ createLabel }}</el-button
+          ><Plus aria-hidden="true" />{{ createLabel }}</Button
         >
         <el-select
           v-if="admin"
@@ -340,9 +347,15 @@ async function remove(kind: "concept" | "relation", id: string) {
             />
           </el-option-group>
         </el-select>
-        <el-button v-if="admin" :disabled="loading || failed" @click="templateImportOpen = true">
+        <Button
+          v-if="admin"
+          type="button"
+          variant="outline"
+          :disabled="loading || failed"
+          @click="templateImportOpen = true"
+        >
           {{ t("ontology.template.title") }}
-        </el-button>
+        </Button>
       </template>
     </PageSection>
 
@@ -384,10 +397,12 @@ async function remove(kind: "concept" | "relation", id: string) {
             :aria-label="t('ontology.title')"
           />
           <div v-if="view === 'graph' && desktop && focus" class="flex items-center gap-2">
-            <el-button link @click="focus = ''">{{ t("ontology.resetFocus") }}</el-button>
-            <el-button link type="primary" @click="choose(focus)">{{
+            <Button type="button" variant="link" @click="focus = ''">{{
+              t("ontology.resetFocus")
+            }}</Button>
+            <Button type="button" variant="link" @click="choose(focus)">{{
               t("ontology.openDetail")
-            }}</el-button>
+            }}</Button>
           </div>
         </div>
         <ConceptGraph
@@ -406,16 +421,20 @@ async function remove(kind: "concept" | "relation", id: string) {
               class="concept-detail"
             >
               <template v-if="admin" #actions>
-                <el-button
-                  link
-                  type="primary"
+                <Button
+                  type="button"
+                  variant="link"
                   @click="drawer = { mode: 'concept', concept: active }"
                 >
                   {{ t("common.edit") }}
-                </el-button>
-                <el-button link type="danger" @click="remove('concept', active.id)">
+                </Button>
+                <Button
+                  type="button"
+                  variant="link-destructive"
+                  @click="remove('concept', active.id)"
+                >
                   {{ t("common.delete") }}
-                </el-button>
+                </Button>
               </template>
               <p class="mb-4 whitespace-pre-wrap break-words">
                 {{ active.definition }}
@@ -551,15 +570,18 @@ async function remove(kind: "concept" | "relation", id: string) {
                     }}</span>
                   </div>
                   <div v-if="admin" class="entity-actions">
-                    <el-button
-                      link
-                      type="primary"
+                    <Button
+                      type="button"
+                      variant="link"
                       @click="drawer = { mode: 'relation', relation: item }"
-                      >{{ t("common.edit") }}</el-button
+                      >{{ t("common.edit") }}</Button
                     >
-                    <el-button link type="danger" @click="remove('relation', item.id)">{{
-                      t("common.delete")
-                    }}</el-button>
+                    <Button
+                      type="button"
+                      variant="link-destructive"
+                      @click="remove('relation', item.id)"
+                      >{{ t("common.delete") }}</Button
+                    >
                   </div>
                 </li>
               </ul>
@@ -707,16 +729,14 @@ async function remove(kind: "concept" | "relation", id: string) {
   align-items: center;
   gap: 8px;
 }
-.entity-actions :deep(.ep-button) {
-  margin-inline: 0;
-}
+
 .entity-text,
 .concept-link {
   overflow-wrap: anywhere;
   min-width: 0;
 }
 @container (width < 380px) {
-  .ontology-workbench :deep(.page-section-actions .ep-button) {
+  .ontology-workbench :deep(.page-section-actions button) {
     min-height: 36px;
   }
   .entity-row {

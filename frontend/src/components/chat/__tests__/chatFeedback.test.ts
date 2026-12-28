@@ -1,5 +1,5 @@
 /* eslint-disable vue/one-component-per-file */
-import { createSSRApp, defineComponent, h } from "vue";
+import { createSSRApp, h } from "vue";
 import { renderToString } from "vue/server-renderer";
 import { createI18n } from "vue-i18n";
 import { expect, it, vi } from "vitest";
@@ -231,15 +231,6 @@ vi.mock("../ChatReportAnswer.vue", async () => {
 async function render(component: unknown, props: Record<string, unknown>, locale: "zh" | "en") {
   const app = createSSRApp({ render: () => h(component as never, props) });
   app.use(createI18n({ legacy: false, locale, messages: { zh, en } }));
-  app.component(
-    "ElButton",
-    defineComponent({
-      name: "MockElButton",
-      setup(_, { slots, attrs }) {
-        return () => h("button", attrs, slots.default?.());
-      },
-    }),
-  );
   return (await renderToString(app)).replaceAll(/<!--.*?-->/g, "");
 }
 

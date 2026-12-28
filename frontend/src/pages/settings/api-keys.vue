@@ -1,11 +1,33 @@
 <script setup lang="ts">
 import { confirm } from "~/composables/confirm";
 import { computed, onMounted, ref, watch } from "vue";
-import { ElMessage, type FormInstance, type FormRules } from "element-plus";
-import { Plus, Copy } from "@lucide/vue";
+import { Plus, LoaderCircle } from "@lucide/vue";
 import { useI18n } from "vue-i18n";
 import { formatDateTime } from "~/composables/datetime";
-import { copyToClipboard } from "~/utils/clipboard";
+import { Button } from "~/components/ui/button";
+import {
+  Dialog,
+  DialogDescription,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "~/components/ui/dialog";
+import { Input } from "~/components/ui/input";
+import { Label } from "~/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "~/components/ui/select";
+import { toast } from "vue-sonner";
+import { useForm } from "vee-validate";
+import { toTypedSchema } from "~/lib/form-schema";
+import { z } from "zod";
+import { FormControl, FormField, FormItem, FormLabel, FormMessage } from "~/components/ui/form";
+import CopyButton from "~/components/common/CopyButton.vue";
 import { notifyError } from "~/api/http";
 import { createApiKey, deleteApiKey, listApiKeys } from "~/api/auth";
 import type { ApiKey, ApiKeyCreated } from "~/api/types";
@@ -16,7 +38,6 @@ import Empty from "~/components/ui/empty/Empty.vue";
 import EmptyContent from "~/components/ui/empty/EmptyContent.vue";
 import EmptyDescription from "~/components/ui/empty/EmptyDescription.vue";
 import EmptyHeader from "~/components/ui/empty/EmptyHeader.vue";
-import { Button } from "~/components/ui/button";
 import { useAuthStore } from "~/stores/auth";
 import { useSectionCatalog } from "~/composables/useSectionCatalog";
 import { maxCatalogPage } from "~/utils/catalog-query";
@@ -58,21 +79,27 @@ function searchKeys() {
 }
 
 const dialogVisible = ref(false);
-const creating = ref(false);
-const formRef = ref<FormInstance>();
-// Select sentinel for "never expires". el-select cannot render a null option value
-// (selected state is indistinguishable from unselected), so 0 is used in the form
-// and converted to undefined (→ omitted from JSON → null → expiresAt=null) on submit.
 const NEVER_EXPIRES = 0;
-const createForm = ref({ name: "", expiresInDays: NEVER_EXPIRES });
 const createdKey = ref<ApiKeyCreated | null>(null);
-
-const rules = computed<FormRules>(() => ({
-  name: [
-    { required: true, message: t("common.required", { name: t("apiKeys.name") }), trigger: "blur" },
-    { max: 64, message: t("common.nameLengthError"), trigger: "blur" },
-  ],
-}));
+const {
+  handleSubmit,
+  resetForm,
+  isSubmitting: creating,
+} = useForm({
+  initialValues: { name: "", expiresInDays: NEVER_EXPIRES },
+  validationSchema: computed(() =>
+    toTypedSchema(
+      z.object({
+        name: z
+          .string()
+          .trim()
+          .min(1, t("common.required", { name: t("apiKeys.name") }))
+          .max(64, t("common.nameLengthError")),
+        expiresInDays: z.number(),
+      }),
+    ),
+  ),
+});
 
 const createdKeyDialog = computed({
   get: () => createdKey.value !== null,
@@ -103,19 +130,13 @@ const canCreateApiKey = computed(() => !!authStore.user);
 
 function openCreate() {
   if (!canCreateApiKey.value) return;
-  createForm.value = { name: "", expiresInDays: NEVER_EXPIRES };
+  resetForm();
   createdKey.value = null;
   dialogVisible.value = true;
 }
 
-async function submitCreate() {
-  if (creating.value || !formRef.value) return;
-  creating.value = true;
-  createForm.value.name = createForm.value.name.trim();
+const submitCreate = handleSubmit(async ({ name, expiresInDays }) => {
   try {
-    const valid = await formRef.value.validate().catch(() => false);
-    if (!valid) return;
-    const { name, expiresInDays } = createForm.value;
     createdKey.value = await createApiKey(
       name,
       expiresInDays === NEVER_EXPIRES ? undefined : expiresInDays,
@@ -124,10 +145,8 @@ async function submitCreate() {
     await loadKeys();
   } catch (error) {
     notifyError(error, t("common.operationFailed"));
-  } finally {
-    creating.value = false;
   }
-}
+});
 
 async function removeKey(key: ApiKey) {
   const accepted = await confirm({
@@ -139,20 +158,10 @@ async function removeKey(key: ApiKey) {
   try {
     await deleteApiKey(key.id);
     keys.value = keys.value.filter((item) => item.id !== key.id);
-    ElMessage.success(t("apiKeys.deleted"));
+    toast.success(t("apiKeys.deleted"));
     await loadKeys();
-  } catch (error: any) {
-    console.error("Failed to delete API key:", error);
+  } catch (error) {
     notifyError(error, t("common.operationFailed"));
-  }
-}
-
-async function copyText(text: string) {
-  const success = await copyToClipboard(text);
-  if (success) {
-    ElMessage.success(t("common.copySuccess"));
-  } else {
-    ElMessage.error(t("common.copyFailed"));
   }
 }
 
@@ -185,9 +194,9 @@ onMounted(loadKeys);
       />
     </template>
     <template #toolbarActions>
-      <el-button type="primary" :icon="Plus" :disabled="!canCreateApiKey" @click="openCreate">
-        {{ t("apiKeys.create") }}
-      </el-button>
+      <Button type="button" :disabled="!canCreateApiKey" @click="openCreate">
+        <Plus aria-hidden="true" />{{ t("apiKeys.create") }}
+      </Button>
     </template>
     <div
       v-if="loadFailed"
@@ -195,7 +204,11 @@ onMounted(loadKeys);
       role="status"
     >
       {{ t("common.loadFailed") }}
-      <el-button :loading="loading" @click="loadKeys">{{ t("common.refresh") }}</el-button>
+      <Button variant="outline" :disabled="loading" @click="loadKeys"
+        ><LoaderCircle v-if="loading" class="animate-spin" aria-hidden="true" />{{
+          t("common.refresh")
+        }}</Button
+      >
     </div>
     <el-table
       v-if="!loadFailed || visibleKeys.length"
@@ -288,94 +301,76 @@ onMounted(loadKeys);
     </el-table>
   </DataTableShell>
 
-  <el-dialog
-    v-model="dialogVisible"
-    :title="t('apiKeys.create')"
-    width="520px"
-    :close-on-click-modal="false"
-    destroy-on-close
-  >
-    <el-form
-      id="api-key-create-form"
-      ref="formRef"
-      :model="createForm"
-      :rules="rules"
-      label-position="top"
-      @submit.prevent="submitCreate"
-    >
-      <el-form-item :label="t('apiKeys.name')" prop="name">
-        <el-input
-          v-model="createForm.name"
-          :placeholder="t('common.placeholder.name')"
-          maxlength="64"
-          show-word-limit
-        />
-      </el-form-item>
-
-      <el-form-item :label="t('apiKeys.expiresInDaysLabel')">
-        <el-select v-model="createForm.expiresInDays" class="w-full">
-          <el-option :label="t('apiKeys.never')" :value="NEVER_EXPIRES" />
-          <el-option :label="t('apiKeys.days7')" :value="7" />
-          <el-option :label="t('apiKeys.days30')" :value="30" />
-          <el-option :label="t('apiKeys.days90')" :value="90" />
-          <el-option :label="t('apiKeys.days180')" :value="180" />
-          <el-option :label="t('apiKeys.days365')" :value="365" />
-        </el-select>
-      </el-form-item>
-    </el-form>
-
-    <template #footer>
-      <el-button @click="dialogVisible = false">{{ t("common.cancel") }}</el-button>
-      <el-button type="primary" native-type="submit" form="api-key-create-form" :loading="creating">
-        {{ t("common.confirm") }}
-      </el-button>
-    </template>
-  </el-dialog>
-
-  <el-dialog
-    v-model="createdKeyDialog"
-    :title="t('apiKeys.createdTitle')"
-    width="560px"
-    :close-on-click-modal="false"
-  >
-    <p class="mb-4 text-sm text-[var(--status-warning)]">{{ t("apiKeys.showOnceWarning") }}</p>
-
-    <div class="secret-callout space-y-2">
-      <label for="created-api-key" class="block text-xs font-semibold text-[var(--ink-secondary)]">
-        {{ t("apiKeys.key") }}
-      </label>
-      <el-input
-        id="created-api-key"
-        :model-value="createdKey?.key"
-        readonly
-        size="large"
-        class="secret-callout-input font-mono"
+  <Dialog :open="dialogVisible" @update:open="!creating && (dialogVisible = $event)">
+    <DialogContent :aria-describedby="undefined" @interact-outside.prevent>
+      <DialogHeader
+        ><DialogTitle>{{ t("apiKeys.create") }}</DialogTitle></DialogHeader
       >
-        <template #append>
-          <el-button type="primary" :icon="Copy" @click="copyText(createdKey?.key || '')">
-            {{ t("common.copy") }}
-          </el-button>
-        </template>
-      </el-input>
-    </div>
-
-    <template #footer>
-      <el-button type="primary" @click="createdKey = null">
-        {{ t("common.confirm") }}
-      </el-button>
-    </template>
-  </el-dialog>
+      <form class="grid gap-4" @submit.prevent="!creating && submitCreate($event)">
+        <FormField v-slot="{ componentField }" name="name">
+          <FormItem>
+            <FormLabel>{{ t("apiKeys.name") }}</FormLabel>
+            <FormControl
+              ><Input
+                v-bind="componentField"
+                maxlength="64"
+                :placeholder="t('common.placeholder.name')"
+                :readonly="creating"
+            /></FormControl>
+            <FormMessage />
+          </FormItem>
+        </FormField>
+        <FormField v-slot="{ componentField }" name="expiresInDays">
+          <FormItem>
+            <FormLabel>{{ t("apiKeys.expiresInDaysLabel") }}</FormLabel>
+            <Select v-bind="componentField" :disabled="creating">
+              <FormControl
+                ><SelectTrigger class="w-full"><SelectValue /></SelectTrigger
+              ></FormControl>
+              <SelectContent>
+                <SelectItem :value="NEVER_EXPIRES">{{ t("apiKeys.never") }}</SelectItem>
+                <SelectItem v-for="days in [7, 30, 90, 180, 365]" :key="days" :value="days">{{
+                  t(`apiKeys.days${days}`)
+                }}</SelectItem>
+              </SelectContent>
+            </Select>
+          </FormItem>
+        </FormField>
+        <DialogFooter>
+          <Button
+            type="button"
+            variant="outline"
+            :disabled="creating"
+            @click="dialogVisible = false"
+            >{{ t("common.cancel") }}</Button
+          >
+          <Button type="submit" :disabled="creating"
+            ><LoaderCircle v-if="creating" aria-hidden="true" class="animate-spin" />{{
+              t("common.confirm")
+            }}</Button
+          >
+        </DialogFooter>
+      </form>
+    </DialogContent>
+  </Dialog>
+  <Dialog v-model:open="createdKeyDialog">
+    <DialogContent @interact-outside.prevent>
+      <DialogHeader>
+        <DialogTitle>{{ t("apiKeys.createdTitle") }}</DialogTitle>
+        <DialogDescription class="text-[var(--status-warning)]">{{
+          t("apiKeys.showOnceWarning")
+        }}</DialogDescription>
+      </DialogHeader>
+      <div v-if="createdKey" class="grid gap-2">
+        <Label for="created-api-key">{{ t("apiKeys.key") }}</Label>
+        <div class="flex items-center gap-2">
+          <Input id="created-api-key" readonly :model-value="createdKey.key" class="font-mono" />
+          <CopyButton :text="createdKey.key" />
+        </div>
+      </div>
+      <DialogFooter
+        ><Button @click="createdKey = null">{{ t("common.confirm") }}</Button></DialogFooter
+      >
+    </DialogContent>
+  </Dialog>
 </template>
-
-<style scoped>
-.secret-callout {
-  padding: 12px;
-  border: 1px solid var(--selection-border);
-  border-radius: var(--radius-control);
-  background: var(--surface-subtle);
-}
-
-.secret-callout-input :deep(.ep-input__wrapper) {
-  background: var(--surface-default);
-}
-</style>

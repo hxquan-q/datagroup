@@ -7,7 +7,8 @@ import { ApiError } from "~/api/http";
 import { listMetrics } from "~/api/metric";
 import { subjectKeys } from "~/api/query-keys";
 import { ChevronLeft } from "@lucide/vue";
-import { TabsRoot, TabsList, TabsTrigger, TabsContent } from "reka-ui";
+import { TabsRoot, TabsContent } from "reka-ui";
+import SegmentedTabs from "~/components/common/SegmentedTabs.vue";
 import MasterDetailWorkspace from "~/components/common/MasterDetailWorkspace.vue";
 import DbtImportDialog from "~/components/subject/DbtImportDialog.vue";
 import MetricCatalog from "~/components/subject/MetricCatalog.vue";
@@ -249,19 +250,12 @@ async function onDeleted(metricId: string) {
               :actions="admin && view === 'definition'"
               @deleted="onDeleted"
             />
-            <TabsList
-              class="metric-view-tabs"
+            <SegmentedTabs
+              embedded
+              :model-value="view"
+              :tabs="panels"
               :aria-label="t('subjectWorkspace.metrics.detailLabel')"
-            >
-              <TabsTrigger
-                v-for="panel in panels"
-                :key="panel.key"
-                :value="panel.key"
-                class="metric-view-tab"
-              >
-                {{ panel.label }}
-              </TabsTrigger>
-            </TabsList>
+            />
           </template>
           <h2 v-else class="metric-detail-title">
             {{ t("subjectWorkspace.metrics.detailLabel") }}
@@ -343,39 +337,8 @@ async function onDeleted(metricId: string) {
   padding: 12px;
 }
 
-.metric-view-tabs {
-  display: flex;
-  min-width: 0;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 2px;
-  padding: 3px;
-  border-block-end: 1px solid var(--stroke-default);
-}
-
-.metric-view-tab {
-  min-height: 32px;
-  padding: 4px 12px;
-  border-block-end: 2px solid transparent;
-  color: var(--ink-secondary);
-  font-size: var(--font-size-body);
-}
-
-.metric-view-tab[data-state="active"] {
-  border-block-end-color: var(--brand-link);
-  color: var(--brand-link);
-  font-weight: 600;
-}
-
-.metric-view-tab:focus-visible,
 .metric-tab-panel:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: -2px;
-}
-
-@media (width < 768px) {
-  .metric-view-tab {
-    min-height: 40px;
-  }
 }
 </style>

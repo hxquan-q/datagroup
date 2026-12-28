@@ -337,7 +337,12 @@ for (const [width, height, lang] of [
       await page.waitForFunction((el) => el.textContent.length > 0, await text.elementHandle());
       assert.equal(await preview.isEnabled(), true);
       await preview.click();
-      if (width === 390) assert.equal(Math.round((await dialog.boundingBox()).width), width);
+      if (width === 390) {
+        await dialog.evaluate((el) =>
+          Promise.all(el.getAnimations().map((animation) => animation.finished)),
+        );
+        assert.equal(Math.round((await dialog.boundingBox()).width), width);
+      }
       await run.press("Enter");
       await dialog
         .locator("pre")

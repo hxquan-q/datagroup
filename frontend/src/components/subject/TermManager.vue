@@ -7,7 +7,24 @@ import { maxCatalogPage } from "~/utils/catalog-query";
 import { useQuery, useQueryClient } from "@tanstack/vue-query";
 import type { FormInstance, FormRules } from "element-plus";
 import { ElMessage } from "element-plus";
-import { Link2, Plus, Search } from "@lucide/vue";
+import { Link2, LoaderCircle, Plus, Search } from "@lucide/vue";
+import { PopoverClose } from "reka-ui";
+import ListToolbar from "~/components/common/ListToolbar.vue";
+import SegmentedTabs from "~/components/common/SegmentedTabs.vue";
+import { Button } from "~/components/ui/button";
+import { Checkbox } from "~/components/ui/checkbox";
+import { Empty, EmptyDescription, EmptyHeader } from "~/components/ui/empty";
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "~/components/ui/dialog";
+import { Popover, PopoverContent, PopoverTrigger } from "~/components/ui/popover";
+import { Switch } from "~/components/ui/switch";
+import { Textarea } from "~/components/ui/textarea";
+import SubjectAliasEditor from "./SubjectAliasEditor.vue";
 import { useTableDensity } from "~/composables/responsiveTable";
 import { useI18n } from "vue-i18n";
 import type {
@@ -84,6 +101,7 @@ watch(
   { immediate: true },
 );
 
+let opener: HTMLElement | null = null;
 const termDialogVisible = ref(false);
 const termDialogLoading = ref(false);
 const editingTerm = ref<TermVO | null>(null);
@@ -91,7 +109,7 @@ const termDialogTitle = computed(() =>
   editingTerm.value ? t("subject.editTerm") : t("subject.addTerm"),
 );
 const termFormRef = ref<FormInstance>();
-const termFormData = ref<CreateTermRequest>({
+const termFormData = ref<CreateTermRequest & { aliases: string[] }>({
   name: "",
   description: "",
   aliases: [],
@@ -127,33 +145,6 @@ const rules: FormRules = {
     },
     { min: 1, max: 64, message: t("common.nameLengthError"), trigger: "blur" },
   ],
-};
-
-const newAlias = ref("");
-const newAliasInputVisible = ref(false);
-const newAliasInputRef = ref();
-
-const showNewAliasInput = () => {
-  newAliasInputVisible.value = true;
-  nextTick(() => {
-    newAliasInputRef.value?.focus();
-  });
-};
-
-const handleNewAliasConfirm = () => {
-  const value = newAlias.value.trim();
-  if (value && !termFormData.value.aliases?.includes(value)) {
-    if (!termFormData.value.aliases) {
-      termFormData.value.aliases = [];
-    }
-    termFormData.value.aliases.push(value);
-  }
-  newAlias.value = "";
-  newAliasInputVisible.value = false;
-};
-
-const removeTermAlias = (alias: string) => {
-  termFormData.value.aliases = termFormData.value.aliases?.filter((a) => a !== alias) || [];
 };
 
 function handleSearch() {
@@ -236,9 +227,13 @@ const isTableLevelEnabled = (tableId: string) => tableLevelTableIds.value.has(ta
 
 const isTableColumnsLoading = (tableId: string) => loadingTableColumns.value.has(tableId);
 
-const getSelectedFieldList = (tableId: string) => {
-  return Array.from(selectedFieldsByTable.value.get(tableId) || []);
-};
+const fieldTabs = computed(() =>
+  selectedTables.value.map((table) => ({
+    key: table.id,
+    label: qualifiedTableName(table),
+    badge: selectedFieldsByTable.value.get(table.id)?.size ?? 0,
+  })),
+);
 
 const getFieldSearch = (tableId: string) => {
   return fieldSearchByTable.value.get(tableId) || "";
@@ -350,9 +345,11 @@ const handleToggleTableLevel = (tableId: string, enabled: boolean) => {
   }
 };
 
-const handleFieldsChange = (tableId: string, fields: string[]) => {
-  selectedFieldsByTable.value.set(tableId, new Set(fields));
-  if (fields.length > 0) {
+const handleFieldChange = (tableId: string, field: string, checked: boolean) => {
+  const fields = selectedFieldsByTable.value.get(tableId)!;
+  if (checked) fields.add(field);
+  else fields.delete(field);
+  if (fields.size > 0) {
     tableLevelTableIds.value.delete(tableId);
   }
 };
@@ -374,6 +371,7 @@ const handleOpenTermDialog = (term?: TermVO) => {
     editingTerm.value = null;
     termFormData.value = { name: "", description: "", aliases: [] };
   }
+  opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   termDialogVisible.value = true;
 };
 
@@ -498,6 +496,7 @@ const handleOpenAddRelationDialog = async (term: TermVO) => {
     tableTotal.value = 0;
     availableTables.value = [];
     await loadTablesForRelation(false);
+    opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     relationDialogVisible.value = true;
   } catch (error) {
     console.error("Failed to load subject tables:", error);
@@ -632,9 +631,10 @@ const handleRemoveRelation = async (termId: string, relation: TermRelationVO) =>
           @clear="handleClearSearch"
         >
           <template #actions>
-            <el-button v-if="editable" :icon="Plus" @click="handleOpenTermDialog()">{{
-              t("subject.addTerm")
-            }}</el-button>
+            <Button v-if="editable" type="button" variant="outline" @click="handleOpenTermDialog()">
+              <Plus :size="16" aria-hidden="true" />
+              {{ t("subject.addTerm") }}
+            </Button>
           </template>
         </ListToolbar>
       </template>
@@ -644,9 +644,10 @@ const handleRemoveRelation = async (termId: string, relation: TermRelationVO) =>
         class="flex flex-wrap items-center justify-between gap-2 p-3"
       >
         {{ resolveErrorMessage(normalizeError(directory.error.value), t("common.loadFailed")) }}
-        <el-button :loading="loading" @click="directory.refetch()">{{
-          t("common.refresh")
-        }}</el-button>
+        <Button type="button" variant="outline" :disabled="loading" @click="directory.refetch()">
+          <LoaderCircle v-if="loading" class="motion-safe:animate-spin" aria-hidden="true" />
+          {{ t("common.refresh") }}
+        </Button>
       </div>
       <el-table
         v-if="!directory.isError.value || termList.length"
@@ -704,17 +705,24 @@ const handleRemoveRelation = async (termId: string, relation: TermRelationVO) =>
                   }}</span>
                 </el-tag>
 
-                <template v-if="getTermRelations(row).length > 0">
-                  <el-popover trigger="click" placement="bottom" :width="340">
-                    <template #reference>
-                      <el-button link type="primary" size="small">
-                        {{
-                          getTermRelations(row).length > 1
-                            ? `+${getTermRelations(row).length - 1}`
-                            : t("common.detail")
-                        }}
-                      </el-button>
-                    </template>
+                <Popover>
+                  <PopoverTrigger as-child>
+                    <Button type="button" variant="link" size="sm">
+                      {{
+                        getTermRelations(row).length > 1
+                          ? `+${getTermRelations(row).length - 1}`
+                          : t("common.detail")
+                      }}
+                      <span class="sr-only"
+                        >{{ t("subject.linkedEntities") }} · {{ row.name }}</span
+                      >
+                    </Button>
+                  </PopoverTrigger>
+                  <PopoverContent
+                    side="bottom"
+                    class="w-[min(340px,calc(100vw-2rem))]"
+                    :aria-label="`${t('subject.linkedEntities')} · ${row.name}`"
+                  >
                     <div class="chip-detail-card">
                       <div class="chip-detail-header">
                         <div>
@@ -723,15 +731,16 @@ const handleRemoveRelation = async (termId: string, relation: TermRelationVO) =>
                             {{ row.name }} · {{ getTermRelations(row).length }}
                           </div>
                         </div>
-                        <el-button
-                          v-if="editable"
-                          link
-                          type="primary"
-                          size="small"
-                          @click="handleOpenAddRelationDialog(row)"
-                        >
-                          {{ t("subject.addRelation") }}
-                        </el-button>
+                        <PopoverClose v-if="editable" as-child>
+                          <Button
+                            type="button"
+                            variant="link"
+                            size="sm"
+                            @click="handleOpenAddRelationDialog(row)"
+                          >
+                            {{ t("subject.addRelation") }}
+                          </Button>
+                        </PopoverClose>
                       </div>
                       <div class="space-y-1 max-h-60 overflow-y-auto">
                         <div
@@ -761,20 +770,20 @@ const handleRemoveRelation = async (termId: string, relation: TermRelationVO) =>
                               >{{ getRelationDisplayText(rel) }}</span
                             >
                           </div>
-                          <el-button
+                          <Button
                             v-if="editable"
-                            link
-                            type="danger"
-                            size="small"
+                            type="button"
+                            variant="link-destructive"
+                            size="sm"
                             @click="handleRemoveRelation(row.id, rel)"
                           >
                             {{ t("common.remove") }}
-                          </el-button>
+                          </Button>
                         </div>
                       </div>
                     </div>
-                  </el-popover>
-                </template>
+                  </PopoverContent>
+                </Popover>
               </div>
             </template>
             <span v-else class="text-[var(--ep-text-color-placeholder)]">-</span>
@@ -804,91 +813,89 @@ const handleRemoveRelation = async (termId: string, relation: TermRelationVO) =>
           </template>
         </el-table-column>
         <template #empty>
-          <el-empty :description="t(filters.q ? 'common.noSearchResults' : 'subject.noTerms')" />
+          <Empty>
+            <EmptyHeader>
+              <EmptyDescription>
+                {{ t(filters.q ? "common.noSearchResults" : "subject.noTerms") }}
+              </EmptyDescription>
+            </EmptyHeader>
+          </Empty>
         </template>
       </el-table>
     </DataTableShell>
 
-    <el-dialog
-      v-model="termDialogVisible"
-      :title="termDialogTitle"
-      width="600px"
-      :close-on-click-modal="false"
-      destroy-on-close
-    >
-      <el-form
-        ref="termFormRef"
-        :model="termFormData"
-        :rules="rules"
-        label-width="120px"
-        @submit.prevent
+    <Dialog :open="termDialogVisible" @update:open="handleCloseTermDialog">
+      <DialogContent
+        :aria-describedby="undefined"
+        class="max-h-[92dvh] w-[calc(100%-2rem)] max-w-[600px] overflow-y-auto p-4 sm:p-5"
+        @pointer-down-outside.prevent
+        @close-auto-focus.prevent="opener?.focus()"
       >
-        <el-form-item :label="t('common.name')" prop="name">
-          <el-input
-            v-model="termFormData.name"
-            :placeholder="t('common.placeholder.name')"
-            maxlength="64"
-            show-word-limit
-          />
-        </el-form-item>
-        <el-form-item :label="t('common.aliases')">
-          <div class="flex gap-2 flex-wrap">
-            <el-tag
-              v-for="alias in termFormData.aliases"
-              :key="alias"
-              closable
-              :disable-transitions="false"
-              @close="removeTermAlias(alias)"
-            >
-              {{ alias }}
-            </el-tag>
+        <DialogHeader class="pr-5 text-left">
+          <DialogTitle>{{ termDialogTitle }}</DialogTitle>
+        </DialogHeader>
+        <el-form
+          ref="termFormRef"
+          :model="termFormData"
+          :rules="rules"
+          label-position="top"
+          @submit.prevent
+        >
+          <el-form-item :label="t('common.name')" prop="name">
             <el-input
-              v-if="newAliasInputVisible"
-              ref="newAliasInputRef"
-              v-model="newAlias"
-              class="w-20"
-              size="small"
-              @keyup.enter="handleNewAliasConfirm"
-              @blur="handleNewAliasConfirm"
+              v-model="termFormData.name"
+              :placeholder="t('common.placeholder.name')"
+              maxlength="64"
+              show-word-limit
             />
-            <el-button v-else size="small" @click="showNewAliasInput">
-              + {{ t("common.aliases") }}
-            </el-button>
-          </div>
-        </el-form-item>
-        <el-form-item :label="t('common.description')">
-          <el-input
-            v-model="termFormData.description"
-            :placeholder="t('common.placeholder.description')"
-            type="textarea"
-            :rows="3"
-            maxlength="500"
-          />
-        </el-form-item>
-      </el-form>
-      <template #footer>
-        <el-button @click="handleCloseTermDialog">{{ t("common.cancel") }}</el-button>
-        <el-button type="primary" :loading="termDialogLoading" @click="handleSubmitTerm">
-          {{ editingTerm ? t("common.update") : t("common.create") }}
-        </el-button>
-      </template>
-    </el-dialog>
+          </el-form-item>
+          <el-form-item :label="t('common.aliases')">
+            <SubjectAliasEditor v-model="termFormData.aliases" />
+          </el-form-item>
+          <el-form-item :label="t('common.description')">
+            <Textarea
+              v-model="termFormData.description"
+              :aria-label="t('common.description')"
+              :placeholder="t('common.placeholder.description')"
+              :rows="3"
+              maxlength="500"
+            />
+          </el-form-item>
+        </el-form>
+        <DialogFooter>
+          <Button type="button" variant="outline" @click="handleCloseTermDialog">
+            {{ t("common.cancel") }}
+          </Button>
+          <Button type="button" :disabled="termDialogLoading" @click="handleSubmitTerm">
+            <LoaderCircle
+              v-if="termDialogLoading"
+              class="motion-safe:animate-spin"
+              aria-hidden="true"
+            />
+            {{ editingTerm ? t("common.update") : t("common.create") }}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
 
-    <el-dialog
-      v-model="relationDialogVisible"
-      :title="t('subject.addRelation')"
-      width="820px"
-      :close-on-click-modal="false"
-      destroy-on-close
-    >
-      <div v-loading="relationDialogLoading" class="space-y-4">
-        <div class="space-y-4">
+    <Dialog v-model:open="relationDialogVisible">
+      <DialogContent
+        :aria-describedby="undefined"
+        class="max-h-[92dvh] w-[calc(100%-2rem)] max-w-[820px] overflow-y-auto p-4 sm:p-5"
+        @pointer-down-outside.prevent
+        @close-auto-focus.prevent="opener?.focus()"
+      >
+        <DialogHeader class="pr-5 text-left">
+          <DialogTitle>{{ t("subject.addRelation") }}</DialogTitle>
+        </DialogHeader>
+        <div v-loading="relationDialogLoading" class="min-w-0">
           <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
             <section class="relation-panel">
               <div class="relation-panel-header">
                 <el-input
                   v-model="tableSearchKeyword"
                   :placeholder="t('subject.searchTable')"
+                  :aria-label="t('subject.searchTable')"
                   :prefix-icon="Search"
                   clearable
                   size="default"
@@ -951,87 +958,73 @@ const handleRemoveRelation = async (termId: string, relation: TermRelationVO) =>
                   {{ selectedTables.length }} {{ t("common.selectedItems") }}
                 </span>
               </div>
-              <div
-                v-if="selectedTables.length === 0"
-                class="min-h-[280px] flex items-center justify-center"
-              >
-                <el-empty :description="t('subject.selectTable')" :image-size="56" />
-              </div>
+              <Empty v-if="!selectedTables.length" class="min-h-[280px]">
+                <EmptyHeader>
+                  <EmptyDescription>{{ t("subject.selectTable") }}</EmptyDescription>
+                </EmptyHeader>
+              </Empty>
               <div v-else class="flex min-h-[280px] flex-col gap-3 p-3">
-                <el-radio-group
-                  v-model="activeFieldConfigTableId"
-                  size="small"
+                <SegmentedTabs
+                  :model-value="activeFieldConfigTableId"
+                  :tabs="fieldTabs"
                   :aria-label="t('subject.fieldConfig')"
-                  @change="(value) => handleFieldConfigTableChange(String(value))"
-                >
-                  <el-radio-button
-                    v-for="table in selectedTables"
-                    :key="table.id"
-                    :value="table.id"
-                  >
-                    <span
-                      class="inline-flex items-center gap-1.5"
-                      :title="qualifiedTableName(table)"
-                    >
-                      <span class="max-w-48 truncate">{{ qualifiedTableName(table) }}</span>
-                      <span class="tabular-nums">{{ getSelectedFieldList(table.id).length }}</span>
-                    </span>
-                  </el-radio-button>
-                </el-radio-group>
+                  @update:model-value="handleFieldConfigTableChange"
+                />
 
                 <template v-for="table in selectedTables" :key="table.id">
                   <div v-if="table.id === activeFieldConfigTableId" class="space-y-3">
-                    <el-switch
-                      :model-value="isTableLevelEnabled(table.id)"
-                      :active-text="t('subject.tableLevelRelation')"
-                      inline-prompt
-                      @change="(value: unknown) => handleToggleTableLevel(table.id, !!value)"
-                    />
+                    <label class="flex items-center gap-2 text-sm">
+                      <Switch
+                        :model-value="isTableLevelEnabled(table.id)"
+                        :aria-label="t('subject.tableLevelRelation')"
+                        @update:model-value="handleToggleTableLevel(table.id, $event === true)"
+                      />
+                      {{ t("subject.tableLevelRelation") }}
+                    </label>
 
-                    <el-input
+                    <ListToolbar
+                      catalog
                       :model-value="getFieldSearch(table.id)"
                       :placeholder="t('subject.searchField')"
-                      :prefix-icon="Search"
-                      clearable
-                      @update:model-value="
-                        (value: unknown) => setFieldSearch(table.id, String(value ?? ''))
-                      "
+                      @update:model-value="setFieldSearch(table.id, $event)"
                     />
 
                     <div
                       v-loading="isTableColumnsLoading(table.id)"
                       class="max-h-52 overflow-y-auto"
                     >
-                      <el-checkbox-group
-                        :model-value="getSelectedFieldList(table.id)"
-                        class="grid grid-cols-1 gap-2 md:grid-cols-2"
-                        @change="(value) => handleFieldsChange(table.id, value as string[])"
-                      >
-                        <el-checkbox
+                      <div class="grid grid-cols-1 gap-2 md:grid-cols-2">
+                        <label
                           v-for="column in getFilteredColumnsByTable(table.id)"
                           :key="column.name"
-                          :value="column.name"
-                          border
-                          class="!mr-0 rounded-control border-[var(--ep-border-color-lighter)] bg-[var(--ep-bg-color)] px-3 py-2"
+                          class="flex min-h-10 cursor-pointer items-center gap-2 px-3 py-2 hover:bg-accent"
                         >
-                          {{ column.name }}
-                        </el-checkbox>
-                      </el-checkbox-group>
+                          <Checkbox
+                            :model-value="selectedFieldsByTable.get(table.id)!.has(column.name)"
+                            :aria-label="column.name"
+                            @update:model-value="
+                              handleFieldChange(table.id, column.name, $event === true)
+                            "
+                          />
+                          <span class="truncate" :title="column.name">{{ column.name }}</span>
+                        </label>
+                      </div>
                       <div
                         v-if="getFilteredColumnsByTable(table.id).length === 0"
                         class="py-6 text-center text-xs text-[var(--ep-text-color-placeholder)]"
                         :role="failedTableColumns.has(table.id) ? 'alert' : undefined"
                       >
                         {{ getFieldEmptyTextByTable(table.id) }}
-                        <el-button
+                        <Button
                           v-if="
                             failedTableColumns.has(table.id) && !isTableColumnsLoading(table.id)
                           "
-                          link
-                          type="primary"
+                          type="button"
+                          variant="link"
                           @click="loadColumnsForTable(table.id)"
-                          >{{ t("subject.retryFields") }}</el-button
                         >
+                          {{ t("subject.retryFields") }}
+                        </Button>
                       </div>
                     </div>
                   </div>
@@ -1040,23 +1033,28 @@ const handleRemoveRelation = async (termId: string, relation: TermRelationVO) =>
             </section>
           </div>
         </div>
-      </div>
-
-      <template #footer>
-        <el-button @click="relationDialogVisible = false">{{ t("common.cancel") }}</el-button>
-        <p v-if="confirmDisabledReason" class="text-xs text-[var(--ep-text-color-secondary)]">
-          {{ confirmDisabledReason }}
-        </p>
-        <el-button
-          type="primary"
-          :disabled="!!confirmDisabledReason"
-          :loading="relationDialogLoading"
-          @click="handleSubmitRelation"
-        >
-          {{ t("common.confirm") }}
-        </el-button>
-      </template>
-    </el-dialog>
+        <DialogFooter class="sm:items-center">
+          <Button type="button" variant="outline" @click="relationDialogVisible = false">
+            {{ t("common.cancel") }}
+          </Button>
+          <p v-if="confirmDisabledReason" class="text-xs text-muted-foreground">
+            {{ confirmDisabledReason }}
+          </p>
+          <Button
+            type="button"
+            :disabled="relationDialogLoading || !!confirmDisabledReason"
+            @click="handleSubmitRelation"
+          >
+            <LoaderCircle
+              v-if="relationDialogLoading"
+              class="motion-safe:animate-spin"
+              aria-hidden="true"
+            />
+            {{ t("common.confirm") }}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   </div>
 </template>
 

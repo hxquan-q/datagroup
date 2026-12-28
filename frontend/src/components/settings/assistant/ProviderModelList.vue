@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { Button } from "~/components/ui/button";
+import { LoaderCircle } from "@lucide/vue";
 import { useI18n } from "vue-i18n";
 import type { ModelVO } from "~/api/assistantChat";
 import { useAssistantSettingsMessages } from "./assistantSettingsMessages";
@@ -58,57 +60,48 @@ const settingsT = useAssistantSettingsMessages();
         </div>
 
         <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <el-button
+          <Button
             v-if="model.enabled && !model.chat_capable"
-            link
-            type="primary"
-            class="!ml-0"
-            :loading="busyModel === model.id"
+            type="button"
+            variant="link"
             :disabled="disabled || Boolean(busyModel)"
             @click="emit('allowChat', model)"
-          >
+            ><LoaderCircle v-if="busyModel === model.id" class="animate-spin" aria-hidden="true" />
             {{ settingsT("allowChat") }}
-          </el-button>
-          <el-button
+          </Button>
+          <Button
             v-if="model.enabled && !model.is_default && providerEnabled !== false"
-            link
-            type="primary"
-            class="!ml-0"
-            :loading="busyModel === model.id"
+            type="button"
+            variant="link"
             :disabled="disabled || Boolean(busyModel)"
             @click="emit('setDefault', model)"
-          >
+            ><LoaderCircle v-if="busyModel === model.id" class="animate-spin" aria-hidden="true" />
             {{ t("assistantSettings.makeDefault") }}
-          </el-button>
-          <el-button
-            link
-            type="primary"
-            class="!ml-0"
+          </Button>
+          <Button
+            type="button"
+            variant="link"
             :disabled="disabled || Boolean(busyModel)"
             @click="emit('edit', model)"
           >
             {{ settingsT("configureReasoning") }}
-          </el-button>
-          <el-button
-            link
-            type="primary"
-            class="!ml-0"
-            :loading="busyModel === model.id"
+          </Button>
+          <Button
+            type="button"
+            variant="link"
             :disabled="disabled || Boolean(busyModel)"
             @click="emit('toggle', model)"
-          >
+            ><LoaderCircle v-if="busyModel === model.id" class="animate-spin" aria-hidden="true" />
             {{ model.enabled ? t("assistantSettings.disable") : t("assistantSettings.enable") }}
-          </el-button>
-          <el-button
-            link
-            type="danger"
-            class="!ml-0"
-            :loading="busyModel === model.id"
+          </Button>
+          <Button
+            type="button"
+            variant="link-destructive"
             :disabled="disabled || Boolean(busyModel)"
             @click="emit('delete', model)"
-          >
+            ><LoaderCircle v-if="busyModel === model.id" class="animate-spin" aria-hidden="true" />
             {{ t("common.delete") }}
-          </el-button>
+          </Button>
         </div>
       </li>
     </ul>

@@ -29,20 +29,4 @@
   gap: 8px;
   margin-inline-start: auto;
 }
-
-.console-toolbar-actions :deep(.ep-button) {
-  min-width: 0;
-  margin-inline: 0;
-}
-
-.console-toolbar-actions :deep(.ep-button > span) {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-@media (width < 600px) {
-  .console-toolbar-actions :deep(.ep-button) {
-    padding-inline: 8px;
-  }
-}
 </style>

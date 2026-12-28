@@ -5,6 +5,7 @@ meta:
 </route>
 
 <script setup lang="ts">
+import { Button } from "~/components/ui/button";
 import { computed, nextTick, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useRoute, useRouter } from "vue-router";
@@ -397,9 +398,9 @@ async function save() {
 
       <PageSection :level="3" :title="t('validation.arguments')">
         <template #actions>
-          <el-button round size="small" @click="toggleAdvancedArguments">
+          <Button type="button" variant="outline" size="sm" @click="toggleAdvancedArguments">
             {{ advancedArguments ? t("validation.structuredMode") : t("validation.advancedMode") }}
-          </el-button>
+          </Button>
         </template>
         <template v-if="!advancedArguments">
           <div v-if="metricParameters.length" class="grid grid-cols-1 gap-x-4 md:grid-cols-2">

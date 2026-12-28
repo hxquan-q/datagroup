@@ -5,12 +5,13 @@ meta:
 </route>
 
 <script setup lang="ts">
+import { Button } from "~/components/ui/button";
+import { LoaderCircle, Plus } from "@lucide/vue";
 import { computed, nextTick, ref, useTemplateRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useQueryClient } from "@tanstack/vue-query";
 import { useRoute, useRouter } from "vue-router";
 import { ElMessage, type FormInstance, type FormRules } from "element-plus";
-import { Plus } from "@lucide/vue";
 import type { McpPromptVO, PromptParameter } from "~/api/mcp-prompt";
 import { createPrompt, listPrompts, updatePrompt } from "~/api/mcp-prompt";
 import { getMcpService } from "~/api/mcp-service";
@@ -224,20 +225,27 @@ async function save() {
 
       <PageSection :level="3" :title="t('mcpService.prompt.parameters')">
         <template #actions>
-          <el-button round size="small" :loading="scanning" @click="scanParams">
+          <Button type="button" variant="outline" size="sm" :disabled="scanning" @click="scanParams"
+            ><LoaderCircle
+              v-if="scanning"
+              class="animate-spin motion-reduce:animate-none"
+              aria-hidden="true"
+            />
             {{ t("mcpService.tool.scanParams") }}
-          </el-button>
-          <el-button round size="small" :icon="Plus" @click="addParam">
+          </Button>
+          <Button type="button" variant="outline" size="sm" @click="addParam"
+            ><Plus aria-hidden="true" />
             {{ t("mcpService.tool.addParam") }}
-          </el-button>
-          <el-button
-            round
-            size="small"
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
             :disabled="!form.content.trim()"
             @click="previewVisible = true"
           >
             {{ t("mcpService.prompt.previewRender") }}
-          </el-button>
+          </Button>
         </template>
         <EditableRowsTable
           ref="parameterTable"

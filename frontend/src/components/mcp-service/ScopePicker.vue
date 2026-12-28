@@ -1,12 +1,27 @@
 <script setup lang="ts">
-import { ref, computed, watch, onUnmounted } from "vue";
+import { ref, computed, watch } from "vue";
 import { useI18n } from "vue-i18n";
-import { Menu, Search, Database } from "@lucide/vue";
+import { Button } from "~/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "~/components/ui/dialog";
+import { Checkbox } from "~/components/ui/checkbox";
+import { Empty, EmptyDescription, EmptyHeader } from "~/components/ui/empty";
+import ListToolbar from "~/components/common/ListToolbar.vue";
 import type { DataScopeItem } from "~/api/mcp-service";
 import { listDataSources } from "~/api/datasource";
 import { listSubjects } from "~/api/subject";
 
 const { t } = useI18n();
+let opener: HTMLElement | null = null;
+
+function rememberOpener() {
+  opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+}
 
 const props = defineProps<{
   modelValue: boolean;
@@ -30,6 +45,10 @@ const visible = computed({
   set: (v) => emit("update:modelValue", v),
 });
 
+const tabs = computed(() => [
+  { key: "DATA_SOURCE", label: t("common.dataSource") },
+  { key: "SUBJECT", label: t("common.subject") },
+]);
 const addType = ref<ScopeType>("DATA_SOURCE");
 // 按类型分别维护选中（数据源/主题可同时选，互不覆盖）
 const selectedByType = ref<Record<ScopeType, string[]>>({ DATA_SOURCE: [], SUBJECT: [] });
@@ -42,11 +61,9 @@ const dialogLoading = ref(false);
 const dialogPage = ref(1);
 const dialogTotalCount = ref(0);
 const dialogKeyword = ref("");
-let searchTimer: ReturnType<typeof setTimeout> | null = null;
-onUnmounted(() => {
-  if (searchTimer) clearTimeout(searchTimer);
-});
-
+const appliedKeyword = ref("");
+let latestRead = 0;
+const loadFailed = ref(false);
 const PAGE_SIZE = 20;
 
 // ── Dialog computed ──
@@ -56,6 +73,11 @@ const confirmCount = computed(
 
 const isAlreadyAdded = (refId: string) =>
   props.existingItems.some((i) => i.scope_type === addType.value && i.reference_id === refId);
+
+function scopeRowClass({ row }: { row: ScopeOption }) {
+  if (isAlreadyAdded(row.value)) return "scope-existing";
+  return currentSelected.value.includes(row.value) ? "scope-row scope-selected" : "scope-row";
+}
 
 const selectableOnPage = computed(() =>
   dialogOptions.value.filter((opt) => !isAlreadyAdded(opt.value)),
@@ -75,47 +97,50 @@ const searchPlaceholder = computed(() =>
 
 // ── Data loading ──
 const loadDialogOptions = async (page: number, keyword?: string) => {
+  const read = ++latestRead;
+  loadFailed.value = false;
   const requestType = addType.value; // 捕获请求时的类型，防止响应迟到时写错 Tab
+  appliedKeyword.value = keyword ?? "";
   dialogLoading.value = true;
   try {
     if (requestType === "DATA_SOURCE") {
       const res = await listDataSources(page, PAGE_SIZE, keyword || undefined);
+      if (read !== latestRead) return;
       optionsByType.value.DATA_SOURCE = (res.data || []).map((ds) => ({
         label: ds.name,
         value: ds.id,
         description: ds.description || ds.type,
       }));
-      if (addType.value === requestType) dialogTotalCount.value = res.total;
+      dialogTotalCount.value = res.total;
     } else {
       const res = await listSubjects(page, PAGE_SIZE, keyword || undefined);
+      if (read !== latestRead) return;
       optionsByType.value.SUBJECT = (res.data || []).map((s) => ({
         label: s.name,
         value: s.id,
         description: s.description || s.datasource_name || undefined,
       }));
-      if (addType.value === requestType) dialogTotalCount.value = res.total;
+      dialogTotalCount.value = res.total;
     }
   } catch {
-    if (addType.value === requestType) {
+    if (read === latestRead) {
+      loadFailed.value = true;
       optionsByType.value[requestType] = [];
       dialogTotalCount.value = 0;
     }
   } finally {
-    if (addType.value === requestType) dialogLoading.value = false;
+    if (read === latestRead) dialogLoading.value = false;
   }
 };
 
-const handleSearch = () => {
-  if (searchTimer) clearTimeout(searchTimer);
-  searchTimer = setTimeout(() => {
-    dialogPage.value = 1;
-    loadDialogOptions(1, dialogKeyword.value || undefined);
-  }, 300);
-};
+function handleSearch() {
+  dialogPage.value = 1;
+  void loadDialogOptions(1, dialogKeyword.value || undefined);
+}
 
 const handleDialogPageChange = (page: number) => {
   dialogPage.value = page;
-  loadDialogOptions(page, dialogKeyword.value || undefined);
+  loadDialogOptions(page, appliedKeyword.value || undefined);
 };
 
 const handleSelectAllToggle = () => {
@@ -156,6 +181,7 @@ const toggleSelection = (id: string) => {
 
 // ── Dialog actions ──
 watch(visible, (v) => {
+  latestRead++;
   if (v) {
     selectedByType.value = { DATA_SOURCE: [], SUBJECT: [] };
     labelByType.value = { DATA_SOURCE: {}, SUBJECT: {} };
@@ -196,241 +222,153 @@ const handleConfirm = () => {
 </script>
 
 <template>
-  <el-dialog
-    v-model="visible"
-    :title="t('mcpService.dataScope.addDialogTitle')"
-    width="780px"
-    :close-on-click-modal="false"
-    class="scope-add-dialog"
-  >
-    <!-- Tabs + Search -->
-    <div class="mb-4 flex items-center justify-between gap-4">
-      <div class="flex gap-1 rounded-lg bg-[var(--ep-fill-color)] p-1">
-        <button
-          class="tab-btn"
-          :class="{ active: addType === 'DATA_SOURCE' }"
-          @click="addType = 'DATA_SOURCE'"
-        >
-          <el-icon><Database aria-hidden="true" /></el-icon>
-          {{ t("common.dataSource") }}
-        </button>
-        <button
-          class="tab-btn"
-          :class="{ active: addType === 'SUBJECT' }"
-          @click="addType = 'SUBJECT'"
-        >
-          <el-icon><Menu /></el-icon>
-          {{ t("common.subject") }}
-        </button>
-      </div>
-      <el-input
-        v-model="dialogKeyword"
-        class="w-64"
-        :placeholder="searchPlaceholder"
-        :prefix-icon="Search"
-        clearable
-        @input="handleSearch"
-        @clear="handleSearch"
-      />
-    </div>
-
-    <DataTableShell
-      compact
-      :loading="dialogLoading"
-      :total="dialogTotalCount"
-      :page="dialogPage"
-      :page-size="PAGE_SIZE"
-      :page-sizes="[]"
-      @page-change="handleDialogPageChange"
+  <Dialog v-model:open="visible">
+    <DialogContent
+      class="max-h-[92dvh] w-[calc(100%-1.5rem)] max-w-[780px] min-w-0 grid-cols-1 gap-4 overflow-y-auto p-4 sm:p-5"
+      :aria-describedby="undefined"
+      @pointer-down-outside.prevent
+      @open-auto-focus="rememberOpener"
+      @close-auto-focus.prevent="opener?.focus()"
     >
-      <!-- Table header -->
-      <div class="table-header">
-        <span class="col-check">
-          <el-checkbox
-            :model-value="allSelectableSelected"
-            :disabled="dialogLoading || selectableOnPage.length === 0"
-            @change="handleSelectAllToggle"
+      <DialogHeader class="pr-6">
+        <DialogTitle>{{ t("mcpService.dataScope.addDialogTitle") }}</DialogTitle>
+      </DialogHeader>
+
+      <DataTableShell
+        fixed-body
+        :viewport-key="`${addType}:${appliedKeyword}`"
+        class="scope-options"
+        :loading="dialogLoading"
+        :total="dialogTotalCount"
+        :page="dialogPage"
+        :page-size="PAGE_SIZE"
+        :page-sizes="[]"
+        @page-change="handleDialogPageChange"
+      >
+        <template #toolbar>
+          <SegmentedTabs
+            :model-value="addType"
+            :tabs="tabs"
+            :aria-label="t('mcpService.dataScope.addDialogTitle')"
+            @update:model-value="addType = $event as ScopeType"
           />
-        </span>
-        <span class="col-name">{{ t("common.name") }}</span>
-        <span class="col-desc">{{ t("common.description") }}</span>
-        <span class="col-status"></span>
-      </div>
+        </template>
+        <template #toolbarActions>
+          <ListToolbar
+            :key="addType"
+            v-model="dialogKeyword"
+            catalog
+            class="w-64 max-w-full"
+            :placeholder="searchPlaceholder"
+            @search="handleSearch"
+            @clear="handleSearch"
+          />
+        </template>
 
-      <!-- Table body -->
-      <div class="min-h-64">
-        <el-empty
-          v-if="!dialogLoading && dialogOptions.length === 0"
-          :description="t('mcpService.dataScope.noResults')"
-          :image-size="80"
-        />
-
-        <div
-          v-for="opt in dialogOptions"
-          :key="opt.value"
-          class="table-row"
-          :class="{
-            existing: isAlreadyAdded(opt.value),
-            selected: !isAlreadyAdded(opt.value) && currentSelected.includes(opt.value),
-          }"
-          @click="!isAlreadyAdded(opt.value) && toggleSelection(opt.value)"
+        <el-table
+          :data="dialogOptions"
+          row-key="value"
+          class="console-responsive-table console-list-table"
+          :row-class-name="scopeRowClass"
+          @row-click="(row: ScopeOption) => toggleSelection(row.value)"
         >
-          <span class="col-check" @click.stop>
-            <el-checkbox
-              :model-value="isAlreadyAdded(opt.value) || currentSelected.includes(opt.value)"
-              :disabled="isAlreadyAdded(opt.value)"
-              @change="toggleSelection(opt.value)"
-            />
-          </span>
-          <span class="col-name">
-            <span class="row-title">{{ opt.label }}</span>
-            <span class="row-id">{{ opt.value }}</span>
-          </span>
-          <span class="col-desc">{{ opt.description || "" }}</span>
-          <span class="col-status">
-            <StatusBadge v-if="isAlreadyAdded(opt.value)" variant="tag">
-              {{ t("mcpService.dataScope.alreadyAdded") }}
-            </StatusBadge>
-            <StatusBadge v-else-if="currentSelected.includes(opt.value)" variant="tag">
-              {{ t("mcpService.dataScope.selected") }}
-            </StatusBadge>
-          </span>
-        </div>
-      </div>
-    </DataTableShell>
+          <el-table-column width="48" align="center">
+            <template #header>
+              <Checkbox
+                :aria-label="t('workbench.attention.all')"
+                :model-value="allSelectableSelected"
+                :disabled="dialogLoading || selectableOnPage.length === 0"
+                @update:model-value="handleSelectAllToggle"
+              />
+            </template>
+            <template #default="{ row }">
+              <Checkbox
+                :aria-label="row.label"
+                :model-value="isAlreadyAdded(row.value) || currentSelected.includes(row.value)"
+                :disabled="isAlreadyAdded(row.value)"
+                @click.stop
+                @update:model-value="toggleSelection(row.value)"
+              />
+            </template>
+          </el-table-column>
+          <el-table-column :label="t('common.name')" min-width="150">
+            <template #default="{ row }">
+              <ListIdentityCell :label="row.label" @open="toggleSelection(row.value)">
+                <template #meta>
+                  <ListCellText :value="row.value" mono @click="toggleSelection(row.value)" />
+                </template>
+              </ListIdentityCell>
+            </template>
+          </el-table-column>
+          <el-table-column :label="t('common.description')" min-width="170">
+            <template #default="{ row }">
+              <ListCellText :value="row.description || ''" />
+            </template>
+          </el-table-column>
+          <el-table-column :label="t('mcpService.stats.status')" width="100" align="right">
+            <template #default="{ row }">
+              <StatusBadge v-if="isAlreadyAdded(row.value)" variant="tag">
+                {{ t("mcpService.dataScope.alreadyAdded") }}
+              </StatusBadge>
+              <StatusBadge v-else-if="currentSelected.includes(row.value)" variant="tag">
+                {{ t("mcpService.dataScope.selected") }}
+              </StatusBadge>
+            </template>
+          </el-table-column>
+          <template #empty>
+            <Empty v-if="!dialogLoading">
+              <EmptyHeader>
+                <EmptyDescription>{{
+                  t(loadFailed ? "common.loadFailed" : "mcpService.dataScope.noResults")
+                }}</EmptyDescription> </EmptyHeader
+              ><Button
+                v-if="loadFailed"
+                type="button"
+                variant="outline"
+                @click="handleDialogPageChange(dialogPage)"
+                >{{ t("common.refresh") }}</Button
+              >
+            </Empty>
+          </template>
+        </el-table>
+      </DataTableShell>
 
-    <!-- Footer -->
-    <template #footer>
-      <div class="flex items-center justify-between gap-3 w-full">
-        <span class="text-sm text-[var(--ep-text-color-secondary)]">
+      <DialogFooter class="sm:items-center">
+        <span class="mr-auto text-sm text-muted-foreground" role="status">
           {{
             confirmCount > 0
               ? t("mcpService.dataScope.selectedCount", { count: confirmCount })
               : t("mcpService.dataScope.noSelection")
           }}
         </span>
-        <div class="flex items-center gap-3">
-          <el-button @click="handleCancel">
-            {{ t("common.cancel") }}
-          </el-button>
-          <el-button type="primary" :disabled="confirmCount === 0" @click="handleConfirm">
-            {{ t("mcpService.dataScope.confirmAdd", { count: confirmCount }) }}
-          </el-button>
-        </div>
-      </div>
-    </template>
-  </el-dialog>
+        <Button type="button" variant="outline" @click="handleCancel">
+          {{ t("common.cancel") }}
+        </Button>
+        <Button type="button" :disabled="confirmCount === 0" @click="handleConfirm">
+          {{ t("mcpService.dataScope.confirmAdd", { count: confirmCount }) }}
+        </Button>
+      </DialogFooter>
+    </DialogContent>
+  </Dialog>
 </template>
 
 <style scoped>
-.tab-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 16px;
-  border: none;
-  border-radius: var(--radius-control);
-  background: transparent;
-  color: var(--ep-text-color-secondary);
-  font-size: var(--font-size-body);
-  font-weight: 500;
-  white-space: nowrap;
-  cursor: pointer;
-  transition: all 0.15s;
-}
-.tab-btn:hover {
-  color: var(--ep-text-color-primary);
-}
-.tab-btn.active {
-  background: var(--ep-bg-color);
-  color: var(--brand-link);
-  box-shadow: var(--shadow-segment);
+@media (width >= 768px) and (height >= 30rem) {
+  .scope-options {
+    height: min(56dvh, 30rem);
+  }
 }
 
-.table-header {
-  display: grid;
-  grid-template-columns: 44px minmax(0, 2fr) minmax(0, 2.5fr) 90px;
-  align-items: center;
-  padding: 8px 12px;
-  border-bottom: 1px solid var(--ep-border-color-lighter);
-  color: var(--ep-text-color-secondary);
-  font-size: var(--font-size-support);
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
+.scope-options :deep(.scope-row) {
+  cursor: pointer;
 }
 
-.table-row {
-  display: grid;
-  grid-template-columns: 44px minmax(0, 2fr) minmax(0, 2.5fr) 90px;
-  align-items: center;
-  padding: 10px 12px;
-  border-bottom: 1px solid var(--ep-border-color-lighter);
-  cursor: pointer;
-  transition: background 0.1s;
-}
-.table-row:hover {
-  background: var(--ep-fill-color-lighter);
-}
-.table-row.existing {
-  background: var(--ep-fill-color-lighter);
+.scope-options :deep(.scope-existing) {
   opacity: 0.65;
   cursor: not-allowed;
 }
-.table-row.selected {
-  background: var(--ep-color-primary-light-9);
-}
-.table-row:last-child {
-  border-bottom: 0;
-}
 
-.col-check {
-  display: flex;
-  justify-content: center;
-}
-.col-name {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: 2px;
-}
-.col-status {
-  display: flex;
-  justify-content: flex-end;
-}
-
-.row-title {
-  overflow: hidden;
-  font-size: var(--font-size-body);
-  font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--ep-text-color-primary);
-}
-.row-id {
-  overflow: hidden;
-  font-family: "SF Mono", "Cascadia Code", monospace;
-  font-size: var(--font-size-support);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--ep-text-color-placeholder);
-}
-.col-desc {
-  overflow: hidden;
-  padding-right: 8px;
-  font-size: var(--font-size-body);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--ep-text-color-secondary);
-}
-
-@media (max-width: 720px) {
-  .table-header,
-  .table-row {
-    grid-template-columns: 40px minmax(0, 1fr) 80px;
-  }
-  .col-desc {
-    display: none;
-  }
+.scope-options :deep(.scope-selected) {
+  background: var(--brand-soft);
 }
 </style>

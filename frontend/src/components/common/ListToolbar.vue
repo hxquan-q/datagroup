@@ -10,7 +10,10 @@ import {
 } from "~/components/ui/input-group";
 
 const keyword = defineModel<string>({ required: true });
-withDefaults(defineProps<{ placeholder: string; catalog?: boolean }>(), { catalog: false });
+withDefaults(defineProps<{ placeholder: string; catalog?: boolean; nativeClear?: boolean }>(), {
+  catalog: false,
+  nativeClear: false,
+});
 const emit = defineEmits<{ search: []; clear: [] }>();
 const { t } = useI18n();
 
@@ -54,48 +57,35 @@ onScopeDispose(clearDebounce);
 <template>
   <form class="toolbar toolbar--compact" role="search" @submit.prevent="submitSearch">
     <ConsoleToolbar>
-      <div v-if="catalog" class="catalog-filter">
-        <InputGroup class="catalog-input-frame">
+      <div :class="catalog ? 'catalog-filter' : 'toolbar-fields'">
+        <InputGroup :class="catalog ? 'catalog-input-frame' : 'toolbar-search'">
           <InputGroupAddon>
             <Search :size="16" :stroke-width="1.75" aria-hidden="true" />
           </InputGroupAddon>
           <InputGroupInput
             v-model="keyword"
-            type="search"
+            :type="catalog ? 'search' : 'text'"
             :placeholder="placeholder"
             :aria-label="placeholder"
             class="catalog-input"
+            :class="{ 'native-clear': nativeClear }"
             autocomplete="off"
             @input="scheduleSearch"
           />
-          <InputGroupAddon v-if="keyword" align="inline-end">
+          <InputGroupAddon v-if="!nativeClear && keyword" align="inline-end">
             <InputGroupButton
               type="button"
               size="icon-xs"
               :aria-label="t('common.clearSearch')"
               @click="clearSearch"
             >
-              <X :size="15" :stroke-width="1.75" aria-hidden="true" />
+              <X :size="14" :stroke-width="1.75" aria-hidden="true" />
             </InputGroupButton>
           </InputGroupAddon>
         </InputGroup>
         <slot />
       </div>
-      <div v-else class="toolbar-fields">
-        <el-input
-          v-model="keyword"
-          :placeholder="placeholder"
-          :aria-label="placeholder"
-          clearable
-          class="toolbar-search"
-          @input="scheduleSearch"
-          @clear="clearSearch"
-        >
-          <template #prefix><Search :size="16" aria-hidden="true" /></template>
-        </el-input>
-        <slot />
-      </div>
-      <template #actions>
+      <template v-if="$slots.actions" #actions>
         <slot name="actions" />
       </template>
     </ConsoleToolbar>
@@ -121,7 +111,7 @@ onScopeDispose(clearDebounce);
   min-width: 0;
   height: 100%;
 }
-.catalog-input::-webkit-search-cancel-button {
+.catalog-input:not(.native-clear)::-webkit-search-cancel-button {
   appearance: none;
 }
 @media (width < 768px) {

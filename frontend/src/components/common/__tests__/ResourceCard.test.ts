@@ -35,10 +35,6 @@ interface GridProps {
 
 async function renderGrid(props: GridProps, slots: Record<string, () => unknown>) {
   const app = createSSRApp(() => h(ResourceCardGrid, props, slots));
-  app.component("ElEmpty", {
-    props: { description: { type: String, default: "" } },
-    setup: (p: { description?: string }) => () => h("div", { class: "el-empty" }, p.description),
-  });
   return strip(await renderToString(app));
 }
 

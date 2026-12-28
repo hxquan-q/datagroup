@@ -5,6 +5,7 @@ meta:
 
 <script setup lang="ts">
 import { computed, nextTick, ref } from "vue";
+import { LoaderCircle } from "@lucide/vue";
 import { useEventBus } from "@vueuse/core";
 import { useQueryClient } from "@tanstack/vue-query";
 import { useRoute } from "vue-router";
@@ -62,7 +63,11 @@ useEventBus(assistantWorkspaceChange).on(refresh);
 
 // /subjects/:id is the overview; every other section is its own path segment.
 const { tab: segment, section } = useDetailTabs("/subjects", { indexTab: "overview" });
-const isMetrics = computed(() => segment.value === "metrics");
+const validationVariant = computed(() =>
+  ["metrics", "dictionary", "validation", "members"].includes(segment.value)
+    ? "outline"
+    : "default",
+);
 
 // Regular users read the five subject assets; the remaining sections are administrator pages.
 const sections = computed<SectionNavItem[]>(() => {
@@ -150,19 +155,15 @@ async function runValidations() {
         focusable-title
       >
         <template v-if="subject && validationEditable" #actions>
-          <el-button
-            :type="
-              isMetrics || segment === 'dictionary' || segment === 'validation'
-                ? 'default'
-                : 'primary'
-            "
-            round
-            :loading="running"
-            :disabled="!validationSummary?.enabled"
+          <Button
+            type="button"
+            :variant="validationVariant"
+            :disabled="running || !validationSummary?.enabled"
             @click="runValidations"
           >
+            <LoaderCircle v-if="running" class="motion-safe:animate-spin" aria-hidden="true" />
             {{ t("subjectWorkspace.runValidation") }}
-          </el-button>
+          </Button>
         </template>
       </DetailPageShell>
     </template>

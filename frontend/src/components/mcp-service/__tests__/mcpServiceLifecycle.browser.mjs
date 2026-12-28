@@ -161,6 +161,11 @@ test("a manager can create a draft service with a selected scope by the normal d
     name: en.mcpService.dataScope.addDialogTitle,
     exact: true,
   });
+  const selectSource = scopePicker.getByRole("checkbox", { name: source.name, exact: true });
+  await scopePicker.getByText(source.id, { exact: true }).click();
+  assert.equal(await selectSource.isChecked(), true);
+  await selectSource.click();
+  assert.equal(await selectSource.isChecked(), false);
   await scopePicker.getByText(source.name, { exact: true }).click();
   await press(scopePicker, en.mcpService.dataScope.confirmAdd.replace("{count}", "1"));
   await scopePicker.waitFor({ state: "hidden" });

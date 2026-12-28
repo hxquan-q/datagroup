@@ -145,7 +145,10 @@ async function readingGeometry(block, fromTail = false) {
 for (const mobile of [true, false]) {
   test(`${mobile ? "390px touch Chinese" : "1440px keyboard English"} can read and copy a multiline description without opening the editor`, async (t) => {
     const { page, panel, copy, labels, section, reads, writes } = await fixture(t, mobile);
-    const filter = panel.getByRole("textbox", { name: copy.column.searchPlaceholder, exact: true });
+    const filter = panel.getByRole("searchbox", {
+      name: copy.column.searchPlaceholder,
+      exact: true,
+    });
     await filter.fill("stock");
     const open = panel.getByRole("button", { name: labels.open, exact: true });
     if (mobile) await open.tap();

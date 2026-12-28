@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { RovingFocusGroup, RovingFocusItem } from "reka-ui";
+import { RovingFocusGroup, RovingFocusItem, TabsList, TabsTrigger } from "reka-ui";
 import { useMediaQuery, useResizeObserver } from "@vueuse/core";
 import { onMounted, ref, watch } from "vue";
 import { getTabScrollLayout } from "~/utils/segmented-tab-scroll";
@@ -13,7 +13,7 @@ export interface SegmentedTabItem {
 defineOptions({ inheritAttrs: false });
 
 /** A section switch for toolbars and in-panel views; page sections use SectionNav. */
-const props = defineProps<{ tabs: SegmentedTabItem[] }>();
+const props = defineProps<{ tabs: readonly SegmentedTabItem[]; embedded?: boolean }>();
 
 const activeKey = defineModel<string>({ required: true });
 const tablist = ref<HTMLElement>();
@@ -54,7 +54,21 @@ useResizeObserver(tablist, revealActiveTab);
 </script>
 
 <template>
-  <RovingFocusGroup as-child orientation="horizontal" :loop="true" :current-tab-stop-id="activeKey">
+  <TabsList v-if="embedded" as-child>
+    <div ref="tablist" v-bind="$attrs" class="segmented-tabs">
+      <TabsTrigger v-for="tab in tabs" :key="tab.key" :value="tab.key" class="segmented-tab">
+        <span>{{ tab.label }}</span>
+        <span v-if="tab.badge !== undefined" class="segmented-tab-badge">{{ tab.badge }}</span>
+      </TabsTrigger>
+    </div>
+  </TabsList>
+  <RovingFocusGroup
+    v-else
+    as-child
+    orientation="horizontal"
+    :loop="true"
+    :current-tab-stop-id="activeKey"
+  >
     <div ref="tablist" v-bind="$attrs" class="segmented-tabs" role="tablist">
       <RovingFocusItem
         v-for="tab in tabs"
@@ -68,7 +82,6 @@ useResizeObserver(tablist, revealActiveTab);
           role="tab"
           :aria-selected="activeKey === tab.key"
           class="segmented-tab"
-          :class="{ 'is-active': activeKey === tab.key }"
           @focus="activeKey = tab.key"
           @click="activeKey = tab.key"
         >
@@ -123,7 +136,7 @@ useResizeObserver(tablist, revealActiveTab);
   color: var(--ink-primary);
 }
 
-.segmented-tab.is-active {
+.segmented-tab[aria-selected="true"] {
   border-block-end-color: var(--brand-link);
   color: var(--brand-link);
   font-weight: 600;
@@ -147,7 +160,7 @@ useResizeObserver(tablist, revealActiveTab);
   text-align: center;
 }
 
-.segmented-tab.is-active .segmented-tab-badge {
+.segmented-tab[aria-selected="true"] .segmented-tab-badge {
   background: var(--brand-soft);
   color: var(--brand-link);
 }

@@ -191,9 +191,9 @@ function retry() {
   <DefineDetails v-slot="{ row }">
     <InfoList :items="detailItems(row)">
       <template #sql>
-        <el-button type="primary" link @click="selectedSql = row.generated_sql">
+        <Button type="button" variant="link" @click="selectedSql = row.generated_sql">
           {{ t("mcpService.audit.viewSql") }}
-        </el-button>
+        </Button>
       </template>
     </InfoList>
   </DefineDetails>

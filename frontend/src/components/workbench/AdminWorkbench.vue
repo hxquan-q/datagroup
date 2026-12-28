@@ -1,8 +1,9 @@
 <script setup lang="ts">
+import { Button } from "~/components/ui/button";
+import { ChevronRight, Database, Layers, LoaderCircle, PlugZap, RotateCw } from "@lucide/vue";
 import { computed, ref, watch, type Component } from "vue";
 import { useI18n } from "vue-i18n";
 import { RouterLink, type RouteLocationRaw } from "vue-router";
-import { ChevronRight, Database, Layers, PlugZap, RotateCw } from "@lucide/vue";
 import { useRelativeDay } from "~/composables/datetime";
 import {
   recentVisitPath,
@@ -183,9 +184,14 @@ const formatCount = (value: number) => value.toLocaleString(locale.value);
           <span v-if="updatedTime" class="workbench-updated">
             {{ t("workbench.updatedAt", { time: updatedTime }) }}
           </span>
-          <el-button :icon="RotateCw" :loading="refreshing" @click="refresh">
+          <Button type="button" variant="outline" :disabled="refreshing" @click="refresh"
+            ><LoaderCircle
+              v-if="refreshing"
+              class="animate-spin motion-reduce:animate-none"
+              aria-hidden="true"
+            /><RotateCw v-else aria-hidden="true" />
             {{ t("common.refresh") }}
-          </el-button>
+          </Button>
         </template>
       </DetailPageShell>
     </template>

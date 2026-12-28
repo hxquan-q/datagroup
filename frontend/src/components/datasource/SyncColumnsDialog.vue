@@ -1,4 +1,15 @@
 <script setup lang="ts">
+import { LoaderCircle } from "@lucide/vue";
+import { Button } from "~/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "~/components/ui/dialog";
+import { Checkbox } from "~/components/ui/checkbox";
 import { computed, onScopeDispose, reactive, ref, watch } from "vue";
 import { useQueryClient } from "@tanstack/vue-query";
 import { ElMessage } from "element-plus";
@@ -17,6 +28,7 @@ const targetKey = (sourceId: string, tableId: string) => JSON.stringify([sourceI
 let dialogRevision = 0;
 let disposed = false;
 onScopeDispose(() => (disposed = true));
+let opener: HTMLElement | null;
 const overwrite = ref(true);
 const table = ref<TableInfoVO | null>(null);
 const syncing = computed(
@@ -32,6 +44,7 @@ watch(
 
 function open(target: TableInfoVO) {
   dialogRevision++;
+  opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   table.value = target;
   visible.value = true;
 }
@@ -68,19 +81,37 @@ defineExpose({ open });
 </script>
 
 <template>
-  <el-dialog v-model="visible" :title="t('tableInfo.syncColumns')" width="480px">
-    <p v-if="table" class="mb-2 break-all font-mono text-sm font-semibold">
-      {{ table.schema ? `${table.schema}.${table.name}` : table.name }}
-    </p>
-    <p class="mb-4">{{ t("tableInfo.syncColumnsConfirm") }}</p>
-    <el-checkbox v-model="overwrite" :disabled="syncing">{{
-      t("tableInfo.syncColumnsOverwrite")
-    }}</el-checkbox>
-    <template #footer>
-      <el-button @click="visible = false">{{ t("common.cancel") }}</el-button>
-      <el-button type="primary" :loading="syncing" @click="confirmSync">
-        {{ t("common.confirmSync") }}
-      </el-button>
-    </template>
-  </el-dialog>
+  <Dialog v-model:open="visible">
+    <DialogContent
+      class="max-h-[92dvh] w-[94vw] max-w-[480px] overflow-y-auto"
+      @close-auto-focus.prevent="opener?.focus()"
+    >
+      <DialogHeader class="pr-6">
+        <DialogTitle>{{ t("tableInfo.syncColumns") }}</DialogTitle>
+        <DialogDescription>
+          <span v-if="table" class="mb-2 block break-all font-mono text-foreground">
+            {{ table.schema ? `${table.schema}.${table.name}` : table.name }}
+          </span>
+          {{ t("tableInfo.syncColumnsConfirm") }}
+        </DialogDescription>
+      </DialogHeader>
+      <label class="flex items-center gap-2 text-body">
+        <Checkbox v-model="overwrite" :disabled="syncing" />
+        {{ t("tableInfo.syncColumnsOverwrite") }}
+      </label>
+      <DialogFooter>
+        <Button type="button" variant="outline" @click="visible = false">
+          {{ t("common.cancel") }}
+        </Button>
+        <Button type="button" :disabled="syncing" @click="confirmSync">
+          <LoaderCircle
+            v-if="syncing"
+            class="animate-spin motion-reduce:animate-none"
+            aria-hidden="true"
+          />
+          {{ t("common.confirmSync") }}
+        </Button>
+      </DialogFooter>
+    </DialogContent>
+  </Dialog>
 </template>

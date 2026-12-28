@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { Empty, EmptyHeader, EmptyDescription } from "~/components/ui/empty";
+import { Skeleton } from "~/components/ui/skeleton";
 import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 import { CircleX } from "@lucide/vue";
@@ -49,12 +51,16 @@ const errorAdvice = computed(() => {
   <div class="right-panel flex-1 pl-5 overflow-y-auto overflow-x-hidden relative min-w-0">
     <!-- Initial empty state -->
     <div v-if="!loading && !response" class="result-empty">
-      <el-empty :description="t('mcpService.toolTest.hint')" />
+      <Empty
+        ><EmptyHeader
+          ><EmptyDescription>{{ t("mcpService.toolTest.hint") }}</EmptyDescription></EmptyHeader
+        ></Empty
+      >
     </div>
 
     <!-- Loading skeleton -->
     <div v-if="loading" class="result-loading">
-      <el-skeleton :rows="10" animated />
+      <Skeleton class="h-64 w-full" />
     </div>
 
     <!-- Result -->

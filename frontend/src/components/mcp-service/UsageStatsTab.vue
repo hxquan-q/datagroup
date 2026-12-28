@@ -1,10 +1,11 @@
 <script setup lang="ts">
+import { Empty, EmptyHeader, EmptyDescription } from "~/components/ui/empty";
 import { computed, defineAsyncComponent, ref, watch } from "vue";
 import type { EChartsCoreOption } from "echarts/core";
 import { useI18n } from "vue-i18n";
 import { useMediaQuery } from "@vueuse/core";
 import { keepPreviousData, useQuery } from "@tanstack/vue-query";
-import { RefreshCw, TriangleAlert, X } from "@lucide/vue";
+import { LoaderCircle, RefreshCw, TriangleAlert } from "@lucide/vue";
 import type { McpInvocationLogVO } from "~/api/mcp-usage";
 import { listMcpInvocationLogs, queryMcpUsageStats } from "~/api/mcp-usage";
 import { replayInvocationLog, type McpReplayResultVO } from "~/api/mcp-service";
@@ -23,6 +24,14 @@ import {
   SelectTrigger,
   SelectValue,
 } from "~/components/ui/select";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from "~/components/ui/sheet";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "~/components/ui/tooltip";
 import { Skeleton } from "~/components/ui/skeleton";
 import type { InfoListItem } from "~/components/common/InfoList.vue";
 import type { StatusTone } from "~/components/common/StatusBadge.vue";
@@ -42,8 +51,7 @@ const selectedLog = ref<McpInvocationLogVO | null>(null);
 const logDetailVisible = ref(false);
 const replaying = ref(false);
 const replayResult = ref<McpReplayResultVO | null>(null);
-const isPhoneDrawer = useMediaQuery("(max-width: 440px)");
-const logDetailDrawerSize = computed(() => (isPhoneDrawer.value ? "100%" : "440px"));
+let logOpener: HTMLElement | null = null;
 const chartColors = useChartSeriesColors();
 const reducedMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
 
@@ -342,6 +350,8 @@ const handleSizeChange = (newSize: number) => {
 };
 
 const openLogDetail = (log: McpInvocationLogVO) => {
+  const active = document.activeElement;
+  logOpener = active instanceof HTMLElement && logsPanel.value?.contains(active) ? active : null;
   replayResult.value = null;
   selectedLog.value = log;
   logDetailVisible.value = true;
@@ -457,7 +467,13 @@ watch(
       <!-- 15-Day Trend -->
       <WorkSurface density="compact" :level="3" :title="t('mcpService.stats.trendTitle')">
         <div v-if="!stats?.daily_trend?.length" class="py-6">
-          <el-empty :description="t('mcpService.stats.emptyStats')" :image-size="60" />
+          <Empty
+            ><EmptyHeader
+              ><EmptyDescription>{{
+                t("mcpService.stats.emptyStats")
+              }}</EmptyDescription></EmptyHeader
+            ></Empty
+          >
         </div>
         <BaseChart v-else :option="trendOption" variant="bar" height="280px" />
       </WorkSurface>
@@ -469,7 +485,13 @@ watch(
         :title="t('mcpService.stats.toolDistributionTitle')"
       >
         <div v-if="!stats?.tool_distribution?.length" class="py-6">
-          <el-empty :description="t('mcpService.stats.emptyStats')" :image-size="60" />
+          <Empty
+            ><EmptyHeader
+              ><EmptyDescription>{{
+                t("mcpService.stats.emptyStats")
+              }}</EmptyDescription></EmptyHeader
+            ></Empty
+          >
         </div>
         <BaseChart v-else :option="toolDistributionOption" variant="bar" height="280px" />
         <details v-if="stats?.tool_distribution?.length" class="chart-data-details">
@@ -655,19 +677,30 @@ watch(
                   <span class="text-xs text-[var(--ep-color-danger)] truncate max-w-[220px]">
                     {{ row.error_message }}
                   </span>
-                  <el-popover
-                    placement="top-start"
-                    :title="t('mcpService.stats.errorMessage')"
-                    width="350"
-                    trigger="hover"
-                    :content="row.error_message"
-                  >
-                    <template #reference>
-                      <el-icon class="text-[var(--ep-color-danger)] cursor-pointer"
-                        ><TriangleAlert
-                      /></el-icon>
-                    </template>
-                  </el-popover>
+                  <TooltipProvider>
+                    <Tooltip>
+                      <TooltipTrigger as-child>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon-sm"
+                          class="text-destructive"
+                          :aria-label="t('mcpService.stats.errorMessage')"
+                          @click.stop
+                        >
+                          <TriangleAlert :stroke-width="1.75" aria-hidden="true" />
+                        </Button>
+                      </TooltipTrigger>
+                      <TooltipContent
+                        side="top"
+                        align="start"
+                        class="max-w-[min(350px,90vw)] whitespace-pre-wrap [overflow-wrap:anywhere]"
+                      >
+                        <strong class="block">{{ t("mcpService.stats.errorMessage") }}</strong>
+                        {{ row.error_message }}
+                      </TooltipContent>
+                    </Tooltip>
+                  </TooltipProvider>
                 </div>
                 <span v-else class="text-xs text-[var(--ep-text-color-placeholder)]">-</span>
               </template>
@@ -683,9 +716,9 @@ watch(
             >
               <template #default="{ row }">
                 <div class="table-actions">
-                  <el-button type="primary" link @click.stop="openLogDetail(row)">
+                  <Button type="button" variant="link" @click.stop="openLogDetail(row)">
                     {{ t("common.detail") }}
-                  </el-button>
+                  </Button>
                 </div>
               </template>
             </el-table-column>
@@ -694,25 +727,18 @@ watch(
       </DataTableShell>
     </PageSection>
 
-    <el-drawer
-      v-model="logDetailVisible"
-      :size="logDetailDrawerSize"
-      class="log-detail-drawer"
-      :with-header="false"
-    >
-      <div v-if="selectedLog" class="flex flex-col gap-5 h-full">
-        <div class="flex items-start justify-between gap-4">
-          <div class="min-w-0">
-            <div class="text-xs text-[var(--ep-text-color-secondary)] mb-1">
-              {{ t("mcpService.stats.logDetailTitle") }}
-            </div>
-            <div
-              class="font-mono text-sm font-semibold text-[var(--ep-text-color-primary)] break-all"
-            >
-              {{ selectedLog.tool_name || selectedLog.method }}
-            </div>
-          </div>
-          <div class="flex items-center gap-2 shrink-0">
+    <Sheet v-model:open="logDetailVisible">
+      <SheetContent
+        v-if="selectedLog"
+        class="w-[min(440px,100vw)]"
+        @close-auto-focus.prevent="(logOpener?.isConnected ? logOpener : logsPanel)?.focus()"
+      >
+        <SheetHeader>
+          <SheetTitle>{{ t("mcpService.stats.logDetailTitle") }}</SheetTitle>
+          <SheetDescription class="font-mono break-all">
+            {{ selectedLog.tool_name || selectedLog.method }}
+          </SheetDescription>
+          <div class="flex flex-wrap items-center gap-2">
             <StatusBadge :tone="selectedLog.success ? 'success' : 'danger'">
               {{
                 selectedLog.success
@@ -720,26 +746,24 @@ watch(
                   : t("mcpService.stats.statusFailed")
               }}
             </StatusBadge>
-            <el-button
+            <Button
               v-if="selectedLog.method === 'tools/call' && selectedLog.request_params"
-              type="primary"
-              size="small"
-              :loading="replaying"
+              type="button"
+              size="sm"
+              :disabled="replaying"
+              :aria-busy="replaying"
               @click="handleReplay"
             >
+              <LoaderCircle
+                v-if="replaying"
+                class="animate-spin motion-reduce:animate-none"
+                aria-hidden="true"
+              />
               {{ t("mcpService.stats.replay") }}
-            </el-button>
-            <el-button
-              link
-              :icon="X"
-              :aria-label="t('common.close')"
-              class="!p-1 text-[var(--ep-text-color-secondary)] hover:text-[var(--ep-text-color-primary)]"
-              @click="logDetailVisible = false"
-            />
+            </Button>
           </div>
-        </div>
-
-        <div>
+        </SheetHeader>
+        <div class="min-h-0 flex-1 overflow-auto px-6 pb-6">
           <PageSection :title="t('mcpService.stats.executionInfo')">
             <InfoList :items="executionItems" />
           </PageSection>
@@ -795,8 +819,8 @@ watch(
             </InfoList>
           </PageSection>
         </div>
-      </div>
-    </el-drawer>
+      </SheetContent>
+    </Sheet>
   </div>
 </template>
 

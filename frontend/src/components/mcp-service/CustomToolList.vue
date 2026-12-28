@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { defineAsyncComponent, onMounted, ref, watch } from "vue";
-import { ElMessage, ElMessageBox } from "element-plus";
+import { ElMessage } from "element-plus";
+import { confirm } from "~/composables/confirm";
 import { useI18n } from "vue-i18n";
 import { useRoute, useRouter } from "vue-router";
 import { Coins } from "@lucide/vue";
@@ -79,12 +80,12 @@ const openEditor = (toolId: string) => {
 const handleDelete = async (tool: McpToolVO) => {
   if (!props.editable) return;
   try {
-    await ElMessageBox.confirm(t("mcpService.tool.deleteConfirm"), t("common.warning"), {
-      confirmButtonText: t("common.confirm"),
-      cancelButtonText: t("common.cancel"),
-      type: "warning",
+    const accepted = await confirm({
+      title: t("common.warning"),
+      description: t("mcpService.tool.deleteConfirm"),
+      tone: "danger",
     });
-    if (!props.editable) return;
+    if (!accepted || !props.editable) return;
     await deleteCustomTool(props.serviceId, tool.id);
     ElMessage.success(t("common.deleteSuccess"));
     emit("refresh");
@@ -104,19 +105,19 @@ const handleDelete = async (tool: McpToolVO) => {
         :total="tools.length"
       />
       <template v-if="editable" #actions>
-        <el-button :icon="Plus" @click="openEditor('new')">
+        <Button type="button" variant="outline" @click="openEditor('new')"
+          ><Plus aria-hidden="true" />
           {{ t("mcpService.tool.addCustom") }}
-        </el-button>
+        </Button>
       </template>
     </ConsoleToolbar>
 
     <McpDraftToolNoMatches v-if="isFiltered && filteredTools.length === 0" />
-    <el-empty
-      v-else-if="filteredTools.length === 0"
-      :description="t('mcpService.tool.emptyCustom')"
-    />
-
-    <div v-else class="console-card-grid">
+    <ResourceCardGrid
+      v-else
+      :count="filteredTools.length"
+      :empty="t('mcpService.tool.emptyCustom')"
+    >
       <McpToolCatalogCard
         v-for="tool in filteredTools"
         :key="tool.id"
@@ -185,7 +186,7 @@ const handleDelete = async (tool: McpToolVO) => {
           </McpToolCardActions>
         </template>
       </McpToolCatalogCard>
-    </div>
+    </ResourceCardGrid>
 
     <ToolTestDialog
       v-if="editable && testingTool"

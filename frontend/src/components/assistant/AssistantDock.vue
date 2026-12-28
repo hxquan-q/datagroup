@@ -5,9 +5,26 @@ import { useI18n } from "vue-i18n";
 import { toast } from "vue-sonner";
 import { useQuery, useQueryClient } from "@tanstack/vue-query";
 import { useElementSize, useEventBus } from "@vueuse/core";
+import {
+  Dialog,
+  DialogContent as ModalContent,
+  DialogHeader,
+  DialogTitle as ModalTitle,
+  DialogDescription as ModalDescription,
+  DialogFooter,
+} from "~/components/ui/dialog";
+import {
+  Select,
+  SelectContent,
+  SelectTrigger,
+  SelectItem,
+  SelectValue,
+} from "~/components/ui/select";
+import { Textarea } from "~/components/ui/textarea";
 import { DialogContent, DialogDescription, DialogPortal, DialogRoot, DialogTitle } from "reka-ui";
 import {
   BookOpen,
+  LoaderCircle,
   ChevronLeft,
   ChevronRight,
   History,
@@ -436,8 +453,8 @@ async function onDictFile(event: Event) {
   if (!dictSubjects.value.length) {
     try {
       dictSubjects.value = await allPages((page) => listSubjects(page, 100));
-    } catch {
-      dictSubjects.value = [];
+    } catch (error) {
+      notifyError(error, t("common.loadFailed"));
     }
   }
 }
@@ -543,16 +560,20 @@ function openSettings() {
               <div v-if="current" class="truncate text-xs text-muted-foreground">{{ title }}</div>
             </div>
             <div class="flex items-center gap-1 shrink-0">
-              <el-button
-                link
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
                 :disabled="busy || loading"
                 :aria-label="t('assistantChat.newChat')"
                 @click="startNewChat"
               >
                 <Plus :size="16" aria-hidden="true" />
-              </el-button>
-              <el-button
-                link
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
                 :aria-label="t('assistantChat.history')"
                 :aria-expanded="showHistory"
                 @click="
@@ -562,13 +583,25 @@ function openSettings() {
                 "
               >
                 <History :size="16" aria-hidden="true" />
-              </el-button>
-              <el-button link :aria-label="t('assistantChat.settings')" @click="openSettings">
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                :aria-label="t('assistantChat.settings')"
+                @click="openSettings"
+              >
                 <Settings :size="16" aria-hidden="true" />
-              </el-button>
-              <el-button link :aria-label="t('assistantChat.close')" @click="closePanel">
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                :aria-label="t('assistantChat.close')"
+                @click="closePanel"
+              >
                 <X :size="16" aria-hidden="true" />
-              </el-button>
+              </Button>
             </div>
           </div>
 
@@ -604,9 +637,9 @@ function openSettings() {
                 <ChevronRight :size="16" aria-hidden="true" />
               </Button>
             </div>
-            <el-button v-if="historyFailed" link type="primary" @click="loadHistory">{{
+            <Button v-if="historyFailed" type="button" variant="link" @click="loadHistory">{{
               t("common.refresh")
-            }}</el-button>
+            }}</Button>
             <div v-else-if="!conversations.length" class="p-4 text-body text-muted-foreground">
               {{ t("assistantChat.noSessions") }}
             </div>
@@ -620,23 +653,26 @@ function openSettings() {
               >
                 {{ item.title || t("assistantChat.untitled") }}
               </button>
-              <el-button
-                link
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
                 :disabled="busy || loading"
                 :aria-label="t('assistantChat.rename')"
                 @click="editConversation(item, false)"
               >
                 <Pencil :size="14" aria-hidden="true" />
-              </el-button>
-              <el-button
-                link
-                type="danger"
+              </Button>
+              <Button
+                type="button"
+                variant="link-destructive"
+                size="icon-sm"
                 :disabled="busy || loading"
                 :aria-label="t('assistantChat.delete')"
                 @click="editConversation(item, true)"
               >
                 <Trash2 :size="14" aria-hidden="true" />
-              </el-button>
+              </Button>
             </div>
           </div>
 
@@ -703,10 +739,10 @@ function openSettings() {
               <!-- The transcript opens scrolled to its end, so the notice follows the draft. -->
               <DictionaryUnmatchedRows :rows="dictUnmatched" />
               <template #after>
-                <el-button
+                <Button
                   v-if="turns.length && !busy"
-                  link
-                  type="primary"
+                  type="button"
+                  variant="link"
                   class="self-start"
                   :disabled="loading || turns[turns.length - 1]?.status === 'RUNNING'"
                   @click="send(true)"
@@ -714,7 +750,7 @@ function openSettings() {
                   <RotateCcw :size="14" class="mr-1" aria-hidden="true" />{{
                     t("assistantChat.retry")
                   }}
-                </el-button>
+                </Button>
               </template>
             </ChatTranscript>
             <div v-else class="assistant-idle">
@@ -760,14 +796,16 @@ function openSettings() {
               @stop="stop"
             >
               <template #tools>
-                <el-button
-                  link
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
                   :disabled="busy || loading"
                   :aria-label="t('assistant.uploadDict')"
                   @click="pickDictFile"
                 >
                   <Paperclip :size="15" aria-hidden="true" />
-                </el-button>
+                </Button>
                 <input
                   ref="filePicker"
                   type="file"
@@ -778,37 +816,52 @@ function openSettings() {
               </template>
             </ChatComposer>
 
-            <el-dialog v-model="dictDialog" :title="t('assistant.dictionary')" width="380px">
-              <p class="text-xs text-muted-foreground mb-2">{{ dictFile?.name }}</p>
-              <el-select
-                v-model="dictSubject"
-                :placeholder="t('assistant.subjectSelect')"
-                class="w-full mb-2"
-              >
-                <el-option
-                  v-for="subject in dictSubjects"
-                  :key="subject.id"
-                  :value="subject.id"
-                  :label="subject.name"
-                />
-              </el-select>
-              <el-input
-                v-model="dictInstructions"
-                type="textarea"
-                :rows="3"
-                :aria-label="t('assistant.instructions')"
-              />
-              <template #footer>
-                <el-button @click="dictDialog = false">{{ t("common.cancel") }}</el-button>
-                <el-button
-                  type="primary"
-                  :loading="dictBusy"
-                  :disabled="!dictSubject || batchBusy"
-                  @click="generateDictDraft"
-                  >{{ t("assistant.generate") }}</el-button
+            <Dialog :open="dictDialog" @update:open="!dictBusy && (dictDialog = $event)">
+              <ModalContent class="max-w-sm">
+                <DialogHeader
+                  ><ModalTitle>{{ t("assistant.dictionary") }}</ModalTitle>
+                  <ModalDescription class="break-all">{{
+                    dictFile?.name
+                  }}</ModalDescription></DialogHeader
                 >
-              </template>
-            </el-dialog>
+                <Select v-model="dictSubject" :disabled="dictBusy">
+                  <SelectTrigger class="w-full" :aria-label="t('assistant.subjectSelect')"
+                    ><SelectValue :placeholder="t('assistant.subjectSelect')"
+                  /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem
+                      v-for="subject in dictSubjects"
+                      :key="subject.id"
+                      :value="subject.id"
+                      >{{ subject.name }}</SelectItem
+                    >
+                  </SelectContent>
+                </Select>
+                <Textarea
+                  v-model="dictInstructions"
+                  :rows="3"
+                  :disabled="dictBusy"
+                  :aria-label="t('assistant.instructions')"
+                />
+                <DialogFooter>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    :disabled="dictBusy"
+                    @click="dictDialog = false"
+                    >{{ t("common.cancel") }}</Button
+                  >
+                  <Button
+                    type="button"
+                    :disabled="!dictSubject || batchBusy || dictBusy"
+                    @click="generateDictDraft"
+                    ><LoaderCircle v-if="dictBusy" class="animate-spin" aria-hidden="true" />{{
+                      t("assistant.generate")
+                    }}</Button
+                  >
+                </DialogFooter>
+              </ModalContent>
+            </Dialog>
           </template>
         </component>
       </Transition>
@@ -885,10 +938,6 @@ function openSettings() {
   padding: 12px 16px;
   background: var(--surface-default);
   border-bottom: 1px solid var(--stroke-default);
-}
-
-.chat-header :deep(.ep-button + .ep-button) {
-  margin-inline-start: 0;
 }
 
 .history-panel {

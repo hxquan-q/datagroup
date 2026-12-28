@@ -1,4 +1,9 @@
 <script setup lang="ts">
+import { LoaderCircle } from "@lucide/vue";
+import { Button } from "~/components/ui/button";
+import { Empty, EmptyDescription, EmptyHeader } from "~/components/ui/empty";
+import { Switch } from "~/components/ui/switch";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "~/components/ui/tooltip";
 import { useQueryClient } from "@tanstack/vue-query";
 import { ElMessage } from "element-plus";
 import { onScopeDispose, reactive, watch } from "vue";
@@ -50,8 +55,8 @@ function togglePending(column: TableColumnVO) {
   return togglingKeys.has(rowKey(column));
 }
 
-async function requestValueMatchingChange(column: TableColumnVO): Promise<false> {
-  if (!column.id || togglePending(column)) return false;
+async function requestValueMatchingChange(column: TableColumnVO) {
+  if (!column.id || togglePending(column)) return;
   const id = column.id;
   const { datasourceId, tableId } = props;
   const revision = viewRevision;
@@ -62,17 +67,15 @@ async function requestValueMatchingChange(column: TableColumnVO): Promise<false>
   togglingKeys.add(key);
 
   try {
-    const confirmed = await confirmValueMatchingToggle({ extract_value_enabled: previous }).catch(
-      () => false,
-    );
-    if (!confirmed || !ownsView()) return false;
+    const confirmed = await confirmValueMatchingToggle({ extract_value_enabled: previous });
+    if (!confirmed || !ownsView()) return;
     const current = props.rows.find((row) => row.id === id);
     if (
       !current ||
       !isValueMatchingSupported(current.column_type) ||
       switchValue(current) !== previous
     )
-      return false;
+      return;
 
     switchOverrides.set(key, enabled);
     await saveColumnMetadata(datasourceId, tableId, {
@@ -95,9 +98,6 @@ async function requestValueMatchingChange(column: TableColumnVO): Promise<false>
     switchOverrides.delete(key);
     togglingKeys.delete(key);
   }
-
-  // The controlled model reflects this write; the switch has no separate change action.
-  return false;
 }
 </script>
 
@@ -185,17 +185,36 @@ async function requestValueMatchingChange(column: TableColumnVO): Promise<false>
     <!-- @vue-generic {TableColumnVO} -->
     <el-table-column v-else :label="t('column.valueMatching')" min-width="160">
       <template #default="{ row }">
-        <el-switch
+        <Switch
           v-if="isValueMatchingSupported(row.column_type)"
           :model-value="switchValue(row)"
-          :loading="togglePending(row)"
+          :aria-busy="togglePending(row)"
           :disabled="!row.id || togglePending(row)"
           :aria-label="`${t('column.valueMatching')} ${row.name}`"
-          :before-change="() => requestValueMatchingChange(row)"
-        />
-        <el-tooltip v-else :content="t('column.valueMatchingUnsupported')" placement="top">
-          <span class="cursor-help text-[var(--ep-text-color-placeholder)]">—</span>
-        </el-tooltip>
+          @update:model-value="requestValueMatchingChange(row)"
+        >
+          <template #thumb>
+            <LoaderCircle
+              v-if="togglePending(row)"
+              :size="16"
+              class="animate-spin text-primary motion-reduce:animate-none"
+              aria-hidden="true"
+            />
+          </template>
+        </Switch>
+        <TooltipProvider v-else>
+          <Tooltip>
+            <TooltipTrigger as-child>
+              <span
+                tabindex="0"
+                class="cursor-help text-muted-foreground"
+                :aria-label="t('column.valueMatchingUnsupported')"
+                >—</span
+              >
+            </TooltipTrigger>
+            <TooltipContent>{{ t("column.valueMatchingUnsupported") }}</TooltipContent>
+          </Tooltip>
+        </TooltipProvider>
       </template>
     </el-table-column>
     <!-- @vue-generic {TableColumnVO} -->
@@ -209,27 +228,31 @@ async function requestValueMatchingChange(column: TableColumnVO): Promise<false>
     >
       <template #default="{ row }">
         <div class="table-actions">
-          <el-button
+          <Button
             v-if="section === 'governance'"
-            link
-            type="primary"
+            type="button"
+            variant="link"
             @click="emit('openMetadata', row)"
           >
             {{ t("common.edit") }}
-          </el-button>
-          <el-button
+          </Button>
+          <Button
             v-else-if="switchValue(row) && isValueMatchingSupported(row.column_type)"
-            link
-            type="primary"
+            type="button"
+            variant="link"
             @click="emit('openValues', row)"
           >
             {{ t("column.manageValues") }}
-          </el-button>
+          </Button>
         </div>
       </template>
     </el-table-column>
     <template #empty>
-      <el-empty v-if="emptyText" :description="emptyText" :image-size="72" />
+      <Empty v-if="emptyText" class="py-4">
+        <EmptyHeader>
+          <EmptyDescription>{{ emptyText }}</EmptyDescription>
+        </EmptyHeader>
+      </Empty>
       <!-- 插槽只剩注释节点时 Element 会回退到“暂无数据”，加载中用空占位保持空白 -->
       <span v-else aria-hidden="true"></span>
     </template>

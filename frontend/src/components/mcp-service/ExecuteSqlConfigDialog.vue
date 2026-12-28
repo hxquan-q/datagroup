@@ -2,12 +2,26 @@
 import { ref, reactive, watch } from "vue";
 import { ElMessage } from "element-plus";
 import { useI18n } from "vue-i18n";
+import { Button } from "~/components/ui/button";
+import { LoaderCircle } from "@lucide/vue";
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "~/components/ui/dialog";
 import SqlSecurityConfig from "./SqlSecurityConfig.vue";
 import type { McpToolVO, SqlPolicy } from "~/api/mcp-tool";
 import { notifyError } from "~/api/http";
 import { updateTool } from "~/api/mcp-tool";
 
 const { t } = useI18n();
+let opener: HTMLElement | null = null;
+
+function rememberOpener() {
+  opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+}
 
 const props = defineProps<{ modelValue: boolean; serviceId: string; tool: McpToolVO }>();
 const emit = defineEmits<{ (e: "update:modelValue", v: boolean): void; (e: "saved"): void }>();
@@ -91,34 +105,46 @@ const handleSave = async () => {
 </script>
 
 <template>
-  <el-dialog
-    :model-value="modelValue"
-    @update:model-value="emit('update:modelValue', $event)"
-    :title="t('mcpService.tool.configExecuteSql')"
-    width="600px"
-    :close-on-click-modal="false"
-    destroy-on-close
-  >
-    <SqlSecurityConfig
-      v-model:allow-select="form.allowSelect"
-      v-model:allow-insert="form.allowInsert"
-      v-model:allow-update="form.allowUpdate"
-      v-model:allow-delete="form.allowDelete"
-      v-model:allow-ddl="form.allowDdl"
-      v-model:allow-metadata="form.allowMetadata"
-      v-model:allow-transaction="form.allowTransaction"
-      v-model:allow-set="form.allowSet"
-      v-model:allow-multi="form.allowMulti"
-      v-model:max-rows="form.maxRows"
-      v-model:timeout="form.timeout"
-      :show-multi="true"
-    />
+  <Dialog :open="modelValue" @update:open="emit('update:modelValue', $event)">
+    <DialogContent
+      class="max-h-[92dvh] w-[calc(100%-1.5rem)] max-w-[600px] min-w-0 grid-cols-1 gap-4 overflow-y-auto p-4 sm:p-5"
+      :aria-describedby="undefined"
+      @pointer-down-outside.prevent
+      @open-auto-focus="rememberOpener"
+      @close-auto-focus.prevent="opener?.focus()"
+    >
+      <DialogHeader class="pr-6">
+        <DialogTitle>{{ t("mcpService.tool.configExecuteSql") }}</DialogTitle>
+      </DialogHeader>
 
-    <template #footer>
-      <el-button @click="emit('update:modelValue', false)">{{ t("common.cancel") }}</el-button>
-      <el-button type="primary" :loading="saving" @click="handleSave">{{
-        t("common.save")
-      }}</el-button>
-    </template>
-  </el-dialog>
+      <SqlSecurityConfig
+        v-model:allow-select="form.allowSelect"
+        v-model:allow-insert="form.allowInsert"
+        v-model:allow-update="form.allowUpdate"
+        v-model:allow-delete="form.allowDelete"
+        v-model:allow-ddl="form.allowDdl"
+        v-model:allow-metadata="form.allowMetadata"
+        v-model:allow-transaction="form.allowTransaction"
+        v-model:allow-set="form.allowSet"
+        v-model:allow-multi="form.allowMulti"
+        v-model:max-rows="form.maxRows"
+        v-model:timeout="form.timeout"
+        :show-multi="true"
+      />
+
+      <DialogFooter>
+        <Button type="button" variant="outline" @click="emit('update:modelValue', false)">
+          {{ t("common.cancel") }}
+        </Button>
+        <Button type="button" :disabled="saving" :aria-busy="saving" @click="handleSave">
+          <LoaderCircle
+            v-if="saving"
+            class="animate-spin motion-reduce:animate-none"
+            aria-hidden="true"
+          />
+          {{ t("common.save") }}
+        </Button>
+      </DialogFooter>
+    </DialogContent>
+  </Dialog>
 </template>

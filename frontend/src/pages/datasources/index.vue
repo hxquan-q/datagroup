@@ -6,7 +6,8 @@ meta:
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import { useLocalStorage } from "@vueuse/core";
-import { ElMessage, ElMessageBox } from "element-plus";
+import { ElMessage } from "element-plus";
+import { confirm } from "~/composables/confirm";
 import { useI18n } from "vue-i18n";
 import { useRoute, useRouter } from "vue-router";
 import { useQuery, useQueryClient } from "@tanstack/vue-query";
@@ -143,26 +144,21 @@ function prefetchFromLink(event: Event) {
 }
 
 const handleDelete = async (datasource: DatasourceVO) => {
-  try {
-    await ElMessageBox.confirm(
-      t("datasource.deleteConfirmMessage", { name: datasource.name }),
-      t("common.warning"),
-      {
-        confirmButtonText: t("common.confirm"),
-        cancelButtonText: t("common.cancel"),
-        type: "warning",
-      },
-    );
+  const confirmed = await confirm({
+    title: t("common.warning"),
+    description: t("datasource.deleteConfirmMessage", { name: datasource.name }),
+    tone: "danger",
+  });
+  if (!confirmed) return;
 
+  try {
     await deleteDataSource(datasource.id);
     ElMessage.success(t("common.deleteSuccess"));
     void invalidateWorkbench();
     await invalidateDatasourceLists();
   } catch (error) {
-    if (error !== "cancel" && error !== "close") {
-      console.error("Failed to delete:", error);
-      notifyError(error, t("common.operationFailed"));
-    }
+    console.error("Failed to delete:", error);
+    notifyError(error, t("common.operationFailed"));
   }
 };
 </script>

@@ -69,7 +69,7 @@ watch(
 watch(
   [() => props.viewportKey, () => props.page, () => props.pageSize],
   () => {
-    if (scrollsInPlace.value && viewport.value) viewport.value.scrollTop = 0;
+    if ((props.fixedBody || scrollsInPlace.value) && viewport.value) viewport.value.scrollTop = 0;
   },
   { flush: "post" },
 );
@@ -281,8 +281,7 @@ const emit = defineEmits<{
     .data-table-shell:not(
       .data-table-shell--compact,
       .data-table-shell--frameless,
-      .ep-dialog *,
-      .ep-drawer *
+      [role="dialog"] *
     ) {
     overflow: clip;
     border: 1px solid var(--stroke-default);

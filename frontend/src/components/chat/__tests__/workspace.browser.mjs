@@ -160,7 +160,10 @@ test("a published service link scopes the first request without submitting autom
   );
   await page.locator(".history-item.is-current").hover();
   await page.getByRole("button", { name: en.assistantChat.delete, exact: true }).click();
-  await page.locator(".el-message-box__btns button, .ep-message-box__btns button").last().click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: en.common.delete, exact: true })
+    .click();
   await page.waitForURL((url) => url.pathname === "/chat" && !url.search);
   await page.locator('textarea[name="message"]').fill("Start another question.");
   await page.getByRole("button", { name: "Send", exact: true }).click();
@@ -374,7 +377,10 @@ test("deleting the active conversation restores the unsent new question", async 
   await page.locator(".history-title").click();
   await page.locator(".history-item.is-current").hover();
   await page.getByRole("button", { name: en.assistantChat.delete, exact: true }).click();
-  await page.locator(".el-message-box__btns button, .ep-message-box__btns button").last().click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: en.common.delete, exact: true })
+    .click();
   await page.waitForURL((url) => !url.search);
   assert.equal(await input.inputValue(), "Keep this new draft");
 });
@@ -986,4 +992,37 @@ test("a history retry never takes focus away from the conversation composer", as
   assert.equal(reads, 2);
   assert.deepEqual(blockedWrites, []);
   assert.deepEqual(errors, []);
+});
+
+test("renaming a conversation validates, cancels and submits the trimmed title once", async (t) => {
+  const { page } = await workspace(t, { width: 1366, height: 768 });
+  const titles = [];
+  await page.route("**/v1/assistant/sessions/qa-session", (route) => {
+    if (route.request().method() !== "PATCH") return route.fallback();
+    const { title } = route.request().postDataJSON();
+    titles.push(title);
+    return route.fulfill({ json: { id: "qa-session", title } });
+  });
+  const rename = async () => {
+    await page.locator(".history-item").first().hover();
+    await page.getByRole("button", { name: en.assistantChat.rename, exact: true }).click();
+  };
+  const dialog = page.getByRole("alertdialog");
+  const input = dialog.getByRole("textbox");
+  await rename();
+  await input.waitFor();
+  assert.equal(await input.evaluate((el) => el === document.activeElement), true);
+  await input.fill("   ");
+  await dialog.getByRole("alert").waitFor();
+  await input.press("Escape");
+  await dialog.waitFor({ state: "hidden" });
+  assert.deepEqual(titles, []);
+  await rename();
+  assert.equal(await input.inputValue(), "Quarterly review");
+  await input.fill("  Monthly review  ");
+  await Promise.all([
+    page.waitForResponse((response) => response.request().method() === "PATCH"),
+    input.press("Enter"),
+  ]);
+  assert.deepEqual(titles, ["Monthly review"]);
 });

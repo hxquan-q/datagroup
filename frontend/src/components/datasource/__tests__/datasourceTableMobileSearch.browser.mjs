@@ -89,7 +89,7 @@ async function fixture(t, mobile) {
   await page.goto(new URL("/datasources/plant/tables?table=east", origin).href);
   await page.getByRole("button", { name: "east_reference", exact: true }).waitFor();
   const directory = page.getByRole("navigation", { name: en.tableInfo.treeLabel });
-  return { page, directory, search: directory.getByRole("textbox"), columnReads };
+  return { page, directory, search: directory.getByRole("searchbox"), columnReads };
 }
 
 async function typeFilter(page, search, keyword) {

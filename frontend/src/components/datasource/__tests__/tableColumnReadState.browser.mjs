@@ -81,7 +81,7 @@ async function fixture(
   return {
     page,
     panel,
-    filter: panel.getByRole("textbox", { name: en.column.searchPlaceholder }),
+    filter: panel.getByRole("searchbox", { name: en.column.searchPlaceholder }),
     field: panel.getByRole("button", { name: fieldName, exact: true }),
     denied: panel.getByText(en.common.noPermission, { exact: true }),
     setStatus(nextStatus) {

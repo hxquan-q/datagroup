@@ -1,4 +1,5 @@
 <script setup lang="ts" generic="T">
+import { Button } from "~/components/ui/button";
 import { computed, useTemplateRef } from "vue";
 import { useI18n } from "vue-i18n";
 import { Trash2 } from "@lucide/vue";
@@ -52,13 +53,14 @@ const template = computed(
         <span class="rows-mobile-label" aria-hidden="true">{{ column.label }}</span>
         <slot :name="column.key" :row="row" :index="index" />
       </div>
-      <el-button
-        link
-        type="danger"
-        :icon="Trash2"
+      <Button
+        type="button"
+        variant="link-destructive"
+        size="icon"
         :aria-label="t('common.delete')"
         @click="emit('remove', index)"
-      />
+        ><Trash2 aria-hidden="true"
+      /></Button>
     </div>
     <p v-if="!rows.length && emptyText" class="rows-empty">{{ emptyText }}</p>
   </div>

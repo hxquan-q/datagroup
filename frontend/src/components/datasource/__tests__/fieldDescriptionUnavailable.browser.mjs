@@ -83,7 +83,7 @@ for (const mobile of [true, false]) {
     const { page, panel, reads, writes } = await fixture(t, mobile);
     const alert = panel.getByRole("alert").filter({ hasText: title });
     await alert.waitFor();
-    const search = panel.getByRole("textbox", { name: en.column.searchPlaceholder, exact: true });
+    const search = panel.getByRole("searchbox", { name: en.column.searchPlaceholder, exact: true });
     await search.fill("exist");
     assert.equal(
       await page.getByRole("dialog", { name: en.column.viewDescription, exact: true }).count(),

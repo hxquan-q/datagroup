@@ -38,12 +38,13 @@ export function invalidateWorkbookQueries(
 </script>
 
 <script setup lang="ts">
+import { Button } from "~/components/ui/button";
+import { Download, LoaderCircle, Upload } from "@lucide/vue";
 import { computed, ref, watch } from "vue";
 import { useMediaQuery } from "@vueuse/core";
 import { useQueryClient } from "@tanstack/vue-query";
 import { useI18n } from "vue-i18n";
 import type { UploadFile } from "element-plus";
-import { Download, Upload } from "@lucide/vue";
 import {
   downloadDictionaryTemplate,
   type AssistantDraftItem,
@@ -178,9 +179,18 @@ async function apply(item: AssistantDraftItem) {
     <div class="flex flex-col gap-4">
       <form class="dictionary-form flex flex-col gap-4" @submit.prevent="preview">
         <div class="flex flex-wrap items-center gap-3">
-          <el-button :icon="Download" :loading="downloadingTemplate" @click="downloadTemplate">
+          <Button
+            type="button"
+            variant="outline"
+            :disabled="downloadingTemplate"
+            @click="downloadTemplate"
+            ><LoaderCircle
+              v-if="downloadingTemplate"
+              class="animate-spin motion-reduce:animate-none"
+              aria-hidden="true"
+            /><Download v-else aria-hidden="true" />
             {{ t("assistant.dictionaryTemplate") }}
-          </el-button>
+          </Button>
           <el-upload
             :auto-upload="false"
             :show-file-list="false"
@@ -188,19 +198,21 @@ async function apply(item: AssistantDraftItem) {
             :disabled="loading || !!applying"
             :on-change="selectFile"
           >
-            <el-button :icon="Upload" :disabled="loading || !!applying">
+            <Button type="button" variant="outline" :disabled="loading || !!applying"
+              ><Upload aria-hidden="true" />
               {{ t("assistant.uploadDict") }}
-            </el-button>
+            </Button>
           </el-upload>
           <span v-if="file" class="dictionary-file" :title="file.name">{{ file.name }}</span>
-          <el-button
+          <Button
             v-if="file || invalidFile"
-            link
+            type="button"
+            variant="link"
             :disabled="loading || !!applying"
             @click="clearFile"
           >
             {{ t("common.remove") }}
-          </el-button>
+          </Button>
         </div>
         <p v-if="invalidFile" role="alert" class="text-[var(--ep-color-danger)]">
           {{ t("assistant.invalidDictionary") }}
@@ -212,12 +224,16 @@ async function apply(item: AssistantDraftItem) {
           {{ t("assistant.instructions") }}
           <el-input v-model="instructions" :disabled="!!applying" type="textarea" :rows="3" />
         </label>
-        <el-button
+        <Button
+          type="submit"
+          variant="outline"
           class="self-start"
-          native-type="submit"
-          :loading="loading"
-          :disabled="invalidFile || !!applying || (!file && !instructions.trim())"
-          >{{ t("assistant.generate") }}</el-button
+          :disabled="loading || invalidFile || !!applying || (!file && !instructions.trim())"
+          ><LoaderCircle
+            v-if="loading"
+            class="animate-spin motion-reduce:animate-none"
+            aria-hidden="true"
+          />{{ t("assistant.generate") }}</Button
         >
       </form>
       <p v-if="modelMissing" class="text-[var(--ep-text-color-secondary)]">
@@ -253,16 +269,19 @@ async function apply(item: AssistantDraftItem) {
               <StatusBadge v-if="row.status === 'already_applied'" tone="success">{{
                 t("assistant.applied")
               }}</StatusBadge>
-              <el-button
+              <Button
                 v-else-if="row.status === 'ready' || row.status === 'needs_confirmation'"
-                plain
-                link
-                :disabled="!!applying || loading"
-                :loading="applying === row"
+                type="button"
+                variant="link"
+                :disabled="applying === row || !!applying || loading"
                 @click="apply(row as AssistantDraftItem)"
-              >
+                ><LoaderCircle
+                  v-if="applying === row"
+                  class="animate-spin motion-reduce:animate-none"
+                  aria-hidden="true"
+                />
                 {{ t("assistant.apply") }}
-              </el-button>
+              </Button>
               <span v-else :title="row.issues?.join('; ')">{{ row.question || "—" }}</span>
             </template>
           </el-table-column>

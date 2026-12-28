@@ -2,7 +2,7 @@
 import { ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useTimeoutFn } from "@vueuse/core";
-import { ElMessage } from "element-plus";
+import { toast } from "vue-sonner";
 import { Check, Copy } from "@lucide/vue";
 import { copyToClipboard } from "~/utils/clipboard";
 
@@ -32,7 +32,7 @@ async function copy(event: MouseEvent) {
   if (props.text !== text || !trigger.value?.isConnected) return;
   copied.value = success;
   if (success) resetLater();
-  else if (!props.inlineFeedback) ElMessage.error(t("common.copyFailed"));
+  else if (!props.inlineFeedback) toast.error(t("common.copyFailed"));
   emit("result", success);
 }
 </script>
@@ -47,7 +47,7 @@ async function copy(event: MouseEvent) {
     :title="copied ? t('common.copySuccess') : (label ?? t('common.copy'))"
     @click.stop="copy"
   >
-    <component :is="copied ? Check : Copy" :size="13" :stroke-width="1.75" aria-hidden="true" />
+    <component :is="copied ? Check : Copy" :size="14" :stroke-width="1.75" aria-hidden="true" />
   </button>
 </template>
 

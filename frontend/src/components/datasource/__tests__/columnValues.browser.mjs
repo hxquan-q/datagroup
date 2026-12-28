@@ -195,7 +195,7 @@ async function fixture(
   }
   const modeDialog = page.getByRole("dialog", { name: en.column.extractConfirmTitle, exact: true });
   const overwriteWarning = page
-    .getByRole("dialog")
+    .getByRole("alertdialog")
     .filter({ hasText: en.column.extractOverwriteConfirm });
   async function chooseExtraction(table, overwrite) {
     await dialog(table).getByRole("button", { name: en.column.extractButton, exact: true }).click();
@@ -427,7 +427,7 @@ test("discarding an editor with a deferred filter never searches another table",
   await alpha.getByPlaceholder(en.column.enterValue).fill("Unsaved draft");
   await search("alpha").fill("old-table-filter");
   await alpha
-    .locator(".ep-dialog__footer")
+    .locator('[data-slot="dialog-footer"]')
     .getByRole("button", { name: en.common.cancel, exact: true })
     .click();
   const warning = page.getByRole("alertdialog", { name: en.common.unsavedChanges });
@@ -564,7 +564,9 @@ test("confirming an obsolete overwrite after Back never sends a request for anot
   await dialog("alpha").getByText("alpha-all-1", { exact: true }).waitFor();
   await chooseExtraction("alpha", true);
   await page.goBack();
-  await page.getByRole("heading", { name: "sample.beta", exact: true }).waitFor();
+  await page
+    .getByRole("heading", { name: "sample.beta", exact: true, includeHidden: true })
+    .waitFor();
   if (await overwriteWarning.isVisible()) {
     await overwriteWarning.getByRole("button", { name: /^(OK|Confirm)$/ }).click();
     await overwriteWarning.waitFor({ state: "hidden" });

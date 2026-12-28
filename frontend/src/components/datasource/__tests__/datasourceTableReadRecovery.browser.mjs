@@ -81,7 +81,7 @@ async function fixture(t, mobile, requestedTable) {
   await page.goto(target.href);
   await rejected;
   const directory = page.getByRole("navigation", { name: en.tableInfo.treeLabel, exact: true });
-  await directory.getByRole("textbox").waitFor();
+  await directory.getByRole("searchbox").waitFor();
   return { page, directory, reads, writes, restore: () => (detailReady = true) };
 }
 
@@ -92,7 +92,7 @@ function columnPanel(page, table) {
 for (const mobile of [true, false]) {
   test(`${mobile ? "390px touch" : "1440px keyboard"} does not pick the wrong schema before a successful source retry`, async (t) => {
     const { page, directory, reads, writes, restore } = await fixture(t, mobile);
-    const filter = directory.getByRole("textbox");
+    const filter = directory.getByRole("searchbox");
     await filter.fill("invoice");
     const guessedTable = columnPanel(page, other);
     const error = page.getByRole("heading", { name: detailHeading, exact: true });

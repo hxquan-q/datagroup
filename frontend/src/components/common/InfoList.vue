@@ -68,6 +68,9 @@ function display(value: InfoListItem["value"]) {
   gap: 8px 32px;
 }
 
+.detail-shell-meta .info-list[data-layout="inline"] {
+  gap: 4px 16px;
+}
 .info-list[data-layout="inline"] .info-list-item {
   display: flex;
   min-width: 0;

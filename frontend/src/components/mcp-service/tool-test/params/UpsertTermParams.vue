@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { Button } from "~/components/ui/button";
+import { Empty, EmptyHeader, EmptyDescription } from "~/components/ui/empty";
 import { computed, reactive, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { Plus, Trash2 } from "@lucide/vue";
@@ -141,11 +143,13 @@ defineExpose({
 </script>
 
 <template>
-  <el-empty
-    v-if="subjects.length === 0"
-    :description="t('mcpService.toolTest.noSubjectInScope')"
-    :image-size="60"
-  />
+  <Empty v-if="subjects.length === 0"
+    ><EmptyHeader
+      ><EmptyDescription>{{
+        t("mcpService.toolTest.noSubjectInScope")
+      }}</EmptyDescription></EmptyHeader
+    ></Empty
+  >
   <div v-else class="flex flex-col gap-2.5">
     <div
       v-for="(entry, i) in form.terms"
@@ -157,21 +161,22 @@ defineExpose({
         <span class="text-xs font-semibold text-[var(--ep-text-color-secondary)]">
           {{ t("mcpService.toolTest.termRow", { n: i + 1 }) }}
         </span>
-        <el-button
-          size="small"
-          text
-          type="danger"
-          circle
-          :icon="Trash2"
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
           :aria-label="t('common.delete')"
-          @click="removeRow(i)"
           :disabled="form.terms.length <= 1"
-        />
+          class="text-destructive hover:text-destructive"
+          @click="removeRow(i)"
+          ><Trash2 aria-hidden="true"
+        /></Button>
       </div>
 
       <!-- Subject select -->
       <el-select
         v-model="entry.subject_name"
+        :teleported="false"
         size="small"
         class="w-full"
         :placeholder="t('mcpService.toolTest.subjectPlaceholder')"
@@ -184,6 +189,7 @@ defineExpose({
       <!-- Term name select / input -->
       <el-select
         v-model="entry.name"
+        :teleported="false"
         size="small"
         class="w-full"
         :placeholder="t('mcpService.toolTest.termNamePlaceholder')"
@@ -218,14 +224,15 @@ defineExpose({
       <p v-if="rowErrors[i]" class="tool-test-field-error">{{ rowErrors[i] }}</p>
     </div>
 
-    <el-button
-      size="small"
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
       class="w-full !border-dashed"
-      :icon="Plus"
       :disabled="!canAddRow"
       @click="addRow"
-    >
+      ><Plus aria-hidden="true" />
       {{ t("mcpService.toolTest.addTerm") }}
-    </el-button>
+    </Button>
   </div>
 </template>

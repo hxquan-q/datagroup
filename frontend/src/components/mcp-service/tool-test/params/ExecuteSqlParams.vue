@@ -29,6 +29,7 @@ defineExpose({
     <el-form-item :label="t('common.dataSource')" required :error="errors.data_source_id">
       <el-select
         v-model="form.data_source_id"
+        :teleported="false"
         size="small"
         class="w-full"
         :placeholder="t('mcpService.toolTest.dataSourcePlaceholder')"

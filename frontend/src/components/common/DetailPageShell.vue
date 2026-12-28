@@ -112,10 +112,6 @@ onBeforeUnmount(() => {
   gap: 8px;
 }
 
-.detail-shell-actions :deep(.ep-button + .ep-button) {
-  margin-inline-start: 0;
-}
-
 @media (height < 30rem) {
   .sectioned-workspace .detail-shell-meta {
     display: none;

@@ -3,7 +3,7 @@ import { ref, watch, type Ref } from "vue";
 
 /**
  * Reka overlays (components/ui) take their z-index from Element Plus's counter when they open,
- * so the layer opened last sits on top: a confirm() over an el-dialog, and Reka overlays above a
+ * so the layer opened last sits on top: a confirm() over an editor, and Reka overlays above a
  * v-loading mask (z-index 2000).
  *
  * Stacking alone does not make Element Plus popper controls (date picker, cascader, tree select)

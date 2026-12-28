@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import ConversationPane from "~/components/layouts/ConversationPane.vue";
-import { computed, onBeforeUnmount, ref } from "vue";
+import { computed, nextTick, onBeforeUnmount, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { Check, ChevronDown, FlaskConical, History, RotateCcw, Trash2 } from "@lucide/vue";
-import { confirm } from "~/composables/confirm";
+import { Button } from "~/components/ui/button";
+import { Popover, PopoverContent, PopoverTrigger } from "~/components/ui/popover";
+import { confirm, confirmRequest } from "~/composables/confirm";
 import { notifyError } from "~/api/http";
 import { isCanceledError } from "~/api/error";
 import { listAssistantCapabilities, type AssistantCapabilities } from "~/api/assistantChat";
@@ -68,6 +70,7 @@ const turns = ref<ChatTurn[]>([]);
 const models = ref<AssistantCapabilities["models"]>([]);
 const sessions = ref<PlaygroundSessionVO[]>([]);
 const historyOpen = ref(false);
+const historyList = ref<HTMLElement>();
 const restoring = ref(false);
 
 interface SessionWorkspace {
@@ -158,15 +161,18 @@ async function handleRestore(sessionId: string) {
   }
 }
 
-async function handleDeleteSession(session: PlaygroundSessionVO) {
+async function handleDeleteSession(session: PlaygroundSessionVO, event: MouseEvent) {
   if (sending.value || restoring.value) return;
   const serviceId = props.serviceId;
   const sessionId = session.id;
+  const trigger = event.currentTarget as HTMLElement;
   const accepted = await confirm({
     title: t("common.confirmDelete", { name: session.title }),
     confirmText: t("common.delete"),
     tone: "danger",
   });
+  await nextTick();
+  if (historyOpen.value && trigger.isConnected) trigger.focus();
   if (!accepted || disposed || props.serviceId !== serviceId || sending.value || restoring.value)
     return;
   try {
@@ -174,7 +180,14 @@ async function handleDeleteSession(session: PlaygroundSessionVO) {
     await deletePlaygroundSession(serviceId, sessionId);
     knownWorkspaces.delete(sessionId);
     if (workspace.id === sessionId) workspace = createWorkspace();
-    void refreshSessions();
+    const index = sessions.value.findIndex((item) => item.id === sessionId);
+    await refreshSessions();
+    await nextTick();
+    if (historyOpen.value && !trigger.isConnected && document.activeElement === document.body) {
+      const buttons = historyList.value?.querySelectorAll<HTMLButtonElement>("[data-restore]");
+      if (buttons?.length) buttons[Math.max(0, Math.min(index, buttons.length - 1))]?.focus();
+      else historyOpen.value = false;
+    }
   } catch (error) {
     notifyError(error, t("common.operationFailed"));
   }
@@ -325,49 +338,59 @@ function handleRetry(turnIdx: number) {
 <template>
   <ConversationPane class="playground-conversation" :class="{ 'is-empty': emptySession }">
     <template #toolbar>
-      <el-popover v-model:visible="historyOpen" placement="bottom-end" :width="300" trigger="click">
-        <template #reference>
-          <el-button link type="primary" :aria-label="t('playground.history')">
-            <History :size="13" class="mr-1" aria-hidden="true" />{{ t("playground.history") }}
-          </el-button>
-        </template>
-        <div class="max-h-72 overflow-auto">
-          <p
-            v-if="!sessions.length"
-            class="text-xs text-[var(--ep-text-color-secondary)] px-1 py-2"
-          >
-            {{ t("playground.noHistory") }}
-          </p>
-          <div v-for="session in sessions" :key="session.id" class="flex items-center gap-1">
-            <button
-              type="button"
-              class="min-h-9 min-w-0 flex-1 truncate rounded-md px-2 text-start text-body hover:bg-muted focus-visible:outline-ring"
-              :title="session.title"
-              :disabled="sending"
-              @click="handleRestore(session.id)"
-            >
-              {{ session.title }}
-            </button>
-            <button
-              type="button"
-              class="inline-flex size-9 shrink-0 items-center justify-center rounded-md text-[var(--ep-text-color-secondary)] hover:text-[var(--ep-color-danger)] cursor-pointer"
-              :aria-label="t('playground.deleteNamed', { name: session.title })"
-              :disabled="sending || restoring"
-              @click="handleDeleteSession(session)"
-            >
-              <Trash2 :size="12" aria-hidden="true" />
-            </button>
+      <Popover v-model:open="historyOpen">
+        <PopoverTrigger as-child>
+          <Button type="button" variant="link">
+            <History :size="16" :stroke-width="1.75" aria-hidden="true" />
+            {{ t("playground.history") }}
+          </Button>
+        </PopoverTrigger>
+        <PopoverContent
+          align="end"
+          class="w-[min(300px,92vw)] p-2"
+          :aria-label="t('playground.history')"
+          @interact-outside="confirmRequest && $event.preventDefault()"
+        >
+          <div ref="historyList" class="max-h-72 overflow-auto">
+            <p v-if="!sessions.length" class="px-1 py-2 text-xs text-muted-foreground">
+              {{ t("playground.noHistory") }}
+            </p>
+            <div v-for="session in sessions" :key="session.id" class="flex items-center gap-1">
+              <Button
+                type="button"
+                variant="ghost"
+                class="min-w-0 flex-1 justify-start px-2"
+                data-restore
+                :title="session.title"
+                :disabled="sending"
+                @click="handleRestore(session.id)"
+              >
+                <span class="truncate">{{ session.title }}</span>
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                class="hover:text-destructive"
+                :aria-label="t('playground.deleteNamed', { name: session.title })"
+                :disabled="sending || restoring"
+                @click="handleDeleteSession(session, $event)"
+              >
+                <Trash2 :stroke-width="1.75" aria-hidden="true" />
+              </Button>
+            </div>
           </div>
-        </div>
-      </el-popover>
-      <el-button
-        link
-        type="primary"
+        </PopoverContent>
+      </Popover>
+      <Button
+        type="button"
+        variant="link"
         :disabled="sending || (turns.length === 0 && !restoring)"
         @click="handleReset"
       >
-        <RotateCcw :size="13" class="mr-1" aria-hidden="true" />{{ t("playground.reset") }}
-      </el-button>
+        <RotateCcw :size="16" :stroke-width="1.75" aria-hidden="true" />
+        {{ t("playground.reset") }}
+      </Button>
     </template>
 
     <Conversation :class="emptySession ? 'mt-auto flex-none' : 'min-h-0 flex-1'">

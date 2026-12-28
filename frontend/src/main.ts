@@ -15,7 +15,7 @@ import "~/styles/tailwind.css";
 
 // if you do not need ssg:
 import { createApp } from "vue";
-import { ElMessage, ElMessageBox, provideGlobalConfig } from "element-plus";
+import { ElMessage, provideGlobalConfig } from "element-plus";
 import { createRouter, createWebHistory } from "vue-router";
 import { pinia } from "./stores";
 import { setupLazyLoadRecovery } from "~/plugins/lazy-load";
@@ -24,10 +24,9 @@ import { installRouteGuard } from "~/plugins/route-guard";
 
 const app = createApp(App);
 
-// Message boxes and toasts mount outside App.vue's el-config-provider. Give them the app
+// Toasts mount outside App.vue's el-config-provider. Give them the app
 // context and the "ep" namespace up front, so their first render already uses console styles.
 provideGlobalConfig({ namespace: "ep" }, app, true);
-ElMessageBox._context = app._context;
 ElMessage._context = app._context;
 
 const router = createRouter({

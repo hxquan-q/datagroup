@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Empty, EmptyHeader, EmptyDescription, EmptyContent } from "~/components/ui/empty";
 import { toRef } from "vue";
 import { useI18n } from "vue-i18n";
 import { useRouter, type RouteLocationRaw } from "vue-router";
@@ -51,24 +52,32 @@ const cancel = () => (props.creating ? router.replace(props.back) : router.push(
           <slot name="meta" />
         </template>
         <template v-if="!footerActions" #actions>
-          <el-button round @click="cancel">{{ t("common.cancel") }}</el-button>
-          <el-button
-            round
-            type="primary"
-            :loading="saving"
-            :disabled="loading || loadFailed || saveDisabled"
+          <Button type="button" variant="outline" @click="cancel">{{ t("common.cancel") }}</Button>
+          <Button
+            type="button"
+            :disabled="saving || loading || loadFailed || saveDisabled"
             @click="emit('save')"
-          >
+            ><LoaderCircle
+              v-if="saving"
+              class="animate-spin motion-reduce:animate-none"
+              aria-hidden="true"
+            />
             {{ t("common.save") }}
-          </el-button>
+          </Button>
         </template>
       </DetailPageShell>
     </template>
 
     <section v-loading="loading" class="editor-workbench">
-      <el-empty v-if="loadFailed" class="editor-state" :description="t('common.loadFailed')">
-        <el-button round @click="emit('retry')">{{ t("common.refresh") }}</el-button>
-      </el-empty>
+      <Empty v-if="loadFailed" class="editor-state"
+        ><EmptyHeader
+          ><EmptyDescription>{{ t("common.loadFailed") }}</EmptyDescription></EmptyHeader
+        ><EmptyContent>
+          <Button type="button" variant="outline" @click="emit('retry')">{{
+            t("common.refresh")
+          }}</Button>
+        </EmptyContent></Empty
+      >
       <div v-else-if="!loading" class="editor-grid">
         <div class="editor-main">
           <slot />

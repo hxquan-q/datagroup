@@ -5,10 +5,13 @@ meta:
 </route>
 
 <script setup lang="ts">
+import { Empty, EmptyHeader, EmptyDescription, EmptyContent } from "~/components/ui/empty";
 import { Plus } from "@lucide/vue";
 import { useQueryClient } from "@tanstack/vue-query";
 import { useEventBus } from "@vueuse/core";
-import { ElMessage, ElMessageBox } from "element-plus";
+import { confirm } from "~/composables/confirm";
+import type { InfoListItem } from "~/components/common/InfoList.vue";
+import { ElMessage } from "element-plus";
 import { computed, nextTick, onScopeDispose, ref, useTemplateRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useRoute, useRouter } from "vue-router";
@@ -42,6 +45,19 @@ const datasource = computed(() => detailQuery.data.value);
 const sourceDetailsUnavailable = computed(() => detailQuery.isError.value && !datasource.value);
 useRecordVisit("datasource", datasourceId, () => datasource.value?.name);
 const tables = computed(() => tablesQuery.data.value ?? []);
+const sourceFacts = computed<InfoListItem[]>(() => {
+  const items: InfoListItem[] = [];
+  const source = datasource.value;
+  if (source?.type) items.push({ key: "type", label: t("common.type"), value: source.type });
+  if (source?.default_schema) {
+    items.push({ key: "schema", label: t("common.schema"), value: source.default_schema });
+  }
+  if (tablesQuery.data.value) {
+    items.push({ key: "tables", label: t("tableInfo.importedTables"), value: tables.value.length });
+  }
+  items.push({ key: "id", label: "ID", value: datasourceId.value });
+  return items;
+});
 const noImportedTables = computed(() => tablesQuery.data.value?.length === 0);
 const editable = computed(() => auth.isAdmin);
 const { exporting, exportPackage } = useSemanticPackageExport();
@@ -162,16 +178,12 @@ async function removeTable() {
 
   removing.value = true;
   try {
-    try {
-      await ElMessageBox.confirm(t("tableInfo.removeConfirm", { name }), t("common.warning"), {
-        confirmButtonText: t("common.confirm"),
-        cancelButtonText: t("common.cancel"),
-        type: "warning",
-      });
-    } catch {
-      return;
-    }
-    if (!currentView()) return;
+    const confirmed = await confirm({
+      title: t("common.warning"),
+      description: t("tableInfo.removeConfirm", { name }),
+      tone: "danger",
+    });
+    if (!confirmed || !currentView()) return;
 
     await deleteTable(source, table.id);
     ElMessage.success(t("tableInfo.removeSuccess"));
@@ -199,20 +211,15 @@ useEventBus(assistantWorkspaceChange).on(() => void refresh());
     <template #heading>
       <DetailPageShell :breadcrumbs="breadcrumbs" :title="datasource?.name || datasourceId">
         <template #meta>
-          <span v-if="datasource?.type">{{ t("common.type") }}: {{ datasource.type }}</span>
-          <span v-if="datasource?.default_schema">
-            {{ t("common.schema") }}: {{ datasource.default_schema }}
-          </span>
-          <span v-if="tablesQuery.data.value">
-            {{ t("tableInfo.importedTables") }}: {{ tables.length }}
-          </span>
-          <span class="inline-flex min-w-0 items-center gap-1">
-            ID: <span class="truncate font-mono" :title="datasourceId">{{ datasourceId }}</span>
-            <CopyButton
-              :text="datasourceId"
-              :label="t('common.copyNamed', { name: `${t('common.dataSource')} ID` })"
-            />
-          </span>
+          <InfoList layout="inline" :items="sourceFacts">
+            <template #id="{ item }">
+              <span class="truncate font-mono" :title="datasourceId">{{ item.value }}</span>
+              <CopyButton
+                :text="datasourceId"
+                :label="t('common.copyNamed', { name: `${t('common.dataSource')} ID` })"
+              />
+            </template>
+          </InfoList>
         </template>
         <template #actions>
           <DatasourceWorkspaceControls
@@ -224,20 +231,29 @@ useEventBus(assistantWorkspaceChange).on(() => void refresh());
             @history="syncLogVisible = true"
             @export="exportSource"
           />
-          <el-button v-if="!noImportedTables" round type="primary" :icon="Plus" @click="openAdd">
+          <Button
+            v-if="!noImportedTables"
+            class="first-table-action"
+            type="button"
+            @click="openAdd"
+          >
+            <Plus :size="16" :stroke-width="1.75" aria-hidden="true" />
             {{ t("tableInfo.addTable") }}
-          </el-button>
+          </Button>
         </template>
       </DetailPageShell>
     </template>
 
     <template #state>
-      <el-empty
-        v-if="tablesQuery.isError.value && !tablesQuery.data.value"
-        :description="t('common.loadFailed')"
+      <Empty v-if="tablesQuery.isError.value && !tablesQuery.data.value"
+        ><EmptyHeader
+          ><EmptyDescription>{{ t("common.loadFailed") }}</EmptyDescription></EmptyHeader
+        ><EmptyContent>
+          <Button type="button" variant="outline" @click="tablesQuery.refetch()">{{
+            t("common.refresh")
+          }}</Button>
+        </EmptyContent></Empty
       >
-        <el-button round @click="tablesQuery.refetch()">{{ t("common.refresh") }}</el-button>
-      </el-empty>
       <CollectionFeedback
         v-else-if="noImportedTables"
         kind="empty"
@@ -245,7 +261,7 @@ useEventBus(assistantWorkspaceChange).on(() => void refresh());
         :description="t('tableInfo.emptyListHint')"
       >
         <Button class="first-table-action" type="button" @click="openAdd">
-          <Plus :size="15" :stroke-width="1.75" aria-hidden="true" />
+          <Plus :size="16" :stroke-width="1.75" aria-hidden="true" />
           {{ t("tableInfo.addTable") }}
         </Button>
       </CollectionFeedback>
@@ -316,7 +332,11 @@ useEventBus(assistantWorkspaceChange).on(() => void refresh());
           {{ t("tableInfo.retrySourceDetails") }}
         </Button>
       </CollectionFeedback>
-      <el-empty v-else :description="t('tableInfo.noTableSelected')" :image-size="96" />
+      <Empty v-else
+        ><EmptyHeader
+          ><EmptyDescription>{{ t("tableInfo.noTableSelected") }}</EmptyDescription></EmptyHeader
+        ></Empty
+      >
     </template>
 
     <template #overlays>

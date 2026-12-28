@@ -4,6 +4,8 @@ meta:
 </route>
 
 <script setup lang="ts">
+import { Button } from "~/components/ui/button";
+import { ChevronRight, LoaderCircle, RotateCw } from "@lucide/vue";
 import {
   computed,
   nextTick,
@@ -19,9 +21,9 @@ import { mcpDirectoryLocation } from "~/utils/mcp-directory";
 import { useRoute } from "vue-router";
 import { useQuery, useQueryClient } from "@tanstack/vue-query";
 import McpReleaseHistory from "~/components/mcp-service/McpReleaseHistory.vue";
-import { ElMessage, ElMessageBox } from "element-plus";
+import { ElMessage } from "element-plus";
+import { confirm } from "~/composables/confirm";
 import { useI18n } from "vue-i18n";
-import { ChevronRight, RotateCw } from "@lucide/vue";
 import { notifyError } from "~/api/http";
 import McpReleaseChanges from "~/components/mcp-service/McpReleaseChanges.vue";
 import McpReleasePreflight from "~/components/mcp-service/McpReleasePreflight.vue";
@@ -444,26 +446,20 @@ async function publish() {
   if (!canPublish.value || publishing.value) return;
   const target = props.serviceId;
   const status = props.service?.status;
-  try {
-    await ElMessageBox.confirm(
+  const accepted = await confirm({
+    title:
+      status === "PUBLISHED"
+        ? t("mcpService.publishChangesConfirmTitle")
+        : t("mcpService.publishConfirmTitle"),
+    description:
       status === "PUBLISHED"
         ? t("mcpService.publishChangesConfirmDesc")
         : status === "DISABLED"
           ? t("mcpService.publishDisabledConfirmDesc")
           : t("mcpService.publishConfirmDesc"),
-      status === "PUBLISHED"
-        ? t("mcpService.publishChangesConfirmTitle")
-        : t("mcpService.publishConfirmTitle"),
-      {
-        confirmButtonText: t("mcpService.confirmPublish"),
-        cancelButtonText: t("common.cancel"),
-        type: "warning",
-      },
-    );
-  } catch {
-    return;
-  }
-  if (!canPublish.value || props.serviceId !== target || publishing.value) return;
+    confirmText: t("mcpService.confirmPublish"),
+  });
+  if (!accepted || !canPublish.value || props.serviceId !== target || publishing.value) return;
   publishing.value = true;
   try {
     await publishMcpService(target, { release_note: releaseNote.value.trim() });
@@ -555,9 +551,10 @@ const statusTone = computed<StatusTone>(() =>
 
             <div v-if="diffFailed" class="diff-failed">
               <p class="surface-empty">{{ t("common.loadFailed") }}</p>
-              <el-button round :icon="RotateCw" @click="emit('refresh')">
+              <Button type="button" variant="outline" @click="emit('refresh')"
+                ><RotateCw aria-hidden="true" />
                 {{ t("common.refresh") }}
-              </el-button>
+              </Button>
             </div>
             <div v-else-if="!diff" v-loading="true" class="surface-placeholder" />
             <McpReleaseChanges
@@ -590,15 +587,19 @@ const statusTone = computed<StatusTone>(() =>
                 <span class="hint-dot" :data-tone="hint.tone" aria-hidden="true" />
                 {{ hint.text }}
               </span>
-              <el-button
+              <Button
                 v-if="editable"
-                :type="blocked ? 'default' : 'primary'"
-                :loading="publishing"
-                :disabled="!canPublish"
+                type="button"
+                :variant="blocked ? 'outline' : 'default'"
+                :disabled="publishing || !canPublish"
                 @click="publish"
-              >
+                ><LoaderCircle
+                  v-if="publishing"
+                  class="animate-spin motion-reduce:animate-none"
+                  aria-hidden="true"
+                />
                 {{ t("mcpService.release.publishNew") }}
-              </el-button>
+              </Button>
             </div>
           </WorkSurface>
           <McpReleaseHistory
@@ -614,27 +615,26 @@ const statusTone = computed<StatusTone>(() =>
             @refreshed="emit('refresh')"
           />
           <WorkSurface v-else density="compact" :title="t('mcpService.release.accessTitle')">
-            <dl class="access-list">
-              <div>
-                <dt>{{ t("mcpService.release.status") }}</dt>
-                <dd>
-                  <StatusBadge :tone="statusTone">{{ statusLabel }}</StatusBadge>
-                </dd>
-              </div>
-              <div>
-                <dt>{{ t("mcpService.release.endpoint") }}</dt>
-                <dd>
-                  <span class="endpoint" :title="service?.endpoint_path">
-                    POST {{ service?.endpoint_path || "—" }}
-                  </span>
-                  <CopyButton
-                    v-if="service?.status === 'PUBLISHED' && service.endpoint_path"
-                    :text="service.endpoint_path"
-                    :label="t('mcpService.accessConfig.copyEndpoint')"
-                  />
-                </dd>
-              </div>
-            </dl>
+            <InfoList
+              :items="[
+                { key: 'status', label: t('mcpService.release.status') },
+                { key: 'endpoint', label: t('mcpService.release.endpoint') },
+              ]"
+            >
+              <template #status>
+                <StatusBadge :tone="statusTone">{{ statusLabel }}</StatusBadge>
+              </template>
+              <template #endpoint>
+                <span class="endpoint" :title="service?.endpoint_path">
+                  POST {{ service?.endpoint_path || "—" }}
+                </span>
+                <CopyButton
+                  v-if="service?.status === 'PUBLISHED' && service.endpoint_path"
+                  :text="service.endpoint_path"
+                  :label="t('mcpService.accessConfig.copyEndpoint')"
+                />
+              </template>
+            </InfoList>
             <RouterLink
               :to="mcpDirectoryLocation(route.query, servicePath + '/connect')"
               class="surface-link"
@@ -745,39 +745,6 @@ const statusTone = computed<StatusTone>(() =>
   display: inline-flex;
   align-items: baseline;
   gap: 12px;
-}
-
-.access-list {
-  display: flex;
-  flex-direction: column;
-  margin: 0;
-}
-
-.access-list > div {
-  display: grid;
-  min-height: var(--list-row-height);
-  grid-template-columns: 64px minmax(0, 1fr);
-  align-items: center;
-  gap: 12px;
-  border-bottom: 1px solid var(--stroke-default);
-}
-
-.access-list > div:last-child {
-  border-bottom: 0;
-}
-
-.access-list dt {
-  color: var(--ink-secondary);
-  font-size: var(--font-size-support);
-}
-
-.access-list dd {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin: 0;
 }
 
 .endpoint {

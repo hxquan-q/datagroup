@@ -1,8 +1,20 @@
 <script setup lang="ts">
 import { useI18n } from "vue-i18n";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "~/components/ui/dialog";
 import type { McpToolVO } from "~/api/mcp-tool";
 
 const { t } = useI18n();
+let opener: HTMLElement | null = null;
+
+function rememberOpener() {
+  opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+}
 
 defineProps<{
   visible: boolean;
@@ -15,19 +27,21 @@ const emit = defineEmits<{ (e: "update:visible", v: boolean): void }>();
 </script>
 
 <template>
-  <el-dialog
-    :model-value="visible"
-    :title="t('mcpService.toolTest.title', { name: label || tool?.title || tool?.name || '' })"
-    width="960px"
-    :close-on-click-modal="false"
-    append-to-body
-    destroy-on-close
-    class="test-dialog"
-    @update:model-value="emit('update:visible', $event)"
-  >
-    <p class="mb-3 text-xs text-[var(--ep-text-color-regular)]">
-      {{ t("mcpService.toolTest.draftNotice") }}
-    </p>
-    <ToolTestPanel v-if="visible" :service-id="serviceId" :tool="tool" />
-  </el-dialog>
+  <Dialog :open="visible" @update:open="emit('update:visible', $event)">
+    <DialogContent
+      class="max-h-[92dvh] w-[calc(100%-1.5rem)] max-w-[960px] min-w-0 grid-cols-1 gap-4 overflow-y-auto p-4 sm:p-5"
+      @pointer-down-outside.prevent
+      @open-auto-focus="rememberOpener"
+      @close-auto-focus.prevent="opener?.focus()"
+    >
+      <DialogHeader class="pr-6">
+        <DialogTitle>
+          {{ t("mcpService.toolTest.title", { name: label || tool?.title || tool?.name || "" }) }}
+        </DialogTitle>
+        <DialogDescription>{{ t("mcpService.toolTest.draftNotice") }}</DialogDescription>
+      </DialogHeader>
+
+      <ToolTestPanel v-if="visible" :service-id="serviceId" :tool="tool" />
+    </DialogContent>
+  </Dialog>
 </template>

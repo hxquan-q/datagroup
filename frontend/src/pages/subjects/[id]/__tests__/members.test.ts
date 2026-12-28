@@ -211,26 +211,6 @@ const ElOptionGroup = defineComponent({
       h("div", { class: "stub-option-group", "data-label": props.label }, slots.default?.());
   },
 });
-const ElButton = defineComponent({
-  name: "ElButton",
-  props: { disabled: Boolean },
-  setup(props, { slots, attrs }) {
-    return () =>
-      h("button", { type: "button", disabled: props.disabled, ...attrs }, slots.default?.());
-  },
-});
-const ElInput = defineComponent({
-  name: "ElInput",
-  props: { modelValue: { type: String, default: "" }, placeholder: String },
-  setup(props, { slots, attrs }) {
-    return () =>
-      h("div", { class: "stub-input", ...attrs }, [
-        slots.prefix?.(),
-        h("input", { value: props.modelValue, placeholder: props.placeholder, readOnly: true }),
-      ]);
-  },
-});
-
 function acl(
   overrides: Partial<AclEntry> & Pick<AclEntry, "id" | "principal_type" | "principal_id">,
 ): AclEntry {
@@ -271,8 +251,6 @@ async function renderPage(locale: "en" | "zh" = "en") {
   app.component("el-select", ElSelect);
   app.component("el-option", ElOption);
   app.component("el-option-group", ElOptionGroup);
-  app.component("el-button", ElButton);
-  app.component("el-input", ElInput);
   return (await renderToString(app)).replaceAll(/<!--.*?-->| data-v-[\da-f]+(?:="")?/g, "");
 }
 

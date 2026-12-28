@@ -129,7 +129,7 @@ defineSlots<{
 }
 
 @media (width < 768px) {
-  .workbench-page :deep(.detail-shell-actions .ep-button--primary) {
+  .workbench-page :deep(.detail-shell-actions .first-table-action) {
     min-block-size: var(--list-row-height);
   }
 

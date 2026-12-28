@@ -68,7 +68,7 @@ defineExpose({
       />
     </el-form-item>
     <el-form-item :label="t('mcpService.toolTest.sessionOutcome')">
-      <el-select v-model="form.outcome" clearable class="w-full">
+      <el-select v-model="form.outcome" clearable class="w-full" :teleported="false">
         <el-option
           v-for="item in OUTCOMES"
           :key="item"

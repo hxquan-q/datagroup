@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Empty, EmptyHeader, EmptyDescription } from "~/components/ui/empty";
 import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { CircleCheck, CircleX } from "@lucide/vue";
@@ -28,6 +29,27 @@ const totalRows = computed(() =>
   selectResults.value.reduce((sum, result) => sum + result.returned_rows, 0),
 );
 const truncated = computed(() => selectResults.value.some((result) => result.truncated));
+const tabs = computed(() => [
+  { key: "summary", label: t("mcpService.toolTest.metricSummaryTab") },
+  { key: "data", label: t("mcpService.toolTest.metricDataTab") },
+  { key: "sql", label: t("mcpService.toolTest.metricSqlTab") },
+  { key: "evidence", label: t("mcpService.toolTest.metricEvidenceTab") },
+]);
+const summaryFacts = computed<InfoListItem[]>(() => [
+  { key: "rows", label: t("mcpService.toolTest.metricRowsLabel"), value: totalRows.value },
+  {
+    key: "owner",
+    label: t("mcpService.toolTest.metricOwnerLabel"),
+    value: props.data.metric.owner || "-",
+    wrap: true,
+  },
+  {
+    key: "grain",
+    label: t("mcpService.toolTest.metricGrainLabel"),
+    value: props.data.metric.grain || "-",
+    wrap: true,
+  },
+]);
 const evidenceFacts = computed<InfoListItem[]>(() => [
   {
     key: "metric_id",
@@ -81,12 +103,8 @@ const statusText = computed(() => {
 </script>
 
 <template>
-  <div
-    class="metric-result-card overflow-hidden rounded-panel border border-[var(--ep-border-color-lighter)] bg-[var(--ep-bg-color)]"
-  >
-    <div
-      class="border-b border-[var(--ep-border-color-lighter)] bg-[var(--ep-fill-color-light)] px-4 py-3"
-    >
+  <WorkSurface density="compact" class="metric-result-card">
+    <div>
       <div class="flex flex-wrap items-center gap-2">
         <el-icon v-if="failedResults.length" class="text-[var(--ep-color-danger)]"
           ><CircleX
@@ -114,40 +132,26 @@ const statusText = computed(() => {
       </div>
     </div>
 
-    <el-tabs v-model="activeTab" class="metric-result-tabs px-4">
-      <el-tab-pane :label="t('mcpService.toolTest.metricSummaryTab')" name="summary">
-        <div class="grid gap-3 pb-4 pt-1 md:grid-cols-3">
-          <div class="rounded-lg bg-[var(--ep-fill-color-light)] p-3">
-            <div class="text-xs text-[var(--ep-text-color-secondary)]">
-              {{ t("mcpService.toolTest.metricRowsLabel") }}
-            </div>
-            <div class="mt-1 text-2xl font-bold text-[var(--ep-text-color-primary)]">
-              {{ totalRows }}
-            </div>
-          </div>
-          <div class="rounded-lg bg-[var(--ep-fill-color-light)] p-3">
-            <div class="text-xs text-[var(--ep-text-color-secondary)]">
-              {{ t("mcpService.toolTest.metricOwnerLabel") }}
-            </div>
-            <div class="mt-1 text-sm font-semibold text-[var(--ep-text-color-primary)]">
-              {{ data.metric.owner || "-" }}
-            </div>
-          </div>
-          <div class="rounded-lg bg-[var(--ep-fill-color-light)] p-3">
-            <div class="text-xs text-[var(--ep-text-color-secondary)]">
-              {{ t("mcpService.toolTest.metricGrainLabel") }}
-            </div>
-            <div class="mt-1 text-sm font-semibold text-[var(--ep-text-color-primary)]">
-              {{ data.metric.grain || "-" }}
-            </div>
-          </div>
-        </div>
-        <div class="pb-4 text-sm leading-6 text-[var(--ep-text-color-regular)]">
+    <SegmentedTabs v-model="activeTab" :tabs="tabs" :aria-label="data.metric.name" />
+    <div class="min-w-0">
+      <div
+        v-show="activeTab === 'summary'"
+        role="tabpanel"
+        tabindex="0"
+        :aria-label="t('mcpService.toolTest.metricSummaryTab')"
+      >
+        <InfoList :items="summaryFacts" layout="inline" />
+        <div class="mt-3 text-sm leading-6 text-[var(--ep-text-color-regular)]">
           {{ t("mcpService.toolTest.metricSummaryHint") }}
         </div>
-      </el-tab-pane>
+      </div>
 
-      <el-tab-pane :label="t('mcpService.toolTest.metricDataTab')" name="data">
+      <div
+        v-show="activeTab === 'data'"
+        role="tabpanel"
+        tabindex="0"
+        :aria-label="t('mcpService.toolTest.metricDataTab')"
+      >
         <div class="pb-4 pt-1">
           <template v-if="firstResult">
             <el-table
@@ -185,15 +189,22 @@ const statusText = computed(() => {
               {{ message }}
             </div>
           </div>
-          <el-empty
-            v-if="!firstResult"
-            :description="t('mcpService.toolTest.emptyResult')"
-            :image-size="72"
-          />
+          <Empty v-if="!firstResult"
+            ><EmptyHeader
+              ><EmptyDescription>{{
+                t("mcpService.toolTest.emptyResult")
+              }}</EmptyDescription></EmptyHeader
+            ></Empty
+          >
         </div>
-      </el-tab-pane>
+      </div>
 
-      <el-tab-pane :label="t('mcpService.toolTest.metricSqlTab')" name="sql">
+      <div
+        v-show="activeTab === 'sql'"
+        role="tabpanel"
+        tabindex="0"
+        :aria-label="t('mcpService.toolTest.metricSqlTab')"
+      >
         <div class="pb-4 pt-1">
           <SqlViewer
             :value="data.execution.executed_sql"
@@ -212,9 +223,14 @@ const statusText = computed(() => {
             </span>
           </div>
         </div>
-      </el-tab-pane>
+      </div>
 
-      <el-tab-pane :label="t('mcpService.toolTest.metricEvidenceTab')" name="evidence">
+      <div
+        v-show="activeTab === 'evidence'"
+        role="tabpanel"
+        tabindex="0"
+        :aria-label="t('mcpService.toolTest.metricEvidenceTab')"
+      >
         <InfoList :items="evidenceFacts" class="pb-4 pt-1">
           <template #error>
             <div class="flex min-w-0 flex-col">
@@ -228,13 +244,7 @@ const statusText = computed(() => {
             </div>
           </template>
         </InfoList>
-      </el-tab-pane>
-    </el-tabs>
-  </div>
+      </div>
+    </div>
+  </WorkSurface>
 </template>
-
-<style scoped>
-.metric-result-tabs :deep(.ep-tabs__header) {
-  margin-bottom: 8px;
-}
-</style>

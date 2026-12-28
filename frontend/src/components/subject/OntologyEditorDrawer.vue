@@ -1,19 +1,19 @@
 <script setup lang="ts">
+import { Button } from "~/components/ui/button";
+import { Info, LoaderCircle } from "@lucide/vue";
 import { computed, ref, watch } from "vue";
 import { useQuery } from "@tanstack/vue-query";
 import { useI18n } from "vue-i18n";
 import {
-  DialogContent,
-  DialogDescription,
-  DialogOverlay,
-  DialogPortal,
-  DialogRoot,
-  DialogTitle,
-} from "reka-ui";
-import { Info, X } from "@lucide/vue";
+  Sheet,
+  SheetContent,
+  SheetTitle,
+  SheetDescription,
+  SheetHeader,
+  SheetFooter,
+} from "~/components/ui/sheet";
 import type { FormInstance, FormRules } from "element-plus";
 import { useLeaveGuard } from "~/composables/useWorkspaceRoute";
-import { useOverlayZIndex } from "~/lib/overlay";
 import { notifyError } from "~/api/http";
 import {
   cardinalities,
@@ -72,7 +72,6 @@ const initial = ref({
 });
 const dirty = computed(() => JSON.stringify(entity.value) !== JSON.stringify(initial.value));
 const confirmDiscard = useLeaveGuard(dirty);
-const zIndex = useOverlayZIndex(ref(true));
 const editing = computed(() => Boolean(props.concept || props.relation));
 const title = computed(() =>
   t(
@@ -259,267 +258,227 @@ async function close() {
 </script>
 
 <template>
-  <DialogRoot :open="true" @update:open="!$event && close()">
-    <DialogPortal>
-      <DialogOverlay class="ontology-overlay" :style="{ zIndex }" />
-      <DialogContent class="ontology-drawer" :style="{ zIndex }">
-        <header class="border-b border-[var(--stroke-default)] px-4 py-4 sm:px-6 sm:py-5">
-          <div class="flex items-center justify-between gap-3">
-            <DialogTitle class="text-lg font-semibold">{{ title }}</DialogTitle>
-            <el-button text :icon="X" :aria-label="t('common.cancel')" @click="close" />
-          </div>
-          <DialogDescription class="mt-1 text-sm text-[var(--ink-secondary)]">
-            {{ t(mode === "concept" ? "ontology.conceptHint" : "ontology.relationHint") }}
-          </DialogDescription>
-          <p v-if="reviewingTable && candidateTable" class="mt-2 text-sm">
-            {{
-              t("ontology.tableEvidence", {
-                table: qualifiedTableName(candidateTable),
-              })
-            }}
-            <span v-if="!columnsLoading && !columnsQuery.isError.value">{{
-              candidateKey
-                ? t("ontology.keyEvidence", { key: candidateKey })
-                : declaredKeys.length > 1
-                  ? t("ontology.compositeKey", { keys: declaredKeys.join(", ") })
-                  : t("ontology.keyUnresolved")
-            }}</span>
-          </p>
-          <p v-if="candidateJoinEvidence" class="mt-2 text-sm">
-            {{ t("ontology.joinEvidence", { join: candidateJoinEvidence }) }}
-          </p>
-        </header>
-        <el-form
-          v-if="mode === 'concept'"
-          ref="form"
-          :model="concept"
-          :rules="conceptRules"
-          :disabled="saving"
-          label-position="top"
-          class="min-h-0 min-w-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5"
-          @submit.prevent="submit"
-        >
-          <el-form-item :label="t('common.name')" prop="name"
-            ><el-input v-model="concept.name" maxlength="64"
-          /></el-form-item>
-          <el-form-item :label="t('ontology.code')" prop="code"
-            ><el-input v-model="concept.code" maxlength="128"
-          /></el-form-item>
-          <el-form-item :label="t('ontology.definition')" prop="definition"
-            ><el-input v-model="concept.definition" type="textarea" :rows="3" maxlength="1024"
-          /></el-form-item>
-          <el-form-item :label="t('ontology.synonyms')" prop="synonyms"
-            ><el-input-tag v-model="concept.synonyms" class="w-full"
-          /></el-form-item>
-          <el-form-item :label="t('ontology.mappedTable')" prop="table_id">
+  <Sheet :open="true" @update:open="!$event && close()">
+    <SheetContent class="max-w-[536px]">
+      <SheetHeader class="shrink-0 border-b border-border pb-4">
+        <SheetTitle>{{ title }}</SheetTitle><SheetDescription>
+          {{ t(mode === "concept" ? "ontology.conceptHint" : "ontology.relationHint") }}
+        </SheetDescription>
+        <p v-if="reviewingTable && candidateTable" class="mt-2 text-sm">
+          {{
+            t("ontology.tableEvidence", {
+              table: qualifiedTableName(candidateTable),
+            })
+          }}
+          <span v-if="!columnsLoading && !columnsQuery.isError.value">{{
+            candidateKey
+              ? t("ontology.keyEvidence", { key: candidateKey })
+              : declaredKeys.length > 1
+                ? t("ontology.compositeKey", { keys: declaredKeys.join(", ") })
+                : t("ontology.keyUnresolved")
+          }}</span>
+        </p>
+        <p v-if="candidateJoinEvidence" class="mt-2 text-sm">
+          {{ t("ontology.joinEvidence", { join: candidateJoinEvidence }) }}
+        </p>
+      </SheetHeader>
+      <el-form
+        v-if="mode === 'concept'"
+        ref="form"
+        :model="concept"
+        :rules="conceptRules"
+        :disabled="saving"
+        label-position="top"
+        class="min-h-0 min-w-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5"
+        @submit.prevent="submit"
+      >
+        <el-form-item :label="t('common.name')" prop="name"
+          ><el-input v-model="concept.name" maxlength="64"
+        /></el-form-item>
+        <el-form-item :label="t('ontology.code')" prop="code"
+          ><el-input v-model="concept.code" maxlength="128"
+        /></el-form-item>
+        <el-form-item :label="t('ontology.definition')" prop="definition"
+          ><el-input v-model="concept.definition" type="textarea" :rows="3" maxlength="1024"
+        /></el-form-item>
+        <el-form-item :label="t('ontology.synonyms')" prop="synonyms"
+          ><el-input-tag v-model="concept.synonyms" class="w-full"
+        /></el-form-item>
+        <el-form-item :label="t('ontology.mappedTable')" prop="table_id">
+          <el-select
+            v-model="concept.table_id"
+            :teleported="false"
+            filterable
+            :disabled="Boolean(mappingLocked)"
+            class="w-full"
+          >
+            <el-option
+              v-for="item in tableOptions"
+              :key="item.value"
+              :label="item.label"
+              :value="item.value"
+            />
+          </el-select>
+          <span v-if="mappingLocked" class="text-xs text-[var(--ink-secondary)]">{{
+            t("ontology.mappingLocked")
+          }}</span>
+        </el-form-item>
+        <div class="grid gap-x-4 sm:grid-cols-2">
+          <el-form-item :label="t('ontology.primaryKey')" prop="primary_key_column">
             <el-select
-              v-model="concept.table_id"
+              v-model="concept.primary_key_column"
               :teleported="false"
+              :loading="columnsLoading"
+              :disabled="!concept.table_id"
               filterable
-              :disabled="Boolean(mappingLocked)"
               class="w-full"
             >
               <el-option
-                v-for="item in tableOptions"
+                v-for="item in columnOptions(concept.primary_key_column)"
                 :key="item.value"
                 :label="item.label"
                 :value="item.value"
               />
             </el-select>
-            <span v-if="mappingLocked" class="text-xs text-[var(--ink-secondary)]">{{
-              t("ontology.mappingLocked")
-            }}</span>
+            <span
+              v-if="columnsQuery.isError.value && !columnsLoading"
+              role="alert"
+              class="text-xs text-[var(--ink-secondary)]"
+              >{{ t("ontology.columnsLoadFailed") }}
+              <Button type="button" variant="link" @click="columnsQuery.refetch()">{{
+                t("ontology.retry")
+              }}</Button></span
+            >
           </el-form-item>
-          <div class="grid gap-x-4 sm:grid-cols-2">
-            <el-form-item :label="t('ontology.primaryKey')" prop="primary_key_column">
-              <el-select
-                v-model="concept.primary_key_column"
-                :teleported="false"
-                :loading="columnsLoading"
-                :disabled="!concept.table_id"
-                filterable
-                class="w-full"
-              >
-                <el-option
-                  v-for="item in columnOptions(concept.primary_key_column)"
-                  :key="item.value"
-                  :label="item.label"
-                  :value="item.value"
-                />
-              </el-select>
-              <span
-                v-if="columnsQuery.isError.value && !columnsLoading"
-                role="alert"
-                class="text-xs text-[var(--ink-secondary)]"
-                >{{ t("ontology.columnsLoadFailed") }}
-                <el-button link type="primary" @click="columnsQuery.refetch()">{{
-                  t("ontology.retry")
-                }}</el-button></span
-              >
-            </el-form-item>
-            <el-form-item :label="t('ontology.displayColumn')" prop="display_column">
-              <el-select
-                v-model="concept.display_column"
-                :teleported="false"
-                :loading="columnsLoading"
-                :disabled="!concept.table_id"
-                clearable
-                :value-on-clear="''"
-                filterable
-                class="w-full"
-              >
-                <el-option
-                  v-for="item in columnOptions(concept.display_column)"
-                  :key="item.value"
-                  :label="item.label"
-                  :value="item.value"
-                />
-              </el-select>
-            </el-form-item>
-          </div>
-        </el-form>
-        <el-form
-          v-else
-          ref="form"
-          :model="relation"
-          :rules="relationRules"
-          :disabled="saving"
-          label-position="top"
-          class="min-h-0 min-w-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5"
-          @submit.prevent="submit"
-        >
-          <el-form-item :label="t('common.name')" prop="name"
-            ><el-input v-model="relation.name" maxlength="64"
-          /></el-form-item>
-          <div class="grid gap-x-4 sm:grid-cols-2">
-            <el-form-item :label="t('ontology.from')" prop="from_concept_id">
-              <el-select
-                v-model="relation.from_concept_id"
-                :teleported="false"
-                filterable
-                class="w-full"
-                @change="resetJoin"
-              >
-                <el-option
-                  v-for="item in concepts"
-                  :key="item.id"
-                  :label="`${item.name} (${item.code})`"
-                  :value="item.id"
-                />
-              </el-select>
-            </el-form-item>
-            <el-form-item :label="t('ontology.to')" prop="to_concept_id">
-              <el-select
-                v-model="relation.to_concept_id"
-                :teleported="false"
-                filterable
-                class="w-full"
-                @change="resetJoin"
-              >
-                <el-option
-                  v-for="item in concepts"
-                  :key="item.id"
-                  :label="`${item.name} (${item.code})`"
-                  :value="item.id"
-                />
-              </el-select>
-            </el-form-item>
-          </div>
-          <el-form-item :label="t('ontology.cardinality')" prop="cardinality">
-            <el-select v-model="relation.cardinality" :teleported="false" class="w-full">
-              <el-option
-                v-for="item in cardinalities"
-                :key="item"
-                :label="t(`ontology.cardinalities.${item}`)"
-                :value="item"
-              />
-            </el-select>
-          </el-form-item>
-          <el-form-item :label="t('ontology.physicalRelation')" prop="table_relation_id">
+          <el-form-item :label="t('ontology.displayColumn')" prop="display_column">
             <el-select
-              v-model="relation.table_relation_id"
+              v-model="concept.display_column"
               :teleported="false"
+              :loading="columnsLoading"
+              :disabled="!concept.table_id"
+              clearable
+              :value-on-clear="''"
               filterable
               class="w-full"
             >
               <el-option
-                v-for="item in joins"
+                v-for="item in columnOptions(concept.display_column)"
+                :key="item.value"
+                :label="item.label"
+                :value="item.value"
+              />
+            </el-select>
+          </el-form-item>
+        </div>
+      </el-form>
+      <el-form
+        v-else
+        ref="form"
+        :model="relation"
+        :rules="relationRules"
+        :disabled="saving"
+        label-position="top"
+        class="min-h-0 min-w-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5"
+        @submit.prevent="submit"
+      >
+        <el-form-item :label="t('common.name')" prop="name"
+          ><el-input v-model="relation.name" maxlength="64"
+        /></el-form-item>
+        <div class="grid gap-x-4 sm:grid-cols-2">
+          <el-form-item :label="t('ontology.from')" prop="from_concept_id">
+            <el-select
+              v-model="relation.from_concept_id"
+              :teleported="false"
+              filterable
+              class="w-full"
+              @change="resetJoin"
+            >
+              <el-option
+                v-for="item in concepts"
                 :key="item.id"
-                :label="tableRelationLabel(item, tables)"
+                :label="`${item.name} (${item.code})`"
                 :value="item.id"
               />
             </el-select>
-            <span
-              v-if="relation.from_concept_id && relation.to_concept_id && !joins.length"
-              class="text-xs text-[var(--ink-secondary)]"
-            >
-              {{ t("ontology.noMatchingJoin") }}
-            </span>
           </el-form-item>
-          <el-form-item :label="t('ontology.definition')" prop="definition"
-            ><el-input v-model="relation.definition" type="textarea" :rows="3" maxlength="1024"
-          /></el-form-item>
-        </el-form>
-        <footer class="drawer-footer border-t border-[var(--stroke-default)] px-4 py-3 sm:px-6">
+          <el-form-item :label="t('ontology.to')" prop="to_concept_id">
+            <el-select
+              v-model="relation.to_concept_id"
+              :teleported="false"
+              filterable
+              class="w-full"
+              @change="resetJoin"
+            >
+              <el-option
+                v-for="item in concepts"
+                :key="item.id"
+                :label="`${item.name} (${item.code})`"
+                :value="item.id"
+              />
+            </el-select>
+          </el-form-item>
+        </div>
+        <el-form-item :label="t('ontology.cardinality')" prop="cardinality">
+          <el-select v-model="relation.cardinality" :teleported="false" class="w-full">
+            <el-option
+              v-for="item in cardinalities"
+              :key="item"
+              :label="t(`ontology.cardinalities.${item}`)"
+              :value="item"
+            />
+          </el-select>
+        </el-form-item>
+        <el-form-item :label="t('ontology.physicalRelation')" prop="table_relation_id">
+          <el-select
+            v-model="relation.table_relation_id"
+            :teleported="false"
+            filterable
+            class="w-full"
+          >
+            <el-option
+              v-for="item in joins"
+              :key="item.id"
+              :label="tableRelationLabel(item, tables)"
+              :value="item.id"
+            />
+          </el-select>
           <span
-            v-if="dirty"
-            class="drawer-status flex min-w-0 items-center gap-1 text-xs text-[var(--ep-color-warning)]"
+            v-if="relation.from_concept_id && relation.to_concept_id && !joins.length"
+            class="text-xs text-[var(--ink-secondary)]"
           >
-            <Info :size="14" aria-hidden="true" />{{ t("common.unsavedChanges") }}
+            {{ t("ontology.noMatchingJoin") }}
           </span>
-          <el-button :disabled="saving" @click="close">{{ t("common.cancel") }}</el-button>
-          <el-button
-            type="primary"
-            :loading="saving"
-            :disabled="
-              (!dirty && !candidateTable && !candidateJoin) ||
-              columnsLoading ||
-              columnsQuery.isError.value
-            "
-            @click="submit"
-            >{{ t("common.save") }}</el-button
-          >
-        </footer>
-      </DialogContent>
-    </DialogPortal>
-  </DialogRoot>
+        </el-form-item>
+        <el-form-item :label="t('ontology.definition')" prop="definition"
+          ><el-input v-model="relation.definition" type="textarea" :rows="3" maxlength="1024"
+        /></el-form-item>
+      </el-form>
+      <SheetFooter class="drawer-footer shrink-0 flex-row flex-wrap items-center justify-end">
+        <span
+          v-if="dirty"
+          class="mr-auto max-sm:w-full flex min-w-0 items-center gap-1 text-xs text-[var(--ep-color-warning)]"
+        >
+          <Info :size="14" aria-hidden="true" />{{ t("common.unsavedChanges") }}
+        </span>
+        <Button type="button" variant="outline" :disabled="saving" @click="close">{{
+          t("common.cancel")
+        }}</Button>
+        <Button
+          type="button"
+          :disabled="
+            saving ||
+            (!dirty && !candidateTable && !candidateJoin) ||
+            columnsLoading ||
+            columnsQuery.isError.value
+          "
+          @click="submit"
+          ><LoaderCircle
+            v-if="saving"
+            class="animate-spin motion-reduce:animate-none"
+            aria-hidden="true"
+          />{{ t("common.save") }}</Button
+        >
+      </SheetFooter>
+    </SheetContent>
+  </Sheet>
 </template>
-
-<style scoped>
-.ontology-overlay {
-  position: fixed;
-  inset: 0;
-  background: var(--ep-overlay-color-lighter);
-}
-.ontology-drawer {
-  position: fixed;
-  inset: 0 0 0 auto;
-  display: flex;
-  flex-direction: column;
-  width: min(100%, 536px);
-  background: var(--surface-default);
-  color: var(--ink-primary);
-  box-shadow: var(--ep-box-shadow-dark);
-}
-.drawer-footer {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
-  align-items: center;
-  gap: 8px;
-  padding-block-end: max(12px, env(safe-area-inset-bottom));
-}
-.drawer-footer :deep(.ep-button) {
-  margin-inline: 0;
-}
-.drawer-footer > :deep(.ep-button:first-of-type) {
-  grid-column: 2;
-}
-@media (width < 480px) {
-  .drawer-status {
-    grid-column: 1 / -1;
-  }
-  .drawer-footer :deep(.ep-button) {
-    min-height: 36px;
-  }
-}
-</style>

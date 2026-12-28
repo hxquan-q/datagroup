@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Button } from "~/components/ui/button";
 import { nextTick, ref } from "vue";
 import type { InputInstance } from "element-plus";
 import { useI18n } from "vue-i18n";
@@ -46,6 +47,8 @@ function remove(alias: string) {
       @keyup.enter="confirmDraft"
       @blur="confirmDraft"
     />
-    <el-button v-else size="small" @click="startEditing">+ {{ t("common.aliases") }}</el-button>
+    <Button v-else type="button" variant="outline" size="sm" @click="startEditing"
+      >+ {{ t("common.aliases") }}</Button
+    >
   </div>
 </template>

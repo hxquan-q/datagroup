@@ -5,11 +5,12 @@ meta:
 </route>
 
 <script setup lang="ts">
+import { Button } from "~/components/ui/button";
+import { LoaderCircle, Plus, WandSparkles } from "@lucide/vue";
 import { computed, nextTick, ref, useTemplateRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useRoute, useRouter } from "vue-router";
 import { ElMessage, type FormInstance, type FormRules } from "element-plus";
-import { Plus, WandSparkles } from "@lucide/vue";
 import type { McpToolVO, ParamSqlConfig, ToolParameter } from "~/api/mcp-tool";
 import { createCustomTool, detectToolAnnotations, listTools, updateTool } from "~/api/mcp-tool";
 import { getDataScope, getMcpService } from "~/api/mcp-service";
@@ -355,20 +356,27 @@ async function save() {
 
       <PageSection :level="3" :title="t('mcpService.tool.parameters')">
         <template #actions>
-          <el-button round size="small" :loading="scanning" @click="scanParams">
+          <Button type="button" variant="outline" size="sm" :disabled="scanning" @click="scanParams"
+            ><LoaderCircle
+              v-if="scanning"
+              class="animate-spin motion-reduce:animate-none"
+              aria-hidden="true"
+            />
             {{ t("mcpService.tool.scanParams") }}
-          </el-button>
-          <el-button round size="small" :icon="Plus" @click="addParam">
+          </Button>
+          <Button type="button" variant="outline" size="sm" @click="addParam"
+            ><Plus aria-hidden="true" />
             {{ t("mcpService.tool.addParam") }}
-          </el-button>
-          <el-button
-            round
-            size="small"
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
             :disabled="!form.parameters.length"
             @click="previewVisible = true"
           >
             {{ t("mcpService.tool.previewRender") }}
-          </el-button>
+          </Button>
         </template>
         <EditableRowsTable
           ref="parameterTable"
@@ -400,15 +408,19 @@ async function save() {
 
       <PageSection :level="3" :title="t('mcpService.tool.annotationsSection')">
         <template #actions>
-          <el-button
-            round
-            size="small"
-            :icon="WandSparkles"
-            :loading="detecting"
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            :disabled="detecting"
             @click="detectAnnotations"
-          >
+            ><LoaderCircle
+              v-if="detecting"
+              class="animate-spin motion-reduce:animate-none"
+              aria-hidden="true"
+            /><WandSparkles v-else aria-hidden="true" />
             {{ t("mcpService.tool.detectAnnotations") }}
-          </el-button>
+          </Button>
         </template>
         <div class="grid grid-cols-1 gap-x-4 md:grid-cols-2">
           <el-form-item v-for="item in annotations" :key="item.key" :label="item.label">

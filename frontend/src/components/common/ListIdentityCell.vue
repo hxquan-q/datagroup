@@ -2,6 +2,7 @@
 import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 import type { RouteLocationRaw } from "vue-router";
+import { Button } from "~/components/ui/button";
 import CopyButton from "./CopyButton.vue";
 
 // 名称的三种形态：给了 to 渲染为链接（可 Ctrl/Cmd/中键新标签打开）；
@@ -39,16 +40,16 @@ const linkAttrs = computed((): { "aria-current"?: "true" } =>
       >
         {{ label }}
       </RouterLink>
-      <el-button
+      <Button
         v-else-if="props.onOpen"
-        link
-        type="primary"
+        variant="link"
+        type="button"
         class="identity-label !justify-start !p-0 cursor-pointer font-medium"
         :title="label"
         @click="props.onOpen?.()"
       >
         <span class="block truncate">{{ label }}</span>
-      </el-button>
+      </Button>
       <span v-else class="identity-label block truncate font-medium" :title="label">
         {{ label }}
       </span>
@@ -92,7 +93,6 @@ const linkAttrs = computed((): { "aria-current"?: "true" } =>
   height: auto;
   border: 0;
   font-size: var(--font-size-body);
-  /* el-button 的 line-height 是 1，截断时会裁掉下划线等下伸部分 */
   line-height: 20px;
 }
 

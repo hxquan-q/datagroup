@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { Info, Search } from "@lucide/vue";
+import { Info } from "@lucide/vue";
 import { useQueryClient } from "@tanstack/vue-query";
-import type { InputInstance } from "element-plus";
+import type { InfoListItem } from "~/components/common/InfoList.vue";
 import { computed, nextTick, ref, useTemplateRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useRoute, useRouter } from "vue-router";
@@ -12,6 +12,7 @@ import type { TableInfoVO } from "~/api/tableinfo";
 import ColumnDescriptionCell from "~/components/datasource/ColumnDescriptionCell.vue";
 import { Alert, AlertDescription, AlertTitle } from "~/components/ui/alert";
 import { Button } from "~/components/ui/button";
+import { Empty, EmptyDescription, EmptyHeader } from "~/components/ui/empty";
 import { formatDateTime } from "~/composables/datetime";
 import { useTableColumns } from "~/composables/useDatasourceTables";
 import { useQueryField } from "~/composables/useWorkspaceRoute";
@@ -35,9 +36,12 @@ const columnsQuery = useTableColumns(
 const metadataDialog = useTemplateRef<{
   open: (column: TableColumnVO, session: number) => void;
 }>("metadata");
-const columnSearch = useTemplateRef<InputInstance>("columnSearch");
 const valuesDialog = useTemplateRef<{ open: (column: TableColumnVO) => void }>("values");
 const columnPanel = useTemplateRef<HTMLElement>("columnPanel");
+
+function focusColumnSearch() {
+  columnPanel.value?.querySelector<HTMLInputElement>(".panel-search input")?.focus();
+}
 
 function focusPanel() {
   columnPanel.value?.focus({ preventScroll: true });
@@ -128,7 +132,7 @@ async function retryColumns() {
     props.table.id === table.id &&
     document.activeElement === document.body
   ) {
-    columnSearch.value?.focus();
+    focusColumnSearch();
   }
 }
 const linkedDescription = computed(() => {
@@ -161,7 +165,26 @@ const primaryKeys = computed(() =>
 const qualifiedName = computed(() =>
   props.table.schema ? `${props.table.schema}.${props.table.name}` : props.table.name,
 );
-const updatedAt = computed(() => props.table.updated_at ?? props.table.created_at);
+const facts = computed<InfoListItem[]>(() => {
+  const items: InfoListItem[] = [
+    {
+      key: "columns",
+      label: t("tableInfo.columnTotal"),
+      value: !columnsDenied.value && columnsQuery.data.value ? columns.value.length : undefined,
+    },
+    {
+      key: "primaryKeys",
+      label: t("column.sections.primaryKey"),
+      value: primaryKeys.value.join(", "),
+      mono: primaryKeys.value.length > 0,
+    },
+  ];
+  const updatedAt = props.table.updated_at ?? props.table.created_at;
+  if (updatedAt) {
+    items.push({ key: "updated", label: t("common.updatedAt"), value: formatDateTime(updatedAt) });
+  }
+  return items;
+});
 
 const keyword = ref("");
 const page = ref(1);
@@ -285,7 +308,7 @@ function restoreMetadataFocus() {
   // The default dialog focus return is correct while the original row survives.
   // If it vanished, only move focus that was lost or left on its recycled element.
   const active = document.activeElement;
-  if (active === document.body || active === target.opener) columnSearch.value?.focus();
+  if (active === document.body || active === target.opener) focusColumnSearch();
 }
 
 async function refreshColumns(target: MetadataTarget) {
@@ -300,6 +323,8 @@ async function refreshColumns(target: MetadataTarget) {
 
 function metadataClosed(closedSession: number) {
   if (metadataReturn?.session !== closedSession) return;
+  const { opener } = metadataReturn;
+  if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
   metadataReturn.closed = true;
   restoreMetadataFocus();
 }
@@ -332,44 +357,34 @@ function openValues(column: TableColumnVO) {
         </span>
       </h2>
       <div class="panel-actions">
-        <el-button round @click="emit('sync')">{{ t("tableInfo.syncColumns") }}</el-button>
-        <el-button round @click="emit('edit')">{{ t("common.edit") }}</el-button>
-        <el-button round class="panel-remove" :disabled="removing" @click="emit('remove')">
+        <Button type="button" variant="outline" @click="emit('sync')">{{
+          t("tableInfo.syncColumns")
+        }}</Button>
+        <Button type="button" variant="outline" @click="emit('edit')">{{
+          t("common.edit")
+        }}</Button>
+        <Button
+          type="button"
+          variant="outline"
+          class="panel-remove"
+          :disabled="removing"
+          @click="emit('remove')"
+        >
           {{ t("common.remove") }}
-        </el-button>
+        </Button>
       </div>
     </header>
 
-    <dl class="workbench-row panel-facts">
-      <div>
-        <dt>{{ t("tableInfo.columnTotal") }}</dt>
-        <dd class="tabular-nums">
-          {{ !columnsDenied && columnsQuery.data.value ? columns.length : "—" }}
-        </dd>
-      </div>
-      <div>
-        <dt>{{ t("column.sections.primaryKey") }}</dt>
-        <dd :class="{ 'font-mono': primaryKeys.length }" :title="primaryKeys.join(', ')">
-          {{ primaryKeys.length ? primaryKeys.join(", ") : "—" }}
-        </dd>
-      </div>
-      <div v-if="updatedAt">
-        <dt>{{ t("common.updatedAt") }}</dt>
-        <dd class="tabular-nums">{{ formatDateTime(updatedAt) }}</dd>
-      </div>
-    </dl>
+    <InfoList class="workbench-row" layout="inline" :items="facts" />
 
     <div class="workbench-row panel-toolbar">
-      <el-input
-        ref="columnSearch"
+      <ListToolbar
         v-model="keyword"
+        catalog
         class="panel-search"
+        native-clear
         :placeholder="t('column.searchPlaceholder')"
-        :aria-label="t('column.searchPlaceholder')"
-        clearable
-      >
-        <template #prefix><Search :size="15" :stroke-width="1.75" aria-hidden="true" /></template>
-      </el-input>
+      />
       <SegmentedTabs v-model="section" :tabs="sections" />
     </div>
     <p v-if="section === 'values'" class="workbench-row panel-hint">
@@ -381,14 +396,15 @@ function openValues(column: TableColumnVO) {
         <Info aria-hidden="true" />
         <AlertTitle>{{ t("column.descriptionLinkUnavailable") }}</AlertTitle>
         <AlertDescription>{{ t("column.descriptionLinkUnavailableHint") }}</AlertDescription>
-        <el-button
+        <Button
+          type="button"
           class="col-start-2 mt-2 justify-self-start"
-          size="small"
-          plain
+          size="sm"
+          variant="outline"
           @click="clearUnavailableDescription"
         >
           {{ t("column.clearDescriptionLink") }}
-        </el-button>
+        </Button>
       </Alert>
     </div>
     <div v-if="columnLinkUnavailable" class="workbench-row mb-3">
@@ -396,14 +412,15 @@ function openValues(column: TableColumnVO) {
         <Info aria-hidden="true" />
         <AlertTitle>{{ t("datasource.columnLink.unavailable", { name: linkField }) }}</AlertTitle>
         <AlertDescription>{{ t("datasource.columnLink.unavailableHint") }}</AlertDescription>
-        <el-button
+        <Button
+          type="button"
           class="col-start-2 mt-2 justify-self-start"
-          size="small"
-          plain
+          size="sm"
+          variant="outline"
           @click="clearUnavailableColumnLink"
         >
           {{ t("datasource.columnLink.clear") }}
-        </el-button>
+        </Button>
       </Alert>
     </div>
     <div v-if="columnsRefreshFailed" class="workbench-row mb-3">
@@ -425,13 +442,19 @@ function openValues(column: TableColumnVO) {
     <!-- Keep the live region mounted outside the busy table, including during retries. -->
     <p class="sr-only" role="status" aria-atomic="true">{{ fieldListStatus }}</p>
 
-    <el-empty
+    <Empty
       v-if="columnsDenied || (columnsQuery.isError.value && !columnsQuery.data.value)"
       class="panel-state"
-      :description="t(columnsDenied ? 'common.noPermission' : 'common.loadFailed')"
     >
-      <el-button round @click="columnsQuery.refetch()">{{ t("common.refresh") }}</el-button>
-    </el-empty>
+      <EmptyHeader>
+        <EmptyDescription>{{
+          t(columnsDenied ? "common.noPermission" : "common.loadFailed")
+        }}</EmptyDescription>
+      </EmptyHeader>
+      <Button type="button" variant="outline" @click="columnsQuery.refetch()">{{
+        t("common.refresh")
+      }}</Button>
+    </Empty>
     <DataTableShell
       v-else
       :loading="columnsQuery.isPending.value"
@@ -541,46 +564,11 @@ function openValues(column: TableColumnVO) {
   gap: 8px;
 }
 
-.panel-actions .ep-button + .ep-button {
-  margin-left: 0;
-}
-
 .panel-remove:hover,
 .panel-remove:focus-visible {
   border-color: var(--ep-color-danger-light-5);
   background: var(--ep-color-danger-light-9);
   color: var(--ep-color-danger);
-}
-
-.panel-facts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 28px;
-  margin: 0;
-  font-size: var(--font-size-body);
-  line-height: 22px;
-}
-
-.panel-facts > div {
-  display: flex;
-  min-width: 0;
-  align-items: baseline;
-  gap: 8px;
-}
-
-.panel-facts dt {
-  color: var(--ink-secondary);
-}
-
-.panel-facts dd {
-  min-width: 0;
-  max-width: 36ch;
-  margin: 0;
-  overflow: hidden;
-  color: var(--ink-primary);
-  font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .panel-toolbar {
@@ -596,30 +584,10 @@ function openValues(column: TableColumnVO) {
 .panel-search {
   width: 260px;
   max-width: 100%;
-  --ep-input-border-radius: var(--radius-control);
-  --ep-input-height: 32px;
 }
 
-.panel-search :deep(.ep-input__wrapper) {
-  border: 1px solid var(--stroke-default);
-  border-radius: var(--radius-control);
-  background: var(--surface-default);
-  box-shadow: none;
-  transition: border-color var(--xiaoai-motion);
-}
-
-.panel-search :deep(.ep-input__wrapper.is-focus) {
-  border-color: var(--brand-primary);
-  box-shadow: none;
-}
-
-/* 分段控件与搜索框同高 32px，靠右放在同一行 */
 .panel-toolbar .segmented-tabs {
   width: auto;
-}
-
-.panel-toolbar :deep(.segmented-tab) {
-  min-height: 28px;
 }
 
 .panel-hint {
@@ -671,10 +639,6 @@ function openValues(column: TableColumnVO) {
   .column-panel :deep(.ep-table__body td.ep-table__cell) {
     padding-block: 0;
     font-size: var(--font-size-support);
-  }
-
-  .column-panel :deep(.ep-switch) {
-    height: 24px;
   }
 
   .column-panel > .data-table-shell {

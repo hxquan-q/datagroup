@@ -140,6 +140,7 @@ defineExpose({
     <el-form-item :label="t('mcpService.toolTest.timeGrain')">
       <el-select
         v-model="form.timeGrain"
+        :teleported="false"
         clearable
         :placeholder="t('mcpService.toolTest.noTimeGrain')"
         @change="errors.window = ''"
@@ -162,10 +163,15 @@ defineExpose({
     </template>
     <el-form-item :label="t('mcpService.toolTest.metricSort')">
       <div class="flex w-full gap-2">
-        <el-select v-model="form.sortField" clearable>
+        <el-select v-model="form.sortField" clearable :teleported="false">
           <el-option v-for="field in sortFields" :key="field" :value="field" :label="field" />
         </el-select>
-        <el-select v-if="form.sortField" v-model="form.sortDirection" class="max-w-36">
+        <el-select
+          v-if="form.sortField"
+          v-model="form.sortDirection"
+          class="max-w-36"
+          :teleported="false"
+        >
           <el-option value="asc" :label="t('mcpService.toolTest.sortAscending')" />
           <el-option value="desc" :label="t('mcpService.toolTest.sortDescending')" />
         </el-select>

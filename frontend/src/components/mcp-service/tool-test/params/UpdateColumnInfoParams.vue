@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Button } from "~/components/ui/button";
 import { computed, reactive, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { Plus, Trash2 } from "@lucide/vue";
@@ -108,20 +109,21 @@ defineExpose({
         <span class="text-xs font-semibold text-[var(--ep-text-color-secondary)]">
           {{ t("mcpService.toolTest.columnRow", { n: i + 1 }) }}
         </span>
-        <el-button
-          size="small"
-          text
-          type="danger"
-          circle
-          :icon="Trash2"
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
           :aria-label="t('common.delete')"
-          @click="removeRow(i)"
           :disabled="form.tables.length <= 1"
-        />
+          class="text-destructive hover:text-destructive"
+          @click="removeRow(i)"
+          ><Trash2 aria-hidden="true"
+        /></Button>
       </div>
 
       <el-select
         v-model="entry.data_source_id"
+        :teleported="false"
         size="small"
         class="w-full"
         :placeholder="t('mcpService.toolTest.dataSourcePlaceholder')"
@@ -134,6 +136,7 @@ defineExpose({
       <div class="flex gap-2">
         <el-select
           v-model="entry.schema"
+          :teleported="false"
           size="small"
           :placeholder="t('mcpService.toolTest.schemaPlaceholder')"
           filterable
@@ -152,6 +155,7 @@ defineExpose({
         </el-select>
 
         <el-select
+          :teleported="false"
           :model-value="tableIdFor(entry)"
           size="small"
           :placeholder="t('mcpService.toolTest.tablePlaceholder')"
@@ -164,16 +168,17 @@ defineExpose({
           @change="onTablePickedForColumn(entry)"
         >
           <el-option
-            v-for="t in tableOptionsFor(entry)"
-            :key="t.id"
-            :label="t.label"
-            :value="t.id"
+            v-for="table in tableOptionsFor(entry)"
+            :key="table.id"
+            :label="table.label"
+            :value="table.id"
           />
         </el-select>
       </div>
 
       <el-select
         v-model="entry.column"
+        :teleported="false"
         size="small"
         class="w-full"
         :placeholder="t('mcpService.toolTest.columnPlaceholder')"
@@ -204,14 +209,15 @@ defineExpose({
       <p v-if="rowErrors[i]" class="tool-test-field-error">{{ rowErrors[i] }}</p>
     </div>
 
-    <el-button
-      size="small"
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
       class="w-full !border-dashed"
-      :icon="Plus"
       :disabled="!canAddRow"
       @click="addRow"
-    >
+      ><Plus aria-hidden="true" />
       {{ t("mcpService.toolTest.addRow") }}
-    </el-button>
+    </Button>
   </div>
 </template>

@@ -1420,19 +1420,19 @@ function openDetail(row: McpQaLogVO) {
             :width="actionsColumnWidth"
           >
             <template #default="{ row }">
-              <div class="qa-row-actions">
-                <el-button type="primary" link @click.stop="openDetail(asLog(row))">
+              <div class="qa-row-actions" @click.stop>
+                <Button type="button" variant="link" @click="openDetail(asLog(row))">
                   {{ t("common.detail") }}
-                </el-button>
-                <el-button
+                </Button>
+                <Button
                   v-if="triageActions(asLog(row), editable).includes('fix')"
-                  type="primary"
-                  link
+                  type="button"
+                  variant="link"
                   :disabled="triagePending"
-                  @click.stop="fixWithAssistant(asLog(row))"
+                  @click="fixWithAssistant(asLog(row))"
                 >
                   {{ t("mcpService.qaLogs.fixWithAssistant") }}
-                </el-button>
+                </Button>
               </div>
             </template>
           </el-table-column>
@@ -1710,17 +1710,6 @@ function openDetail(row: McpQaLogVO) {
   flex-wrap: nowrap;
   gap: 10px;
   white-space: nowrap;
-}
-
-.qa-row-actions :deep(.ep-button) {
-  min-inline-size: 0;
-  margin-inline-start: 0;
-  padding-inline: 0;
-  border-inline-width: 0;
-}
-
-.qa-row-actions :deep(.ep-button + .ep-button) {
-  margin-inline-start: 0;
 }
 
 .qa-toolbar-actions {

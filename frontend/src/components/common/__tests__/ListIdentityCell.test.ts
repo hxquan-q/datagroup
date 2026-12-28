@@ -24,7 +24,6 @@ async function renderCells(cells: CellProps[], slots: Record<string, () => unkno
   const app = createSSRApp(() => cells.map((props) => h(ListIdentityCell, props, slots)));
   app.use(router);
   app.use(createI18n({ legacy: false, locale: "en", messages: { en } }));
-  app.component("ElButton", (_, { slots: buttonSlots }) => h("button", buttonSlots.default?.()));
   const html = await renderToString(app);
   return html.replaceAll(/<!--.*?-->| data-v-[0-9a-f]+/g, "");
 }

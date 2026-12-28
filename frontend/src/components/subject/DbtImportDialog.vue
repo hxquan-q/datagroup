@@ -1,8 +1,19 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
-import { ElMessage, ElMessageBox } from "element-plus";
-import { Upload } from "@lucide/vue";
+import { ElMessage } from "element-plus";
+import { LoaderCircle, Upload } from "@lucide/vue";
+import { Button } from "~/components/ui/button";
+import { Checkbox } from "~/components/ui/checkbox";
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "~/components/ui/dialog";
+import { Textarea } from "~/components/ui/textarea";
+import { confirm } from "~/composables/confirm";
 import { applyDbtImport, previewDbtImport } from "~/api/dbt-import";
 import type { DbtImportItem, DbtImportPreview } from "~/api/dbt-import";
 import { notifyError } from "~/api/http";
@@ -26,6 +37,11 @@ const counts = computed(() => ({
   selected: selected.value.length,
 }));
 let request = 0;
+let opener: HTMLElement | null = null;
+
+watch(visible, (open) => {
+  if (open) opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+});
 
 function invalidate() {
   request++;
@@ -127,25 +143,19 @@ async function apply() {
   ).length;
   applying.value = true;
   try {
-    await ElMessageBox.confirm(
-      t("dbtImport.confirmBody", { count: ids.length, replacing }),
-      t("dbtImport.confirmTitle"),
-      {
-        type: "warning",
-        confirmButtonText: t("dbtImport.applySelected"),
-        cancelButtonText: t("common.cancel"),
-      },
-    );
-    if (current !== request) return;
+    const accepted = await confirm({
+      title: t("dbtImport.confirmTitle"),
+      description: t("dbtImport.confirmBody", { count: ids.length, replacing }),
+      confirmText: t("dbtImport.applySelected"),
+    });
+    if (!accepted || current !== request) return;
     const result = await applyDbtImport(props.subjectId, yaml.value, plan.token, ids);
     if (current !== request) return;
     ElMessage.success(t("dbtImport.applied", { count: result.items.length }));
     visible.value = false;
     emit("applied");
   } catch (error) {
-    if (current === request && error !== "cancel" && error !== "close") {
-      notifyError(error, t("dbtImport.applyFailed"));
-    }
+    if (current === request) notifyError(error, t("dbtImport.applyFailed"));
   } finally {
     applying.value = false;
   }
@@ -153,25 +163,26 @@ async function apply() {
 </script>
 
 <template>
-  <el-dialog
-    v-model="visible"
-    :title="t('dbtImport.title')"
-    width="min(1000px, calc(100vw - 24px))"
-    :close-on-click-modal="!applying"
-    :close-on-press-escape="!applying"
-    :show-close="!applying"
-  >
-    <div class="flex flex-col gap-4">
-      <el-form-item :label="t('dbtImport.yamlLabel')" label-position="top" class="!mb-0">
-        <el-input
+  <Dialog :open="visible" @update:open="!applying && (visible = $event)">
+    <DialogContent
+      :aria-describedby="undefined"
+      class="max-h-[92dvh] w-[calc(100%-1.5rem)] max-w-[1000px] overflow-y-auto p-4 sm:p-5"
+      :class="{ '[&>button:last-child]:hidden': applying }"
+      @close-auto-focus.prevent="opener?.focus()"
+    >
+      <DialogHeader class="pr-5 text-left">
+        <DialogTitle>{{ t("dbtImport.title") }}</DialogTitle>
+      </DialogHeader>
+      <label class="grid gap-2 text-sm">
+        {{ t("dbtImport.yamlLabel") }}
+        <Textarea
           v-model="yaml"
-          type="textarea"
           :rows="6"
           :maxlength="maxLength"
           :disabled="busy"
           class="font-mono"
         />
-      </el-form-item>
+      </label>
       <div class="flex flex-wrap gap-2">
         <input
           ref="input"
@@ -180,12 +191,14 @@ async function apply() {
           hidden
           @change="upload"
         />
-        <el-button :icon="Upload" :disabled="busy" @click="input?.click()">{{
-          t("dbtImport.chooseFile")
-        }}</el-button>
-        <el-button :loading="previewing" :disabled="busy || !yaml.trim()" @click="inspect">
+        <Button type="button" variant="outline" :disabled="busy" @click="input?.click()">
+          <Upload :size="16" aria-hidden="true" />
+          {{ t("dbtImport.chooseFile") }}
+        </Button>
+        <Button type="button" variant="outline" :disabled="busy || !yaml.trim()" @click="inspect">
+          <LoaderCircle v-if="previewing" class="motion-safe:animate-spin" aria-hidden="true" />
           {{ t("dbtImport.preview") }}
-        </el-button>
+        </Button>
       </div>
       <PageSection v-if="preview" :level="3" :title="t('dbtImport.preview')">
         <template #actions>
@@ -202,12 +215,12 @@ async function apply() {
           <!-- @vue-generic {DbtImportItem} -->
           <el-table-column width="54" align="center">
             <template #default="{ row }">
-              <el-checkbox
+              <Checkbox
                 v-if="selectable(row)"
                 :model-value="selected.includes(row.id)"
                 :disabled="busy"
                 :aria-label="t('dbtImport.selectItem', { name: row.name })"
-                @change="toggle(row.id, $event === true)"
+                @update:model-value="toggle(row.id, $event === true)"
               />
             </template>
           </el-table-column>
@@ -296,17 +309,15 @@ async function apply() {
           </el-table-column>
         </el-table>
       </PageSection>
-    </div>
-    <template #footer>
-      <el-button :disabled="applying" @click="visible = false">{{ t("common.cancel") }}</el-button>
-      <el-button
-        type="primary"
-        :disabled="busy || !selected.length"
-        :loading="applying"
-        @click="apply"
-      >
-        {{ t("dbtImport.applySelected") }}
-      </el-button>
-    </template>
-  </el-dialog>
+      <DialogFooter>
+        <Button type="button" variant="outline" :disabled="applying" @click="visible = false">
+          {{ t("common.cancel") }}
+        </Button>
+        <Button type="button" :disabled="busy || !selected.length" @click="apply">
+          <LoaderCircle v-if="applying" class="motion-safe:animate-spin" aria-hidden="true" />
+          {{ t("dbtImport.applySelected") }}
+        </Button>
+      </DialogFooter>
+    </DialogContent>
+  </Dialog>
 </template>

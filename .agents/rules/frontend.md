@@ -193,7 +193,7 @@ Use `confirm()` from `~/composables/confirm`; it resolves `false` on cancel or E
 if (!(await confirm({ title: t("common.confirmDelete", { name }), tone: "danger" }))) return;
 ```
 
-Code still on `ElMessageBox.confirm` keeps its `error !== 'cancel'` guard until its page is redesigned.
+确认操作统一走 `confirm()`。涉及删除或覆盖的操作使用 `tone: "danger"`，默认焦点在取消按钮。仅需一个输入值的确认可以传 `input`，初始焦点在输入框。完整表单使用 `Dialog`，复杂编辑按[设计入口](../../DESIGN.md)选择已有子路由模板。
 
 ### File-based Routing
 

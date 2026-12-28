@@ -82,7 +82,7 @@ async function fixture(t, { hold = false, reject = false, alphaEnabled = true } 
   });
   const toggle = (table) =>
     page.getByRole("switch", { name: `${en.column.valueMatching} ${table}_status`, exact: true });
-  const confirmation = page.getByRole("dialog").filter({
+  const confirmation = page.getByRole("alertdialog").filter({
     hasText: en.column.disableValueMatchingConfirm,
   });
   await page.goto(new URL("/datasources/plant/tables?table=beta&section=values", origin).href);
@@ -97,7 +97,7 @@ async function fixture(t, { hold = false, reject = false, alphaEnabled = true } 
     .click();
   await toggle("alpha").waitFor({ state: "attached" });
   async function disableAlpha() {
-    await toggle("alpha").locator("xpath=..").click();
+    await toggle("alpha").click();
     await confirmation.waitFor();
   }
   async function confirm() {
@@ -106,7 +106,13 @@ async function fixture(t, { hold = false, reject = false, alphaEnabled = true } 
   }
   async function backToBeta() {
     await page.goBack();
-    await toggle("beta").waitFor({ state: "attached" });
+    await page
+      .getByRole("switch", {
+        name: `${en.column.valueMatching} beta_status`,
+        exact: true,
+        includeHidden: true,
+      })
+      .waitFor({ state: "attached" });
     assert.equal(new URL(page.url()).searchParams.get("table"), "beta");
   }
   async function finishAlpha() {
@@ -205,7 +211,7 @@ test("a current write failure keeps matching enabled and reports the original fa
 
 test("enabling matching in the current field still needs no destructive confirmation", async (t) => {
   const { confirmation, page, toggle, writes } = await fixture(t, { alphaEnabled: false });
-  await toggle("alpha").locator("xpath=..").click();
+  await toggle("alpha").click();
   await page.getByText(en.column.valueMatchingEnabled, { exact: true }).waitFor();
   assert.equal(await confirmation.isVisible(), false);
   assert.equal(await toggle("alpha").getAttribute("aria-checked"), "true");
