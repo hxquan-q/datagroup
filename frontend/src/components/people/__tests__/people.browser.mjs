@@ -283,6 +283,44 @@ async function openPage(t, options = {}) {
   };
 }
 
+test("a compact directory distinguishes accounts with the same display name", async (t) => {
+  const { page, goto, backend } = await openPage(t, { viewport: { width: 1222, height: 768 } });
+  const accounts = backend.state.users.slice(1);
+  for (const user of accounts) {
+    user.display_name = "质量员";
+    user.name = "inspection_team_" + user.id;
+  }
+  await goto("/people");
+  for (const user of accounts) {
+    const login = page.locator(".person-login", { hasText: user.name });
+    await login.waitFor();
+    assert.ok(await login.evaluate((el) => el.scrollWidth <= el.clientWidth));
+  }
+});
+
+test("wide people directories share the workspace and distribute column space", async (t) => {
+  const { page, goto } = await openPage(t, { viewport: { width: 1847, height: 974 } });
+  for (const path of ["/people", "/people/groups"]) {
+    await goto(path);
+    await page.locator(".people-list-panel tbody tr").first().waitFor();
+    const list = await page.locator(".people-list-panel").boundingBox();
+    const detail = await page.locator(".people-detail").boundingBox();
+    const tabs = await page.locator(".section-tabs").boundingBox();
+    assert.equal(list.x, tabs.x);
+    assert.equal(detail.x + detail.width, tabs.x + tabs.width);
+    assert.equal(list.y + list.height, detail.y + detail.height);
+    const columns = await page
+      .locator(".people-list-panel th")
+      .evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().width));
+    assert.ok(columns[0] <= list.width / 2, JSON.stringify(columns));
+    if (path === "/people") {
+      assert.ok(columns[1] >= 160);
+      const footer = await page.locator(".people-list-panel .data-table-footer").boundingBox();
+      assert.ok(footer.height <= 44);
+    }
+  }
+});
+
 async function waitForWrite(page, button, method, pathPart) {
   const response = page.waitForResponse(
     (res) => res.url().includes(pathPart) && res.request().method() === method,

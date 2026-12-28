@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useMediaQuery } from "@vueuse/core";
+import PeopleTable from "./PeopleTable.vue";
 import { useI18n } from "vue-i18n";
 import type { LoginLogVO } from "~/api/people";
 import StatusBadge from "~/components/common/StatusBadge.vue";
@@ -11,7 +11,6 @@ defineProps<{ logs: LoginLogVO[] }>();
 const { t } = useI18n();
 const translate = (key: string, params?: Record<string, unknown>) =>
   params ? t(key, params) : t(key);
-const mobile = useMediaQuery("(width < 768px)");
 
 function sourceTitle(log: LoginLogVO): string | undefined {
   const addresses = [log.client_ip, log.peer_ip].filter((value): value is string => Boolean(value));
@@ -20,47 +19,36 @@ function sourceTitle(log: LoginLogVO): string | undefined {
 </script>
 
 <template>
-  <div class="log-table-wrap">
-    <table
-      v-if="!mobile"
-      class="people-data-table login-table"
-      :aria-label="t('people.loginLogs.tableLabel')"
-    >
-      <thead>
-        <tr>
-          <th scope="col" class="col-time">{{ t("people.loginLogs.time") }}</th>
-          <th scope="col" class="col-login">{{ t("people.loginLogs.loginName") }}</th>
-          <th scope="col" class="col-result">{{ t("people.loginLogs.result") }}</th>
-          <th scope="col" class="col-address">{{ t("people.loginLogs.sourceAddress") }}</th>
-          <th scope="col" class="col-agent">{{ t("people.loginLogs.client") }}</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr v-for="log in logs" :key="log.id">
-          <td class="col-time">{{ formatDateTime(log.created_at) }}</td>
-          <td class="col-login">
-            <span class="mono-truncate" :title="log.login_name">{{ log.login_name }}</span>
-          </td>
-          <td class="col-result">
-            <StatusBadge :tone="loginResultTone(log.result)">
-              {{ loginResultLabel(log.result, translate) }}
-            </StatusBadge>
-          </td>
-          <td class="col-address">
-            <span class="mono-truncate" :title="sourceTitle(log)">{{
-              loginSourceAddress(log) || "—"
-            }}</span>
-          </td>
-          <td class="col-agent">
-            <span class="text-truncate" :title="log.user_agent || undefined">{{
-              log.user_agent || "—"
-            }}</span>
-          </td>
-        </tr>
-      </tbody>
-    </table>
-
-    <ul v-else class="people-card-list" :aria-label="t('people.loginLogs.tableLabel')">
+  <PeopleTable :label="t('people.loginLogs.tableLabel')">
+    <template #columns>
+      <th scope="col" class="col-time">{{ t("people.loginLogs.time") }}</th>
+      <th scope="col" class="col-login">{{ t("people.loginLogs.loginName") }}</th>
+      <th scope="col" class="col-result">{{ t("people.loginLogs.result") }}</th>
+      <th scope="col" class="col-address">{{ t("people.loginLogs.sourceAddress") }}</th>
+      <th scope="col" class="col-agent">{{ t("people.loginLogs.client") }}</th>
+    </template>
+    <tr v-for="log in logs" :key="log.id">
+      <td class="col-time">{{ formatDateTime(log.created_at) }}</td>
+      <td class="col-login">
+        <span class="mono-truncate" :title="log.login_name">{{ log.login_name }}</span>
+      </td>
+      <td class="col-result">
+        <StatusBadge :tone="loginResultTone(log.result)">
+          {{ loginResultLabel(log.result, translate) }}
+        </StatusBadge>
+      </td>
+      <td class="col-address">
+        <span class="mono-truncate" :title="sourceTitle(log)">{{
+          loginSourceAddress(log) || "—"
+        }}</span>
+      </td>
+      <td class="col-agent">
+        <span class="text-truncate" :title="log.user_agent || undefined">{{
+          log.user_agent || "—"
+        }}</span>
+      </td>
+    </tr>
+    <template #cards>
       <li v-for="log in logs" :key="log.id" class="log-card">
         <span class="log-card-head">
           <span class="log-card-time">{{ formatDateTime(log.created_at) }}</span>
@@ -76,65 +64,21 @@ function sourceTitle(log: LoginLogVO): string | undefined {
           {{ t("people.loginLogs.client") }}：{{ log.user_agent || "—" }}
         </span>
       </li>
-    </ul>
-  </div>
+    </template>
+  </PeopleTable>
 </template>
 
 <style scoped>
-.log-table-wrap {
-  min-width: 0;
-  container-type: inline-size;
-}
-
-.people-data-table {
-  width: 100%;
-  border-collapse: collapse;
-  table-layout: fixed;
-  font-size: var(--font-size-body);
-}
-
-.people-data-table th {
-  padding: 7px 12px;
-  border-block-end: 1px solid var(--stroke-default);
-  color: var(--ink-secondary);
-  font-size: var(--font-size-support);
-  font-weight: 400;
-  text-align: start;
-  white-space: nowrap;
-}
-
-.people-data-table td {
-  height: var(--table-row-min);
-  padding: 6px 12px;
-  overflow: hidden;
-  border-block-end: 1px solid var(--stroke-default);
-  color: var(--ink-primary);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.people-data-table tbody tr:last-child td {
-  border-block-end: 0;
-}
-
-.col-time {
-  width: 150px;
-}
-
 .col-login {
-  width: 140px;
+  width: 18%;
 }
 
 .col-result {
-  width: 104px;
+  width: max(104px, 13cqi);
 }
 
 .col-address {
-  width: 140px;
-}
-
-.col-agent {
-  width: auto;
+  width: max(144px, 19cqi);
 }
 
 .mono-truncate {
@@ -151,12 +95,6 @@ function sourceTitle(log: LoginLogVO): string | undefined {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.people-card-list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
 }
 
 .log-card {

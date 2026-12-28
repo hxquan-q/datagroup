@@ -70,7 +70,7 @@ function groupSaved() {
 </script>
 
 <template>
-  <WorkspaceShell>
+  <WorkspaceShell content-class="detail-page-content">
     <template #header>
       <DetailPageShell :breadcrumbs="[{ label: t('people.title') }]" :title="t('people.title')">
         <template v-if="active === '/people'" #actions>
@@ -106,18 +106,27 @@ function groupSaved() {
   min-width: 0;
 }
 
-.people-section :deep(.data-table-shell--viewport thead th) {
-  position: sticky;
-  top: 0;
-  z-index: 1;
+.people-section :deep(.people-stale) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 8px 12px;
+  border-block-end: 1px solid var(--stroke-default);
   background: var(--surface-subtle);
+  color: var(--ink-secondary);
+  font-size: var(--font-size-support);
 }
 
-[data-section-bounded-content] .people-section :deep(:is(.people-list-panel, .people-detail)) {
-  min-block-size: 0;
+.people-section :deep(.people-stale-text) {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
 }
 
-[data-section-bounded-content] .people-section :deep(.people-detail) {
-  overflow: auto;
+.people-section :deep(.people-stale-text svg) {
+  flex: none;
+  color: var(--status-warning);
 }
 </style>

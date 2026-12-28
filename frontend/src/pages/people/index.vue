@@ -8,7 +8,6 @@ import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useRoute, useRouter } from "vue-router";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/vue-query";
-import { useElementSize } from "@vueuse/core";
 import { CircleAlert, Upload } from "@lucide/vue";
 import { allPages } from "~/api/http";
 import { listUsers, type UserListQuery } from "~/api/people";
@@ -16,7 +15,7 @@ import { peopleKeys } from "~/api/query-keys";
 import CollectionFeedback from "~/components/common/CollectionFeedback.vue";
 import DataTableShell from "~/components/common/DataTableShell.vue";
 import ListToolbar from "~/components/common/ListToolbar.vue";
-import WorkspaceColumns from "~/components/common/WorkspaceColumns.vue";
+import PeopleDirectory from "~/components/people/PeopleDirectory.vue";
 import WorkSurface from "~/components/common/WorkSurface.vue";
 import ImportUsersDialog from "~/components/people/ImportUsersDialog.vue";
 import UserDetailPanel from "~/components/people/UserDetailPanel.vue";
@@ -42,10 +41,6 @@ const router = useRouter();
 const queryClient = useQueryClient();
 const auth = useAuthStore();
 const { filters, keyword, navigate } = useSectionCatalog();
-
-const collapseAt = 900;
-const container = ref<HTMLElement>();
-const { width } = useElementSize(container);
 
 const dept = computed(() => singleQueryValue(route.query.dept));
 const selectedDept = computed(() => dept.value || ALL_DEPTS);
@@ -173,168 +168,128 @@ function imported() {
 </script>
 
 <template>
-  <div ref="container" class="people-page section-catalog">
-    <WorkspaceColumns
-      :columns="['minmax(0, 1fr)', 'minmax(300px, 360px)']"
-      :collapse="collapseAt"
-      fill-available
-      gap="16"
+  <PeopleDirectory v-slot="{ viewportLabel }" :label="t('people.users.tableLabel')">
+    <DataTableShell
+      catalog
+      class="people-list-panel"
+      :viewport-label="viewportLabel"
+      :viewport-key="route.fullPath"
+      :total="invalidPage ? 0 : total"
+      :page="filters.page"
+      :page-size="filters.size"
+      :loading="usersFetching"
+      :pagination-disabled="usersFetching"
+      :skeleton="usersPending || (invalidPage && !usersFailed)"
+      :skeleton-label="t('people.users.loading')"
+      @page-change="changePage"
+      @page-size-change="changeSize"
     >
-      <DataTableShell
-        catalog
-        class="people-list-panel"
-        :viewport-label="width >= collapseAt ? t('people.users.tableLabel') : undefined"
-        :viewport-key="route.fullPath"
-        :total="invalidPage ? 0 : total"
-        :page="filters.page"
-        :page-size="filters.size"
-        :loading="usersFetching"
-        :pagination-disabled="usersFetching"
-        :skeleton="usersPending || (invalidPage && !usersFailed)"
-        :skeleton-label="t('people.users.loading')"
-        @page-change="changePage"
-        @page-size-change="changeSize"
-      >
-        <template #toolbar>
-          <ListToolbar
-            v-model="keyword"
-            catalog
-            :placeholder="t('people.users.searchPlaceholder')"
-            @search="submitSearch"
-            @clear="clearSearch"
-          >
-            <Select :model-value="selectedDept" @update:model-value="changeDept">
-              <SelectTrigger :aria-label="t('people.users.deptFilter')" class="users-dept-filter">
-                <SelectValue :placeholder="t('people.users.allDepts')" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem :value="ALL_DEPTS">{{ t("people.users.allDepts") }}</SelectItem>
-                <SelectItem v-for="item in departmentOptions" :key="item" :value="item">
-                  {{ item }}
-                </SelectItem>
-              </SelectContent>
-            </Select>
-            <span
-              v-if="departmentsMissing"
-              class="users-dept-failed"
-              role="status"
-              :title="t('people.users.deptOptionsFailed')"
-            >
-              {{ t("people.users.deptOptionsFailed") }}
-            </span>
-            <template #actions>
-              <Button type="button" variant="outline" size="sm" @click="importOpen = true">
-                <Upload :size="16" :stroke-width="1.75" aria-hidden="true" />
-                {{ t("people.users.import") }}
-              </Button>
-            </template>
-          </ListToolbar>
-        </template>
-
-        <CollectionFeedback
-          v-if="usersFailed && !stale"
-          kind="error"
-          :title="t('people.users.loadFailed')"
-          :description="t('people.users.loadFailedHint')"
+      <template #toolbar>
+        <ListToolbar
+          v-model="keyword"
+          catalog
+          :placeholder="t('people.users.searchPlaceholder')"
+          @search="submitSearch"
+          @clear="clearSearch"
         >
-          <Button type="button" variant="outline" :disabled="usersFetching" @click="refetchUsers()">
+          <Select :model-value="selectedDept" @update:model-value="changeDept">
+            <SelectTrigger :aria-label="t('people.users.deptFilter')" class="users-dept-filter">
+              <SelectValue :placeholder="t('people.users.allDepts')" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem :value="ALL_DEPTS">{{ t("people.users.allDepts") }}</SelectItem>
+              <SelectItem v-for="item in departmentOptions" :key="item" :value="item">
+                {{ item }}
+              </SelectItem>
+            </SelectContent>
+          </Select>
+          <span
+            v-if="departmentsMissing"
+            class="users-dept-failed"
+            role="status"
+            :title="t('people.users.deptOptionsFailed')"
+          >
+            {{ t("people.users.deptOptionsFailed") }}
+          </span>
+          <template #actions>
+            <Button type="button" variant="outline" size="sm" @click="importOpen = true">
+              <Upload :size="16" :stroke-width="1.75" aria-hidden="true" />
+              {{ t("people.users.import") }}
+            </Button>
+          </template>
+        </ListToolbar>
+      </template>
+
+      <CollectionFeedback
+        v-if="usersFailed && !stale"
+        kind="error"
+        :title="t('people.users.loadFailed')"
+        :description="t('people.users.loadFailedHint')"
+      >
+        <Button type="button" variant="outline" :disabled="usersFetching" @click="refetchUsers()">
+          {{ t("common.refresh") }}
+        </Button>
+      </CollectionFeedback>
+      <CollectionFeedback
+        v-else-if="!users.length"
+        :kind="hasFilters ? 'filtered' : 'empty'"
+        :title="t(hasFilters ? 'people.users.emptyFiltered' : 'people.users.emptyList')"
+        :description="t(hasFilters ? 'people.users.emptyFilteredHint' : 'people.users.emptyHint')"
+      >
+        <Button v-if="hasFilters" type="button" variant="outline" @click="resetFilters">
+          {{ t("people.users.clearFilters") }}
+        </Button>
+      </CollectionFeedback>
+      <template v-else>
+        <div v-if="stale" class="people-stale" role="status">
+          <span class="people-stale-text">
+            <CircleAlert :size="16" :stroke-width="1.75" aria-hidden="true" />
+            {{ t("people.users.stale") }}
+          </span>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            :disabled="usersFetching"
+            @click="refetchUsers()"
+          >
             {{ t("common.refresh") }}
           </Button>
-        </CollectionFeedback>
-        <CollectionFeedback
-          v-else-if="!users.length"
-          :kind="hasFilters ? 'filtered' : 'empty'"
-          :title="t(hasFilters ? 'people.users.emptyFiltered' : 'people.users.emptyList')"
-          :description="t(hasFilters ? 'people.users.emptyFilteredHint' : 'people.users.emptyHint')"
-        >
-          <Button v-if="hasFilters" type="button" variant="outline" @click="resetFilters">
-            {{ t("people.users.clearFilters") }}
-          </Button>
-        </CollectionFeedback>
-        <template v-else>
-          <div v-if="stale" class="people-stale" role="status">
-            <span class="people-stale-text">
-              <CircleAlert :size="16" :stroke-width="1.75" aria-hidden="true" />
-              {{ t("people.users.stale") }}
-            </span>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              :disabled="usersFetching"
-              @click="refetchUsers()"
-            >
-              {{ t("common.refresh") }}
-            </Button>
-          </div>
-          <UserTable :users="users" :selected-id="selectedId" @select="selectedId = $event" />
-        </template>
-      </DataTableShell>
-
-      <UserDetailPanel
-        v-if="selectedUser"
-        :key="selectedUser.id"
-        :user="selectedUser"
-        :current-user-id="currentUserId"
-      />
-      <WorkSurface v-else as="div" class="people-detail">
-        <div
-          v-if="usersPending"
-          class="grid gap-2"
-          role="status"
-          :aria-label="t('people.detail.loading')"
-        >
-          <Skeleton class="h-6 w-1/2 motion-reduce:animate-none" aria-hidden="true" />
-          <Skeleton class="h-4 w-2/3 motion-reduce:animate-none" aria-hidden="true" />
-          <Skeleton class="h-4 w-1/2 motion-reduce:animate-none" aria-hidden="true" />
         </div>
-        <CollectionFeedback
-          v-else
-          kind="empty"
-          :title="t('people.detail.noSelectionTitle')"
-          :description="t('people.detail.noSelectionDescription')"
-        />
-      </WorkSurface>
-    </WorkspaceColumns>
+        <UserTable :users="users" :selected-id="selectedId" @select="selectedId = $event" />
+      </template>
+    </DataTableShell>
 
-    <ImportUsersDialog v-model="importOpen" @imported="imported" />
-  </div>
+    <UserDetailPanel
+      v-if="selectedUser"
+      :key="selectedUser.id"
+      :user="selectedUser"
+      :current-user-id="currentUserId"
+    />
+    <WorkSurface v-else as="div" class="people-detail">
+      <div
+        v-if="usersPending"
+        class="grid gap-2"
+        role="status"
+        :aria-label="t('people.detail.loading')"
+      >
+        <Skeleton class="h-6 w-1/2 motion-reduce:animate-none" aria-hidden="true" />
+        <Skeleton class="h-4 w-2/3 motion-reduce:animate-none" aria-hidden="true" />
+        <Skeleton class="h-4 w-1/2 motion-reduce:animate-none" aria-hidden="true" />
+      </div>
+      <CollectionFeedback
+        v-else
+        kind="empty"
+        :title="t('people.detail.noSelectionTitle')"
+        :description="t('people.detail.noSelectionDescription')"
+      />
+    </WorkSurface>
+  </PeopleDirectory>
+
+  <ImportUsersDialog v-model="importOpen" @imported="imported" />
 </template>
 
 <style scoped>
-.people-page,
-.people-list-panel {
-  min-width: 0;
-}
-
-.people-detail {
-  min-block-size: 100%;
-}
-
-.people-stale {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px 16px;
-  padding: 8px 12px;
-  border-block-end: 1px solid var(--stroke-default);
-  background: var(--surface-subtle);
-  color: var(--ink-secondary);
-  font-size: var(--font-size-support);
-}
-
-.people-stale-text {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.people-stale-text :deep(svg) {
-  flex: none;
-  color: var(--status-warning);
-}
-
 .users-dept-filter {
   width: 112px;
   flex: none;

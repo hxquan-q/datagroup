@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useMediaQuery } from "@vueuse/core";
+import PeopleTable from "./PeopleTable.vue";
 import { useI18n } from "vue-i18n";
 import StatusBadge from "~/components/common/StatusBadge.vue";
 import { displayGroupName, type UserGroupListItem } from "./peopleFormat";
@@ -11,84 +11,70 @@ defineProps<{
 
 const emit = defineEmits<{ (e: "select", id: string): void }>();
 const { t } = useI18n();
-const mobile = useMediaQuery("(width < 768px)");
 </script>
 
 <template>
-  <div class="group-table-wrap">
-    <table
-      v-if="!mobile"
-      class="people-select-table group-table"
-      :aria-label="t('people.groups.tableLabel')"
+  <PeopleTable :label="t('people.groups.tableLabel')">
+    <template #columns>
+      <th scope="col" class="col-name">{{ t("people.groups.name") }}</th>
+      <th scope="col" class="col-members">{{ t("people.groups.members") }}</th>
+      <th scope="col" class="col-subjects">{{ t("people.detail.subjects") }}</th>
+    </template>
+    <tr
+      v-for="item in items"
+      :key="item.group.id"
+      class="people-select-row"
+      :class="{ 'is-selected': item.group.id === selectedId }"
+      @click="emit('select', item.group.id)"
     >
-      <thead>
-        <tr>
-          <th scope="col" class="col-name">{{ t("people.groups.name") }}</th>
-          <th scope="col" class="col-members">{{ t("people.groups.members") }}</th>
-          <th scope="col" class="col-subjects">{{ t("people.detail.subjects") }}</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr
-          v-for="item in items"
-          :key="item.group.id"
-          class="people-select-row"
-          :class="{ 'is-selected': item.group.id === selectedId }"
-          @click="emit('select', item.group.id)"
+      <td class="col-name">
+        <button
+          type="button"
+          class="group-cell"
+          :aria-pressed="item.group.id === selectedId"
+          :title="displayGroupName(item.group, t)"
+          @click.stop="emit('select', item.group.id)"
         >
-          <td class="col-name">
-            <button
-              type="button"
-              class="group-cell"
-              :aria-pressed="item.group.id === selectedId"
-              :title="displayGroupName(item.group, t)"
-              @click.stop="emit('select', item.group.id)"
-            >
-              <span class="group-cell-head">
-                <span class="group-name">{{ displayGroupName(item.group, t) }}</span>
-                <StatusBadge v-if="item.group.built_in" variant="tag">
-                  {{ t("people.groups.builtIn") }}
-                </StatusBadge>
-              </span>
-              <span v-if="item.group.description" class="group-desc">{{
-                item.group.description
-              }}</span>
-              <span v-else-if="item.group.built_in" class="group-desc">{{
-                t("people.groups.allUsersHint")
-              }}</span>
-            </button>
-          </td>
-          <td class="col-members">
-            <span class="cell-num">{{ item.group.member_count }}</span>
-          </td>
-          <td class="col-subjects">
-            <div v-if="item.subjects.length" class="group-subjects">
-              <StatusBadge
-                v-for="subject in item.subjects.slice(0, 2)"
-                :key="subject"
-                variant="tag"
-                class="group-subject-tag"
-                :title="subject"
-              >
-                {{ subject }}
-              </StatusBadge>
-              <StatusBadge
-                v-if="item.subjects.length > 2"
-                variant="tag"
-                :title="item.subjects.join('、')"
-              >
-                +{{ item.subjects.length - 2 }}
-              </StatusBadge>
-            </div>
-            <span v-else class="group-no-subjects">
-              {{ t("people.groups.noSubjects") }}
-            </span>
-          </td>
-        </tr>
-      </tbody>
-    </table>
-
-    <ul v-else class="people-card-list" :aria-label="t('people.groups.tableLabel')">
+          <span class="group-cell-head">
+            <span class="group-name">{{ displayGroupName(item.group, t) }}</span>
+            <StatusBadge v-if="item.group.built_in" variant="tag">
+              {{ t("people.groups.builtIn") }}
+            </StatusBadge>
+          </span>
+          <span v-if="item.group.description" class="group-desc">{{ item.group.description }}</span>
+          <span v-else-if="item.group.built_in" class="group-desc">{{
+            t("people.groups.allUsersHint")
+          }}</span>
+        </button>
+      </td>
+      <td class="col-members">
+        <span class="cell-num">{{ item.group.member_count }}</span>
+      </td>
+      <td class="col-subjects">
+        <div v-if="item.subjects.length" class="group-subjects">
+          <StatusBadge
+            v-for="subject in item.subjects.slice(0, 2)"
+            :key="subject"
+            variant="tag"
+            class="group-subject-tag"
+            :title="subject"
+          >
+            {{ subject }}
+          </StatusBadge>
+          <StatusBadge
+            v-if="item.subjects.length > 2"
+            variant="tag"
+            :title="item.subjects.join('、')"
+          >
+            +{{ item.subjects.length - 2 }}
+          </StatusBadge>
+        </div>
+        <span v-else class="group-no-subjects">
+          {{ t("people.groups.noSubjects") }}
+        </span>
+      </td>
+    </tr>
+    <template #cards>
       <li v-for="item in items" :key="item.group.id">
         <button
           type="button"
@@ -114,73 +100,17 @@ const mobile = useMediaQuery("(width < 768px)");
           </span>
         </button>
       </li>
-    </ul>
-  </div>
+    </template>
+  </PeopleTable>
 </template>
 
 <style scoped>
-.group-table-wrap {
-  min-width: 0;
-  container-type: inline-size;
-}
-
-.people-select-table {
-  width: 100%;
-  border-collapse: collapse;
-  table-layout: fixed;
-  font-size: var(--font-size-body);
-}
-
-.people-select-table th {
-  padding: 7px 10px;
-  border-block-end: 1px solid var(--stroke-default);
-  color: var(--ink-secondary);
-  font-size: var(--font-size-support);
-  font-weight: 400;
-  text-align: start;
-  white-space: nowrap;
-}
-
-.people-select-table td {
-  height: 52px;
-  padding: 6px 10px;
-  overflow: hidden;
-  border-block-end: 1px solid var(--stroke-default);
-  color: var(--ink-primary);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.people-select-table tbody tr:last-child td {
-  border-block-end: 0;
-}
-
-.col-name {
-  width: auto;
-}
-
 .col-members {
-  width: 64px;
+  width: max(84px, 16cqi);
 }
 
 .col-subjects {
-  width: 172px;
-}
-
-.people-select-row {
-  cursor: pointer;
-}
-
-.people-select-row:hover td {
-  background: var(--surface-subtle);
-}
-
-.people-select-row.is-selected td {
-  background: var(--brand-soft);
-}
-
-.people-select-row.is-selected td:first-child {
-  box-shadow: inset 2px 0 0 var(--brand-primary);
+  width: 42%;
 }
 
 .group-cell {
@@ -246,7 +176,7 @@ const mobile = useMediaQuery("(width < 768px)");
 }
 
 .group-subject-tag {
-  max-width: 76px;
+  max-width: 44%;
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -256,13 +186,7 @@ const mobile = useMediaQuery("(width < 768px)");
   font-size: var(--font-size-support);
 }
 
-.people-card-list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.people-card-list li + li {
+li + li {
   border-block-start: 1px solid var(--stroke-default);
 }
 

@@ -244,30 +244,6 @@ function changeSize(size: number) {
   min-width: 0;
 }
 
-.people-stale {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px 16px;
-  padding: 8px 12px;
-  border-block-end: 1px solid var(--stroke-default);
-  background: var(--surface-subtle);
-  color: var(--ink-secondary);
-  font-size: var(--font-size-support);
-}
-
-.people-stale-text {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.people-stale-text :deep(svg) {
-  flex: none;
-  color: var(--status-warning);
-}
-
 .audit-action-filter {
   width: 128px;
   flex: none;
