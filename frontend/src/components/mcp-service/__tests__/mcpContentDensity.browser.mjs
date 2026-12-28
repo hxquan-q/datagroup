@@ -36,8 +36,8 @@ const service = {
 };
 const listed = (data) => ({ data, total: data.length, total_pages: 1 });
 const routes = {
-  basics: [base + "/basic", en.mcpService.tab.basic],
-  access: [base + "/connect", en.mcpService.tab.connect],
+  basics: [base + "/basic", en.mcpService.configuration.identity],
+  access: [base + "/connect", en.mcpService.connect.keyStep],
   scope: [base + "/scope", subject.name],
   release: [base + "/version", en.mcpService.release.changesTitle],
   history: [base + "/version", en.mcpService.release.historyTitle],

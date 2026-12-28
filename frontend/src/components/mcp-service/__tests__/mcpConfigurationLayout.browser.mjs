@@ -223,7 +223,7 @@ for (const width of [1440, 1024, 390]) {
       );
     } else {
       await f.page.getByRole("heading", { name: labels.configuration.identity }).waitFor();
-      const settings = f.page.getByRole("region", { name: labels.tab.basic });
+      const settings = f.page.locator("form");
       await settings.getByRole("textbox", { name: f.ui.common.name, exact: true }).waitFor();
       assert.equal(
         await settings.getByRole("button", { name: f.ui.common.save, exact: true }).isDisabled(),
@@ -247,9 +247,8 @@ for (const width of [1440, 1024, 390]) {
 if (!beforeFix) {
   test("editable settings validate and save from the keyboard without replacing the route", async (t) => {
     const f = await fixture(t, { width: 1440 });
-    const labels = f.ui.mcpService;
     await f.open(servicePath + "/basic" + query);
-    const settings = f.page.getByRole("region", { name: labels.tab.basic });
+    const settings = f.page.locator("form");
     const name = settings.getByRole("textbox", { name: f.ui.common.name, exact: true });
     const description = settings.getByRole("textbox", {
       name: f.ui.common.description,

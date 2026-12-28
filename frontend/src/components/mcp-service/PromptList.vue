@@ -104,7 +104,7 @@ async function handleDelete(prompt: McpPromptVO) {
             class="ps-8 max-md:min-h-10"
           />
         </div>
-        <p role="status" class="m-0 text-xs text-[var(--ink-secondary)]">
+        <p v-if="prompts.length" role="status" class="m-0 text-xs text-[var(--ink-secondary)]">
           {{ t("mcpService.prompt.totalCount", { count: props.prompts.length }) }}
         </p>
       </div>
@@ -118,12 +118,7 @@ async function handleDelete(prompt: McpPromptVO) {
       </template>
     </ConsoleToolbar>
 
-    <CollectionFeedback
-      v-if="!prompts.length"
-      kind="empty"
-      :title="t('mcpService.prompt.empty')"
-      :description="t('mcpService.prompt.emptyHint')"
-    />
+    <CollectionFeedback v-if="!prompts.length" kind="empty" :title="t('mcpService.prompt.empty')" />
     <CollectionFeedback
       v-else-if="!filteredPrompts.length"
       kind="filtered"
@@ -152,7 +147,7 @@ async function handleDelete(prompt: McpPromptVO) {
           <span class="text-xs text-[var(--ink-secondary)]">
             {{ t("mcpService.prompt.paramCount", { count: prompt.parameters?.length ?? 0 }) }}
           </span>
-          <StatusBadge :tone="prompt.enabled ? 'success' : 'neutral'">
+          <StatusBadge v-if="!editable" :tone="prompt.enabled ? 'success' : 'neutral'">
             {{ t(prompt.enabled ? "mcpService.prompt.enabled" : "mcpService.prompt.disabled") }}
           </StatusBadge>
         </div>

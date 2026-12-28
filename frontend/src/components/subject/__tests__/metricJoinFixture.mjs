@@ -66,10 +66,10 @@ export async function assertJoinPlan(dialog) {
       const text = await rows.nth(i).innerText();
       if (path.dimension === "unsafe") assert.equal(text.includes("Step 2"), i === 1);
       assert.ok(text.includes(item.relation_name));
-      assert.ok(text.includes(item.table_relation_id));
       assert.ok(text.includes("dw." + item.fact_table + "." + item.fact_column));
       assert.ok(text.includes("dw." + item.dimension_table + ".id"));
-      assert.ok(text.includes(item.cardinality));
+      assert.ok(text.includes("N:1"));
+      assert.ok(!text.includes(item.cardinality));
     }
     await toggle.press("Space");
     assert.equal(await toggle.getAttribute("aria-expanded"), "false");

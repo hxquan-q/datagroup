@@ -108,11 +108,7 @@ const save = handleSubmit(
 </script>
 
 <template>
-  <PageSection
-    :title="t('mcpService.tab.accessControl')"
-    :description="t('mcpService.accessControl.description')"
-    compact-heading
-  >
+  <PageSection :title="t('mcpService.tab.accessControl')" compact-heading>
     <form ref="form" novalidate class="w-full" @submit.prevent="save">
       <FormFieldRows>
         <FormField v-slot="{ componentField, errorMessage }" name="allowlist">

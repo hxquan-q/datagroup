@@ -407,9 +407,6 @@ function handleRetry(turnIdx: number) {
             />
             <div class="min-w-0">
               <h2 class="m-0 text-body font-semibold">{{ t("playground.emptyTitle") }}</h2>
-              <p class="m-0 mt-1 text-xs leading-relaxed text-(--ink-secondary)">
-                {{ t("playground.empty") }}
-              </p>
             </div>
           </div>
         </ConversationEmptyState>

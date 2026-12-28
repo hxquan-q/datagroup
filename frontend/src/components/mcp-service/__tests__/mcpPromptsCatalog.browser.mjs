@@ -186,7 +186,7 @@ test("true empty, denied and a malformed directory are not interchangeable", asy
     );
     assert.equal(
       await area.getByText(labels.totalCount.replace("{count}", "0"), { exact: true }).count(),
-      kind === "empty" ? 1 : 0,
+      0,
     );
     assert.equal(state.reads, 1);
     assert.deepEqual(edits, []);
@@ -257,7 +257,10 @@ test("an editor can filter, navigate, cancel deletion and toggle the existing dr
   });
   assert.equal(await toggle.getAttribute("aria-checked"), "true");
   await toggle.press("Space");
-  await area.getByText(labels.disabled, { exact: true }).waitFor();
+  await page.waitForFunction(
+    (el) => el.getAttribute("aria-checked") === "false",
+    await toggle.elementHandle(),
+  );
   assert.equal(await toggle.getAttribute("aria-checked"), "false");
   assert.equal(edits.length, 1);
   assert.equal(edits[0].enabled, false);
@@ -293,7 +296,10 @@ for (const [width, height, lang] of [
     applyAnotherEdit(latest);
 
     await toggle.press("Space");
-    await area.getByText(labels.disabled, { exact: true }).waitFor();
+    await page.waitForFunction(
+      (el) => el.getAttribute("aria-checked") === "false",
+      await toggle.elementHandle(),
+    );
     assert.deepEqual(edits, [{ enabled: false }]);
     assert.deepEqual(savedPrompt(), { ...latest, enabled: false });
     await area.getByRole("link", { name: latest.name, exact: true }).waitFor();

@@ -228,11 +228,7 @@ const serviceAction = (line: ReleaseIssueLine) =>
             :class="{ 'animate-spin': retryingSubjects }"
             aria-hidden="true"
           />
-          {{
-            retryingSubjects
-              ? txt("retryingFailed")
-              : t("mcpService.release.workbench.retryFailed", { count: missing })
-          }}
+          {{ t("mcpService.release.workbench.retryFailed", { count: missing }) }}
         </Button>
       </div>
       <template v-if="report">
@@ -258,9 +254,12 @@ const serviceAction = (line: ReleaseIssueLine) =>
                 >
                   <ChevronDown class="release-group-chevron size-4" aria-hidden="true" />
                   <span class="release-group-name">{{ subject.name }}</span>
-                  <span class="release-subject-status" :data-tone="subjectStatus(subject).tone">{{
-                    subjectStatus(subject).text
-                  }}</span>
+                  <span
+                    v-if="subjectStatus(subject).tone !== 'success'"
+                    class="release-subject-status"
+                    :data-tone="subjectStatus(subject).tone"
+                    >{{ subjectStatus(subject).text }}</span
+                  >
                 </CollapsibleTrigger>
                 <CollapsibleContent class="release-group-content">
                   <p v-if="!subject.check" class="release-preflight-note">

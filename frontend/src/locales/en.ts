@@ -232,7 +232,6 @@ export default {
     joinEvidence: "Candidate from registered join {join}. Verify its direction and cardinality.",
     backToList: "Back to concepts",
     title: "Concepts",
-    subtitle: "Define business concepts and connect them through existing table relationships.",
     detail: "Concept detail",
     graph: "Concept graph",
     relations: "Concept relations",
@@ -269,8 +268,6 @@ export default {
     noRelations: "No concept relations here yet.",
     noPhysicalRelations: "Create a table relation before adding a concept relation.",
     noMatchingJoin: "No table relation connects these mapped tables.",
-    conceptHint: "Describe a business concept and map its identity to an existing subject table.",
-    relationHint: "Choose two concepts and a physical relationship between their mapped tables.",
     mappingLocked: "Remove this concept’s relations before changing its mapped table.",
     required: "This field is required.",
     invalidReference: "Choose a valid reference.",
@@ -290,7 +287,6 @@ export default {
     relation: "Concept relation",
     template: {
       title: "Import ontology template",
-      hint: "Pick a built-in template, review the table mappings, then import concepts and relations into this subject.",
       counts: "{concepts} concepts · {relations} relations",
       empty: "No templates available.",
       concepts: "Concepts",
@@ -541,8 +537,7 @@ export default {
       repreview: "Preview again",
     },
     file: {
-      description:
-        "Choose a semantic package exported from another environment. This step only reads the file and writes nothing.",
+      description: "This step only reads the file and writes nothing.",
       dropHint: "Drop a semantic package file (JSON) here, or",
       choose: "Choose file",
       reading: "Reading the file…",
@@ -550,7 +545,6 @@ export default {
       source: "Source data source",
       type: "Database type",
       exportedAt: "Exported at",
-      platformVersion: "Platform version",
       contents: "Package contents",
       errors: {
         INVALID_JSON: "The file is not valid JSON. Choose an exported semantic package.",
@@ -563,7 +557,6 @@ export default {
       },
     },
     target: {
-      description: "Import as a new data source, or into a data source that already exists here.",
       newMode: "New data source",
       newHint: "Enter the connection address, username and password this environment can reach.",
       existingMode: "Existing data source",
@@ -614,7 +607,6 @@ export default {
     },
     result: {
       title: "Import complete",
-      done: "Done",
       summary:
         "Imported into the data source “{name}”: {created} new, {updated} updated, {skipped} skipped.",
       nextTitle: "Next steps",
@@ -730,7 +722,6 @@ export default {
       denominator: "Denominator",
       draftNote: "Changes go out with the next service release; the live version stays as is.",
       checkTitle: "Release check",
-      checkSubtitle: "This metric's results in the subject release check",
       rows: {
         definition: "Metric definition",
         ontology: "Concept mapping",
@@ -768,8 +759,6 @@ export default {
         withWarnings: "Checks have warnings",
         cachedFailure: "Refresh failed. These are the previous results.",
         draftOnly: "Checks the saved draft. It does not publish or run quality checks.",
-        qualityContext:
-          "Separate checks that have not run, did not pass or have stale results, and access requirements.",
         noQualityBlockers: "No quality-check issues reported for this draft.",
         openQuality: "Open quality checks",
         legacyHelp:
@@ -807,13 +796,10 @@ export default {
       noPublishedServices: "No published services yet",
       noPublishedServicesHint:
         "Once a service that includes this subject is published, it will be listed here.",
-      note: "Releases happen on the service page; each service gets its own version.",
       checkTitle: "Subject release check",
-      checkSubtitle: "Service releases check these items",
     },
     members: {
       title: "Members & access",
-      subtitle: "Manage the people and groups who can ask this subject",
       add: "Add members",
       search: "Search members or groups",
       loadFailed: "Couldn’t load members",
@@ -841,7 +827,6 @@ export default {
         "After removal, users without a personal or group grant can no longer ask this subject.",
       removeSuccess: "Removed {name}",
       addTitle: "Add members",
-      addHint: "Choose users, groups or all users to let them ask this subject.",
       addPlaceholder: "Search and select users or groups",
       addUsers: "Users",
       addGroups: "Groups",
@@ -940,7 +925,6 @@ export default {
         'Deleting "{name}" removes its table links, terms, metrics and validation cases. It does not delete records from the source database.',
     },
     tableColumns: {
-      description: "View this table’s columns and field values",
       search: "Search field name, type or description",
       viewValues: "View values",
       valuesTitle: "Values of “{name}”",
@@ -1105,8 +1089,7 @@ export default {
     title: "Ask Data",
     platformTitle: "Platform Assistant",
     platformEmptyTitle: "Your platform assistant",
-    platformEmpty:
-      "I can connect databases and import tables, describe tables and fields, import data dictionaries, configure subjects with their terms, metrics, table relations, and concepts, create, adjust, and publish MCP services, and add model providers and models. Every change starts as a proposal and takes effect only after you confirm it.",
+    platformEmpty: "All changes are proposed first and take effect only after your confirmation.",
     newChat: "New chat",
     history: "History",
     settings: "Assistant settings",
@@ -1404,7 +1387,6 @@ export default {
         "Manage the SQL template, named parameters, timeout and row limit without executing a query.",
       summaryTitle: "Draft summary",
       summaryHint: "The summary follows your edits. The live release is unaffected.",
-      draftStatus: "Draft only",
       range: "Enter a whole number between 1 and {max}.",
     },
     joinPlan: "Join plan",
@@ -1497,7 +1479,6 @@ export default {
     sourceInferred: "Inferred",
     confidence: "Confidence",
     confidenceLevels: { HIGH: "High", MEDIUM: "Medium", LOW: "Low" },
-    score: "Score",
     evidence: "Evidence",
     confirm: "Confirm",
     confirmSuccess: "Recommended relation confirmed",
@@ -1716,6 +1697,11 @@ export default {
     expectedValue: "Expected Value",
     metricValueAssertion: "Metric value",
     reconciliationAssertion: "Compare with baseline metric",
+    assertionOptions: {
+      executionSuccess: "Execution succeeds",
+      nonEmpty: "Non-empty result",
+      rowCount: "Row count matches",
+    },
     baselineMetric: "Baseline metric",
     baselineMetricRequired: "Select a different metric as the baseline.",
     baselineValue: "Baseline value",
@@ -1804,7 +1790,6 @@ export default {
     emptyList: "No tables yet",
     emptyListHint:
       "Add tables to inspect their fields and use them in subjects. The source database is not changed.",
-    emptySelected: "None selected",
     searchPlaceholder: "Search by table name or comment...",
 
     // Specific Messages
@@ -1836,7 +1821,6 @@ export default {
       "Retry to open the default table, or select a table from the directory.",
     retrySourceDetails: "Retry data source details",
     columnTotal: "Columns",
-    importedTables: "Imported tables",
   },
 
   column: {
@@ -1881,8 +1865,6 @@ export default {
       "Disabling value matching will clear all extracted values for this column. Continue?",
     valueMatchingUnsupported:
       "Only text columns (char, varchar, text, string, etc.) support value matching",
-    valueMatchingHint:
-      'Value matching maps words in a question to the column\'s real values (for example "finished" to a status code). Once enabled, use Manage Values to extract distinct values from the source (read-only) or maintain synonyms by hand; disabling deletes the extracted values. Text columns only.',
     manageValues: "Manage Values",
     manageValuesTitle: "Manage Values - {columnName}",
     sampleLimitHint: "Sample up to {limit} distinct values",
@@ -1891,13 +1873,12 @@ export default {
     valueSearchPlaceholder: "Search values or synonyms",
     valueLabel: "Value",
     enterValue: "Enter new value",
-    newValueTag: "New",
     synonyms: "Synonyms",
     synonymPlaceholder: "Synonym",
     retryLookup: "Retry",
-    noValues: 'No values yet, click "Extract from Database" or add manually',
+    noValues: "No values yet",
     savingValueChanges: "Saving values. Editing is paused.",
-    noValueSearchResult: "No matching value, click Add to create one",
+    noValueSearchResult: "No matching values. Adjust or clear the search.",
     valueRequired: "Please enter a value",
     valueDuplicate: "Value already exists",
     valueLengthExceeded: "Value length cannot exceed {max} characters",
@@ -2033,8 +2014,6 @@ export default {
         "HTTP sends the service key, queries and results in cleartext. Use HTTPS or an encrypted tunnel for sensitive data.",
       probeHttp: "Check reachability",
       authenticateHttp: "Verify with service key",
-      verifyHttpHint:
-        "Download and run the script on the MCP client host. The reachability check sends one request without a key and needs no service key.",
       probeResult:
         "REACHABLE means the address responded with an authentication requirement. Choose Verify with service key to check the key, the published revision and the tool catalog.",
       externalOrigin: "External origin",
@@ -2147,7 +2126,6 @@ export default {
       neverInvoked: "No calls yet",
     },
     accessControl: {
-      description: "Limit which addresses can call this service and how long one call may run.",
       ipAllowlist: "Source IP allowlist",
       ipAllowlistHint:
         "One IP address or CIDR block per line; leave empty to allow any address. Entries match the connection address the server sees; behind a reverse proxy, enter the proxy’s address.",
@@ -2184,8 +2162,6 @@ export default {
       timeout: "Per-call timeout",
       seconds: "{seconds} s",
       noTimeout: "No limit",
-      dataPermission: "Data access",
-      dataPermissionValue: "Service data scope",
     },
     toolCount: "Tools",
     create: {
@@ -2290,8 +2266,7 @@ export default {
         retryQuality: "Retry loading quality checks",
         backToService: "Back to service preflight",
         liveUnchanged: "Preflight leaves the existing version v{version} unchanged.",
-        subtitle:
-          "Preview saved draft checks by scoped subject. Refresh does not run checks or publish.",
+        subtitle: "Saved draft preflight grouped by data subject.",
         refresh: "Refresh preflight",
         retry: "Retry preflight",
         checking: "Checking draft…",
@@ -2637,7 +2612,7 @@ export default {
       noRecords: "No QA records yet",
       noRecordsHint: "A question and answer appears here once a client reports it.",
       triageStatus: "Triage status",
-      triageAll: "All triage statuses",
+      triageAll: "All",
       triageStatuses: {
         NONE: "No action",
         OPEN: "Open",
@@ -2718,7 +2693,7 @@ export default {
       trendTitle: "Last 15 Days Trend",
       toolDistributionTitle: "Tool Distribution",
       logsTitle: "Invocation Logs",
-      logsSubtitle: "Detailed log of each tool invocation (retained for 15 days)",
+      logsSubtitle: "Invocation logs are retained for 15 days by default.",
       toolFilterPlaceholder: "Filter by tool name",
       statusAll: "All Status",
       statusSuccess: "Success",
@@ -2805,7 +2780,6 @@ export default {
       schemas: "Schema",
       schemaLoadFailed: "Failed to load schemas",
       noSchemas: "No schemas found",
-      subjectScope: "Subject linked tables",
       clickToConfig: "Click to configure table access scope",
     },
     tool: {
@@ -2813,7 +2787,6 @@ export default {
         test: "Open draft test",
         testNamed: "Open draft test for {name}",
         testDisabled: "This tool is disabled in the draft. Enable it before testing the draft.",
-        draftActivation: "Draft activation",
         toggleNamed: "Change draft activation for {name}",
         editNamed: "Edit draft tool {name}",
         deleteNamed: "Delete draft tool {name}",
@@ -2826,8 +2799,6 @@ export default {
       card: {
         prebuilt: "Built-in",
         custom: "Custom",
-        draftEnabled: "Enabled in draft",
-        draftDisabled: "Disabled in draft",
       },
       discovery: {
         title: "Discover the live tool list",
@@ -3004,7 +2975,6 @@ export default {
       title: "Prompt directory",
       draftNotice: "This directory shows draft prompts. External clients use the active release.",
       searchLabel: "Search draft prompts",
-      emptyHint: "This service has no prompts in its draft.",
       emptySearchHint: "Try another name or description, or clear the search.",
       loading: "Loading draft prompts…",
       failed: "Couldn't load prompts",
@@ -3144,14 +3114,11 @@ export default {
       metricDataTab: "Rows",
       metricSqlTab: "SQL Evidence",
       metricEvidenceTab: "Execution Details",
-      metricRowsLabel: "Returned Rows",
       metricOwnerLabel: "Owner",
       metricGrainLabel: "Grain",
       metricTimeFieldLabel: "Time Field",
       metricTimeZoneLabel: "Time Zone",
       metricArgumentsLabel: "Arguments",
-      metricSummaryHint:
-        "Review the governed metric identity and evidence before using the data in an answer or downstream agent workflow.",
       metricStatusSuccess: "Metric executed successfully · {count} rows returned",
       metricStatusEmpty: "Metric executed but returned no row data",
       metricStatusFailed: "Metric execution failed; inspect SQL evidence and execution details",
@@ -3429,7 +3396,6 @@ export default {
       addMembersDescription:
         "Only active accounts are listed. Selected accounts join the group at once.",
       addSearchPlaceholder: "Search name or login name",
-      addSearchHint: "Type a name or login name to search people.",
       searching: "Searching…",
       searchFailed: "Search failed",
       noAddableUsers: "No matching accounts are available to add",
@@ -3461,11 +3427,9 @@ export default {
         "Members who only get this subject through the group will be rejected on their next question.",
       revokedNotice: "Revoked subject “{name}”",
       createTitle: "New user group",
-      createDescription: "Add members and grant subjects after creating the group.",
       createAction: "Create",
       createSuccess: "User group created",
       editTitle: "Edit user group",
-      editDescription: "Change the group name or description.",
       updateSuccess: "User group saved",
       deleteConfirmTitle: "Delete user group “{name}”?",
       deleteConfirmDescription:
@@ -3582,11 +3546,8 @@ export default {
       steps: {
         label: "Import steps",
         download: "Download template",
-        downloadDesc: "Open the template and fill in each column",
         preview: "Choose file and preview",
-        previewDesc: "Upload an .xlsx file to check every row",
         confirm: "Confirm import",
-        confirmDesc: "Review the counts and write once",
       },
       download: {
         title: "Download template",
@@ -3616,7 +3577,6 @@ export default {
       previewFailed: "Preview failed",
       preview: {
         summary: "{total} rows: {valid} importable, {invalid} with errors",
-        allValid: "All {valid} rows passed the preview and can be imported.",
         errorsTitle: "Rows with errors",
         errorTableLabel: "Import file errors",
         columns: { row: "Row", column: "Column", message: "Message" },

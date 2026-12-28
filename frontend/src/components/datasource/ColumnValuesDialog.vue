@@ -228,9 +228,6 @@ defineExpose({
             <el-table-column :label="t('column.valueLabel')" min-width="180">
               <template #default="{ row, $index }">
                 <div class="flex items-center gap-2">
-                  <StatusBadge v-if="row._isDraft" tone="success">
-                    {{ t("column.newValueTag") }}
-                  </StatusBadge>
                   <Input
                     v-if="row._isDraft"
                     :ref="$index === 0 ? setDraftValueInputRef : undefined"

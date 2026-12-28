@@ -27,6 +27,7 @@ import { assistantWorkspaceChange } from "~/composables/useAssistantDock";
 import { useDatasourceDetail, useDatasourceTables } from "~/composables/useDatasourceTables";
 import { useSemanticPackageExport } from "~/composables/useSemanticPackageExport";
 import { useAuthStore } from "~/stores/auth";
+import { useSystemStore } from "~/stores/system";
 import { useQueryField, workspaceListLocation } from "~/composables/useWorkspaceRoute";
 import { useRecordVisit } from "~/composables/useRecentVisits";
 
@@ -35,6 +36,7 @@ const queryClient = useQueryClient();
 const route = useRoute("/datasources/[id]/tables/");
 const router = useRouter();
 const auth = useAuthStore();
+const systemStore = useSystemStore();
 const removing = ref(false);
 let mounted = true;
 onScopeDispose(() => (mounted = false));
@@ -48,14 +50,15 @@ const tables = computed(() => tablesQuery.data.value ?? []);
 const sourceFacts = computed<InfoListItem[]>(() => {
   const items: InfoListItem[] = [];
   const source = datasource.value;
-  if (source?.type) items.push({ key: "type", label: t("common.type"), value: source.type });
+  if (source?.type) {
+    const typeLabel =
+      systemStore.supportedDatabaseTypes.find((item) => item.type === source.type)?.label ||
+      source.type;
+    items.push({ key: "type", label: t("common.type"), value: typeLabel });
+  }
   if (source?.default_schema) {
     items.push({ key: "schema", label: t("common.schema"), value: source.default_schema });
   }
-  if (tablesQuery.data.value) {
-    items.push({ key: "tables", label: t("tableInfo.importedTables"), value: tables.value.length });
-  }
-  items.push({ key: "id", label: "ID", value: datasourceId.value });
   return items;
 });
 const noImportedTables = computed(() => tablesQuery.data.value?.length === 0);
@@ -211,15 +214,7 @@ useEventBus(assistantWorkspaceChange).on(() => void refresh());
     <template #heading>
       <DetailPageShell :breadcrumbs="breadcrumbs" :title="datasource?.name || datasourceId">
         <template #meta>
-          <InfoList layout="inline" :items="sourceFacts">
-            <template #id="{ item }">
-              <span class="truncate font-mono" :title="datasourceId">{{ item.value }}</span>
-              <CopyButton
-                :text="datasourceId"
-                :label="t('common.copyNamed', { name: `${t('common.dataSource')} ID` })"
-              />
-            </template>
-          </InfoList>
+          <InfoList v-if="sourceFacts.length" layout="inline" :items="sourceFacts" />
         </template>
         <template #actions>
           <DatasourceWorkspaceControls

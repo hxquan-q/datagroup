@@ -383,9 +383,6 @@ onBeforeUnmount(() => serviceReadController?.abort());
                   {{ t("mcpService.enable") }}
                 </Button>
               </template>
-              <StatusBadge :tone="statusTone(service.status)">
-                {{ statusLabel(service.status) }}
-              </StatusBadge>
             </PageSection>
           </template>
         </component>

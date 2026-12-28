@@ -48,7 +48,12 @@ function lastLogin(user: UserAccountVO): string {
           @click.stop="emit('select', user.id)"
         >
           <span class="person-name">{{ displayPersonName(user) }}</span>
-          <span class="person-login" :title="user.name">{{ user.name }}</span>
+          <span
+            v-if="user.name !== displayPersonName(user)"
+            class="person-login"
+            :title="user.name"
+            >{{ user.name }}</span
+          >
         </button>
       </td>
       <td class="col-dept">
@@ -79,9 +84,11 @@ function lastLogin(user: UserAccountVO): string {
               {{ statusLabel(user.status, translate) }}
             </StatusBadge>
           </span>
-          <span class="person-login">{{ user.name }}</span>
+          <span v-if="user.name !== displayPersonName(user)" class="person-login">{{
+            user.name
+          }}</span>
           <span class="person-card-meta">
-            {{ user.dept || "—" }} · {{ roleLabel(user.role, translate) }}
+            {{ user.dept ? `${user.dept} · ` : "" }}{{ roleLabel(user.role, translate) }}
           </span>
           <span class="person-card-meta">
             {{ t("people.fields.lastLogin") }}：{{ lastLogin(user) }}

@@ -11,7 +11,6 @@ import { Button } from "~/components/ui/button";
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -115,14 +114,14 @@ const submit = handleSubmit(
 
 <template>
   <Dialog v-model:open="visible">
-    <DialogContent class="max-h-[92dvh] w-[min(34rem,94vw)] gap-5 overflow-y-auto p-5 sm:p-6">
+    <DialogContent
+      :aria-describedby="undefined"
+      class="max-h-[92dvh] w-[min(34rem,94vw)] gap-5 overflow-y-auto p-5 sm:p-6"
+    >
       <DialogHeader class="gap-1.5 pr-6">
         <DialogTitle>
           {{ t(editing ? "people.groups.editTitle" : "people.groups.createTitle") }}
         </DialogTitle>
-        <DialogDescription>
-          {{ t(editing ? "people.groups.editDescription" : "people.groups.createDescription") }}
-        </DialogDescription>
       </DialogHeader>
 
       <form :id="formId" ref="form" novalidate class="grid gap-4" @submit.prevent="submit">

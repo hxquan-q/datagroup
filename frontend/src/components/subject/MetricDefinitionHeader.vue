@@ -33,10 +33,9 @@ const route = useRoute();
 const router = useRouter();
 const kind = computed(() => metricDefinitionKind(props.metric));
 const meta = computed(() => {
-  const { owner, revision, updated_at } = props.metric;
+  const { owner, updated_at } = props.metric;
   return [
     owner ? `${t("metric.owner")} ${owner}` : "",
-    revision ? `${t("metric.revision")} ${revision}` : "",
     updated_at ? `${t("common.updatedAt")} ${formatDateTime(updated_at)}` : "",
   ].filter(Boolean);
 });

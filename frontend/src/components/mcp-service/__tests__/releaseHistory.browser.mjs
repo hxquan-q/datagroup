@@ -217,10 +217,7 @@ test("versions show their change summary and publisher while old entries show on
     .waitFor();
   const old = item(UNIQUE);
   assert.equal(await old.locator("[data-release-summary]").count(), 0);
-  assert.equal(
-    await old.getByText(labels.historyPublisher.replace("{name}", "—"), { exact: true }).count(),
-    1,
-  );
+  assert.equal(await old.locator("[data-release-publisher]").count(), 0);
   await old.getByText("Baseline result", { exact: true }).waitFor();
   assert.deepEqual(errors, []);
 });

@@ -76,7 +76,6 @@ import { Button } from "~/components/ui/button";
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -396,10 +395,7 @@ function personErrorMessage(error: unknown) {
         <p class="surface-note">{{ t("subjectWorkspace.members.noPublishedServicesHint") }}</p>
       </WorkSurface>
 
-      <WorkSurface
-        :title="t('subjectWorkspace.members.title')"
-        :description="t('subjectWorkspace.members.subtitle')"
-      >
+      <WorkSurface :title="t('subjectWorkspace.members.title')">
         <template #actions>
           <Button type="button" @click="openAdd">
             <Plus :size="16" :stroke-width="1.75" aria-hidden="true" />
@@ -594,10 +590,12 @@ function personErrorMessage(error: unknown) {
     </WorkspaceColumns>
 
     <Dialog :open="addOpen" @update:open="addOpen = $event">
-      <DialogContent class="w-[calc(100%-1.5rem)] max-w-lg gap-3 p-4 sm:p-5">
+      <DialogContent
+        :aria-describedby="undefined"
+        class="w-[calc(100%-1.5rem)] max-w-lg gap-3 p-4 sm:p-5"
+      >
         <DialogHeader class="pr-5">
           <DialogTitle>{{ t("subjectWorkspace.members.addTitle") }}</DialogTitle>
-          <DialogDescription>{{ t("subjectWorkspace.members.addHint") }}</DialogDescription>
         </DialogHeader>
 
         <SearchSelect

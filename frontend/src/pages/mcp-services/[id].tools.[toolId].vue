@@ -396,7 +396,7 @@ async function save() {
           @remove="removeParam"
         >
           <template #name="{ row }">
-            <Input v-model="row.name" placeholder="name" :aria-label="t('common.name')" />
+            <Input v-model="row.name" :aria-label="t('common.name')" />
           </template>
           <template #type="{ row }">
             <Select v-model="row.type"

@@ -1,9 +1,6 @@
 /** Chinese copy for the semantic workbook panel; merged under `semanticWorkbook` in zh.ts. */
 export const semanticWorkbookZh = {
   semanticWorkbook: {
-    title: "业务工作簿",
-    description:
-      "导出当前主题的表、字段、码值、术语和指标到 Excel 工作簿，修改后先预览再确认导入。",
     dictionary: {
       label: "字典导入方式",
       workbook: "业务工作簿",
@@ -43,7 +40,6 @@ export const semanticWorkbookZh = {
       running: "正在校验工作簿…",
       failed: "预览工作簿失败，请重试。",
       title: "导入预览",
-      description: "核对可写入项与冲突，再确认导入。",
       summaryLine:
         "共 {total} 项：可写入 {writable} 项（新增 {created}、更新 {updated}）；跳过 {skipped} 项、冲突 {conflicts} 项不可写入。",
       writable: "可写入",
@@ -164,9 +160,6 @@ export const semanticWorkbookZh = {
 /** English copy for the semantic workbook panel; merged under `semanticWorkbook` in en.ts. */
 export const semanticWorkbookEn = {
   semanticWorkbook: {
-    title: "Business workbook",
-    description:
-      "Export the subject's tables, columns, values, terms and metrics to an Excel workbook, then edit it and preview before confirming the import.",
     dictionary: {
       label: "Dictionary import method",
       workbook: "Business workbook",
@@ -207,7 +200,6 @@ export const semanticWorkbookEn = {
       running: "Validating the workbook…",
       failed: "Failed to preview the workbook. Please try again.",
       title: "Import preview",
-      description: "Review writable items and conflicts before confirming the import.",
       summaryLine:
         "{total} entries: {writable} writable ({created} to create, {updated} to update); {skipped} skipped and {conflicts} conflicts will not be written.",
       writable: "Writable",

@@ -259,7 +259,7 @@ async function save() {
           @remove="removeParam"
         >
           <template #name="{ row }">
-            <Input v-model="row.name" placeholder="name" :aria-label="t('common.name')" />
+            <Input v-model="row.name" :aria-label="t('common.name')" />
           </template>
           <template #required="{ row }">
             <Checkbox v-model="row.required" :aria-label="t('mcpService.tool.paramRequired')" />

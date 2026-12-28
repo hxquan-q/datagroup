@@ -89,9 +89,11 @@ function modelActions(model: ModelVO) {
                   : settingsT("notAvailableInChat")
             }}
           </StatusBadge>
-          <StatusBadge v-for="effort in model.reasoning_efforts" :key="effort" variant="tag">
-            {{ settingsT(effort) }}
-          </StatusBadge>
+          <span v-if="model.reasoning_efforts.length" class="text-xs text-[var(--ink-secondary)]">
+            {{ t("assistantChat.reasoningEffort") }}：{{
+              model.reasoning_efforts.map((effort) => settingsT(effort)).join(" / ")
+            }}
+          </span>
         </div>
 
         <ListRowActions :actions="modelActions(model)" />

@@ -331,14 +331,7 @@ async function remove(row: TableRelationVO) {
 </script>
 
 <template>
-  <PageSection class="relation-workspace" :title="t('relation.title')">
-    <template #actions>
-      <Button v-if="editable" type="button" @click="openCreate">
-        <Plus :size="16" :stroke-width="1.75" aria-hidden="true" />
-        {{ t("relation.createButton") }}
-      </Button>
-    </template>
-
+  <PageSection class="relation-workspace">
     <div ref="container" class="relation-body flex min-w-0 flex-col gap-3">
       <div v-if="linkedRelation" class="relation-deep-link" role="status">
         <strong>{{ t("ontology.physicalRelation") }}</strong>
@@ -350,6 +343,10 @@ async function remove(row: TableRelationVO) {
       <div class="relation-views">
         <SegmentedTabs v-model="viewMode" :tabs="tabs" :aria-label="t('relation.title')" />
         <div class="relation-secondary">
+          <Button v-if="editable" type="button" @click="openCreate">
+            <Plus :size="16" :stroke-width="1.75" aria-hidden="true" />
+            {{ t("relation.createButton") }}
+          </Button>
           <Button v-if="editable" type="button" variant="outline" @click="openRecommendations">
             <WandSparkles :size="16" :stroke-width="1.75" aria-hidden="true" />
             {{ t("relation.recommendButton") }}
@@ -489,14 +486,6 @@ async function remove(row: TableRelationVO) {
           <el-table-column v-if="width >= 1100" :label="t('relation.owner')" width="72">
             <template #default="{ row }"><ListCellText :value="row.owner || null" /></template>
           </el-table-column>
-          <el-table-column
-            v-if="width >= 1100"
-            :label="t('metric.revision')"
-            width="64"
-            align="center"
-          >
-            <template #default="{ row }">{{ row.revision || "—" }}</template>
-          </el-table-column>
           <el-table-column v-if="width >= 1100" :label="t('common.updatedAt')" width="150">
             <template #default="{ row }"
               ><ListCellText :value="row.updated_at ? formatDateTime(row.updated_at) : null"
@@ -609,9 +598,6 @@ async function remove(row: TableRelationVO) {
                   confidenceLabel(row.confidence)
                 }}</StatusBadge>
               </template>
-            </el-table-column>
-            <el-table-column :label="t('relation.score')" width="70" align="center">
-              <template #default="{ row }">{{ row.score ?? "-" }}</template>
             </el-table-column>
             <el-table-column :label="t('relation.evidence')" min-width="150">
               <template #default="{ row }">
@@ -736,6 +722,7 @@ async function remove(row: TableRelationVO) {
 /* Related table names often share a long prefix, so they wrap to stay distinguishable. */
 .relation-workspace :deep(.identity-label) {
   overflow-wrap: anywhere;
+  text-wrap: pretty;
   white-space: normal;
 }
 .relation-deep-link {

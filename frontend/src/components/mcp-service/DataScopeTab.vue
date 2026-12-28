@@ -198,42 +198,31 @@ onMounted(() => {
               </router-link>
               <StatusBadge variant="tag">{{ scopeTypeLabel(item.scope_type) }}</StatusBadge>
             </div>
-            <div class="flex min-w-0 items-center gap-1 text-[var(--ep-text-color-placeholder)]">
-              <ListCellText :value="item.reference_id" mono />
-              <CopyButton
-                :text="item.reference_id"
-                :label="t('common.copyNamed', { name: `${scopeTypeLabel(item.scope_type)} ID` })"
-              />
-            </div>
             <div
+              v-if="item.scope_type === 'DATA_SOURCE'"
               class="flex min-w-0 flex-wrap items-center gap-1.5 text-xs text-[var(--ep-text-color-secondary)]"
             >
               <span>{{ t("mcpService.dataScope.accessMode") }}：</span>
-              <template v-if="item.scope_type === 'DATA_SOURCE'">
-                <button
-                  type="button"
-                  class="scope-access-pill group"
-                  :class="{ 'schema-scope': isSchemaScopeMode(item) }"
-                  :title="t('mcpService.dataScope.clickToConfig')"
-                  @click="openAccessDialog(index)"
+              <button
+                type="button"
+                class="scope-access-pill group"
+                :class="{ 'schema-scope': isSchemaScopeMode(item) }"
+                :title="t('mcpService.dataScope.clickToConfig')"
+                @click="openAccessDialog(index)"
+              >
+                <span class="pill-text">{{
+                  isSchemaScopeMode(item)
+                    ? t("mcpService.dataScope.modeSchemaScope")
+                    : t("mcpService.dataScope.modeImported")
+                }}</span>
+                <span
+                  v-if="isSchemaScopeMode(item) && accessSchemas(item).length > 0"
+                  class="schema-badge"
                 >
-                  <span class="pill-text">{{
-                    isSchemaScopeMode(item)
-                      ? t("mcpService.dataScope.modeSchemaScope")
-                      : t("mcpService.dataScope.modeImported")
-                  }}</span>
-                  <span
-                    v-if="isSchemaScopeMode(item) && accessSchemas(item).length > 0"
-                    class="schema-badge"
-                  >
-                    {{ accessSchemas(item).join(", ") }}
-                  </span>
-                  <Pencil class="pill-icon" :size="16" aria-hidden="true" />
-                </button>
-              </template>
-              <StatusBadge v-else variant="tag">{{
-                t("mcpService.dataScope.subjectScope")
-              }}</StatusBadge>
+                  {{ accessSchemas(item).join(", ") }}
+                </span>
+                <Pencil class="pill-icon" :size="16" aria-hidden="true" />
+              </button>
             </div>
           </div>
         </div>

@@ -145,7 +145,7 @@ async function toggleStatus() {
         <span class="person-avatar" aria-hidden="true">{{ initial }}</span>
         <div class="person-identity-copy">
           <h2 :title="personName">{{ personName }}</h2>
-          <span class="person-login">{{ user.name }}</span>
+          <span v-if="user.name !== personName" class="person-login">{{ user.name }}</span>
         </div>
       </div>
       <Button v-if="!editing" type="button" variant="outline" size="sm" @click="editing = true">

@@ -16,7 +16,7 @@ const props = defineProps<{
   serviceId: string;
   changes: DraftChange[];
 }>();
-const { t } = useI18n();
+const { t, te } = useI18n();
 const route = useRoute();
 const expanded = ref<string | null>(null);
 
@@ -31,7 +31,14 @@ const toggle = (key: string) => {
 };
 const detailId = (index: number) => `release-change-detail-${index}`;
 const componentLabel = (component: string) => t(`mcpService.release.components.${component}`);
-const objectText = (change: DraftChange) => change.name ?? t("mcpService.release.wholeComponent");
+const objectText = (change: DraftChange) => {
+  const toolType = (change.after ?? change.before)?.tool_type;
+  if (typeof toolType === "string" && toolType !== "PARAMETERIZED_SQL") {
+    const key = `mcpService.tool.type.${toolType}`;
+    if (te(key)) return t(key);
+  }
+  return change.name ?? t("mcpService.release.wholeComponent");
+};
 const kindLabel = (change: DraftChange) => t(`mcpService.release.kinds.${change.kind}`);
 const linkFor = (change: DraftChange) =>
   change.tab && change.kind !== "deleted"
@@ -45,7 +52,8 @@ const fieldLabel = (field: string) => {
   const key = changeFieldLabelKey(field);
   return key ? t(key) : field;
 };
-const fieldsFor = (change: DraftChange) => changeDetailFields(change.before, change.after);
+const fieldsFor = (change: DraftChange) =>
+  changeDetailFields(change.before, change.after).filter((field) => field.key !== "revision");
 const hasBefore = (field: ChangeField) => field.before !== undefined;
 const hasAfter = (field: ChangeField) => field.after !== undefined;
 const isStructured = (value: unknown) => value !== null && typeof value === "object";
@@ -70,6 +78,11 @@ function valueText(field: string, value: unknown) {
   }
   const mapped = typeof value === "string" ? VALUE_KEYS[field]?.[value] : undefined;
   if (mapped) return t(mapped);
+  if (typeof value === "string" && (field === "tool_type" || field === "cardinality")) {
+    const ns = field === "tool_type" ? "mcpService.tool.type" : "ontology.cardinalities";
+    const key = `${ns}.${value}`;
+    if (te(key)) return t(key);
+  }
   return formatChangeValue(value);
 }
 </script>

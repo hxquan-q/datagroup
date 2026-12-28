@@ -474,31 +474,7 @@ function rowKey(row: SemanticWorkbookPreviewRow, index: number) {
 </script>
 
 <template>
-  <WorkSurface
-    fill-available
-    :title="t('semanticWorkbook.title')"
-    :description="t('semanticWorkbook.description')"
-  >
-    <template #actions>
-      <Button
-        type="button"
-        variant="outline"
-        :disabled="exporting || busy"
-        :aria-busy="exporting || undefined"
-        @click="exportWorkbook"
-      >
-        <LoaderCircle
-          v-if="exporting"
-          :size="16"
-          :stroke-width="1.75"
-          class="animate-spin motion-reduce:animate-none"
-          aria-hidden="true"
-        />
-        <Download v-else :size="16" :stroke-width="1.75" aria-hidden="true" />
-        {{ exporting ? t("semanticWorkbook.export.running") : t("semanticWorkbook.export.action") }}
-      </Button>
-    </template>
-
+  <WorkSurface fill-available>
     <ol class="workbook-steps" :aria-label="t('semanticWorkbook.steps.label')">
       <li
         v-for="step in steps"
@@ -523,6 +499,28 @@ function rowKey(row: SemanticWorkbookPreviewRow, index: number) {
       :title="t('semanticWorkbook.import.title')"
       :description="t('semanticWorkbook.import.description')"
     >
+      <template #actions>
+        <Button
+          type="button"
+          variant="outline"
+          :disabled="exporting || busy"
+          :aria-busy="exporting || undefined"
+          @click="exportWorkbook"
+        >
+          <LoaderCircle
+            v-if="exporting"
+            :size="16"
+            :stroke-width="1.75"
+            class="animate-spin motion-reduce:animate-none"
+            aria-hidden="true"
+          />
+          <Download v-else :size="16" :stroke-width="1.75" aria-hidden="true" />
+          {{
+            exporting ? t("semanticWorkbook.export.running") : t("semanticWorkbook.export.action")
+          }}
+        </Button>
+      </template>
+
       <div class="workbook-section-body">
         <div class="workbook-file-row" :class="{ 'has-file': Boolean(file) }">
           <input
@@ -602,12 +600,7 @@ function rowKey(row: SemanticWorkbookPreviewRow, index: number) {
       </Button>
     </div>
 
-    <PageSection
-      v-if="preview"
-      :level="3"
-      :title="t('semanticWorkbook.preview.title')"
-      :description="t('semanticWorkbook.preview.description')"
-    >
+    <PageSection v-if="preview" :level="3" :title="t('semanticWorkbook.preview.title')">
       <div class="workbook-section-body">
         <div class="workbook-outcome-bar" role="group" :aria-label="summaryLabel">
           <div class="workbook-outcome is-writable" :class="{ 'has-count': counts.writable > 0 }">
@@ -868,13 +861,9 @@ function rowKey(row: SemanticWorkbookPreviewRow, index: number) {
     </PageSection>
 
     <PageSection v-if="result" :level="3" :title="t('semanticWorkbook.result.title')">
-      <template #actions>
-        <StatusBadge :tone="resultIndexWarning ? 'warning' : 'success'">
-          {{
-            resultIndexWarning
-              ? t("semanticWorkbook.result.indexPending")
-              : t("semanticWorkbook.result.done")
-          }}
+      <template v-if="resultIndexWarning" #actions>
+        <StatusBadge tone="warning">
+          {{ t("semanticWorkbook.result.indexPending") }}
         </StatusBadge>
       </template>
       <div class="workbook-section-body">

@@ -36,7 +36,6 @@ import DataTableShell from "~/components/common/DataTableShell.vue";
 import ListToolbar from "~/components/common/ListToolbar.vue";
 import ListRowActions from "~/components/common/ListRowActions.vue";
 import Empty from "~/components/ui/empty/Empty.vue";
-import EmptyContent from "~/components/ui/empty/EmptyContent.vue";
 import EmptyDescription from "~/components/ui/empty/EmptyDescription.vue";
 import EmptyHeader from "~/components/ui/empty/EmptyHeader.vue";
 import { useAuthStore } from "~/stores/auth";
@@ -248,7 +247,9 @@ onMounted(loadKeys);
 
       <el-table-column :label="t('apiKeys.expiresAt')" min-width="160">
         <template #default="{ row }">
-          <StatusBadge v-if="row.expires_at === null">{{ t("apiKeys.never") }}</StatusBadge>
+          <span v-if="row.expires_at === null" class="text-xs text-[var(--ink-secondary)]">{{
+            t("apiKeys.never")
+          }}</span>
           <StatusBadge v-else-if="isExpired(row.expires_at)" tone="danger">
             {{ t("apiKeys.expired") }}
           </StatusBadge>
@@ -291,20 +292,10 @@ onMounted(loadKeys);
             {{ t("common.clearSearch") }}
           </Button>
         </CollectionFeedback>
-        <Empty v-else class="py-4">
+        <Empty v-else class="w-full px-2 py-4">
           <EmptyHeader>
             <EmptyDescription>{{ t("apiKeys.emptyList") }}</EmptyDescription>
           </EmptyHeader>
-          <EmptyContent>
-            <Button
-              type="button"
-              variant="outline"
-              :disabled="!canCreateApiKey"
-              @click="openCreate"
-            >
-              {{ t("apiKeys.create") }}
-            </Button>
-          </EmptyContent>
         </Empty>
       </template>
     </el-table>
@@ -383,3 +374,23 @@ onMounted(loadKeys);
     </DialogContent>
   </Dialog>
 </template>
+
+<style scoped>
+.console-list-table :deep(.ep-table__empty-block),
+.console-list-table :deep(.el-table__empty-block) {
+  position: relative;
+  width: 100% !important;
+}
+
+.console-list-table :deep(.ep-scrollbar__wrap:has(.ep-table__empty-block) .ep-scrollbar__view),
+.console-list-table :deep(.el-scrollbar__wrap:has(.el-table__empty-block) .el-scrollbar__view) {
+  width: 100%;
+}
+
+.console-list-table :deep(.ep-table__empty-text),
+.console-list-table :deep(.el-table__empty-text) {
+  position: static;
+  width: 100%;
+  transform: none;
+}
+</style>

@@ -304,7 +304,7 @@ function confirmBatch() {
                     ? t(`relation.confidenceLevels.${selectedEdge.confidence}`)
                     : selectedEdge.confidence
                 }}</span
-              ><span>{{ t("relation.score") }}: {{ selectedEdge.score }}</span>
+              >
             </div>
             <div v-if="selectedEdge.evidence?.length" class="flex flex-wrap gap-1">
               <StatusBadge v-for="code in selectedEdge.evidence" :key="code" variant="tag">{{

@@ -13,10 +13,8 @@ const props = defineProps<{
 const emit = defineEmits<{ select: [prompt: string] }>();
 const { t } = useI18n();
 const description = computed(() => {
-  if (props.serviceSelected) return t("assistantChat.welcomeWithService");
-  return t(
-    props.hasServices ? "assistantChat.welcomeDetail" : "assistantChat.welcomeDetailWithoutMcp",
-  );
+  if (props.hasServices && !props.serviceSelected) return t("assistantChat.welcomeDetail");
+  return "";
 });
 
 const starters = computed(() => [
@@ -38,7 +36,7 @@ const starters = computed(() => [
         <h2 class="text-page leading-tight font-semibold text-[var(--ink-heading)]">
           {{ t("assistantChat.welcome") }}
         </h2>
-        <p class="text-body leading-relaxed text-balance text-text-secondary">
+        <p v-if="description" class="text-body leading-relaxed text-balance text-text-secondary">
           {{ description }}
         </p>
       </header>

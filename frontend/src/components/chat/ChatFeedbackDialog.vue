@@ -125,7 +125,7 @@ function submit() {
         <DialogTitle>
           {{ t(props.mode === "gap" ? "chatFeedback.gapTitle" : "chatFeedback.feedbackTitle") }}
         </DialogTitle>
-        <DialogDescription>
+        <DialogDescription :class="props.mode === 'feedback' ? 'sr-only' : undefined">
           {{
             t(
               props.mode === "gap"

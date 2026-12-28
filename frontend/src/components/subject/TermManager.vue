@@ -650,7 +650,6 @@ const handleRemoveRelation = async (termId: string, relation: TermRelationVO) =>
           <template #default="{ row }">
             <ListIdentityCell
               :label="row.name"
-              :identifier="row.id"
               :on-open="editable ? () => handleOpenTermDialog(row) : undefined"
             />
           </template>

@@ -87,11 +87,6 @@ const accessFacts = computed<InfoListItem[]>(() => {
       },
     );
   }
-  facts.push({
-    key: "data",
-    label: t("mcpService.runtime.dataPermission"),
-    value: t("mcpService.runtime.dataPermissionValue"),
-  });
   return facts;
 });
 </script>

@@ -126,34 +126,30 @@ const breadcrumbs = computed(() => [
   { label: title.value },
 ]);
 const assertionOptions = computed(() => [
-  { value: "EXECUTION_SUCCESS", label: "EXECUTION_SUCCESS" },
-  { value: "NON_EMPTY", label: "NON_EMPTY" },
-  { value: "ROW_COUNT", label: "ROW_COUNT" },
+  { value: "EXECUTION_SUCCESS", label: t("validation.assertionOptions.executionSuccess") },
+  { value: "NON_EMPTY", label: t("validation.assertionOptions.nonEmpty") },
+  { value: "ROW_COUNT", label: t("validation.assertionOptions.rowCount") },
   { value: "METRIC_VALUE", label: t("validation.metricValueAssertion") },
   { value: "METRIC_RECONCILIATION", label: t("validation.reconciliationAssertion") },
 ]);
-const summaryFacts = computed<InfoListItem[]>(() => [
-  { key: "metric", label: t("validation.metric"), value: selectedMetric.value?.name, wrap: true },
-  {
-    key: "parameters",
-    label: t("validation.arguments"),
-    value: metricParameters.value.map((parameter) => parameter.name).join(", "),
-    wrap: true,
-  },
-  {
-    key: "dimensions",
-    label: t("validation.dimensions"),
-    value: form.value.dimensions.join(", "),
-    wrap: true,
-  },
-  {
-    key: "assertion",
-    label: t("validation.assertionType"),
-    value: assertionOptions.value.find((option) => option.value === form.value.assertion_type)
-      ?.label,
-  },
-  { key: "owner", label: t("validation.owner"), value: form.value.owner },
-]);
+const summaryFacts = computed<InfoListItem[]>(() =>
+  [
+    { key: "metric", label: t("validation.metric"), value: selectedMetric.value?.name, wrap: true },
+    {
+      key: "dimensions",
+      label: t("validation.dimensions"),
+      value: form.value.dimensions.join(", "),
+      wrap: true,
+    },
+    {
+      key: "assertion",
+      label: t("validation.assertionType"),
+      value: assertionOptions.value.find((option) => option.value === form.value.assertion_type)
+        ?.label,
+    },
+    { key: "owner", label: t("validation.owner"), value: form.value.owner },
+  ].filter((item) => Boolean(item.value)),
+);
 
 function syncArgumentsJson() {
   form.value.argumentsJson = JSON.stringify(structuredArguments.value || {}, null, 2);
@@ -434,7 +430,9 @@ async function save() {
               />
             </el-form-item>
           </div>
-          <p v-else class="empty-note">{{ t("validation.noMetricParameters") }}</p>
+          <p v-else-if="form.metric_id" class="empty-note">
+            {{ t("validation.noMetricParameters") }}
+          </p>
         </template>
         <el-form-item
           v-else

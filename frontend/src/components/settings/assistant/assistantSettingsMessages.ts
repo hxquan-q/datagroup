@@ -25,7 +25,6 @@ const messages = {
     high: "High",
     platformDefault: "Platform default",
     commands: "Command menu",
-    commandsHelp: "Let users open the command menu in the assistant.",
     governedMcp: "Governed MCP tools",
     governedMcpHelp: "Let the assistant call MCP tools that users are permitted to use.",
     range: "Enter a whole number from {min} to {max}.",
@@ -33,11 +32,7 @@ const messages = {
     sharedModelsHint:
       "Shared by Ask Data and Platform Assistant. Database configuration takes precedence over environment variables.",
     scopeChat: "Ask Data",
-    scopeChatHint:
-      "Ask Data in the left navigation (/chat): governed MCP data Q&A and metric analysis.",
     scopePlatform: "Platform Assistant",
-    scopePlatformHint:
-      "Floating Platform Assistant: platform configuration, data dictionary import, schemas, relations, and semantic governance.",
     expandModels: "Show models",
     collapseModels: "Hide models",
     deleteModelConfirm: "Delete model {name}?",
@@ -66,17 +61,13 @@ const messages = {
     high: "高",
     platformDefault: "平台默认",
     commands: "命令菜单",
-    commandsHelp: "允许用户在助手中打开命令菜单。",
     governedMcp: "受治理的 MCP 工具",
     governedMcpHelp: "允许助手调用当前用户有权使用的 MCP 工具。",
     range: "请输入 {min} 到 {max} 之间的整数。",
     modelCount: "{count} 个模型",
     sharedModelsHint: "供业务问数与平台助手共用。配置保存在数据库，优先于环境变量。",
     scopeChat: "业务问数",
-    scopeChatHint: "左侧导航「问数」（/chat）：面向 MCP 服务的受控问数与指标分析。",
     scopePlatform: "平台助手",
-    scopePlatformHint:
-      "右下角悬浮「平台助手」：面向平台配置、数据字典导入、表结构/表关系与语义治理。",
     expandModels: "展开模型",
     collapseModels: "收起模型",
     deleteModelConfirm: "确认删除模型「{name}」？",

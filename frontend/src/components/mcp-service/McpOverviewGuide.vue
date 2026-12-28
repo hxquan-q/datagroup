@@ -30,8 +30,16 @@ const guide = computed(() =>
 
 <template>
   <PageSection :title="t('mcpService.overviewGuide.title')" class="mcp-overview-guide">
-    <div class="overview-guide-copy">
-      <p role="status">{{ t(`mcpService.overviewGuide.${guide.note}`) }}</p>
+    <div
+      v-if="
+        (guide.note !== 'draft' && guide.note !== 'disabled') ||
+        (diffFailed && guide.destinations.length)
+      "
+      class="overview-guide-copy"
+    >
+      <p v-if="guide.note !== 'draft' && guide.note !== 'disabled'" role="status">
+        {{ t(`mcpService.overviewGuide.${guide.note}`) }}
+      </p>
       <p v-if="diffFailed && guide.destinations.length">
         {{ t("mcpService.overviewGuide.diffUnknown") }}
       </p>

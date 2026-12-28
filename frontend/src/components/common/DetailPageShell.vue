@@ -24,7 +24,7 @@ onBeforeUnmount(() => {
     <div class="detail-shell-main">
       <!-- The header shows the breadcrumbs on wider screens. -->
       <WorkspaceBreadcrumbs
-        v-if="breadcrumbs.length"
+        v-if="breadcrumbs.length > 1 || breadcrumbs[0]?.to"
         class="detail-shell-breadcrumb"
         :items="breadcrumbs"
       />

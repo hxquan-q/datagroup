@@ -24,11 +24,7 @@ const showAliases = computed(() => width.value >= 720);
 const showMetadata = computed(() => width.value >= 1080);
 
 function subjectSummary(subject: SubjectVO): string {
-  const description = subject.description?.trim();
-  if (description) return description;
-  const aliases = (subject.aliases ?? []).map((alias) => alias.trim()).filter(Boolean);
-  if (aliases.length) return aliases.slice(0, 3).join("、");
-  return subject.id;
+  return subject.description?.trim() ?? "";
 }
 </script>
 
@@ -38,7 +34,7 @@ function subjectSummary(subject: SubjectVO): string {
       <li v-for="subject in data" :key="subject.id" class="subject-row">
         <div class="min-w-0">
           <ListIdentityCell :label="subject.name" :to="to(subject)">
-            <template #meta>
+            <template v-if="subjectSummary(subject)" #meta>
               <span
                 class="min-w-0 truncate"
                 :title="`${subjectSummary(subject)} · ID: ${subject.id}`"
@@ -74,7 +70,7 @@ function subjectSummary(subject: SubjectVO): string {
       <el-table-column :label="t('common.name')" min-width="172">
         <template #default="{ row }">
           <ListIdentityCell :label="row.name" :to="to(row)">
-            <template #meta>
+            <template v-if="subjectSummary(row)" #meta>
               <span class="min-w-0 truncate" :title="`${subjectSummary(row)} · ID: ${row.id}`">{{
                 subjectSummary(row)
               }}</span>

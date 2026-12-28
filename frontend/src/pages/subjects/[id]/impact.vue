@@ -159,7 +159,6 @@ const statusOf = (entry: SubjectService): { tone: StatusTone; text: string } => 
         :id="PREFLIGHT_QUALITY_ANCHOR.slice(1)"
         tabindex="-1"
         :title="t('subjectWorkspace.impact.checkTitle')"
-        :description="t('subjectWorkspace.impact.checkSubtitle')"
       >
         <template #actions>
           <Button
@@ -214,11 +213,7 @@ const statusOf = (entry: SubjectService): { tone: StatusTone; text: string } => 
             <span v-else>{{ t("subjectWorkspace.impact.preflight.draftOnly") }}</span>
           </div>
 
-          <PageSection
-            :title="t('mcpService.release.rows.validation')"
-            :description="t('subjectWorkspace.impact.preflight.qualityContext')"
-            :level="3"
-          >
+          <PageSection :title="t('mcpService.release.rows.validation')" :level="3">
             <ul v-if="groups.length" class="impact-reasons">
               <li v-for="group in groups" :key="group.reason">
                 <Collapsible
@@ -363,7 +358,6 @@ const statusOf = (entry: SubjectService): { tone: StatusTone; text: string } => 
           </ul>
           <p v-else class="surface-empty">{{ t("subjectWorkspace.impact.servicesEmpty") }}</p>
         </template>
-        <p class="surface-note">{{ t("subjectWorkspace.impact.note") }}</p>
       </WorkSurface>
     </WorkspaceColumns>
   </div>

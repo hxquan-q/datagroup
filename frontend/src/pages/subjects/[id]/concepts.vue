@@ -311,7 +311,7 @@ async function remove(kind: "concept" | "relation", id: string) {
       'concepts-relations-view': view === 'graph',
     }"
   >
-    <PageSection :title="t('ontology.title')" :description="t('ontology.subtitle')" compact-heading>
+    <PageSection compact-heading>
       <template #actions>
         <Button
           type="button"

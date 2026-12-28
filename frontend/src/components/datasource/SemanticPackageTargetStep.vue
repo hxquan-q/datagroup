@@ -215,11 +215,7 @@ function submit() {
 </script>
 
 <template>
-  <WorkSurface
-    :title="t('semanticPackage.steps.target')"
-    :description="t('semanticPackage.target.description')"
-    focusable-title
-  >
+  <WorkSurface :title="t('semanticPackage.steps.target')" focusable-title>
     <form ref="form" novalidate class="grid max-w-2xl gap-5" @submit.prevent="submit">
       <RadioGroup
         v-model="mode"

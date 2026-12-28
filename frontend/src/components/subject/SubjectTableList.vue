@@ -86,14 +86,6 @@ async function remove(table: TableInfoVO) {
     class="linked-tables section-catalog"
     :aria-label="t('subject.linkedTables.title')"
   >
-    <PageSection :title="t('subject.linkedTables.title')">
-      <template v-if="editable" #actions>
-        <Button type="button" @click="picker = true">
-          <Plus :size="16" :stroke-width="1.75" aria-hidden="true" />
-          {{ t("subject.addTable") }}
-        </Button>
-      </template>
-    </PageSection>
     <DataTableShell
       catalog
       :viewport-label="t('subject.linkedTables.title')"
@@ -117,6 +109,10 @@ async function remove(table: TableInfoVO) {
           @clear="clearSearch()"
         >
           <template #actions>
+            <Button v-if="editable" type="button" @click="picker = true">
+              <Plus :size="16" :stroke-width="1.75" aria-hidden="true" />
+              {{ t("subject.addTable") }}
+            </Button>
             <Button
               type="button"
               size="icon"
@@ -184,7 +180,6 @@ async function remove(table: TableInfoVO) {
             <div class="min-w-0">
               <ListIdentityCell
                 :label="row.name"
-                :identifier="row.id"
                 copyable-label
                 :on-open="() => openColumns(row)"
               />
@@ -220,7 +215,6 @@ async function remove(table: TableInfoVO) {
             <template #default="{ row }">
               <ListIdentityCell
                 :label="row.name"
-                :identifier="row.id"
                 copyable-label
                 :on-open="() => openColumns(row)"
               />

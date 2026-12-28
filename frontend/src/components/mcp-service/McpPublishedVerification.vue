@@ -45,8 +45,7 @@ const prerequisiteHints = computed(() => ({
       {{ prerequisiteHints[verification.state] }}
     </p>
     <template v-else>
-      <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <StatusBadge variant="tag">{{ t("mcpService.accessConfig.snapshot") }}</StatusBadge>
+      <div v-if="remoteHttp" class="flex flex-wrap items-center gap-x-3 gap-y-2">
         <SegmentedTabs
           v-if="remoteHttp"
           v-model="httpMode"
@@ -55,15 +54,6 @@ const prerequisiteHints = computed(() => ({
           :aria-label="t('mcpService.accessConfig.verifyTitle')"
         />
       </div>
-      <p v-if="remoteHttp" class="verify-hint" role="status">
-        {{
-          t(
-            httpMode === "probe"
-              ? "mcpService.accessConfig.verifyHttpHint"
-              : "mcpService.accessConfig.httpHint",
-          )
-        }}
-      </p>
       <p class="verify-hint">
         {{
           t(

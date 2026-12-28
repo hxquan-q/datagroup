@@ -176,7 +176,7 @@ for (const mobile of [false, true]) {
           });
         await connect.press("Enter");
         await page.waitForURL((url) => url.pathname === servicePath + "/connect");
-        await page.getByRole("heading", { name: mcp.tab.connect, exact: true }).waitFor();
+        await page.getByRole("heading", { name: mcp.connect.keyStep, exact: true }).waitFor();
         assert.equal(events.scope, 0);
         assert.equal(events.snapshots, 0);
       } else {

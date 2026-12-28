@@ -94,7 +94,6 @@ const steps = computed(() => [
     id: "download",
     index: 1,
     title: t("people.import.steps.download"),
-    description: t("people.import.steps.downloadDesc"),
     state:
       activeStep.value === "download" && !templateDownloaded.value
         ? "active"
@@ -106,7 +105,6 @@ const steps = computed(() => [
     id: "preview",
     index: 2,
     title: t("people.import.steps.preview"),
-    description: t("people.import.steps.previewDesc"),
     state:
       activeStep.value === "confirm"
         ? "done"
@@ -118,7 +116,6 @@ const steps = computed(() => [
     id: "confirm",
     index: 3,
     title: t("people.import.steps.confirm"),
-    description: t("people.import.steps.confirmDesc"),
     state: activeStep.value === "confirm" ? "active" : "upcoming",
   },
 ]);
@@ -164,7 +161,6 @@ function clearChosenFile() {
           </span>
           <span class="import-step-copy">
             <span class="import-step-title">{{ step.title }}</span>
-            <span class="import-step-desc">{{ step.description }}</span>
           </span>
         </li>
       </ol>
@@ -262,9 +258,6 @@ function clearChosenFile() {
             }}
           </p>
           <p v-if="preview.notice" class="import-note">{{ preview.notice }}</p>
-          <p v-if="preview.valid > 0 && preview.invalid === 0" class="import-note is-ok">
-            {{ t("people.import.preview.allValid", { valid: preview.valid }) }}
-          </p>
         </template>
 
         <div v-if="previewErrors.length" class="import-error-block">
@@ -409,15 +402,6 @@ function clearChosenFile() {
   line-height: 1.4;
 }
 
-.import-step-desc {
-  overflow: hidden;
-  color: var(--ink-secondary);
-  font-size: var(--font-size-support);
-  line-height: 1.4;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .import-panel {
   display: flex;
   min-width: 0;
@@ -527,10 +511,6 @@ function clearChosenFile() {
   color: var(--ink-secondary);
 }
 
-.import-note.is-ok {
-  color: var(--status-success);
-}
-
 .import-rejected {
   display: flex;
   align-items: flex-start;
@@ -609,10 +589,6 @@ function clearChosenFile() {
 @media (width < 768px) {
   .import-steps {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .import-step-desc {
-    white-space: normal;
   }
 }
 </style>

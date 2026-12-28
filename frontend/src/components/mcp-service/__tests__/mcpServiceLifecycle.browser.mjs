@@ -163,7 +163,7 @@ test("a manager can create a draft service with a selected scope by the normal d
     exact: true,
   });
   const selectSource = scopePicker.getByRole("checkbox", { name: source.name, exact: true });
-  await scopePicker.getByText(source.id, { exact: true }).click();
+  await scopePicker.getByText(source.type, { exact: true }).click();
   assert.equal(await selectSource.isChecked(), true);
   await selectSource.click();
   assert.equal(await selectSource.isChecked(), false);
@@ -240,8 +240,7 @@ test("a mobile basic deep link allows editing and keeps the route query", async 
   await open(target + "?q=Quality&page=2&size=10");
   await page.getByRole("heading", { name: active.name, exact: true }).waitFor();
   await page
-    .getByRole("heading", { name: en.mcpService.nameAndDescription, exact: true })
-    .or(page.getByRole("heading", { name: en.mcpService.tab.basic, exact: true }))
+    .getByRole("heading", { name: en.mcpService.configuration.identity, exact: true })
     .waitFor();
   const name = box(page, en.common.name);
   const description = box(page, en.common.description);

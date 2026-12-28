@@ -1095,7 +1095,7 @@ function openDetail(row: McpQaLogVO) {
 
   <PageSection
     class="section-catalog"
-    :title="t('mcpService.tab.qaLogs')"
+    :aria-label="t('mcpService.tab.qaLogs')"
     :description="t('mcpService.qaLogs.scopeNote')"
   >
     <DataTableShell
@@ -2064,7 +2064,20 @@ function openDetail(row: McpQaLogVO) {
 @media (width < 768px) {
   .qa-filters {
     display: grid;
-    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-flow: dense;
+  }
+
+  .qa-toolbar-stack :deep(.console-toolbar) {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .qa-toolbar-stack :deep(.console-toolbar-controls),
+  .qa-toolbar-stack :deep(.console-toolbar-actions) {
+    flex: 0 0 auto;
+    inline-size: 100%;
+    margin-inline-start: 0;
   }
 
   .qa-date-filter {

@@ -136,41 +136,40 @@ async function submit() {
           />
         </div>
 
-        <p v-if="!search.trim()" class="add-member-hint">
-          {{ t("people.groups.addSearchHint") }}
-        </p>
-        <p v-else-if="searching" role="status" class="add-member-status">
-          <LoaderCircle
-            :size="16"
-            :stroke-width="1.75"
-            class="animate-spin motion-reduce:animate-none"
-            aria-hidden="true"
-          />
-          {{ t("people.groups.searching") }}
-        </p>
-        <div v-else-if="usersFailed" role="alert" class="add-member-failed">
-          <span>{{ t("people.groups.searchFailed") }}</span>
-          <Button type="button" variant="outline" size="sm" @click="refetchUsers()">
-            {{ t("common.refresh") }}
-          </Button>
-        </div>
-        <p v-else-if="!results.length" class="add-member-hint">
-          {{ t("people.groups.noAddableUsers") }}
-        </p>
-        <ul v-else class="add-member-list">
-          <li v-for="user in results" :key="user.id">
-            <Checkbox
-              :id="optionId(user)"
-              :model-value="selectedIds.has(user.id)"
-              :disabled="adding"
-              @update:model-value="toggle(user, $event === true)"
+        <template v-if="search.trim()">
+          <p v-if="searching" role="status" class="add-member-status">
+            <LoaderCircle
+              :size="16"
+              :stroke-width="1.75"
+              class="animate-spin motion-reduce:animate-none"
+              aria-hidden="true"
             />
-            <Label :for="optionId(user)" class="add-member-option">
-              <span class="add-member-name">{{ displayPersonName(user) }}</span>
-              <span class="add-member-login">{{ user.name }}</span>
-            </Label>
-          </li>
-        </ul>
+            {{ t("people.groups.searching") }}
+          </p>
+          <div v-else-if="usersFailed" role="alert" class="add-member-failed">
+            <span>{{ t("people.groups.searchFailed") }}</span>
+            <Button type="button" variant="outline" size="sm" @click="refetchUsers()">
+              {{ t("common.refresh") }}
+            </Button>
+          </div>
+          <p v-else-if="!results.length" class="add-member-hint">
+            {{ t("people.groups.noAddableUsers") }}
+          </p>
+          <ul v-else class="add-member-list">
+            <li v-for="user in results" :key="user.id">
+              <Checkbox
+                :id="optionId(user)"
+                :model-value="selectedIds.has(user.id)"
+                :disabled="adding"
+                @update:model-value="toggle(user, $event === true)"
+              />
+              <Label :for="optionId(user)" class="add-member-option">
+                <span class="add-member-name">{{ displayPersonName(user) }}</span>
+                <span class="add-member-login">{{ user.name }}</span>
+              </Label>
+            </li>
+          </ul>
+        </template>
       </div>
 
       <DialogFooter class="gap-2 pt-1">

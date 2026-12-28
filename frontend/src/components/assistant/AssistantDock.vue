@@ -129,22 +129,16 @@ const { data: service } = useQuery({
   queryFn: ({ signal }) => getMcpService(serviceId.value!, signal),
 });
 const chips = computed(() => [
-  [
-    "assistantChat.contextSubject",
-    subjectId.value && (currentSubject.value?.name || subjectId.value),
-  ],
-  ["assistantChat.contextTable", table.value?.name || tableId.value],
+  ["assistantChat.contextSubject", subjectId.value ? currentSubject.value?.name : undefined],
+  ["assistantChat.contextTable", tableId.value ? table.value?.name : undefined],
   [
     "assistantChat.metric",
-    (metricId.value &&
-      (metric.value?.subject_id === subjectId.value ? metric.value?.name : undefined)) ||
-      metricId.value,
+    metricId.value && metric.value && metric.value.subject_id === subjectId.value
+      ? metric.value.name
+      : undefined,
   ],
-  [
-    "assistantChat.contextDatasource",
-    datasourceId.value && (dataSource.value?.name || datasourceId.value),
-  ],
-  ["assistantChat.contextService", serviceId.value && (service.value?.name || serviceId.value)],
+  ["assistantChat.contextDatasource", datasourceId.value ? dataSource.value?.name : undefined],
+  ["assistantChat.contextService", serviceId.value ? service.value?.name : undefined],
 ]);
 const queryClient = useQueryClient();
 const workspaceChanges = useEventBus(assistantWorkspaceChange);
@@ -755,7 +749,6 @@ function openSettings() {
                   <div class="assistant-idle-icon">
                     <Sparkles :size="20" aria-hidden="true" />
                   </div>
-                  <p class="text-sm font-semibold">{{ t("assistantChat.platformEmptyTitle") }}</p>
                   <p class="text-body text-muted-foreground leading-relaxed max-w-[300px]">
                     {{ t("assistantChat.platformEmpty") }}
                   </p>
@@ -790,9 +783,6 @@ function openSettings() {
                 <div class="assistant-idle-icon">
                   <Sparkles :size="20" aria-hidden="true" />
                 </div>
-                <p class="font-semibold">
-                  {{ t("assistantChat.platformEmptyTitle") }}
-                </p>
                 <p v-if="!turns.length" class="assistant-idle-help">
                   {{ t("assistantChat.platformEmpty") }}
                 </p>

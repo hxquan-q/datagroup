@@ -65,10 +65,6 @@ const nextSteps = computed<NextStep[]>(() => [
     "
     focusable-title
   >
-    <template #actions>
-      <StatusBadge tone="success">{{ t("semanticPackage.result.done") }}</StatusBadge>
-    </template>
-
     <SemanticPackageCategoryTable :categories="result.categories" />
 
     <PageSection :level="3" :title="t('semanticPackage.result.nextTitle')">

@@ -57,9 +57,9 @@ export function focusMcpOverviewDestination(
   const destination = allowed.find((key) => hash === "#" + MCP_OVERVIEW_ANCHORS[key]);
   if (!destination) return;
   const panel = document.getElementById(MCP_OVERVIEW_ANCHORS[destination]);
-  const heading = panel?.querySelector<HTMLElement>("h2, h3");
-  if (!heading) return;
-  heading.tabIndex = -1;
-  heading.focus({ preventScroll: true });
-  heading.scrollIntoView({ block: "start" });
+  const target = panel?.querySelector<HTMLElement>("h2, h3") ?? panel;
+  if (!target) return;
+  target.tabIndex = -1;
+  target.focus({ preventScroll: true });
+  target.scrollIntoView({ block: "start" });
 }

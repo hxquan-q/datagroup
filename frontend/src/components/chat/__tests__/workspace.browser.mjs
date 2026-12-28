@@ -553,7 +553,7 @@ test("the Chinese workspace handles long session names and an empty published se
     { width: 1366, height: 768 },
     { locale: "zh", services: [] },
   );
-  await page.getByText(zh.assistantChat.welcomeDetailWithoutMcp, { exact: true }).waitFor();
+  await page.getByRole("heading", { name: zh.assistantChat.welcome, exact: true }).waitFor();
   const title = page.locator(".history-title");
   assert.equal(await title.evaluate((el) => el.scrollWidth > el.clientWidth), true);
   if (shots) await page.screenshot({ path: path.join(shots, "ask-desktop-zh.png") });

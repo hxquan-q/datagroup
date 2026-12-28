@@ -221,7 +221,7 @@ for (const width of [1440, 390])
         ? { command: "命令菜单", chat: "业务问数", platform: "平台助手" }
         : { command: "Command menu", chat: "Ask Data", platform: "Platform Assistant" };
     const commands = form.getByRole("switch", { name: names.command, exact: true });
-    assert.equal(await commands.getAttribute("aria-describedby"), "assistant-commands-help");
+    assert.equal(await commands.getAttribute("aria-describedby"), null);
     const hints = await form.locator(".behavior-hint").evaluateAll((elements) => {
       const canvas = document.createElement("canvas");
       canvas.width = canvas.height = 1;

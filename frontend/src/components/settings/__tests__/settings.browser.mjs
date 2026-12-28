@@ -45,7 +45,7 @@ test("clearing an unmatched API key search restores results and focus", async (t
   await page.goto(new URL("/settings/api-keys", origin).href);
   const empty = page.getByText(en.apiKeys.emptyList);
   await empty.waitFor();
-  assert.equal(await page.getByRole("button", { name: en.apiKeys.create }).count(), 2);
+  assert.equal(await page.getByRole("button", { name: en.apiKeys.create }).count(), 1);
   await page.route("**/v1/auth/api-keys", (route) =>
     route.fulfill({
       json: [

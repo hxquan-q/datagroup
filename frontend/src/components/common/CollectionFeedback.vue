@@ -12,7 +12,7 @@ import {
 defineProps<{
   kind: "empty" | "filtered" | "match" | "error";
   title: string;
-  description: string;
+  description?: string;
   announce?: boolean;
 }>();
 const icons = { empty: PackageOpen, filtered: SearchX, match: Table2, error: CircleAlert };
@@ -33,7 +33,7 @@ const icons = { empty: PackageOpen, filtered: SearchX, match: Table2, error: Cir
       <EmptyTitle class="collection-feedback-title" role="heading" aria-level="2">{{
         title
       }}</EmptyTitle>
-      <EmptyDescription>{{ description }}</EmptyDescription>
+      <EmptyDescription v-if="description">{{ description }}</EmptyDescription>
     </EmptyHeader>
     <EmptyContent v-if="$slots.default"><slot /></EmptyContent>
   </Empty>

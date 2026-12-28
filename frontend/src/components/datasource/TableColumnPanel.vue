@@ -387,9 +387,6 @@ function openValues(column: TableColumnVO) {
       />
       <SegmentedTabs v-model="section" :tabs="sections" />
     </div>
-    <p v-if="section === 'values'" class="workbench-row panel-hint">
-      {{ t("column.valueMatchingHint") }}
-    </p>
 
     <div v-if="descriptionLinkUnavailable" class="workbench-row mb-3">
       <Alert>
@@ -588,13 +585,6 @@ function openValues(column: TableColumnVO) {
 
 .panel-toolbar .segmented-tabs {
   width: auto;
-}
-
-.panel-hint {
-  margin: -4px 0 12px;
-  color: var(--ep-text-color-secondary);
-  font-size: var(--font-size-support);
-  line-height: 18px;
 }
 
 .panel-state {

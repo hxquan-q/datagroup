@@ -7,7 +7,11 @@ import { Button } from "~/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "~/components/ui/collapsible";
 
 const props = defineProps<{ plan: MetricJoinPlan }>();
-const { t } = useI18n();
+const { t, te } = useI18n();
+const cardinalityLabel = (value: string) => {
+  const key = `ontology.cardinalities.${value}`;
+  return te(key) ? t(key) : value;
+};
 const reasons = computed(() => ({
   MISSING_ONE_HOP: t("metric.joinMissing"),
   AMBIGUOUS_ONE_HOP: t("metric.joinAmbiguous"),
@@ -97,11 +101,8 @@ function column(schema: string | undefined, table: string, key: string) {
                   {{ t("metric.joinFailedStep", { index: group.failedStep }) }}
                 </StatusBadge>
                 <span v-if="step.relation_name">{{ step.relation_name }}</span>
-                <code v-if="step.table_relation_id" class="text-xs text-[var(--ink-secondary)]">{{
-                  step.table_relation_id
-                }}</code>
                 <StatusBadge v-if="step.cardinality" variant="tag">{{
-                  step.cardinality
+                  cardinalityLabel(step.cardinality)
                 }}</StatusBadge>
               </div>
               <code

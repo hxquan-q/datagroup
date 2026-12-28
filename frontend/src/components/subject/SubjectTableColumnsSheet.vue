@@ -107,13 +107,12 @@ function valueErrorMessage(error: unknown) {
 <template>
   <Sheet :open="open" @update:open="emit('update:open', $event)">
     <SheetContent
+      v-bind="tableDescription ? {} : { 'aria-describedby': undefined }"
       class="flex w-full max-w-[720px] flex-col gap-0 overflow-hidden p-0 sm:max-w-[720px]"
     >
       <SheetHeader class="shrink-0 border-b border-[var(--stroke-default)] p-4 pr-12">
         <SheetTitle class="min-w-0 break-all font-mono">{{ tableName }}</SheetTitle>
-        <SheetDescription>
-          {{ tableDescription || t("subject.tableColumns.description") }}
-        </SheetDescription>
+        <SheetDescription v-if="tableDescription">{{ tableDescription }}</SheetDescription>
       </SheetHeader>
 
       <div class="shrink-0 border-b border-[var(--stroke-default)] p-3">
@@ -182,7 +181,7 @@ function valueErrorMessage(error: unknown) {
           <!-- @vue-generic {import("~/api/column").TableColumnVO} -->
           <el-table-column :label="t('column.columnName')" min-width="170">
             <template #default="{ row }">
-              <ListIdentityCell :label="row.name" :identifier="row.id" copyable-label />
+              <ListIdentityCell :label="row.name" copyable-label />
             </template>
           </el-table-column>
           <el-table-column :label="t('column.type')" width="120">

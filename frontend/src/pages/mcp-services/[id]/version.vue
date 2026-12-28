@@ -410,21 +410,21 @@ const canPublish = computed(
     !blocked.value,
 );
 
-const hint = computed<{ tone: StatusTone; text: string }>(() => {
+const hint = computed<{ tone: StatusTone; text: string } | null>(() => {
   if (!editable.value) return { tone: "neutral", text: t("mcpService.release.workbench.noEdit") };
-  if (check.isPending.value || check.isFetching.value)
+  if (check.isPending.value)
     return { tone: "neutral", text: t("mcpService.release.workbench.checking") };
-  if (retryingSubjects.value)
-    return { tone: "neutral", text: t("mcpService.release.workbench.retryingFailed") };
-  if (requiresFullRefresh.value && check.data.value?.complete)
-    return { tone: "warning", text: t("mcpService.release.workbench.retrySucceeded") };
+  if (
+    check.isFetching.value ||
+    retryingSubjects.value ||
+    (requiresFullRefresh.value && check.data.value?.complete)
+  )
+    return null;
   if (check.isError.value || !check.data.value?.complete)
     return { tone: "warning", text: t("mcpService.release.workbench.hintPartial") };
   if (blocked.value) return { tone: "warning", text: t("mcpService.release.hintBlocked") };
   if (props.diffFailed) return { tone: "neutral", text: t("mcpService.release.hintDiffFailed") };
-  if (props.diff && !props.diff.has_changes) {
-    return { tone: "neutral", text: t("mcpService.release.hintUnchanged") };
-  }
+  if (props.diff && !props.diff.has_changes) return null;
   const version = latestVersion.value + 1;
   return {
     tone: check.data.value ? "success" : "neutral",
@@ -586,12 +586,13 @@ const statusTone = computed<StatusTone>(() =>
             </label>
 
             <div class="release-footer">
-              <span class="release-hint">
+              <span v-if="hint" class="release-hint">
                 <span class="hint-dot" :data-tone="hint.tone" aria-hidden="true" />
                 {{ hint.text }}
               </span>
               <Button
                 v-if="editable"
+                class="ml-auto"
                 type="button"
                 :variant="blocked ? 'outline' : 'default'"
                 :disabled="publishing || !canPublish"

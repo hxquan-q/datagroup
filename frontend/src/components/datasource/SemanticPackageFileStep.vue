@@ -12,6 +12,7 @@ import {
 import type { InfoListItem } from "~/components/common/InfoList.vue";
 import { Button } from "~/components/ui/button";
 import { formatDateTime } from "~/composables/datetime";
+import { useSystemStore } from "~/stores/system";
 
 export interface SemanticPackageFileInfo {
   name: string;
@@ -25,6 +26,7 @@ const emit = defineEmits<{
 }>();
 
 const { t, locale } = useI18n();
+const systemStore = useSystemStore();
 const input = useTemplateRef<HTMLInputElement>("input");
 const reading = ref(false);
 const error = ref("");
@@ -81,16 +83,17 @@ const facts = computed<InfoListItem[]>(() => {
       value: `${props.file.name} · ${formatSize(props.file.size)}`,
     },
     { key: "source", label: t("semanticPackage.file.source"), value: source.name },
-    { key: "type", label: t("semanticPackage.file.type"), value: source.type },
+    {
+      key: "type",
+      label: t("semanticPackage.file.type"),
+      value:
+        systemStore.supportedDatabaseTypes.find((item) => item.type === source.type)?.label ||
+        source.type,
+    },
     {
       key: "exported",
       label: t("semanticPackage.file.exportedAt"),
       value: pkg.exported_at ? formatDateTime(pkg.exported_at) : null,
-    },
-    {
-      key: "platform",
-      label: t("semanticPackage.file.platformVersion"),
-      value: pkg.platform_version,
     },
   ];
 });

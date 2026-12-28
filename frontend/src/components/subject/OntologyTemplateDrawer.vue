@@ -5,14 +5,7 @@ import { LoaderCircle } from "@lucide/vue";
 import { computed, ref, watch } from "vue";
 import { useQueryClient } from "@tanstack/vue-query";
 import { useI18n } from "vue-i18n";
-import {
-  Sheet,
-  SheetContent,
-  SheetTitle,
-  SheetDescription,
-  SheetHeader,
-  SheetFooter,
-} from "~/components/ui/sheet";
+import { Sheet, SheetContent, SheetTitle, SheetHeader, SheetFooter } from "~/components/ui/sheet";
 
 import { notifyError } from "~/api/http";
 import {
@@ -33,7 +26,7 @@ import EmptyHeader from "~/components/ui/empty/EmptyHeader.vue";
 defineOptions({ inheritAttrs: false });
 const props = defineProps<{ subjectId: string; open: boolean }>();
 const emit = defineEmits<{ "update:open": [value: boolean]; imported: [] }>();
-const { t } = useI18n();
+const { t, te } = useI18n();
 const client = useQueryClient();
 
 const templates = ref<OntologyTemplateInfo[]>([]);
@@ -63,6 +56,8 @@ const statusTones: Record<string, StatusTone> = {
   BLOCKED: "neutral",
 };
 const statusTone = (status: string): StatusTone => statusTones[status] ?? "neutral";
+const cardinalityLabel = (value: string) =>
+  te(`ontology.cardinalities.${value}`) ? t(`ontology.cardinalities.${value}`) : value;
 
 watch(
   () => props.open,
@@ -151,11 +146,9 @@ function close() {
 
 <template>
   <Sheet :open="open" @update:open="(value) => !value && close()">
-    <SheetContent class="max-w-[640px]">
+    <SheetContent :aria-describedby="undefined" class="max-w-[640px]">
       <SheetHeader class="shrink-0 border-b border-border pb-4">
-        <SheetTitle>{{ t("ontology.template.title") }}</SheetTitle><SheetDescription>
-          {{ t("ontology.template.hint") }}
-        </SheetDescription>
+        <SheetTitle>{{ t("ontology.template.title") }}</SheetTitle>
       </SheetHeader>
 
       <div class="min-h-0 min-w-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5">
@@ -171,9 +164,6 @@ function close() {
             >
               <div class="flex items-center justify-between gap-3">
                 <span class="min-w-0 font-medium">{{ item.name }}</span>
-                <StatusBadge variant="tag">
-                  <span class="font-mono">{{ item.key }}</span>
-                </StatusBadge>
               </div>
               <p class="mt-2 text-[var(--ink-secondary)]">{{ item.description }}</p>
               <p class="mt-2 text-xs text-[var(--ep-text-color-secondary)]">
@@ -247,7 +237,8 @@ function close() {
                   <div class="min-w-0">
                     <span class="font-medium">{{ item.name }}</span>
                     <span class="ml-2 text-xs text-[var(--ep-text-color-secondary)]">
-                      {{ item.from_code }} → {{ item.to_code }} · {{ item.cardinality }}
+                      {{ item.from_code }} → {{ item.to_code }} ·
+                      {{ cardinalityLabel(item.cardinality) }}
                     </span>
                   </div>
                   <StatusBadge :tone="statusTone(item.status)">

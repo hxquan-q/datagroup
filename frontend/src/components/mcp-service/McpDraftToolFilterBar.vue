@@ -59,7 +59,7 @@ async function clear() {
     <Button v-if="changed" variant="ghost" size="sm" class="draft-filter-clear" @click="clear">
       {{ t("mcpService.tool.filters.clear") }}
     </Button>
-    <p class="draft-tool-summary" role="status">{{ summary }}</p>
+    <p v-if="changed" class="draft-tool-summary" role="status">{{ summary }}</p>
   </div>
 </template>
 

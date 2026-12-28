@@ -437,7 +437,7 @@ for (const [width, mobile] of [
   [390, true],
 ]) {
   test("a long tool identity separates business and technical names at " + width, async (t) => {
-    const { page, locale, effects } = await toolCatalog(t, {
+    const { page, effects } = await toolCatalog(t, {
       mobile,
       width,
       suffix: "/tools?kind=custom",
@@ -455,15 +455,15 @@ for (const [width, mobile] of [
       assert.ok(await title.evaluate((node) => node.scrollWidth > node.clientWidth));
       assert.ok(await technical.evaluate((node) => node.scrollWidth > node.clientWidth));
     } else {
-      const labels = locale.mcpService.tool.card;
       assert.ok(identifier.y > business.y + business.height - 1);
       assert.ok(business.width >= cardBox.width * 0.75);
       assert.ok(identifier.width >= cardBox.width * 0.75);
       assert.ok(await technical.evaluate((node) => node.scrollWidth <= node.clientWidth));
       assert.equal(await technical.getAttribute("title"), customLongName);
       assert.equal(await card.getByRole("heading", { name: customLongTitle }).count(), 1);
-      await card.getByText(labels.custom, { exact: true }).waitFor();
-      await card.getByText(labels.draftDisabled, { exact: true }).waitFor();
+      const draftSwitch = card.getByRole("switch");
+      await draftSwitch.waitFor();
+      assert.equal(await draftSwitch.getAttribute("aria-checked"), "false");
     }
     assert.equal(
       await page.locator("main").evaluate((node) => node.scrollWidth <= node.clientWidth),
@@ -484,16 +484,16 @@ test(
   "built-in and custom cards retain their actual identifiers and draft state",
   { skip: beforeCards },
   async (t) => {
-    const { page, locale, effects } = await toolCatalog(t, {
+    const { page, effects } = await toolCatalog(t, {
       mobile: true,
       suffix: "/tools",
       replies: [{ data: { prebuilt: [prebuiltInventory], custom: [customLongTool] } }],
     });
-    const labels = locale.mcpService.tool;
     const card = page.locator(".console-card").filter({ hasText: prebuiltInventory.name });
     await card.getByText(prebuiltInventory.name, { exact: true }).waitFor();
-    await card.getByText(labels.card.prebuilt, { exact: true }).waitFor();
-    await card.getByText(labels.card.draftEnabled, { exact: true }).waitFor();
+    const draftSwitch = card.getByRole("switch");
+    await draftSwitch.waitFor();
+    assert.equal(await draftSwitch.getAttribute("aria-checked"), "true");
     checkEffects(effects, 1);
   },
 );

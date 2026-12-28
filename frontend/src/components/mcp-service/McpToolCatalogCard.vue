@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, useId } from "vue";
-import { useI18n } from "vue-i18n";
 
 const props = withDefaults(
   defineProps<{
@@ -13,7 +12,6 @@ const props = withDefaults(
   }>(),
   { level: 3, description: "" },
 );
-const { t } = useI18n();
 const headingId = useId();
 const repeatedIdentifier = computed(() => props.title === props.technicalName);
 </script>
@@ -33,13 +31,7 @@ const repeatedIdentifier = computed(() => props.title === props.technicalName);
       <code v-if="!repeatedIdentifier" class="tool-card-identifier" :title="technicalName">{{
         technicalName
       }}</code>
-      <div class="tool-card-status">
-        <StatusBadge variant="tag">{{ t(`mcpService.tool.card.${kind}`) }}</StatusBadge>
-        <StatusBadge :tone="enabled ? 'success' : 'warning'">
-          {{
-            t(enabled ? "mcpService.tool.card.draftEnabled" : "mcpService.tool.card.draftDisabled")
-          }}
-        </StatusBadge>
+      <div v-if="$slots.classification" class="tool-card-status">
         <slot name="classification" />
       </div>
     </header>

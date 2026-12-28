@@ -15,14 +15,7 @@ import { Info, LoaderCircle } from "@lucide/vue";
 import { computed, ref, watch } from "vue";
 import { useQuery } from "@tanstack/vue-query";
 import { useI18n } from "vue-i18n";
-import {
-  Sheet,
-  SheetContent,
-  SheetTitle,
-  SheetDescription,
-  SheetHeader,
-  SheetFooter,
-} from "~/components/ui/sheet";
+import { Sheet, SheetContent, SheetTitle, SheetHeader, SheetFooter } from "~/components/ui/sheet";
 import type { FormInstance, FormRules } from "element-plus";
 import { useLeaveGuard } from "~/composables/useWorkspaceRoute";
 import { notifyError } from "~/api/http";
@@ -273,11 +266,9 @@ async function close() {
 
 <template>
   <Sheet :open="true" @update:open="!$event && close()">
-    <SheetContent class="max-w-[536px]">
+    <SheetContent :aria-describedby="undefined" class="max-w-[536px]">
       <SheetHeader class="shrink-0 border-b border-border pb-4">
-        <SheetTitle>{{ title }}</SheetTitle><SheetDescription>
-          {{ t(mode === "concept" ? "ontology.conceptHint" : "ontology.relationHint") }}
-        </SheetDescription>
+        <SheetTitle>{{ title }}</SheetTitle>
         <p v-if="reviewingTable && candidateTable" class="mt-2 text-sm">
           {{
             t("ontology.tableEvidence", {

@@ -36,7 +36,6 @@ const tabs = computed(() => [
   { key: "evidence", label: t("mcpService.toolTest.metricEvidenceTab") },
 ]);
 const summaryFacts = computed<InfoListItem[]>(() => [
-  { key: "rows", label: t("mcpService.toolTest.metricRowsLabel"), value: totalRows.value },
   {
     key: "owner",
     label: t("mcpService.toolTest.metricOwnerLabel"),
@@ -144,9 +143,6 @@ const statusText = computed(() => {
         :aria-label="t('mcpService.toolTest.metricSummaryTab')"
       >
         <InfoList :items="summaryFacts" layout="inline" />
-        <div class="mt-3 text-sm leading-6 text-[var(--ep-text-color-regular)]">
-          {{ t("mcpService.toolTest.metricSummaryHint") }}
-        </div>
       </div>
 
       <div

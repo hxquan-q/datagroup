@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   MCP_OVERVIEW_ANCHORS,
+  focusMcpOverviewDestination,
   mcpOverviewGuide,
   mcpOverviewLocation,
 } from "../mcp-overview-destinations";
@@ -13,6 +14,7 @@ const confirmed = {
 } as const;
 
 describe("MCP overview destinations", () => {
+  afterEach(() => vi.unstubAllGlobals());
   it("does not infer status based on old metadata during a read", () => {
     for (const read of ["loading", "failed"] as const) {
       expect(mcpOverviewGuide({ ...confirmed, read }).destinations).toEqual([]);
@@ -61,5 +63,43 @@ describe("MCP overview destinations", () => {
         hash: "#" + hash,
       });
     }
+  });
+
+  it("focuses the panel itself when a deep link target renders no heading", () => {
+    const calls: string[] = [];
+    const panel = {
+      tabIndex: 0,
+      querySelector: () => null,
+      focus: () => calls.push("panel.focus"),
+      scrollIntoView: () => calls.push("panel.scroll"),
+    };
+    vi.stubGlobal("document", {
+      getElementById: (id: string) => (id === MCP_OVERVIEW_ANCHORS.connection ? panel : null),
+    });
+
+    focusMcpOverviewDestination("#" + MCP_OVERVIEW_ANCHORS.connection, ["connection"]);
+
+    expect(panel.tabIndex).toBe(-1);
+    expect(calls).toEqual(["panel.focus", "panel.scroll"]);
+  });
+
+  it("focuses the first heading inside the panel when one is rendered", () => {
+    const calls: string[] = [];
+    const heading = {
+      tabIndex: 0,
+      focus: () => calls.push("heading.focus"),
+      scrollIntoView: () => calls.push("heading.scroll"),
+    };
+    const panel = {
+      querySelector: () => heading,
+      focus: () => calls.push("panel.focus"),
+      scrollIntoView: () => calls.push("panel.scroll"),
+    };
+    vi.stubGlobal("document", { getElementById: () => panel });
+
+    focusMcpOverviewDestination("#" + MCP_OVERVIEW_ANCHORS.connection, ["connection"]);
+
+    expect(heading.tabIndex).toBe(-1);
+    expect(calls).toEqual(["heading.focus", "heading.scroll"]);
   });
 });

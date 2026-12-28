@@ -164,7 +164,7 @@ const releaseText = (entry: SubjectService) => {
 
 <template>
   <div class="evidence-column">
-    <WorkSurface :title="metric.name" :description="t('subjectWorkspace.metrics.checkSubtitle')">
+    <WorkSurface :title="t('subjectWorkspace.metrics.checkTitle')">
       <template #actions>
         <StatusBadge v-if="loaded && !checkFailed" :tone="totalBadge.tone">{{
           totalBadge.text
@@ -182,7 +182,7 @@ const releaseText = (entry: SubjectService) => {
         <li v-for="row in rows" :key="row.key" class="check-row">
           <div class="check-row-head">
             <span>{{ t(`subjectWorkspace.metrics.rows.${row.key}`) }}</span>
-            <StatusBadge :tone="rowBadge(row.lines).tone">{{
+            <StatusBadge v-if="row.lines.length" :tone="rowBadge(row.lines).tone">{{
               rowBadge(row.lines).text
             }}</StatusBadge>
           </div>
@@ -198,7 +198,11 @@ const releaseText = (entry: SubjectService) => {
         <li class="check-row">
           <div class="check-row-head">
             <span>{{ t("subjectWorkspace.metrics.rows.validation") }}</span>
-            <StatusBadge :tone="caseBadge.tone">{{ caseBadge.text }}</StatusBadge>
+            <StatusBadge
+              v-if="!cases.length || caseBadge.tone !== 'neutral'"
+              :tone="caseBadge.tone"
+              >{{ caseBadge.text }}</StatusBadge
+            >
           </div>
           <ul v-if="cases.length" class="check-lines">
             <li v-for="entry in cases" :key="entry.item.id" class="case-line">

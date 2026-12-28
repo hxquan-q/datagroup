@@ -256,7 +256,11 @@ async function restore() {
               >
                 {{ relativeDay(snapshot.created_at) }}
               </time>
-              <span class="text-xs text-(--ink-secondary)" data-release-publisher>
+              <span
+                v-if="snapshot.publisher_name"
+                class="text-xs text-(--ink-secondary)"
+                data-release-publisher
+              >
                 {{
                   t("mcpService.release.historyPublisher", {
                     name: snapshot.publisher_name || "—",
@@ -271,8 +275,11 @@ async function restore() {
             >
               {{ summaryText(snapshot) }}
             </p>
-            <p class="m-0 [overflow-wrap:anywhere] text-sm text-(--ink-secondary)">
-              {{ snapshot.release_note || t("mcpService.release.historyEmptyNote") }}
+            <p
+              v-if="snapshot.release_note"
+              class="m-0 [overflow-wrap:anywhere] text-sm text-(--ink-secondary)"
+            >
+              {{ snapshot.release_note }}
             </p>
             <div
               v-if="isDuplicate(snapshot)"
@@ -356,7 +363,7 @@ async function restore() {
           <dd class="m-0 font-mono text-xs break-all">{{ choice.id }}</dd>
           <dt class="text-(--ink-secondary)">{{ t("mcpService.releaseNote") }}</dt>
           <dd class="m-0 [overflow-wrap:anywhere]">
-            {{ choice.release_note || t("mcpService.release.historyEmptyNote") }}
+            {{ choice.release_note || "—" }}
           </dd>
         </dl>
 

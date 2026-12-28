@@ -151,7 +151,7 @@ async function runValidations() {
         :title="subject?.name ?? t('subjectWorkspace.detail.title')"
         focusable-title
       >
-        <template v-if="subject && validationEditable" #actions>
+        <template v-if="subject && validationEditable && segment !== 'validation'" #actions>
           <Button
             type="button"
             :variant="validationVariant"

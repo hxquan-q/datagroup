@@ -29,10 +29,10 @@ const { t } = useI18n();
       </Button>
       <slot />
       <div class="tool-draft-switch">
-        <span>{{ t("mcpService.tool.actions.draftActivation") }}</span>
         <Switch
           :model-value="enabled"
           :aria-label="t('mcpService.tool.actions.toggleNamed', { name: toolLabel })"
+          :title="t('mcpService.tool.actions.toggleNamed', { name: toolLabel })"
           @update:model-value="emit('toggle')"
         />
       </div>

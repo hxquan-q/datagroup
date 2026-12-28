@@ -6,6 +6,7 @@ import type { DatasourceVO } from "~/api/datasource";
 import { formatDateTime } from "~/composables/datetime";
 import { useTableDensity } from "~/composables/responsiveTable";
 import ListIdentityCell from "~/components/common/ListIdentityCell.vue";
+import { useSystemStore } from "~/stores/system";
 import DatasourceRowActions from "./DatasourceRowActions.vue";
 
 defineProps<{
@@ -21,15 +22,16 @@ const emit = defineEmits<{
 }>();
 
 const { t } = useI18n();
+const systemStore = useSystemStore();
 const { compactColumns } = useTableDensity();
 const mobile = useMediaQuery("(width < 768px)");
 
 function sourceSummary(source: DatasourceVO): string {
-  const schema = source.default_schema?.trim();
-  if (schema) return schema;
-  const description = source.description?.trim();
-  if (description) return description;
-  return source.id;
+  return source.default_schema?.trim() ?? "";
+}
+
+function typeLabel(type: string): string {
+  return systemStore.supportedDatabaseTypes.find((item) => item.type === type)?.label || type;
 }
 </script>
 
@@ -38,14 +40,14 @@ function sourceSummary(source: DatasourceVO): string {
     <li v-for="item in data" :key="item.id" class="source-mobile-row">
       <div class="min-w-0">
         <ListIdentityCell :label="item.name" :to="to(item)">
-          <template #meta>
-            <span class="min-w-0 truncate" :title="`${sourceSummary(item)} · ID: ${item.id}`">{{
+          <template v-if="sourceSummary(item)" #meta>
+            <span class="min-w-0 truncate" :title="sourceSummary(item)">{{
               sourceSummary(item)
             }}</span>
           </template>
         </ListIdentityCell>
         <p class="source-meta">
-          <StatusBadge variant="tag">{{ item.type }}</StatusBadge>
+          <StatusBadge variant="tag">{{ typeLabel(item.type) }}</StatusBadge>
           <span v-if="item.table_count !== undefined">{{
             t("datasource.catalog.tableCount", { count: item.table_count })
           }}</span>
@@ -69,8 +71,8 @@ function sourceSummary(source: DatasourceVO): string {
     <el-table-column :label="t('common.name')" min-width="200">
       <template #default="{ row }"
         ><ListIdentityCell :label="row.name" :to="to(row)">
-          <template #meta>
-            <span class="min-w-0 truncate" :title="`${sourceSummary(row)} · ID: ${row.id}`">{{
+          <template v-if="sourceSummary(row)" #meta>
+            <span class="min-w-0 truncate" :title="sourceSummary(row)">{{
               sourceSummary(row)
             }}</span>
           </template>
@@ -79,7 +81,7 @@ function sourceSummary(source: DatasourceVO): string {
     </el-table-column>
     <el-table-column :label="t('common.type')" width="120">
       <template #default="{ row }"
-        ><StatusBadge variant="tag">{{ row.type }}</StatusBadge></template
+        ><StatusBadge variant="tag">{{ typeLabel(row.type) }}</StatusBadge></template
       >
     </el-table-column>
     <el-table-column :label="t('datasource.catalog.importedTables')" width="116" align="right">

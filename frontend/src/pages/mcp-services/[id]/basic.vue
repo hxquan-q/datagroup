@@ -105,7 +105,7 @@ async function save() {
 
 <template>
   <WorkSurface fill-available density="compact">
-    <PageSection :title="t('mcpService.tab.basic')">
+    <PageSection>
       <el-form
         v-if="service"
         ref="basic-form"

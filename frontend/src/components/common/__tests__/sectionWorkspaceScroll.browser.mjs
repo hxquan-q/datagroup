@@ -327,7 +327,7 @@ if (!baseline) {
       await f.open(initial);
       const connection = f.page
         .locator(connectionHash)
-        .getByRole("heading", { name: f.labels.mcpService.tab.connect, exact: true });
+        .getByRole("heading", { name: f.labels.mcpService.connect.keyStep, exact: true });
       await f.page.waitForFunction(
         (el) => document.activeElement === el,
         await connection.elementHandle(),

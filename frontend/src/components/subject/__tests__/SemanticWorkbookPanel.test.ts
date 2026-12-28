@@ -823,7 +823,7 @@ describe("SemanticWorkbookPanel rendering", () => {
     const { controller } = panelHarness();
     const html = await renderPanel(controller);
 
-    expect(html).toContain("业务工作簿");
+    expect(html).not.toMatch(/<h[23][^>]*>\s*业务工作簿\s*<\/h[23]>/);
     expect(html).toContain("选择工作簿文件");
     expect(html).toContain("尚未选择文件");
     const exportButton = buttonHtml(html, "导出工作簿");
@@ -838,7 +838,8 @@ describe("SemanticWorkbookPanel rendering", () => {
     const { controller } = panelHarness();
     const html = await renderPanel(controller, "en");
 
-    expect(html).toContain("Business workbook");
+    expect(html).not.toMatch(/<h[23][^>]*>\s*Business workbook\s*<\/h[23]>/);
+    expect(html).toContain("Choose a workbook file");
     expect(html).toContain("No file selected");
     expect(html).toContain("Export workbook");
   });
@@ -1056,7 +1057,7 @@ describe("SemanticWorkbookPanel rendering", () => {
     expect(buttonHtml(html, "确认导入")).toContain("disabled");
   });
 
-  it("renders saved counts, success status and next steps when apply has no index warning", async () => {
+  it("renders saved counts and next steps when apply has no index warning", async () => {
     const { controller, preview, apply } = panelHarness();
     preview.mockResolvedValue(previewFixture());
     apply.mockResolvedValue({ created: 1, updated: 1, skipped: 0 });
@@ -1067,7 +1068,6 @@ describe("SemanticWorkbookPanel rendering", () => {
 
     expect(html).toContain("变更已保存");
     expect(html).toContain("已保存：新增 1 项，更新 1 项，跳过 0 项。");
-    expect(html).toMatch(/data-tone="success"[\s\S]*?已保存<\/span>/);
     expect(html).not.toContain("已保存，索引待同步");
     expect(html).not.toContain("请先重建索引并复验");
     expect(html).toContain("表、字段、术语和码值需等待索引同步");
@@ -1137,7 +1137,6 @@ describe("SemanticWorkbookPanel rendering", () => {
     const html = await renderPanel(controller);
 
     expect(html).toContain("已保存：新增 1 项，更新 0 项，跳过 0 项。");
-    expect(html).toMatch(/data-tone="success"[\s\S]*?已保存<\/span>/);
     expect(html).not.toContain("已保存，索引待同步");
     expect(html).not.toContain("请先重建索引并复验");
   });

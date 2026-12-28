@@ -180,12 +180,7 @@ async function saveBehavior() {
 
 <template>
   <WorkSurface fill-available density="compact">
-    <PageSection
-      :title="activeScope === 'platform' ? settingsT('scopePlatform') : settingsT('scopeChat')"
-      :description="
-        activeScope === 'platform' ? settingsT('scopePlatformHint') : settingsT('scopeChatHint')
-      "
-    >
+    <PageSection>
       <template #actions
         ><div ref="scope-selector">
           <RadioGroupRoot
@@ -286,11 +281,7 @@ async function saveBehavior() {
                 v-model="form.commands"
                 :disabled="saving"
                 :aria-label="settingsT('commands')"
-                aria-describedby="assistant-commands-help"
               />
-              <p id="assistant-commands-help" class="behavior-hint">
-                {{ settingsT("commandsHelp") }}
-              </p>
             </div>
           </el-form-item>
 

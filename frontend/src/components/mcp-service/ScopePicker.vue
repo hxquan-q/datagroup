@@ -293,11 +293,7 @@ const handleConfirm = () => {
           </el-table-column>
           <el-table-column :label="t('common.name')" min-width="150">
             <template #default="{ row }">
-              <ListIdentityCell :label="row.label" @open="toggleSelection(row.value)">
-                <template #meta>
-                  <ListCellText :value="row.value" mono @click="toggleSelection(row.value)" />
-                </template>
-              </ListIdentityCell>
+              <ListIdentityCell :label="row.label" @open="toggleSelection(row.value)" />
             </template>
           </el-table-column>
           <el-table-column :label="t('common.description')" min-width="170">
@@ -309,9 +305,6 @@ const handleConfirm = () => {
             <template #default="{ row }">
               <StatusBadge v-if="isAlreadyAdded(row.value)" variant="tag">
                 {{ t("mcpService.dataScope.alreadyAdded") }}
-              </StatusBadge>
-              <StatusBadge v-else-if="currentSelected.includes(row.value)" variant="tag">
-                {{ t("mcpService.dataScope.selected") }}
               </StatusBadge>
             </template>
           </el-table-column>
@@ -334,7 +327,7 @@ const handleConfirm = () => {
       </DataTableShell>
 
       <DialogFooter class="sm:items-center">
-        <span class="mr-auto text-sm text-muted-foreground" role="status">
+        <span class="sr-only" role="status">
           {{
             confirmCount > 0
               ? t("mcpService.dataScope.selectedCount", { count: confirmCount })

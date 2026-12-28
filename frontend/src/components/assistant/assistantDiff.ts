@@ -90,6 +90,7 @@ const fieldLabels: Record<string, string> = {
   timeout: "metric.timeout",
   max_rows: "metric.maxRows",
   value: "assistantChat.fields.columnValue",
+  status: "mcpService.status.label",
   target_status: "mcpService.qaLogs.triageStatus",
   reason: "mcpService.qaLogs.triageReason",
   check_entry: "assistantChat.fields.checkEntry",
@@ -221,7 +222,14 @@ export function mapAssistantDiff(change: ReviewProposal["change"], current?: str
   const fields: ProposalDiffField[] = [];
   if (after) {
     for (const [field, value] of Object.entries(after)) {
-      if (!isVisibleField(field) || isEmptyList(value) || field === "warnings") continue;
+      if (
+        !isVisibleField(field) ||
+        isEmptyList(value) ||
+        field === "warnings" ||
+        field === "expected_status" ||
+        field === "expected_updated_at"
+      )
+        continue;
       const show = (shown: unknown) =>
         displayQaChanges(field, shown, change.kind) ??
         displayScopeList(field, shown) ??

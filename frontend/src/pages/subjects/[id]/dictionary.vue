@@ -255,7 +255,11 @@ async function apply(item: AssistantDraftItem) {
           <el-table-column prop="target_key" :label="t('common.name')" min-width="160">
             <template #default="{ row }"><ListCellText :value="row.target_key" /></template>
           </el-table-column>
-          <el-table-column prop="field" :label="t('assistant.field')" width="120" />
+          <el-table-column :label="t('assistant.field')" width="120">
+            <template #default="{ row }">
+              {{ row.field === "aliases" ? t("common.aliases") : t("common.description") }}
+            </template>
+          </el-table-column>
           <el-table-column prop="current_value" :label="t('assistant.current')" min-width="140">
             <template #default="{ row }"><ListCellText :value="row.current_value" /></template>
           </el-table-column>

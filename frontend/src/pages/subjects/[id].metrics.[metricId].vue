@@ -142,17 +142,19 @@ const breadcrumbs = computed(() => [
   { label: t(checkReturn.value ? "validation.title" : "metric.title"), to: backTo.value },
   { label: title.value },
 ]);
-const reviewFacts = computed<InfoListItem[]>(() => [
-  { key: "code", label: t("metric.code"), value: form.value.code, mono: true, copyable: true },
-  { key: "owner", label: t("metric.owner"), value: form.value.owner },
-  { key: "grain", label: t("metric.grain"), value: form.value.grain },
-  {
-    key: "dims",
-    label: t("metric.allowedDimensions"),
-    value: form.value.allowed_dimensions?.length ?? 0,
-  },
-  { key: "parameters", label: t("metric.parameters"), value: parameterCount.value },
-]);
+const reviewFacts = computed<InfoListItem[]>(() =>
+  [
+    { key: "code", label: t("metric.code"), value: form.value.code, mono: true, copyable: true },
+    { key: "owner", label: t("metric.owner"), value: form.value.owner },
+    { key: "grain", label: t("metric.grain"), value: form.value.grain },
+    {
+      key: "dims",
+      label: t("metric.allowedDimensions"),
+      value: form.value.allowed_dimensions?.length ?? 0,
+    },
+    { key: "parameters", label: t("metric.parameters"), value: parameterCount.value },
+  ].filter((item) => Boolean(item.value) || item.value === 0),
+);
 
 function emptyForm(): MetricForm {
   return {
@@ -648,7 +650,6 @@ async function save() {
     </template>
     <template #footer-status>
       <span v-if="checkReturn">{{ t("validation.recheck.returnHint") }}</span>
-      <span v-else-if="!dirty">{{ t("metric.editor.draftStatus") }}</span>
     </template>
   </EditorPageShell>
 </template>

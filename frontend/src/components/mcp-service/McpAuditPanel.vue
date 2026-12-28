@@ -92,6 +92,7 @@ function errorText(row: AuditEvent) {
 }
 /** Secondary fields of one call, shown in the expanded row (desktop) or its details (mobile). */
 function detailItems(row: AuditEvent): InfoListItem[] {
+  const error = errorText(row);
   return [
     {
       key: "caller",
@@ -105,14 +106,26 @@ function detailItems(row: AuditEvent): InfoListItem[] {
       mono: true,
       wrap: true,
     },
-    { key: "error", label: t("mcpService.audit.errorMessage"), value: errorText(row), wrap: true },
-    { key: "cache", label: t("mcpService.audit.cache"), value: row.cache_level },
-    {
-      key: "guardrail",
-      label: t("mcpService.audit.guardrail"),
-      value: row.guardrail_reason || row.guardrail_status,
-      wrap: true,
-    },
+    ...(error
+      ? [
+          {
+            key: "error",
+            label: t("mcpService.audit.errorMessage"),
+            value: error,
+            wrap: true,
+          },
+        ]
+      : []),
+    ...(row.guardrail_reason
+      ? [
+          {
+            key: "guardrail",
+            label: t("mcpService.audit.guardrail"),
+            value: row.guardrail_reason,
+            wrap: true,
+          },
+        ]
+      : []),
     ...(row.generated_sql ? [{ key: "sql", label: "SQL" }] : []),
   ];
 }
