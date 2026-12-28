@@ -55,6 +55,8 @@ const props = defineProps<{
   placeholder?: string;
   emptyText?: string;
   error?: string;
+  /** Independent sources keep their valid options during loading and recovery. */
+  partialResults?: boolean;
 }>();
 const emit = defineEmits<{
   "update:modelValue": [value: T];
@@ -158,9 +160,13 @@ function clear() {
   void nextTick(() => input.value?.$el.focus());
 }
 
+const hasOptions = computed(
+  () => groups.value.size > 0 && (props.partialResults || (!props.loading && !props.error)),
+);
+
 function onKey(event: KeyboardEvent) {
   if (event.isComposing || event.keyCode === 229) return;
-  if (event.key === "Enter" && open.value && (props.loading || props.error || !groups.value.size)) {
+  if (event.key === "Enter" && open.value && !hasOptions.value) {
     event.preventDefault();
     event.stopPropagation();
     if (!props.loading && props.error) emit("retry");
@@ -293,7 +299,7 @@ function onKey(event: KeyboardEvent) {
             </div>
             <span v-else role="status">{{ emptyText || t("common.noSearchResults") }}</span>
           </div>
-          <template v-else>
+          <template v-if="hasOptions">
             <ComboboxGroup v-for="[label, items] in groups" :key="label">
               <ComboboxLabel v-if="label" class="px-2 py-1 text-xs font-medium text-text-muted">{{
                 label

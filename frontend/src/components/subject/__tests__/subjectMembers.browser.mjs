@@ -139,7 +139,10 @@ async function fixture(t, { width = 1366, height = 768 } = {}) {
       );
       return json({ id: "acl-all" });
     }
-    if (request.method() !== "GET") return json({ code: "PM001", message: "forbidden" }, 403);
+    if (request.method() !== "GET") {
+      writes.push([request.method(), url.pathname]);
+      return json({ code: "PM001", message: "forbidden" }, 403);
+    }
     if (url.pathname === "/v1/auth/me")
       return json({ id: "u1", name: "admin", display_name: "管理员", role: "ADMIN" });
     if (url.pathname === "/v1/system/config") return json({});
@@ -175,6 +178,113 @@ async function fixture(t, { width = 1366, height = 768 } = {}) {
     open: (path) => page.goto(new URL(path, origin).href),
   };
 }
+
+test("permission lookup and member search recover in place without stale results", async (t) => {
+  const { page, open, writes, errors } = await fixture(t);
+  let failed = true;
+  const external = { ...longUser, id: "outside", name: "outside-user", display_name: "外部员工" };
+  await page.route("**/v1/users?**", (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    const keyword = new URL(route.request().url()).searchParams.get("keyword");
+    if (!failed && keyword === external.name) return route.fulfill({ json: pageOf([external]) });
+    if (!keyword || !failed) return route.fallback();
+    return route.fulfill({ status: 503, json: {} });
+  });
+  await open("/subjects/quality/members");
+  const list = page.getByRole("listbox");
+  const person = page.locator("#member-permission-person");
+  await person.click();
+  await person.fill(external.name);
+  const retry = list.getByRole("button", { name: zh.common.refresh });
+  await retry.waitFor();
+  assert.equal(await page.getByText(zh.common.noSearchResults).count(), 0);
+  failed = false;
+  await person.press("Enter");
+  const read = page.waitForRequest(
+    (r) => r.method() === "GET" && new URL(r.url()).pathname === "/v1/users/outside/subjects",
+  );
+  await page.route("**/v1/users/outside/subjects", (route) =>
+    route.request().method() === "GET" ? route.fulfill({ json: [] }) : route.fallback(),
+  );
+  await list.getByRole("option", { name: /outside-user/ }).click();
+  await read;
+  await page.locator(".permission-query").getByText(labels.permissionCannotAsk).waitFor();
+  await page
+    .locator(".permission-query")
+    .getByText("外部员工（outside-user）", { exact: true })
+    .waitFor();
+  await person.click();
+  await person.fill("absent-person");
+  await list.getByText(zh.common.noSearchResults).waitFor();
+  assert.equal(await list.getByRole("option").count(), 0);
+  await person.press("Escape");
+  await page
+    .locator(".permission-query")
+    .getByRole("button", { name: zh.common.clear, exact: true })
+    .click();
+  await page.getByText(labels.permissionHint, { exact: true }).waitFor();
+  assert.equal(await person.evaluate((el) => el === document.activeElement), true);
+  await page.getByRole("button", { name: labels.add, exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  const picker = dialog.getByRole("combobox");
+  await picker.click();
+  await list
+    .getByRole("option", { name: new RegExp(labels.allUsers) })
+    .first()
+    .click();
+  failed = true;
+  await picker.fill("regular-user-01");
+  await retry.waitFor();
+  await list.getByText(labels.permissionSearchFailed).waitFor();
+  assert.equal(await page.getByText(zh.common.noSearchResults).count(), 0);
+  failed = false;
+  await retry.click();
+  await list.getByRole("option", { name: /regular-user-01/ }).waitFor();
+  assert.equal(await picker.inputValue(), "regular-user-01");
+  assert.equal(await dialog.locator('[data-slot="tags-input-item"]').innerText(), labels.allUsers);
+  await picker.press("Escape");
+  await dialog.getByRole("button", { name: zh.common.cancel }).click();
+  assert.deepEqual(writes, []);
+  assert.deepEqual(errors, []);
+});
+
+test("failed groups can retry without hiding available people", async (t) => {
+  const { page, open, writes } = await fixture(t);
+  const pending = Promise.withResolvers();
+  t.after(() => pending.resolve());
+  let attempts = 0;
+  await page.route("**/v1/user-groups**", async (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    if (++attempts === 1) return route.fulfill({ status: 503, json: {} });
+    await pending.promise;
+    await route.fallback();
+  });
+  await open("/subjects/quality/members");
+  await page.getByRole("button", { name: labels.add, exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("combobox").click();
+  const list = dialog.getByRole("listbox");
+  await list.getByRole("option", { name: /regular-user-01/ }).waitFor();
+  await list.getByText(zh.people.groups.loadFailed).waitFor();
+  await list.getByRole("button", { name: zh.common.refresh }).click();
+  await list.getByText(zh.common.loading).waitFor();
+  await list.getByRole("option", { name: /regular-user-01/ }).click();
+  assert.ok(
+    (await dialog.locator('[data-slot="tags-input-item"]').innerText()).includes("regular-user-01"),
+  );
+  pending.resolve();
+  await list
+    .getByRole("option", { name: new RegExp(labels.allUsers) })
+    .first()
+    .waitFor();
+  assert.deepEqual(writes, []);
+  await dialog.getByRole("combobox").press("Escape");
+  await dialog.getByRole("button", { name: labels.addConfirm, exact: true }).click();
+  await dialog.waitFor({ state: "hidden" });
+  assert.deepEqual(writes, [
+    ["POST", "/v1/acls/SUBJECT/quality", { principal_type: "USER", principal_id: "u-regular-1" }],
+  ]);
+});
 
 test("an administrator grants all users, removes the grant and checks who can ask", async (t) => {
   const f = await fixture(t);

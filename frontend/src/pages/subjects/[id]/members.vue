@@ -115,20 +115,21 @@ const noPublishedService = computed(
 const usersQuery = useQuery({
   queryKey: computed(() => peopleKeys.userList({ page: 1, size: 100 })),
   queryFn: ({ signal }) => listUsers({ page: 1, size: 100 }, signal),
+  meta: { inlineError: true },
 });
-const baseUsers = computed<UserOption[]>(() => usersQuery.data.value?.data ?? []);
 
 const addOpen = ref(false);
 const groupsQuery = useQuery({
   queryKey: computed(() => peopleKeys.groupOptions()),
   queryFn: ({ signal }) => listUserGroups(undefined, signal),
   enabled: computed(() => addOpen.value),
+  meta: { inlineError: true },
 });
 
 function useMemberSearch() {
   const search = ref("");
   const keyword = refDebounced(search, 300);
-  const pending = computed(() => search.value !== keyword.value);
+  const pending = computed(() => !!search.value && search.value !== keyword.value);
   const results = useQuery({
     queryKey: computed(() => peopleKeys.userList({ page: 1, size: 50, keyword: keyword.value })),
     queryFn: ({ queryKey: [, , , query], signal }) => listUsers(query, signal),
@@ -136,16 +137,17 @@ function useMemberSearch() {
     meta: { inlineError: true },
     staleTime: 0,
   });
-  const users = computed(() => {
-    if (!search.value) return baseUsers.value;
-    if (pending.value || results.isError.value) return [];
-    return results.data.value?.data ?? [];
-  });
+  const current = computed(() => (search.value ? results : usersQuery));
+  const failed = computed(() => !pending.value && current.value.isError.value);
+  const users = computed(() =>
+    pending.value || failed.value ? [] : (current.value.data.value?.data ?? []),
+  );
   return {
     search,
     users,
-    searching: computed(() => !!search.value && (pending.value || results.isFetching.value)),
-    failed: computed(() => !!search.value && !pending.value && results.isError.value),
+    searching: computed(() => pending.value || current.value.isFetching.value),
+    failed,
+    retry: () => current.value.refetch(),
   };
 }
 
@@ -155,14 +157,21 @@ const {
   users: addUsers,
   searching: addSearching,
   failed: addSearchFailed,
+  retry: retryAddUsers,
 } = useMemberSearch();
 const adding = ref(false);
 const addFailure = ref("");
 const removingKey = ref("");
+const addOptionsError = computed(() => {
+  if (addSearchFailed.value && groupsQuery.isError.value) return t("common.loadFailed");
+  if (groupsQuery.isError.value) return t("people.groups.loadFailed");
+  if (addSearchFailed.value) return t("subjectWorkspace.members.permissionSearchFailed");
+  return undefined;
+});
 
 const addGroupOptions = computed(() => {
   const query = addKeyword.value.toLocaleLowerCase();
-  const groups = groupsQuery.data.value ?? [];
+  const groups = groupsQuery.isError.value ? [] : (groupsQuery.data.value ?? []);
   if (!query) return groups;
   return groups.filter((group) =>
     [groupName(group), group.name, group.id].some((text) =>
@@ -198,24 +207,20 @@ const addOptions = computed(() => [
 ]);
 
 const selectedUserId = ref("");
-const selectedPerson = ref<UserOption>();
 const {
   search: personKeyword,
   users: people,
   searching: personSearching,
   failed: personSearchFailed,
+  retry: retryPerson,
 } = useMemberSearch();
-const personOptions = computed(() => {
-  const list = people.value;
-  const selected = selectedPerson.value;
-  const users =
-    selected && !list.some((user) => user.id === selected.id) ? [selected, ...list] : list;
-  return users.map((user) => ({
+const personOptions = computed(() =>
+  people.value.map((user) => ({
     value: user.id,
     label: userLabel(user),
     description: userMeta(user),
-  }));
-});
+  })),
+);
 
 const personSubjectsQuery = useQuery({
   queryKey: computed(() => peopleKeys.userSubjects(selectedUserId.value)),
@@ -290,8 +295,9 @@ function removeDescription(entry: AclEntry, name: string) {
     { name },
   );
 }
-function selectPerson() {
-  selectedPerson.value = people.value.find((user) => user.id === selectedUserId.value);
+function retryAddOptions() {
+  if (addSearchFailed.value) void retryAddUsers();
+  if (groupsQuery.isError.value) void groupsQuery.refetch();
 }
 
 function openAdd() {
@@ -538,15 +544,16 @@ function personErrorMessage(error: unknown) {
             remote
             :options="personOptions"
             :loading="personSearching"
+            :error="
+              personSearchFailed ? t('subjectWorkspace.members.permissionSearchFailed') : undefined
+            "
+            clearable
             :placeholder="t('subjectWorkspace.members.permissionPlaceholder')"
             :aria-label="t('subjectWorkspace.members.permissionPerson')"
             class="w-full"
             @search="personKeyword = $event.trim()"
-            @change="selectPerson"
+            @retry="retryPerson"
           />
-          <p v-if="personSearchFailed" role="alert" class="text-xs text-[var(--status-danger)]">
-            {{ t("subjectWorkspace.members.permissionSearchFailed") }}
-          </p>
 
           <p v-if="!selectedUserId" class="surface-note">
             {{ t("subjectWorkspace.members.permissionHint") }}
@@ -602,28 +609,21 @@ function personErrorMessage(error: unknown) {
           v-model="selectedPrincipals"
           multiple
           inline
+          partial-results
           remote
           :options="addOptions"
-          :loading="addSearching"
+          :loading="addSearching || groupsQuery.isFetching.value"
+          :error="addOptionsError"
+          :empty-text="
+            addKeyword ? t('common.noSearchResults') : t('subjectWorkspace.members.addNoOptions')
+          "
           :disabled="adding"
           :placeholder="t('subjectWorkspace.members.addPlaceholder')"
           :aria-label="t('subjectWorkspace.members.addPlaceholder')"
           class="w-full min-w-0"
           @search="addKeyword = $event.trim()"
+          @retry="retryAddOptions"
         />
-        <p
-          v-if="groupsQuery.isError.value || usersQuery.isError.value || addSearchFailed"
-          role="alert"
-          class="text-xs text-[var(--status-danger)]"
-        >
-          {{ t("common.loadFailed") }}
-        </p>
-        <p
-          v-else-if="!addOptions.length && !addSearching && !groupsQuery.isPending.value"
-          class="text-xs text-[var(--ink-secondary)]"
-        >
-          {{ t("subjectWorkspace.members.addNoOptions") }}
-        </p>
         <p v-if="addFailure" role="alert" class="text-xs text-[var(--status-danger)]">
           {{ addFailure }}
         </p>
