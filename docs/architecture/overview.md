@@ -8,10 +8,12 @@ This directory contains architecture documentation for XIAOAI modules, maintaine
 
 ![XIAOAI Architecture Diagram](../images/xiaoai-visual-positioning.svg)
 
-- **Frontend** (`frontend/`): Vue 3.5 + Vite 8.4 + TypeScript 5.9, Element Plus 2.14, Tailwind CSS 4.3, Pinia 4.1, TanStack Vue Query 5, Vercel AI SDK 7, ECharts 6, Vue Flow, CodeMirror 6, and Vitest 4.
+- **Frontend** (`frontend/`): Vue 3.5 + Vite 8.4 + TypeScript 5.9, shadcn-vue / Reka UI, Element Plus 2.14, Tailwind CSS 4.3, Pinia 4.1, TanStack Vue Query 5, Vercel AI SDK 7, ECharts 6, Vue Flow, CodeMirror 6, and Vitest 4.
 - **Backend** (`backend/`): Modular monolith on Spring Boot 4.2.0 (Java 21) comprising `dati-core`, `dati-app`, `ext/auth-local`, and `ext/auth-apikey`. Organized by DDD layers (`domain` / `repository` / `server`), exposing REST APIs and MCP Streamable HTTP (`MCP Java SDK 2.2.0`), with Spring Data JPA and Caffeine caching.
-- **Database**: H2 file database for platform metadata by default, persisted by the Compose volume. External MySQL/PostgreSQL can be configured via `SPRING_DATASOURCE_*`. Business data sources support PostgreSQL, MySQL, MariaDB, ClickHouse, Doris, and H2.
+- **Database**: The default Compose stack stores platform metadata in PostgreSQL 17. H2 supports isolated tests and lightweight deployments. Business data sources support PostgreSQL, MySQL, MariaDB, ClickHouse, Doris, and H2.
 - **Search Engine**: Elasticsearch 9.5.5 powers the semantic index (`SemanticSearchDocument`) in the bundled single-node Compose setup and is separate from business source databases.
+
+See [change ownership and verification](overview_zh.md#变更范围与验收) for the cross-module workflow.
 
 ## Module & Document Index
 

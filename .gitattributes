@@ -7,3 +7,6 @@
 # Windows batch files
 *.cmd text eol=crlf
 *.bat text eol=crlf
+
+# openapi-typescript --check compares the generated file byte for byte.
+frontend/src/api/openapi.types.ts text eol=lf

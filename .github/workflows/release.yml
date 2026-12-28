@@ -63,6 +63,11 @@ jobs:
         working-directory: frontend
         run: pnpm install --frozen-lockfile
 
+      - name: Verify API consumers
+        run: |
+          mvn -B -pl backend/app -am -Dtest=OpenApiContractTest -Dsurefire.failIfNoSpecifiedTests=false test
+          pnpm --dir frontend api:types --check
+
       - name: Configure isolated test database
         env:
           MYSQL_PORT: ${{ job.services.mysql.ports['3306'] }}
@@ -89,12 +94,12 @@ jobs:
 
       - name: Smoke test the exact release JAR
         env:
+          POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
           DATI_SMOKE_POSTGRES_URL: jdbc:postgresql://127.0.0.1:${{ job.services.postgres.ports['5432'] }}/dati
           XIAOAI_ELASTICSEARCH_INDEX_ANALYZER: ik_max_word
           XIAOAI_ELASTICSEARCH_SEARCH_ANALYZER: ik_smart
         run: |
-          target=(dist/dati-app-*.jar)
-          bash scripts/smoke-prod-restore.sh "${target[0]}"
+          bash scripts/smoke-prod-restore.sh "dist/dati-app-${GITHUB_REF_NAME#v}.jar"
 
       - name: Publish GitHub Release
         env:
@@ -106,3 +111,10 @@ jobs:
             --title "XIAOAI $version" \
             --generate-notes \
             --verify-tag
+
+  image:
+    needs: release
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/docker-publish.yml

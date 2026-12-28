@@ -23,26 +23,35 @@ Develop directly on `main`. Keep `main` as the only local branch and the only br
    - Good: `/** Every field is optional: omitted fields keep their stored value. */`
    - Bad: `/** Deliberately no @NotBlank here — it broke partial updates in BUG-20261023-008. */`
 
+## 工程入口
+
+从[架构总览](docs/architecture/overview_zh.md#变更范围与验收)确认模块职责和直接消费方，按[开发指南](docs/development_zh.md#质量检查与接口契约同步)复验。前端按 [DESIGN.md](DESIGN.md) 选择已有布局和交互。发布与部署分开，参考[发布与回滚](docs/releases/upgrade-rollback-runbook.md)。
+
+本工作区在 Windows 上只读写源码和使用 Git。项目构建、运行、测试及浏览器截图在 183 的 `datagroup-devbox` 独立目录执行，见父工作区 `../DEV.md` 的「开发容器」和「推送部署」。验证使用隔离数据。更新 `main` 后不自动部署 8087。
+
 ## Commands
 
 ### Backend (Java/Spring Boot)
 ```bash
 docker compose up -d --wait postgres      # From repo root, after configuring .env per README
 mvn -DskipTests install                   # From repo root, before the first app run
-cd backend
-mvn test                                  # Run all tests across modules (H2 metadata)
-mvn -pl core -Dtest=ClassName#MethodName test # Run specific test in module
+mvn -f backend/pom.xml test                                  # Run all tests across modules (H2 metadata)
+mvn -f backend/pom.xml -pl core -Dtest=ClassName#MethodName test # Run specific test in module
 mvn -B -DskipTests package                # Build all modules without tests
-mvn -pl app spring-boot:run               # Run app (port 8085), with SPRING_DATASOURCE_PASSWORD set per README
-scripts/fetch-openapi.sh                  # Regenerate docs/api/openapi.json + skill snapshot (backend must be running)
+mvn -f backend/pom.xml -pl app spring-boot:run               # Run app (port 8085), with SPRING_DATASOURCE_PASSWORD set per README
+scripts/fetch-openapi.sh backend/app/target/openapi.json  # Sync reviewed SpringDoc output, skill and TS
+scripts/set-version.sh --check            # Verify all version declarations without modifying them
 scripts/set-version.sh <version>          # Bump version across all modules (backend POMs, frontend, SpringDoc, OpenAPI)
 ```
 
 ### Frontend (Vue 3 + TypeScript)
 ```bash
 cd frontend
-pnpm install                              # Install deps
+pnpm install --frozen-lockfile            # Install deps
+pnpm api:types --check                    # Compare generated types with the API snapshot
 pnpm build                                # Type check + Build
+pnpm test:layout                          # Run console journeys against the build
+pnpm test:browser                         # Full browser regression suite
 pnpm dev                                  # Dev server
 pnpm test                                 # Vitest
 pnpm lint                                 # ESLint (lint:fix to autofix)
@@ -111,7 +120,7 @@ The project follows an **enterprise data-console** style: white chrome and worki
 | **Page layout** | Fixed 52px header + fixed 216px sidebar (问数 first, 设置 at the bottom; never collapses, and the Q&A conversation history sits in the content area); only main content scrolls. List/detail pages use flat headings. Toolbar controls belong in `DataTableShell`'s toolbar slot; detail and settings pages list their sections as one row of sibling tabs in a `SectionNav` above the content (no groups, flyout or counts), in-panel switches use `SegmentedTabs`; complex child-object edits open as nested routes with a breadcrumb, not dialogs; avoid nested page frames. A route with `meta.admin` is for administrators only: the guard sends other users to `/`, and their sidebar entry stays visible but greyed out and unfocusable. Versions and draft-change counts appear only on 发布与版本, 问答记录 and the account menu; lists show status only. |
 | **Buttons** | At most one filled primary action per visible viewport; use outlines, text, or icon buttons for supporting actions. Use compact links for table actions. |
 | **Icons** | Lucide Vue, even-pixel sizes 12 / 14 / 16 / 20px (default 16px) and 1.75 stroke for new or restyled icons. No colored backplates on ordinary icons or non-status labels; no structural emoji. |
-| **Loading** | Tables: `v-loading="loading"`. Cards and panels: `Skeleton` from `components/ui`. Buttons: `el-button` takes `:loading`; a `components/ui` Button is disabled and shows a spinning `LoaderCircle` before its label. |
+| **Loading** | Tables: `v-loading="loading"`. Cards and panels: `Skeleton` from `components/ui`. A busy `components/ui` Button is disabled and shows a spinning `LoaderCircle` before its label. |
 | **Empty states** | Use `Empty` from `components/ui/empty` with contextual copy via i18n `t('xxx.emptyList')`. |
 | **Components** | Controls and overlays come from `components/ui` (shadcn-vue on Reka UI); Element Plus stays for tables, date pickers, trees, pagination and cascaders. Toasts use `vue-sonner`, confirmations `confirm()` from `~/composables/confirm`, forms vee-validate with zod. |
 | **Dark mode** | `useDark()` switches the shared palette on `html.dark`. Test both modes for contrast and focus visibility. |
@@ -123,7 +132,7 @@ The project follows an **enterprise data-console** style: white chrome and worki
 - Tailwind 4 owns layout, spacing and typography; do not use `el-row`, `el-col` or `el-card` as the page skeleton. Reka UI owns new or rebuilt dialogs, drawers, popovers, dropdowns, tabs, tooltips and command palettes. Retain Element Plus for heavy data controls (tables, date pickers, tree, pagination, cascader); align its `--ep-*` theme with the shared tokens.
 - CodeMirror, Vue Flow and ECharts must consume the shared palette and type system when themed, not introduce independent product skins.
 
-**Page templates available for copy-paste:**
+**Existing page templates to reuse**
 - List page (table) — MCP Services / Data Sources pattern
 - List page (card grid) — Subjects pattern
 - Detail page (section nav) — Subject / MCP Service detail pattern

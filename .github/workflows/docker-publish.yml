@@ -1,10 +1,7 @@
 name: Build and Push Docker Image
 
 on:
-  push:
-    tags:
-      - 'v*.*.*'
-      - 'v*'
+  workflow_call:
 
 jobs:
   build-and-push:

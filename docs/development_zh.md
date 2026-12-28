@@ -122,20 +122,34 @@ pnpm docs:dev
 
 ## 质量检查与接口契约同步
 
-提交 PR 前建议运行以下标准化校验命令：
+从仓库根目录执行。Java 21、Maven、Python 3、Node.js 24 和锁定版本的 pnpm 是完整检查的前提。前端布局测试还需要 Playwright 对应的 Chromium，见[浏览器验收](architecture/frontend-layout-rollout.md#自动检查)。
 
 ```bash
-# 后端单元测试与切片测试（后端新功能遵循 TDD）
-cd backend
-mvn test
-
-# 前端类型检查、Lint、格式校验、单元测试与生产构建
-cd frontend
-pnpm typecheck && pnpm lint && pnpm format:check && pnpm test && pnpm build
-
-# 接口变更后同步 docs/api/openapi.json（需本地 8085 后端运行中）
-./scripts/fetch-openapi.sh
+python3 scripts/set-version.py --check
+mvn -B package
+pnpm --dir frontend install --frozen-lockfile
+pnpm --dir frontend api:types --check
+pnpm --dir frontend lint
+pnpm --dir frontend format:check
+pnpm --dir frontend test
+pnpm --dir frontend build
+pnpm --dir frontend test:layout
 ```
+
+接口修改先跑下面的定向测试。它使用隔离的 H2 和 MockMvc，在应用中启用 SpringDoc，无需启动开发服务。测试先生成实际契约，再按 JSON 结构对比文档，并检查技能快照逐字节一致。只有确认接口变化符合预期后，才执行同步命令。
+
+```bash
+mvn -B -pl backend/app -am -Dtest=OpenApiContractTest -Dsurefire.failIfNoSpecifiedTests=false test
+```
+
+确认后用同一份输出刷新文档、dati-ops 和前端类型，再复跑上面的定向测试和前端检查。
+
+```bash
+bash scripts/fetch-openapi.sh backend/app/target/openapi.json
+git diff -- docs/api/openapi.json skills/dati-ops/openapi.json frontend/src/api/openapi.types.ts
+```
+
+不传文件时，脚本从开发服务的 `/v3/api-docs` 读取，默认端口为 8085，可用 `XIAOAI_API_DOCS_URL` 指定地址。生产环境保持文档端点关闭。若接口有手写类型或请求转换，另行核对 `frontend/src/api` 中的调用方。
 
 ### 本地 MCP 问数验收
 

@@ -84,21 +84,18 @@ docker compose up -d --build
 # 后端：按上文准备 .env；保留默认的 PostgreSQL 宿主机端口、库名和用户名
 docker compose up -d --wait postgres
 mvn -DskipTests install                   # 首次启动前从仓库根目录安装 Maven 多模块依赖
-cd backend
-mvn test                                  # 使用内存 H2
+mvn -f backend/pom.xml test
 # 在提示符处输入 .env 中设置的 POSTGRES_PASSWORD
 read -rsp 'PostgreSQL password: ' SPRING_DATASOURCE_PASSWORD; echo
 export SPRING_DATASOURCE_PASSWORD
-mvn -pl app spring-boot:run
+mvn -f backend/pom.xml -pl app spring-boot:run
+```
 
-# 前端：安装依赖 / 启动开发服务（端口 5173）/ 质量检查
-cd frontend
-pnpm install
-pnpm dev
-pnpm typecheck && pnpm lint && pnpm format:check && pnpm test && pnpm build
+另开终端，从仓库根目录启动前端。质量检查和接口生成见[开发指南](docs/development_zh.md#质量检查与接口契约同步)，模块职责见[架构总览](docs/architecture/overview_zh.md#变更范围与验收)。
 
-# 同步 OpenAPI 契约（需本地 8085 后端运行中）
-./scripts/fetch-openapi.sh
+```bash
+pnpm --dir frontend install --frozen-lockfile
+pnpm --dir frontend dev
 ```
 
 ---

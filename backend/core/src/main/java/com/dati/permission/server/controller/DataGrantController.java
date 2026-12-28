@@ -1,9 +1,7 @@
 package com.dati.permission.server.controller;
 
 import com.dati.base.pojo.IdResponse;
-import com.dati.mcp.domain.service.ToolResultCache;
-import com.dati.permission.repository.dao.UserDataGrantDAO;
-import com.dati.permission.repository.po.UserDataGrantPO;
+import com.dati.permission.domain.service.DataGrantService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
@@ -23,12 +21,10 @@ import java.util.List;
 @RequestMapping("/v1/data-grants")
 public class DataGrantController {
 
-    private final UserDataGrantDAO userDataGrantDAO;
-    private final ToolResultCache toolResultCache;
+    private final DataGrantService dataGrantService;
 
-    public DataGrantController(UserDataGrantDAO userDataGrantDAO, ToolResultCache toolResultCache) {
-        this.userDataGrantDAO = userDataGrantDAO;
-        this.toolResultCache = toolResultCache;
+    public DataGrantController(DataGrantService dataGrantService) {
+        this.dataGrantService = dataGrantService;
     }
 
     public record CreateDataGrantRequest(
@@ -44,37 +40,20 @@ public class DataGrantController {
     @GetMapping
     public List<DataGrantVO> list(@RequestParam(name = "user_id", required = false) String userId,
                                   @RequestParam(name = "grant_key", required = false) String grantKey) {
-        List<UserDataGrantPO> pos = userId != null && grantKey != null
-            ? userDataGrantDAO.findByUserIdAndGrantKey(userId, grantKey)
-            : userDataGrantDAO.findAll();
-        return pos.stream()
-            .filter(po -> userId == null || userId.equals(po.getUserId()))
-            .filter(po -> grantKey == null || grantKey.equals(po.getGrantKey()))
-            .map(po -> new DataGrantVO(po.getId(), po.getUserId(), po.getDataSourceId(), po.getGrantKey(), po.getGrantValue()))
+        return dataGrantService.list(userId, grantKey).stream()
+            .map(grant -> new DataGrantVO(grant.id(), grant.userId(), grant.dataSourceId(),
+                grant.grantKey(), grant.grantValue()))
             .toList();
     }
 
     @PostMapping
     public IdResponse create(@Valid @RequestBody CreateDataGrantRequest request) {
-        var existing = userDataGrantDAO.findByUserIdAndGrantKeyAndDataSourceId(
-            request.userId(), request.grantKey(), request.dataSourceId()).stream()
-            .filter(po -> po.getGrantValue().equals(request.grantValue())).findFirst();
-        if (existing.isPresent()) {
-            return new IdResponse(existing.get().getId());
-        }
-        UserDataGrantPO po = new UserDataGrantPO();
-        po.setUserId(request.userId());
-        po.setDataSourceId(request.dataSourceId());
-        po.setGrantKey(request.grantKey());
-        po.setGrantValue(request.grantValue());
-        IdResponse response = new IdResponse(userDataGrantDAO.save(po).getId());
-        toolResultCache.evictMetricResults();
-        return response;
+        return new IdResponse(dataGrantService.create(request.userId(), request.dataSourceId(),
+            request.grantKey(), request.grantValue()));
     }
 
     @DeleteMapping("/{id}")
     public void delete(@PathVariable String id) {
-        userDataGrantDAO.deleteById(id);
-        toolResultCache.evictMetricResults();
+        dataGrantService.delete(id);
     }
 }

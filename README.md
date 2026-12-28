@@ -84,21 +84,18 @@ Prerequisites: **Java 21**, **Maven 3.9+**, **Node.js 24+**, and **pnpm 12+**. S
 # Backend: prepare .env as above and keep the default PostgreSQL host port, DB, and user
 docker compose up -d --wait postgres
 mvn -DskipTests install                   # From repo root, before the first app run
-cd backend
-mvn test                                  # Uses in-memory H2
+mvn -f backend/pom.xml test
 # At the prompt, enter the same password you set as POSTGRES_PASSWORD in .env
 read -rsp 'PostgreSQL password: ' SPRING_DATASOURCE_PASSWORD; echo
 export SPRING_DATASOURCE_PASSWORD
-mvn -pl app spring-boot:run
+mvn -f backend/pom.xml -pl app spring-boot:run
+```
 
-# Frontend: install / dev server (port 5173) / quality gates
-cd frontend
-pnpm install
-pnpm dev
-pnpm typecheck && pnpm lint && pnpm format:check && pnpm test && pnpm build
+Start the frontend from the repository root in a second terminal. See the [development guide](docs/development.md#quality-checks--contract-sync) for verification and contract updates, and the [architecture overview](docs/architecture/overview.md) for module responsibilities.
 
-# Regenerate OpenAPI spec (requires running backend on 8085)
-./scripts/fetch-openapi.sh
+```bash
+pnpm --dir frontend install --frozen-lockfile
+pnpm --dir frontend dev
 ```
 
 ---

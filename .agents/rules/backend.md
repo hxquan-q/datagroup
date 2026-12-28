@@ -194,13 +194,11 @@ customToolDAO.delete(po);
 
 ## Permission Control Standards
 
-### The Rule
-`PermissionService` is the single place where access is decided:
-- **Administrators** (the `ADMIN` role on the request's `User`) pass every check.
-- **Regular users** can read a `SUBJECT` only with a `VIEW` grant on it, shown in the UI as "可问数". A legacy `EDIT` grant row still covers `VIEW` (`Permission.covers`); in permission checks `Permission.EDIT` means administrators only.
-- Everything else is denied: data sources, every mutation, service management, logs, and any other resource.
-
-Creation grants no permission: `createdBy` never appears in an access rule or a list query. Data source grants in `resource_acl` are not consulted in the first phase. Service visibility comes only from the active published snapshot, never the draft: a regular user's open service list includes an MCP service when its active snapshot contains at least one subject they can query, and the service detail endpoint `GET /v1/mcp-services/{id}` is administrators only. Service status is not part of the permission check, so a disabled service stays readable to that check; status only filters lists, where regular users see `PUBLISHED` services only.
+### 接口准入与资源权限
+- **资源管理**由管理员负责。数据源、主题和 MCP 服务的管理写操作要求管理员，资源创建者没有隐式权限。普通用户可以通过明确开放的接口修改本人密码、管理本人 API 密钥和问数会话、提交反馈。服务层仍须按当前用户校验归属和相关资源权限。
+- **单项资源判定**由 `PermissionService` 负责。管理员通过资源权限检查。普通用户只可查看获授「可问数」的主题，表须属于至少一个可问主题。旧 ACL 行的 `EDIT` 通过 `Permission.covers` 覆盖 `VIEW`，请求 `Permission.EDIT` 仍要求管理员。数据源 ACL 不参与判定。
+- **MCP 服务**的 `VIEW` 判定只看线上快照是否包含可问主题，草稿和服务状态不参与。停用后仍可通过该判定查看有权访问的历史会话。服务详情 `GET /v1/mcp-services/{id}` 仅管理员可调用。
+- **授权 SPI** `PermissionChecker` 负责逐项判断主题授权，表和 MCP 服务的单项检查也会调用它。替换实现时须同步核对下方两条列表查询路径，保证列表与单项判定一致。
 
 Use the semantic assertions on `PermissionService`:
 ```java
@@ -217,7 +215,7 @@ permissionService.requireTable(tableId);
 - **`@OpenToUsers` is read with `HandlerMethod.getMethodAnnotation`.** `AuthInterceptor` calls `HandlerMethod.getMethodAnnotation(OpenToUsers.class)`, which resolves the annotation through the method's type hierarchy, so a declaration on the handler method itself, on an interface default method, or on a superclass method is found. `EndpointAccessContractTest` reads it with the same method, so the endpoints the interceptor opens and the expected open list stay in agreement. Put the annotation directly on the controller method that serves the endpoint, so that opening the controller shows which endpoints are open to regular users without tracing interfaces or superclasses.
 - **Protocol result cache keys exclude user attributes.** The `ToolResultCache` key for an MCP protocol `tools/call` holds the caller id and name, whether the caller is unrestricted, row grants and the queryable subjects, but not the user attributes that row policies can reference (`_attr.*`). The protocol endpoint accepts service-key calls only and replay is administrators only, so no request reaches that combination today. If user-identity calls are admitted into the protocol endpoint later, add the user attributes referenced by row policies to the cache key, or evict that user's cached entries when the attributes change.
 - **Keep service-layer checks.** Assistant proposals, scheduled jobs, MCP endpoints and internal callers do not pass through the HTTP interceptor, so service entry points still check `requireAdmin()` and resource permissions themselves. Platform assistant mode (`AssistantMode.platform`, used to draft platform changes) is administrators only when creating a session, starting a chat turn, and reading or listing its sessions.
-- **Lists filter in SQL by ACL, never by creator.** Subject lists use `SubjectDAO.findAllAccessible`; service lists load published services and filter them by the active snapshot's subjects in memory.
+- **普通用户列表**直接查询本地 ACL。主题列表按是否带关键字分别调用 `SubjectDAO.findByKeywordAndAccessible` 或 `findAllAccessible`，在数据库按用户、所在组和全员授权过滤并分页。MCP 服务列表通过 `findAllAccessible` 取全部可问主题 ID，对 `PUBLISHED` 服务在内存中按线上快照主题交集、关键字过滤后分页。两条路径均不逐项调用 `PermissionChecker`。
 - **Cross-Resource Consistency**: Always verify that sub-resources actually belong to the parent resource specified in the request (e.g. In `ColumnValueService.extractValues`, verify that the column's table actually belongs to the given `datasourceId`).
 - **Eliminate Redundant Lookups**: If the service has already loaded the root resource's PO, pass the PO entity to `permissionService.requireSubject(po, permission)` or `permissionService.requireMcpService(po, permission)`.
 - **Dual-Channel Data Source Access**:

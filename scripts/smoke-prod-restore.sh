@@ -91,6 +91,13 @@ if [[ -n ${DATI_SMOKE_POSTGRES_URL:-} ]]; then
     "${DATI_SMOKE_POSTGRES_PASSWORD:?Set the PostgreSQL smoke password}" embedded
   token=$(admin_token)
   api /v1/data-sources | jq -e '.total == 0' >/dev/null
+  if [[ -n ${POSTGRES_CONTAINER:-} ]]; then
+    # Fresh PostgreSQL installs include V10 (PostgreSQL only) and V15 (Java migration).
+    expected=$(seq 1 19)
+    actual=$(docker exec "$POSTGRES_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U "$DATI_SMOKE_POSTGRES_USERNAME" -d dati -Atc \
+      'SELECT version FROM flyway_schema_history WHERE success AND version IS NOT NULL ORDER BY installed_rank')
+    diff -u <(printf '%s\n' "$expected") <(printf '%s\n' "$actual")
+  fi
   stop_app
   echo 'PostgreSQL production startup and authenticated API passed.'
 fi

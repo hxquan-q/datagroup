@@ -47,6 +47,9 @@ jobs:
           java-version: "21"
           cache: maven
 
+      - name: Check project versions
+        run: python3 scripts/set-version.py --check
+
       - name: Configure isolated test database
         env:
           MYSQL_PORT: ${{ job.services.mysql.ports['3306'] }}
@@ -80,9 +83,6 @@ jobs:
         run: |
           target=(backend/app/target/dati-app-*.jar)
           bash scripts/smoke-prod-restore.sh "${target[0]}"
-          versions=$(docker exec "$POSTGRES_CONTAINER" psql -U "$DATI_SMOKE_POSTGRES_USERNAME" -d dati -Atc \
-            "SELECT string_agg(version, ',' ORDER BY installed_rank) FROM flyway_schema_history WHERE success AND version IN ('1', '2', '3', '4')")
-          test "$versions" = "1,2,3,4"
 
       - name: Show Elasticsearch logs on failure
         if: failure()
@@ -105,6 +105,10 @@ jobs:
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+        working-directory: frontend
+
+      - name: Verify generated API types
+        run: pnpm api:types --check
         working-directory: frontend
 
       - name: Lint frontend

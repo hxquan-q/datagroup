@@ -11,16 +11,7 @@ out_dir=${2:-"$ROOT/dist"}
 
 cd "$ROOT"
 
-pom_version=$(python3 - <<'PY'
-import xml.etree.ElementTree as ET
-ns = {"m": "http://maven.apache.org/POM/4.0.0"}
-print(ET.parse("pom.xml").getroot().findtext("m:version", namespaces=ns))
-PY
-)
-if [[ $pom_version != "$version" ]]; then
-  echo "error: requested version $version does not match project version $pom_version in pom.xml" >&2
-  exit 1
-fi
+python3 "$DIR/set-version.py" --check "$version"
 
 git fetch --tags --quiet || true
 commit=$(git rev-parse HEAD)
@@ -41,8 +32,8 @@ fi
 
 mvn -B -DskipTests -Pstandalone package -pl app -am -f backend/pom.xml
 
-jar=$(ls -t backend/app/target/dati-app-*.jar | grep -v '\.original' | head -1)
-[[ -f $jar ]] || { echo "release jar not found" >&2; exit 1; }
+jar="backend/app/target/dati-app-$version.jar"
+python3 "$DIR/set-version.py" --check-jar "$jar" "$version"
 
 mkdir -p "$out_dir"
 artifact="$out_dir/dati-app-$version.jar"

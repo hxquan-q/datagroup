@@ -35,20 +35,13 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-if [[ -z "$VERSION" ]]; then
-  VERSION="$(python3 - "$ROOT/pom.xml" <<'PY'
-import sys, xml.etree.ElementTree as ET
-ns = {"m": "http://maven.apache.org/POM/4.0.0"}
-print(ET.parse(sys.argv[1]).getroot().findtext("m:version", namespaces=ns))
-PY
-)"
-fi
 pom_version="$(python3 - "$ROOT/pom.xml" <<'PY'
 import sys, xml.etree.ElementTree as ET
 ns = {"m": "http://maven.apache.org/POM/4.0.0"}
 print(ET.parse(sys.argv[1]).getroot().findtext("m:version", namespaces=ns))
 PY
 )"
+VERSION=${VERSION:-$pom_version}
 if [[ "$VERSION" != "$pom_version" ]]; then
   echo "版本 $VERSION 与 pom.xml 中的 $pom_version 不一致" >&2
   exit 1
@@ -70,6 +63,7 @@ if [[ -n "$JAR_INPUT" ]]; then
   JAR_PATH="$JAR_INPUT"
   if [[ "$JAR_PATH" != /* ]]; then JAR_PATH="$(pwd)/$JAR_PATH"; fi
 else
+  python3 "$ROOT/scripts/set-version.py" --check "$VERSION"
   JAR_PATH="$ROOT/backend/app/target/dati-app-$VERSION.jar"
 fi
 
@@ -85,6 +79,7 @@ if [[ ! -f "$JAR_PATH" ]]; then
   echo "未找到 standalone JAR：$JAR_PATH" >&2
   exit 1
 fi
+python3 "$ROOT/scripts/set-version.py" --check-jar "$JAR_PATH" "$VERSION"
 
 mkdir -p "$CACHE_DIR" "$OUT_DIR"
 CACHE_DIR="$(cd "$CACHE_DIR" && pwd)"

@@ -10,6 +10,7 @@ import org.springframework.core.type.filter.AnnotationTypeFilter;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Parameter;
 import java.util.ArrayList;
@@ -52,6 +53,22 @@ class ControllerRequestBodyTest {
         assertThat(violations)
                 .as("controller request bodies must be *Request DTOs")
                 .isEmpty();
+    }
+
+    @Test
+    @DisplayName("Permission controllers delegate persistence to services")
+    void permissionControllersDoNotOwnRepositories() throws Exception {
+        List<Class<?>> controllers = scanRestControllers().stream()
+                .filter(controller -> controller.getPackageName().startsWith("com.dati.permission."))
+                .toList();
+        assertThat(controllers).isNotEmpty();
+        for (Class<?> controller : controllers) {
+            for (Field dependency : controller.getDeclaredFields()) {
+                assertThat(dependency.getType().getPackageName())
+                        .as("%s.%s", controller.getSimpleName(), dependency.getName())
+                        .doesNotContain(".repository.");
+            }
+        }
     }
 
     /** Unwraps List<T>/Collection<T> so List<@Valid SomeRequest> is checked by element type. */

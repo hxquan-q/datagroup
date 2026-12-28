@@ -1,3 +1,7 @@
+# The version script keeps this default in sync with the root POM.
+ARG PROJECT_VERSION=0.16.0
+ARG APP_VERSION=${PROJECT_VERSION}
+
 # ==========================================
 # Stage 1: Build Frontend and Documentation
 # ==========================================
@@ -24,7 +28,7 @@ COPY docs ./docs
 ENV PATH="/build/frontend/node_modules/.bin:$PATH"
 
 # Pass build-time version into frontend build environment
-ARG APP_VERSION=unknown
+ARG APP_VERSION
 ENV VITE_APP_VERSION=$APP_VERSION
 
 # Ensure root is treated as ESM for VitePress config resolution
@@ -57,15 +61,21 @@ COPY backend ./backend
 COPY --from=frontend-builder /build/frontend/dist /build/backend/app/src/main/resources/static
 
 # Build Spring Boot Fat JAR
-RUN --mount=type=cache,target=/root/.m2 mvn clean package -DskipTests -f backend/pom.xml
+ARG PROJECT_VERSION
+RUN --mount=type=cache,target=/root/.m2 mvn clean package -DskipTests -f backend/pom.xml \
+    && mv "backend/app/target/dati-app-${PROJECT_VERSION}.jar" /build/app.jar \
+    && jar xf app.jar META-INF/maven/com.dati/dati-app/pom.properties \
+        BOOT-INF/classes/static/index.html BOOT-INF/classes/static/docs/index.html \
+    && grep -Fx "version=${PROJECT_VERSION}" META-INF/maven/com.dati/dati-app/pom.properties \
+    && test -s BOOT-INF/classes/static/index.html \
+    && test -s BOOT-INF/classes/static/docs/index.html
 
 # ==========================================
 # Stage 3: Production Runtime (JRE 21 Alpine)
 # ==========================================
 FROM eclipse-temurin:21-jre-alpine
 
-# Build-time app version (mirrors backend/pom.xml <version>)
-ARG APP_VERSION=unknown
+ARG APP_VERSION
 LABEL org.opencontainers.image.version="${APP_VERSION}"
 
 WORKDIR /app
@@ -73,8 +83,7 @@ WORKDIR /app
 # Ensure directory for H2 embedded database file persistence
 RUN mkdir -p /app/db
 
-# Copy compiled JAR from builder stage (wildcard: decoupled from pom <version>)
-COPY --from=backend-builder /build/backend/app/target/dati-app-*.jar app.jar
+COPY --from=backend-builder /build/app.jar app.jar
 
 # Environment defaults
 ENV SPRING_PROFILES_ACTIVE=prod \

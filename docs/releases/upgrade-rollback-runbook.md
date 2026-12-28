@@ -6,7 +6,10 @@
 
 - 发布产物为 `-Pstandalone` 构建的可执行 JAR（内含前端静态资源与用户指南），文件名 `dati-app-<version>.jar`。
 - 每个 Release 附带 `dati-app-<version>.jar.manifest.json`，记录 `version`、`tag`、完整 `commit`、构建时间与 SHA-256。
-- 发布由 tag `v<version>` 触发 `.github/workflows/release.yml`：先构建产物，再用 `scripts/smoke-prod-restore.sh` 对**同一份 JAR** 做生产模式启动与备份恢复冒烟，全部通过后才发布。
+- 版本以根 `pom.xml` 为准。仓库根目录用 `python3 scripts/set-version.py --check` 检查所有模块、前端、Docker 默认值、Java 版本常量和两份 API 快照。仅在确定升版时执行 `bash scripts/set-version.sh <version>`。
+- `bash scripts/build-release.sh <version> dist` 和 Windows 打包共用 JAR 校验。自备 JAR 也须匹配项目版本，带启动入口、控制台和帮助文档。可用 `python3 scripts/set-version.py --check-jar <jar> <version>` 预检。
+- CI 与 Release 使用相同的 PostgreSQL 新库迁移历史检查。每次增加迁移时核对 `scripts/smoke-prod-restore.sh` 与 H2 的 `DatiApplicationTests.migratesFreshMetadataFromV1`，按数据库适用范围更新预期。V10 只用于 PostgreSQL，V15 来自通用 Java 迁移。
+- 发布由 tag `v<version>` 触发 `.github/workflows/release.yml`：先构建产物，再用 `scripts/smoke-prod-restore.sh` 对**同一份 JAR** 做生产模式启动与备份恢复冒烟，全部通过后才发布。Docker 镜像由同一次 Release 工作流的后续任务构建。若镜像步骤失败，先核实已发布的 JAR，再只重跑失败任务。
 
 ## 部署（首次）
 

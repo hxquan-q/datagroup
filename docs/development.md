@@ -122,20 +122,34 @@ pnpm docs:dev
 
 ## Quality Checks & Contract Sync
 
-Before opening a PR, run the standard backend and frontend verification gates:
+Run from the repository root with Java 21, Maven, Python 3, Node.js 24 and the pinned pnpm version. Layout tests also need the matching Playwright Chromium build. See [browser checks](architecture/frontend-layout-rollout.md#自动检查).
 
 ```bash
-# Backend unit & slice tests (new backend features follow TDD)
-cd backend
-mvn test
-
-# Frontend type check, lint, format check, unit tests, and production build
-cd frontend
-pnpm typecheck && pnpm lint && pnpm format:check && pnpm test && pnpm build
-
-# Regenerate docs/api/openapi.json after API changes (requires backend on port 8085)
-./scripts/fetch-openapi.sh
+python3 scripts/set-version.py --check
+mvn -B package
+pnpm --dir frontend install --frozen-lockfile
+pnpm --dir frontend api:types --check
+pnpm --dir frontend lint
+pnpm --dir frontend format:check
+pnpm --dir frontend test
+pnpm --dir frontend build
+pnpm --dir frontend test:layout
 ```
+
+Run the focused test below after modifying an endpoint. It enables SpringDoc for an isolated H2 application with MockMvc, exports the live schema and checks the documented JSON and the byte-identical skill snapshot. Review the changes before running the sync command.
+
+```bash
+mvn -B -pl backend/app -am -Dtest=OpenApiContractTest -Dsurefire.failIfNoSpecifiedTests=false test
+```
+
+After review, refresh the reference, dati-ops and frontend types from the same export. Repeat the contract test and frontend checks.
+
+```bash
+bash scripts/fetch-openapi.sh backend/app/target/openapi.json
+git diff -- docs/api/openapi.json skills/dati-ops/openapi.json frontend/src/api/openapi.types.ts
+```
+
+Without a file, the script reads the development service at `/v3/api-docs` on port 8085 or uses `XIAOAI_API_DOCS_URL`. Keep API docs disabled in production. Review handwritten types and request adapters in `frontend/src/api` separately.
 
 ---
 

@@ -9,7 +9,8 @@
 - **「可问数」就是 `SUBJECT` 的 `VIEW` 授权**：沿用现有 ACL 表与枚举，不新增权限值。`EDIT` 仍覆盖 `VIEW`（`Permission.covers`），其他环境里遗留的 `EDIT` 行自动等同可问数。
 - **创建者不带来权限**：资源创建者（`created_by`）不再拥有任何隐式权限，列表和详情不再按创建者放行。
 - **管理操作默认只对管理员开放**：`AuthInterceptor` 默认拒绝普通用户访问未标注 `@OpenToUsers` 的接口，新增接口漏标时默认关闭。普通用户可调用的接口清单见「普通用户可调用的接口」。
-- **列表静默过滤，详情与写操作强校验**：普通用户看不到无权主题时列表直接不返回；直接访问无权主题的详情、表字段或任何管理接口返回 403 `PM001`。
+- **资源管理与本人操作分开校验**：数据源、主题、MCP 服务等资源的管理写操作仅限管理员。普通用户可以修改本人密码、管理本人 API 密钥和问数会话、提交反馈。接口开放后仍按当前用户校验数据归属，涉及主题或服务时还要检查资源权限。
+- **列表按可见范围过滤**：普通用户的主题和 MCP 服务列表省略无权记录。访问无权主题的详情或仅限管理员的接口返回 403 `PM001`。
 - **用户组与「全员」**：授权主体可以是用户、用户组或内置的「全员」组（`ALL_USERS`）。组成员关系每次查询读取数据库，加入组、移出组、撤销授权均在下一次请求生效。
 
 ## 核心模型
@@ -34,7 +35,8 @@
 |------|------|------|
 | `AuthInterceptor` | 认证、**默认仅管理员**的访问控制、须改密门禁与 `RequestContext` 写入；按 `@OpenToUsers` 放行普通用户接口 | `config/Interceptor/` |
 | `PermissionService` | 判定门面：管理员短路；主题可问数；MCP 服务按线上快照判断；`requireAdmin`、`requireDataSource`、`requireSubject`、`requireMcpService`、`requireTable` | `permission/domain/service/` |
-| `PermissionChecker` | 授权判定 SPI：`can(userId, resourceType, resourceId, permission)` | `permission/domain/service/` |
+| `PermissionChecker` | 单项授权判定 SPI。主题、表和 MCP 服务的单项检查通过 `can` 判断用户对具体主题的 `VIEW` 权限 | `permission/domain/service/` |
+| `DataGrantService` | 管理指标权限维度的数据授权，新增或删除授权后清除指标结果缓存 | `permission/domain/service/` |
 | `AclPermissionChecker` | 默认实现：用户个体行 → 用户所在组行（`ALL_USERS` 加真实用户组），`anyMatch(covers)` | `permission/domain/service/` |
 | `AclService` | 主题授权管理：grant / revoke / list / 按主体查询 / 按用户列可问主题；只接受 `SUBJECT`，均要求管理员 | `permission/domain/service/` |
 | `UserGroupService` | 组成员解析（身份侧）：`groupIdsOf(userId)` 返回 `{ALL_USERS}` 加该用户所在组，每次查库 | `auth/domain/service/` |
@@ -79,7 +81,7 @@ can(userId, SUBJECT, subjectId, VIEW)
          anyMatch(covers(VIEW)) → true / false
 ```
 
-`principal_type` 是 ACL 表的存储维度，SPI 只接受 `userId`。组授权和成员关系不缓存，授权变化或成员变化在下一次请求生效。
+单项判定通过 `userId` 指定用户，`AclPermissionChecker` 在内部解析用户和组两种授权主体。组授权和成员关系不缓存，授权变化或成员变化在下一次请求生效。主题与 MCP 服务的列表查询直接读取本地 ACL，见「列表过滤」。
 
 ### 普通用户可调用的接口
 
@@ -88,13 +90,13 @@ can(userId, SUBJECT, subjectId, VIEW)
 普通用户可调用的接口共 35 个（含 `PUT /v1/auth/password`）：
 
 ```text
-登录即可（6）
+登录后可读取（5）
 GET /v1/auth/me                          GET /v1/system/config
 GET /v1/assistant/capabilities           GET /v1/subjects（只返回可问主题）
 GET /v1/mcp-services（只返回含可问主题的已发布服务）
-PUT /v1/auth/password
 
-只能操作自己的数据（13）
+本人操作（14）
+PUT /v1/auth/password
 GET|POST /v1/auth/api-keys               DELETE /v1/auth/api-keys/{id}
 GET|POST /v1/assistant/sessions          GET|PATCH|DELETE /v1/assistant/sessions/{id}
 PUT /v1/assistant/messages/{id}/feedback POST /v1/assistant/turns/{turnId}/report-gap
@@ -119,12 +121,12 @@ GET /v1/data-sources/{datasourceId}/tables/{tableId}/columns/{columnId}/values
 
 ## 列表过滤
 
-列表接口不对每条记录返回 403，而是在查询层只取可见记录；详情和写操作再强校验并返回 403 `PM001`。
+普通用户的主题和 MCP 服务列表都通过 `SubjectDAO` 查询本地 `resource_acl`，匹配用户本人、所在用户组或 `ALL_USERS` 的主题授权。两条路径都不逐项调用 `PermissionChecker`。
 
 | 列表 | 管理员 | 普通用户 |
 |------|--------|----------|
-| 业务主题 `GET /v1/subjects` | 全部主题 | 只有可问主题（`SubjectDAO.findAllAccessible`，授权主体为用户、所在用户组或全员） |
-| MCP 服务 `GET /v1/mcp-services` | 全部服务，可按 keyword/status 过滤 | 只返回**已发布**且线上快照里至少含一个可问主题的服务；关键字与分页在内存中完成 |
+| 业务主题 `GET /v1/subjects` | 全部主题，可按关键字过滤 | 无关键字时调用 `findAllAccessible`，有关键字时调用 `findByKeywordAndAccessible`。数据库完成授权过滤与分页 |
+| MCP 服务 `GET /v1/mcp-services` | 全部服务，可按 keyword/status 过滤 | `McpServiceService.listMcpServices` 用 `findAllAccessible` 不分页取全部可问主题 ID，再读取 `PUBLISHED` 服务。在内存中保留线上快照主题与可问主题有交集的服务，按关键字过滤后分页 |
 | 数据源 `GET /v1/data-sources` | 全部数据源 | 403 `PM001`（接口只对管理员开放） |
 
 - 服务列表的可见性只看线上快照（`active_version_id` 对应的快照），不看草稿；草稿里加了主题但没有发布的服务，普通用户看不到。
@@ -158,9 +160,17 @@ GET /v1/data-sources/{datasourceId}/tables/{tableId}/columns/{columnId}/values
 - 授予主题后不需要另外授服务权限；主题没有放进任何已发布服务时，员工仍然问不了，`GET /v1/subjects/{id}/published-services` 返回空列表。
 - 授权、撤销、用户组与成员变更写入管理操作审计（`admin_audit_log`），内容为授权主体与权限值，不记录密码或密钥。
 
+## 指标数据授权
+
+`GET /v1/data-grants`、`POST /v1/data-grants` 和 `DELETE /v1/data-grants/{id}` 仅对管理员开放。主题 ACL 决定用户能问哪些主题，指标数据授权限定用户在指定数据源的权限维度上能看到哪些值。
+
+- 列表支持按 `user_id` 和 `grant_key` 过滤。两者都提供时按组合查询，否则读取全部记录后按已提供的条件过滤。
+- `DataGrantService` 按用户、数据源、授权键与授权值识别重复授权。匹配时返回已有 ID，跳过写入和缓存清理。相同授权键下可以保存多个值。
+- 新增记录保存成功或按 ID 删除返回后，调用 `ToolResultCache.evictMetricResults()` 清除指标结果缓存。事务边界由原有仓储方法负责。
+
 ## 分层与级联权限
 
-平台权限以主题为普通用户的锚点；所有子资源的操作按所属主题判断。
+普通用户读取主题下的指标、术语、概念和表关系时按所属主题判定。资源管理写操作要求管理员，本人操作另行校验归属。
 
 | 根资源 / 能力 | 管理员 | 普通用户（对该主题有可问数） |
 |---|---|---|
@@ -202,7 +212,7 @@ GET /v1/data-sources/{datasourceId}/tables/{tableId}/columns/{columnId}/values
 
 | 错误码 | HTTP | 说明 |
 |------|------|------|
-| `PM001` | 403 | 无权限访问该资源；列表静默过滤，详情、写操作、管理接口及未标注 `@OpenToUsers` 的接口返回此码 |
+| `PM001` | 403 | 资源权限检查未通过，或普通用户访问仅限管理员的接口。开放的主题和 MCP 服务列表会过滤无权记录 |
 | `AUTH010` | 403 | 须先修改密码才能使用该功能（只允许 `GET /v1/auth/me`、`PUT /v1/auth/password`） |
 | `AUTH011` | 400 | 本人改密时当前密码不正确 |
 | `AUTH012` | 409 | 不能停用自己、修改自己的角色，或不能让系统没有启用的管理员 |
@@ -211,13 +221,13 @@ GET /v1/data-sources/{datasourceId}/tables/{tableId}/columns/{columnId}/values
 
 ## 扩展机制
 
-- **外部权限中心**：实现 `PermissionChecker` 并注入容器即可替换本地 ACL 判定；`PermissionService` 与业务代码不变。
+- **外部权限中心**：替换 `PermissionChecker` 只改变单项授权判定。接入时还须同步本地 ACL 与组成员关系，或调整主题和 MCP 服务的列表查询。用同一账号核对主题列表、关键字检索、主题详情、表访问和已发布服务的可见范围。
 - **新增普通用户接口**：在控制器方法上标 `@OpenToUsers`，并把该路由加入 `EndpointAccessContractTest.EXPECTED_OPEN`；契约测试会核对注解与清单一致。未标注的接口默认只对管理员开放。
 - **新增资源类型授权**：目前只对主题授权；扩展时在 `AclService` 放开 `requireSubjectType`，并在 `PermissionService.can` 增加对应分支。
 
 ## 测试覆盖
 
-- **单元 / 集成**：`PermissionServiceTest`、`AclServiceTest`、`AclPermissionCheckerTest`、`ResourceAclRepositoryTest`、`UserGroupServiceTest`、`*AccessibleTest`（列表过滤）、`EndpointAccessContractTest`（全部接口开放清单）、`PermissionRulesHttpTest`、`UserAccountIntegrationTest`、`UserImportIntegrationTest`、`PasswordChangeIntegrationTest`。
+- **单元 / 集成**：`PermissionServiceTest`、`AclServiceTest`、`AclPermissionCheckerTest`、`ResourceAclRepositoryTest`、`UserGroupServiceTest`、`DataGrantControllerTest`（数据授权与指标缓存）、`*AccessibleTest`、`McpServiceServiceTest`（列表过滤）、`EndpointAccessContractTest`（全部接口开放清单）、`PermissionRulesHttpTest`、`UserAccountIntegrationTest`、`UserImportIntegrationTest`、`PasswordChangeIntegrationTest`。
 - **E2E**：`e2e-tests/test-cases/permission.md`、`user-management.md`、`auth.md`、`api-key.md`。
 
 ## 参考
