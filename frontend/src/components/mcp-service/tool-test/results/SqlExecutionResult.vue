@@ -39,10 +39,10 @@ const { t } = useI18n();
         :class="{ 'header-failed': !r.success }"
       >
         <template v-if="r.success">
-          <el-icon class="text-[var(--ep-color-success)]"><CircleCheck /></el-icon>
+          <CircleCheck class="text-[var(--ep-color-success)]" :size="16" aria-hidden="true" />
         </template>
         <template v-else>
-          <el-icon class="text-[var(--ep-color-danger)]"><CircleX /></el-icon>
+          <CircleX class="text-[var(--ep-color-danger)]" :size="16" aria-hidden="true" />
         </template>
         <span>{{
           t(

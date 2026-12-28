@@ -1,6 +1,7 @@
 <script setup lang="ts">
+import { Textarea } from "~/components/ui/textarea";
+import { Input } from "~/components/ui/input";
 import { useId, useTemplateRef } from "vue";
-import type { InputInstance } from "element-plus";
 import { useI18n } from "vue-i18n";
 import FormFieldRows from "~/components/common/FormFieldRows.vue";
 
@@ -10,7 +11,7 @@ const name = defineModel<string>("name", { required: true });
 const description = defineModel<string | undefined>("description");
 const { t } = useI18n();
 const id = useId();
-const nameInput = useTemplateRef<InputInstance>("name-input");
+const nameInput = useTemplateRef<InstanceType<typeof Input>>("name-input");
 defineExpose({ focusName: () => nameInput.value?.focus() });
 </script>
 
@@ -28,21 +29,22 @@ defineExpose({ focusName: () => nameInput.value?.focus() });
       prop="code"
       :for="id + '-code'"
     >
-      <el-input
+      <Input
         :id="id + '-code'"
         v-model="code"
         :aria-label="t('mcpService.serviceCode')"
         :disabled="disabled"
         :aria-describedby="id + '-code-hint'"
         maxlength="64"
-        show-word-limit
-      />
+      /><span class="ml-auto text-xs tabular-nums text-text-muted"
+        >{{ code?.length ?? 0 }} / 64</span
+      >
       <p :id="id + '-code-hint'" class="identity-hint">
         {{ t("mcpService.configuration.codeHint") }}
       </p>
     </el-form-item>
     <el-form-item v-bind="formItemProps" :label="t('common.name')" prop="name" :for="id + '-name'">
-      <el-input
+      <Input
         :id="id + '-name'"
         ref="name-input"
         v-model="name"
@@ -50,8 +52,9 @@ defineExpose({ focusName: () => nameInput.value?.focus() });
         :disabled="disabled"
         :placeholder="t('common.placeholder.name')"
         maxlength="64"
-        show-word-limit
-      />
+      /><span class="ml-auto text-xs tabular-nums text-text-muted"
+        >{{ name?.length ?? 0 }} / 64</span
+      >
     </el-form-item>
     <el-form-item
       v-bind="formItemProps"
@@ -59,17 +62,17 @@ defineExpose({ focusName: () => nameInput.value?.focus() });
       prop="description"
       :for="id + '-description'"
     >
-      <el-input
+      <Textarea
         :id="id + '-description'"
         v-model="description"
         :aria-label="t('common.description')"
         :disabled="disabled"
         :placeholder="t('common.placeholder.description')"
         :rows="compact ? 6 : 5"
-        type="textarea"
         maxlength="500"
-        show-word-limit
-      />
+      /><span class="ml-auto text-xs tabular-nums text-text-muted"
+        >{{ description?.length ?? 0 }} / 500</span
+      >
     </el-form-item>
   </FormFieldRows>
 </template>
@@ -84,16 +87,11 @@ defineExpose({ focusName: () => nameInput.value?.focus() });
 
 .identity-fields--compact {
   display: block;
-  width: min(100%, 48rem);
+  width: 100%;
 }
 
 .identity-fields :deep(.ep-form-item) {
   margin-bottom: 0;
-}
-
-/* The word counter sits inside the bottom-right corner of the textarea. */
-.identity-fields :deep(.ep-textarea__inner) {
-  padding-block-end: 26px;
 }
 
 .identity-hint {

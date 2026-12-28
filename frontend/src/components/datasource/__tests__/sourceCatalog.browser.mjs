@@ -160,8 +160,7 @@ for (const config of [{ vw: 1440 }, { vw: 1024, h: 768 }, { vw: 390, h: 844, mob
         .count(),
       1,
     );
-    if (config.mobile) {
-      assert.equal(await page.getByRole("table").count(), 0);
+    async function checkMenu() {
       const action = page.getByRole("button", {
         name: i18n.datasource.catalog.rowActions.replace("{name}", factory.name),
         exact: true,
@@ -169,11 +168,18 @@ for (const config of [{ vw: 1440 }, { vw: 1024, h: 768 }, { vw: 390, h: 844, mob
       await action.focus();
       await page.keyboard.press("Enter");
       await page.getByRole("menuitem", { name: i18n.common.edit }).waitFor();
+      const items = await page.getByRole("menuitem").allTextContents();
+      assert.equal(items.length, 4);
       await page.keyboard.press("Escape");
       await page.waitForFunction(
         (el) => el === document.activeElement,
         await action.elementHandle(),
       );
+      return items;
+    }
+    if (config.mobile) {
+      assert.equal(await page.getByRole("table").count(), 0);
+      await checkMenu();
       await page.locator(".data-table-pagination").scrollIntoViewIfNeeded();
       await capture(page, "pagination-390");
     }
@@ -195,10 +201,24 @@ for (const config of [{ vw: 1440 }, { vw: 1024, h: 768 }, { vw: 390, h: 844, mob
       const cards = views.getByRole("radio", { name: i18n.common.viewCards });
       const table = views.getByRole("radio", { name: i18n.common.viewTable });
       assert.ok(await table.isChecked());
+      const tableItems = await checkMenu();
       await table.focus();
       await table.press("ArrowRight");
       await page.getByRole("heading", { name: factory.name }).waitFor();
       assert.ok(await cards.isChecked());
+      assert.deepEqual(await checkMenu(), tableItems);
+      const trigger = page.getByRole("button", {
+        name: i18n.datasource.catalog.rowActions.replace("{name}", factory.name),
+      });
+      assert.equal(await link.getAttribute("href"), "/datasources/factory_analytics/tables");
+      await trigger.click();
+      await page.getByRole("menuitem", { name: i18n.common.edit }).click();
+      const dialog = page.getByRole("dialog");
+      await dialog.getByRole("button", { name: i18n.common.cancel, exact: true }).click();
+      await page.waitForFunction(
+        (el) => el === document.activeElement,
+        await trigger.elementHandle(),
+      );
       await cards.press("ArrowLeft");
       await link.waitFor();
       assert.ok(await table.isChecked());
@@ -211,6 +231,58 @@ for (const config of [{ vw: 1440 }, { vw: 1024, h: 768 }, { vw: 390, h: 844, mob
 }
 
 if (!beforeChange) {
+  test("import steps align with file and preview surfaces at desktop widths", async (t) => {
+    const { page, i18n } = await fixture(t);
+    const labels = i18n.semanticPackage;
+    await page.route("**/v1/semantic-packages/preview", (route) =>
+      route.fulfill({
+        json: {
+          token: "preview",
+          target: { mode: "EXISTING", name: factory.name },
+          categories: [{ key: "tables", created: 1, updated: 0, unchanged: 0, skipped: 0 }],
+          skipped: [],
+          warnings: [],
+        },
+      }),
+    );
+    await page.goto(new URL("/datasources/import?target=" + factory.id, origin).href);
+    const steps = page.getByRole("list", { name: labels.import.stepsLabel });
+    async function checkEdges(title) {
+      const surface = page
+        .locator(".work-surface")
+        .filter({ has: page.getByRole("heading", { name: title, exact: true }) });
+      await surface.waitFor();
+      for (const width of [1366, 1848]) {
+        await page.setViewportSize({ width, height: 768 });
+        const bar = await steps.boundingBox();
+        const body = await surface.boundingBox();
+        assert.equal(body.x, bar.x);
+        assert.equal(body.width, bar.width);
+      }
+    }
+    await checkEdges(labels.steps.file);
+    await page.locator('input[type="file"]').setInputFiles({
+      name: "factory.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(
+        JSON.stringify({
+          format: "xiaoai.semantic-package",
+          version: 1,
+          data_source: { name: factory.name, type: factory.type },
+        }),
+      ),
+    });
+    await page.getByRole("button", { name: labels.actions.next, exact: true }).click();
+    await page.getByRole("button", { name: labels.actions.preview, exact: true }).click();
+    await checkEdges(labels.steps.preview);
+    await page.setViewportSize({ width: 390, height: 844 });
+    const table = page.getByRole("table", { name: labels.table.caption });
+    assert.ok(
+      await table.evaluate((el) => el.parentElement.scrollWidth > el.parentElement.clientWidth),
+    );
+    assert.ok(await page.locator("main").evaluate((el) => el.scrollWidth <= el.clientWidth));
+  });
+
   test("first error, stale refresh and real empty states remain distinct", async (t) => {
     const failing = await fixture(t, { failFirst: true });
     const labels = failing.i18n.datasource.catalog;

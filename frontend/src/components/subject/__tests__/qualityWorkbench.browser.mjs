@@ -399,6 +399,93 @@ async function capture(page, name) {
     animations: "disabled",
   });
 }
+
+test("validation assertion errors keep the edited draft until discard is confirmed", async (t) => {
+  const { page, open, locale, writes } = await fixture(t);
+  const labels = locale.validation;
+  await page.route("**/v1/validation-cases/rejects", (route) => route.fulfill({ json: baseCase }));
+  await open("/rejects");
+  const footer = page.locator(".editor-footer");
+  const save = footer.getByRole("button", { name: locale.common.save });
+  const cancel = footer.getByRole("button", { name: locale.common.cancel });
+  const assertion = page.getByRole("combobox", { name: labels.assertionType });
+  await assertion.waitFor();
+  assert.ok(await save.isDisabled());
+  await page.getByRole("button", { name: labels.advancedMode }).click();
+  const args = page.getByRole("textbox", { name: labels.argumentsJson });
+  await args.fill("{");
+  await save.click();
+  await page.getByText(labels.argumentsInvalid, { exact: true }).waitFor();
+  assert.ok(await args.evaluate((el) => el === document.activeElement));
+  await args.fill('{"line":"final"}');
+  await assertion.press("Enter");
+  await page.getByRole("option", { name: labels.metricValueAssertion, exact: true }).click();
+  await save.click();
+  await page.getByText(labels.metricValueRequired).waitFor();
+  const expected = page.getByRole("textbox", { name: labels.expectedValue });
+  assert.ok(await expected.evaluate((el) => el === document.activeElement));
+  await assertion.press("Enter");
+  await page.getByRole("option", { name: labels.reconciliationAssertion }).click();
+  await save.click();
+  await page.getByText(labels.baselineMetricRequired).waitFor();
+  const baselineMetric = page.getByRole("combobox", { name: labels.baselineMetric });
+  assert.ok(await baselineMetric.evaluate((el) => el === document.activeElement));
+  await cancel.click();
+  const confirm = page.getByRole("alertdialog", { name: locale.common.unsavedChanges });
+  await confirm.waitFor();
+  await page.keyboard.press("Escape");
+  await confirm.waitFor({ state: "hidden" });
+  assert.equal(await args.inputValue(), '{"line":"final"}');
+  assert.ok(await footer.getByText(locale.common.unsavedChanges).isVisible());
+  await cancel.click();
+  await confirm.getByRole("button", { name: locale.common.discard }).click();
+  await page.waitForURL(/\/subjects\/quality\/validation$/);
+  assert.deepEqual(writes, []);
+});
+
+test("validation editor focuses the first invalid field and retains the draft until saved", async (t) => {
+  const { page, open, locale, writes } = await fixture(t);
+  let submitted;
+  await page.route("**/v1/subjects/quality/validation-cases", (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    submitted = route.request().postDataJSON();
+    return route.fulfill({ json: { id: "saved" } });
+  });
+  await open("/new");
+  const name = page.getByRole("textbox", { name: locale.common.name });
+  const question = page.getByRole("textbox", { name: locale.validation.question });
+  const picker = page.getByRole("combobox", { name: locale.validation.metric });
+  const footer = page.locator(".editor-footer");
+  const save = footer.getByRole("button", { name: locale.common.save });
+  const unsaved = footer.getByText(locale.common.unsavedChanges);
+  await question.fill(baseCase.question);
+  await page.getByRole("button", { name: locale.validation.advancedMode }).click();
+  const args = page.getByRole("textbox", { name: locale.validation.argumentsJson });
+  await args.fill('{"line":"pilot"}');
+  await unsaved.waitFor();
+  await save.click();
+  assert.ok(await name.evaluate((el) => el === document.activeElement));
+  await name.fill(baseCase.name);
+  await save.click();
+  assert.ok(await picker.evaluate((el) => el === document.activeElement));
+  await picker.click();
+  await page.getByRole("option", { name: metric.name + " (" + metric.code + ")" }).click();
+  await question.fill(" ");
+  await save.click();
+  assert.ok(await question.evaluate((el) => el === document.activeElement));
+  assert.equal(await name.inputValue(), baseCase.name);
+  assert.ok(await unsaved.isVisible());
+  assert.equal(submitted, undefined);
+  assert.deepEqual(writes, []);
+  await question.fill(baseCase.question);
+  await save.click();
+  await page.waitForURL(/\/subjects\/quality\/validation$/);
+  assert.equal(submitted.name, baseCase.name);
+  assert.equal(submitted.question, baseCase.question);
+  assert.equal(submitted.metric_id, metric.id);
+  assert.deepEqual(submitted.arguments, { line: "pilot" });
+});
+
 for (const mobile of [false, true]) {
   test(`quality list and evidence at ${mobile ? 390 : 1440}px`, async (t) => {
     const f = await fixture(t, { mobile });

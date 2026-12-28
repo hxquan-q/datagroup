@@ -22,9 +22,10 @@ vi.mock("vue-sonner", () => ({
   toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() },
 }));
 vi.mock("~/composables/confirm", () => ({ confirm: vi.fn(async () => false) }));
-vi.mock("@vueuse/core", async () => {
+vi.mock("@vueuse/core", async (importOriginal) => {
   const { ref: vueRef } = await import("vue");
   return {
+    ...(await importOriginal<typeof import("@vueuse/core")>()),
     useMediaQuery: () => vueRef(false),
     refDebounced: (value: unknown) => value,
   };

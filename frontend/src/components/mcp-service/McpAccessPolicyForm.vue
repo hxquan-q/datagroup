@@ -11,14 +11,7 @@ import { notifyError } from "~/api/http";
 import { updateMcpServiceAccessPolicy, type McpServiceAccessVO } from "~/api/mcp-service";
 import { mcpAccessKeys } from "~/api/query-keys";
 import { Button } from "~/components/ui/button";
-import {
-  FormControl,
-  FormDescription,
-  FormField,
-  FormItem,
-  FormLabel,
-  FormMessage,
-} from "~/components/ui/form";
+import { FormField } from "~/components/ui/form";
 import { Input } from "~/components/ui/input";
 import { Textarea } from "~/components/ui/textarea";
 import { useLeaveGuard } from "~/composables/useWorkspaceRoute";
@@ -120,13 +113,20 @@ const save = handleSubmit(
     :description="t('mcpService.accessControl.description')"
     compact-heading
   >
-    <form ref="form" novalidate class="grid max-w-2xl gap-5" @submit.prevent="save">
-      <FormField v-slot="{ componentField }" name="allowlist">
-        <FormItem>
-          <FormLabel>{{ t("mcpService.accessControl.ipAllowlist") }}</FormLabel>
-          <FormControl>
+    <form ref="form" novalidate class="w-full" @submit.prevent="save">
+      <FormFieldRows>
+        <FormField v-slot="{ componentField, errorMessage }" name="allowlist">
+          <FormFieldRow
+            v-slot="{ id, describedBy, invalid }"
+            :label="t('mcpService.accessControl.ipAllowlist')"
+            :help="t('mcpService.accessControl.ipAllowlistHint')"
+            :error="errorMessage"
+          >
             <Textarea
+              :id="id"
               v-bind="componentField"
+              :aria-describedby="describedBy"
+              :aria-invalid="invalid"
               rows="5"
               spellcheck="false"
               autocomplete="off"
@@ -134,44 +134,43 @@ const save = handleSubmit(
               :placeholder="t('mcpService.accessControl.ipAllowlistPlaceholder')"
               :disabled="isSubmitting"
             />
-          </FormControl>
-          <FormDescription>{{ t("mcpService.accessControl.ipAllowlistHint") }}</FormDescription>
-          <FormMessage />
-        </FormItem>
-      </FormField>
-      <FormField v-slot="{ componentField }" name="timeout">
-        <FormItem>
-          <FormLabel>{{ t("mcpService.accessControl.timeout") }}</FormLabel>
-          <div class="flex items-center gap-2">
-            <FormControl>
+          </FormFieldRow>
+        </FormField>
+        <FormField v-slot="{ componentField, errorMessage }" name="timeout">
+          <FormFieldRow
+            v-slot="{ id, describedBy, invalid }"
+            :label="t('mcpService.accessControl.timeout')"
+            :help="
+              t('mcpService.accessControl.timeoutHint', {
+                min: CALL_TIMEOUT_MIN,
+                max: CALL_TIMEOUT_MAX,
+              })
+            "
+            :error="errorMessage"
+          >
+            <div class="flex items-center gap-2">
               <Input
+                :id="id"
                 v-bind="componentField"
+                :aria-describedby="describedBy"
+                :aria-invalid="invalid"
                 inputmode="numeric"
                 autocomplete="off"
                 class="w-28"
                 :placeholder="t('mcpService.accessControl.timeoutPlaceholder')"
                 :disabled="isSubmitting"
               />
-            </FormControl>
-            <span class="text-xs text-[var(--ink-secondary)]">
-              {{ t("mcpService.accessControl.seconds") }}
-            </span>
-          </div>
-          <FormDescription>
-            {{
-              t("mcpService.accessControl.timeoutHint", {
-                min: CALL_TIMEOUT_MIN,
-                max: CALL_TIMEOUT_MAX,
-              })
-            }}
-          </FormDescription>
-          <FormMessage />
-        </FormItem>
-      </FormField>
+              <span class="text-xs text-[var(--ink-secondary)]">
+                {{ t("mcpService.accessControl.seconds") }}
+              </span>
+            </div>
+          </FormFieldRow>
+        </FormField>
+      </FormFieldRows>
       <p v-if="rejected" role="alert" class="m-0 text-xs text-destructive">
         {{ rejected }}
       </p>
-      <FormActionBar :dirty="dirty" class="mt-0!">
+      <FormActionBar :dirty="dirty">
         <Button type="submit" :disabled="!dirty || isSubmitting">
           <LoaderCircle v-if="isSubmitting" class="animate-spin" aria-hidden="true" />
           {{ t("common.save") }}

@@ -46,7 +46,9 @@ import {
   type ModelVO,
   type ProviderVO,
 } from "~/api/assistantChat";
-import ProviderModelList from "~/components/settings/assistant/ProviderModelList.vue";
+import ProviderModelList, {
+  type ModelOperation,
+} from "~/components/settings/assistant/ProviderModelList.vue";
 import { useAssistantSettingsMessages } from "~/components/settings/assistant/assistantSettingsMessages";
 import { useAssistantConfiguration } from "~/components/settings/assistant/useAssistantConfiguration";
 import Empty from "~/components/ui/empty/Empty.vue";
@@ -118,7 +120,7 @@ const {
   { standalone: true, initialValue: "" },
 );
 const savingModel = ref(false);
-const busyModel = ref<string>();
+const busyModel = ref<ModelOperation>();
 const modelForm = ref({
   providerId: "",
 
@@ -287,8 +289,9 @@ async function saveModel() {
   }
 }
 
-async function changeModel(model: ModelVO, action: "toggle" | "allowChat" | "default" | "delete") {
-  busyModel.value = model.id;
+async function changeModel(model: ModelVO, action: ModelOperation["action"]) {
+  if (busyModel.value) return;
+  busyModel.value = { model: model.id, action };
   try {
     if (action === "toggle" || action === "allowChat") {
       await updateAssistantModel(model.id, { enabled: action === "allowChat" || !model.enabled });
@@ -481,10 +484,7 @@ async function changeModel(model: ModelVO, action: "toggle" | "allowChat" | "def
           :disabled="!!(busyProvider || testingProvider)"
           :provider-enabled="provider.enabled"
           @edit="openEditModel"
-          @toggle="changeModel($event, 'toggle')"
-          @allow-chat="changeModel($event, 'allowChat')"
-          @set-default="changeModel($event, 'default')"
-          @delete="changeModel($event, 'delete')"
+          @change="changeModel"
         />
       </WorkSurface>
     </div>

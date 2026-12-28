@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Button } from "~/components/ui/button";
+import { Skeleton } from "~/components/ui/skeleton";
 import { ChevronRight, Database, Layers, LoaderCircle, PlugZap, RotateCw } from "@lucide/vue";
 import { computed, ref, watch, type Component } from "vue";
 import { useI18n } from "vue-i18n";
@@ -43,7 +44,6 @@ const {
   publishedTotal,
   attention,
   attentionLoading,
-  attentionFailed,
   attentionIncomplete,
   truncated,
   releases,
@@ -111,7 +111,7 @@ const scopeTabs = computed(() => [
 ]);
 const scopedItems = computed(() => (scope.value === "mine" ? mine.value : attention.value));
 const attentionEmptyText = computed(() => {
-  if (attentionLoading.value || attentionFailed.value || scopedItems.value.length) return;
+  if (attentionLoading.value || attentionIncomplete.value || scopedItems.value.length) return;
   return scope.value === "mine"
     ? t("workbench.attention.emptyMine")
     : t("workbench.attention.empty");
@@ -236,10 +236,7 @@ const formatCount = (value: number) => value.toLocaleString(locale.value);
             :aria-label="t('workbench.attention.title')"
           />
         </template>
-        <div v-if="attentionLoading" v-loading="true" class="card-placeholder" />
-        <p v-else-if="!scopedItems.length && attentionFailed" class="card-empty">
-          {{ t("workbench.cardFailed") }}
-        </p>
+        <Skeleton v-if="attentionLoading" class="h-32 w-full" />
         <ul v-else-if="scopedItems.length" id="workbench-attention-items" class="attention-list">
           <template v-for="group in attentionGroups" :key="group.kind">
             <li class="attention-group-header">
@@ -282,28 +279,24 @@ const formatCount = (value: number) => value.toLocaleString(locale.value);
               : t("workbench.attention.more", { count: extraCount })
           }}
         </button>
-        <p
-          v-if="
-            !attentionLoading && attentionIncomplete && !(attentionFailed && !scopedItems.length)
-          "
-          class="surface-note"
-        >
-          {{ t("workbench.attention.partial") }}
-        </p>
+        <div v-if="!attentionLoading && attentionIncomplete" class="card-empty" role="status">
+          {{ t(scopedItems.length ? "workbench.attention.partial" : "workbench.cardFailed") }}
+          <Button type="button" variant="link" :disabled="refreshing" @click="refresh">
+            <LoaderCircle v-if="refreshing" class="animate-spin" aria-hidden="true" />
+            {{ t("common.refresh") }}
+          </Button>
+        </div>
         <p v-if="!attentionLoading && truncated" class="surface-note">
           {{ t("workbench.attention.truncated", { limit: WORKBENCH_LIMIT }) }}
         </p>
       </WorkSurface>
 
       <WorkSurface variant="card" :title="t('workbench.runtime.title')">
-        <div v-if="servicesLoading" v-loading="true" class="card-placeholder" />
-        <p v-else-if="servicesFailed || (!runtimeRows.length && runtimeSkipped)" class="card-empty">
-          {{ t("workbench.cardFailed") }}
-        </p>
-        <p v-else-if="!runtimeRows.length" class="card-empty">
+        <Skeleton v-if="servicesLoading" class="h-32 w-full" />
+        <p v-else-if="!runtimeRows.length && !servicesFailed && !runtimeSkipped" class="card-empty">
           {{ t("workbench.runtime.empty") }}
         </p>
-        <table v-else class="summary-table">
+        <table v-else-if="runtimeRows.length" class="summary-table">
           <colgroup>
             <col />
             <col class="w-[18%]" />
@@ -342,6 +335,17 @@ const formatCount = (value: number) => value.toLocaleString(locale.value);
             </tr>
           </tbody>
         </table>
+        <div
+          v-if="!servicesLoading && (servicesFailed || runtimeSkipped)"
+          class="card-empty"
+          role="status"
+        >
+          {{ t(runtimeRows.length ? "workbench.loadFailed" : "workbench.cardFailed") }}
+          <Button type="button" variant="link" :disabled="refreshing" @click="refresh">
+            <LoaderCircle v-if="refreshing" class="animate-spin" aria-hidden="true" />
+            {{ t("common.refresh") }}
+          </Button>
+        </div>
       </WorkSurface>
 
       <WorkSurface variant="card" class="right-panel">
@@ -352,15 +356,12 @@ const formatCount = (value: number) => value.toLocaleString(locale.value);
           :aria-label="`${t('workbench.releases.title')} / ${t('workbench.recent.title')}`"
         />
         <template v-if="rightTab === 'releases'">
-          <div v-if="servicesLoading" v-loading="true" class="card-placeholder" />
-          <p v-else-if="servicesFailed || (!releases.length && releasesSkipped)" class="card-empty">
-            {{ t("workbench.cardFailed") }}
-          </p>
-          <p v-else-if="!releases.length" class="card-empty">
+          <Skeleton v-if="servicesLoading" class="h-32 w-full" />
+          <p v-else-if="!releases.length && !servicesFailed && !releasesSkipped" class="card-empty">
             {{ t("workbench.releases.empty") }}
           </p>
           <!-- Two-line rows give the service name the panel width and keep its release date together. -->
-          <ul v-else class="release-list">
+          <ul v-else-if="releases.length" class="release-list">
             <li v-for="row in releases" :key="row.service.id" class="release-item">
               <RouterLink
                 :to="`/mcp-services/${encodeURIComponent(row.service.id)}/version`"
@@ -372,6 +373,17 @@ const formatCount = (value: number) => value.toLocaleString(locale.value);
               <span class="release-meta">{{ relativeDay(row.latest.created_at) }}</span>
             </li>
           </ul>
+          <div
+            v-if="!servicesLoading && (servicesFailed || releasesSkipped)"
+            class="card-empty"
+            role="status"
+          >
+            {{ t(releases.length ? "workbench.loadFailed" : "workbench.cardFailed") }}
+            <Button type="button" variant="link" :disabled="refreshing" @click="refresh">
+              <LoaderCircle v-if="refreshing" class="animate-spin" aria-hidden="true" />
+              {{ t("common.refresh") }}
+            </Button>
+          </div>
         </template>
         <template v-else>
           <p v-if="!recentVisits.length" class="card-empty">
@@ -514,12 +526,10 @@ const formatCount = (value: number) => value.toLocaleString(locale.value);
   width: auto;
 }
 
-.card-placeholder {
-  min-height: 132px;
-}
-
 .card-empty {
   display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
   min-height: 64px;
   align-items: center;
   margin: 0;

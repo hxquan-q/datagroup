@@ -64,12 +64,18 @@ const isItemUnchanged = (r: ResultItem) => {
           class="result-card-header flex items-center gap-2 text-xs py-2 px-3 bg-[var(--ep-fill-color)] border-b border-[var(--ep-border-color-lighter)]"
           :class="{ 'header-failed': !r.success }"
         >
-          <el-icon v-if="r.success" class="text-[var(--ep-color-success)] text-sm">
-            <CircleCheck />
-          </el-icon>
-          <el-icon v-else class="text-[var(--ep-color-danger)] text-sm">
-            <CircleX />
-          </el-icon>
+          <CircleCheck
+            v-if="r.success"
+            class="text-[var(--ep-color-success)] text-sm"
+            :size="16"
+            aria-hidden="true"
+          />
+          <CircleX
+            v-else
+            class="text-[var(--ep-color-danger)] text-sm"
+            :size="16"
+            aria-hidden="true"
+          />
 
           <StatusBadge variant="tag">
             {{ t(`mcpService.toolTest.entityType.${r.entity_type}`) }}
@@ -132,7 +138,7 @@ const isItemUnchanged = (r: ResultItem) => {
               {{ t("mcpService.toolTest.fieldAliases") }}
             </span>
             <div v-if="r.new?.aliases?.length" class="flex flex-wrap gap-1">
-              <el-tag v-for="a in r.new.aliases" :key="a" size="small">{{ a }}</el-tag>
+              <StatusBadge v-for="a in r.new.aliases" :key="a" variant="tag">{{ a }}</StatusBadge>
             </div>
             <span v-else class="text-[var(--ep-text-color-placeholder)] italic text-xs">
               {{ t("mcpService.toolTest.noAliases") }}
@@ -236,9 +242,9 @@ const isItemUnchanged = (r: ResultItem) => {
                   {{ t("mcpService.toolTest.oldValue") }}
                 </div>
                 <div v-if="r.old?.aliases?.length" class="flex flex-wrap gap-1">
-                  <el-tag v-for="a in r.old.aliases" :key="a" size="small" type="info">{{
+                  <StatusBadge v-for="a in r.old.aliases" :key="a" variant="tag">{{
                     a
-                  }}</el-tag>
+                  }}</StatusBadge>
                 </div>
                 <span v-else class="text-[var(--ep-text-color-placeholder)] italic">{{
                   t("mcpService.toolTest.noAliases")
@@ -251,15 +257,10 @@ const isItemUnchanged = (r: ResultItem) => {
                   {{ t("mcpService.toolTest.newValue") }}
                 </div>
                 <div v-if="r.new?.aliases?.length" class="flex flex-wrap gap-1">
-                  <el-tag
-                    v-for="a in r.new.aliases"
-                    :key="a"
-                    size="small"
-                    :type="aliasesDiff(r).added.includes(a) ? 'success' : undefined"
-                  >
+                  <StatusBadge v-for="a in r.new.aliases" :key="a" variant="tag">
                     <span v-if="aliasesDiff(r).added.includes(a)" class="font-bold mr-0.5">+</span
                     >{{ a }}
-                  </el-tag>
+                  </StatusBadge>
                 </div>
                 <span v-else class="text-[var(--ep-text-color-placeholder)] italic">{{
                   t("mcpService.toolTest.noAliases")
@@ -268,7 +269,7 @@ const isItemUnchanged = (r: ResultItem) => {
             </div>
             <div v-else class="text-xs px-1">
               <div v-if="r.new?.aliases?.length" class="flex flex-wrap gap-1">
-                <el-tag v-for="a in r.new.aliases" :key="a" size="small">{{ a }}</el-tag>
+                <StatusBadge v-for="a in r.new.aliases" :key="a" variant="tag">{{ a }}</StatusBadge>
               </div>
               <span v-else class="text-[var(--ep-text-color-placeholder)] italic">{{
                 t("mcpService.toolTest.noAliases")

@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { LoaderCircle } from "@lucide/vue";
+import { Input } from "~/components/ui/input";
+import { LoaderCircle, X } from "@lucide/vue";
 import { Button } from "~/components/ui/button";
 import {
   Dialog,
@@ -230,7 +231,7 @@ defineExpose({
                   <StatusBadge v-if="row._isDraft" tone="success">
                     {{ t("column.newValueTag") }}
                   </StatusBadge>
-                  <el-input
+                  <Input
                     v-if="row._isDraft"
                     :ref="$index === 0 ? setDraftValueInputRef : undefined"
                     v-model="row.value"
@@ -249,23 +250,25 @@ defineExpose({
             <el-table-column :label="t('column.synonyms')" min-width="220">
               <template #default="{ row }">
                 <div class="console-cell-scroll" tabindex="0" :aria-label="t('column.synonyms')">
-                  <el-tag
-                    v-for="syn in row.synonyms"
-                    :key="syn"
-                    size="small"
-                    :closable="!savingValues"
-                    @close="removeSynonym(row, syn)"
-                  >
-                    {{ syn }}
-                  </el-tag>
+                  <StatusBadge v-for="syn in row.synonyms" :key="syn" variant="tag"
+                    >{{ syn }}
+                    <Button
+                      v-if="!savingValues"
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      class="size-5"
+                      :aria-label="t('common.delete') + ' ' + syn"
+                      @click="removeSynonym(row, syn)"
+                      ><X :size="14" aria-hidden="true" /></Button
+                  ></StatusBadge>
 
                   <!-- 同义词输入框 -->
-                  <el-input
+                  <Input
                     v-if="row._editing"
                     v-model="row._synonymInput"
                     :disabled="savingValues"
-                    class="!w-24"
-                    size="small"
+                    class="w-24"
                     :placeholder="t('column.synonymPlaceholder')"
                     :aria-label="t('column.synonymPlaceholder')"
                     @keyup.enter="handleSynonymConfirm(row)"

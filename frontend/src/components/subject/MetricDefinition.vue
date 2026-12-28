@@ -115,15 +115,14 @@ const missingLabels = computed(() => {
       <div v-if="metric.aliases?.length" class="min-w-0">
         <PageSection :level="3" compact-heading :title="t('common.aliases')">
           <div class="chip-row">
-            <el-tag
+            <StatusBadge
               v-for="alias in metric.aliases"
               :key="alias"
-              size="small"
-              type="info"
+              variant="tag"
               class="semantic-alias-tag"
             >
               {{ alias }}
-            </el-tag>
+            </StatusBadge>
           </div>
         </PageSection>
       </div>

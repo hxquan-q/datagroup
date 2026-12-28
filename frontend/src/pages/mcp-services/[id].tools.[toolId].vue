@@ -5,6 +5,18 @@ meta:
 </route>
 
 <script setup lang="ts">
+import SegmentedTabs from "~/components/common/SegmentedTabs.vue";
+import { Input } from "~/components/ui/input";
+import { Checkbox } from "~/components/ui/checkbox";
+import {
+  Select,
+  SelectTrigger,
+  SelectValue,
+  SelectItem,
+  SelectContent,
+} from "~/components/ui/select";
+import { NumberField } from "~/components/ui/number-field";
+import { Textarea } from "~/components/ui/textarea";
 import { Button } from "~/components/ui/button";
 import { LoaderCircle, Plus, WandSparkles } from "@lucide/vue";
 import { computed, nextTick, ref, useTemplateRef, watch } from "vue";
@@ -301,20 +313,20 @@ async function save() {
       <PageSection :level="3" :title="t('mcpService.tool.basicInfo')">
         <div class="grid grid-cols-1 gap-x-4 md:grid-cols-2">
           <el-form-item prop="name" :label="t('mcpService.tool.toolName')">
-            <el-input v-model="form.name" maxlength="128" placeholder="only_letters_and_123" />
+            <Input v-model="form.name" maxlength="128" placeholder="only_letters_and_123" />
           </el-form-item>
           <el-form-item :label="t('mcpService.tool.toolTitle')">
-            <el-input
+            <Input
               v-model="form.title"
               maxlength="255"
               :placeholder="t('mcpService.tool.titlePlaceholder')"
             />
           </el-form-item>
           <el-form-item prop="description" :label="t('common.description')" class="col-span-full">
-            <el-input
+            <Textarea
               v-model="form.description"
-              type="textarea"
-              :autosize="{ minRows: 2, maxRows: 8 }"
+              rows="2"
+              class="field-sizing-content max-h-[calc(8lh+1.25rem)]"
               :placeholder="t('mcpService.tool.descPlaceholder')"
             />
           </el-form-item>
@@ -324,25 +336,22 @@ async function save() {
       <PageSection :level="3" :title="t('mcpService.tool.execConfig')">
         <div class="grid grid-cols-1 gap-x-4 md:grid-cols-2">
           <el-form-item prop="dataSourceId" :label="t('mcpService.tool.dataSourceBinding')">
-            <el-select
-              v-model="form.dataSourceId"
-              class="w-full"
-              :placeholder="t('mcpService.tool.selectDataSource')"
+            <Select v-model="form.dataSourceId"
+              ><SelectTrigger class="w-full"
+                ><SelectValue :placeholder="t('mcpService.tool.selectDataSource')" /></SelectTrigger
+              ><SelectContent
+                ><SelectItem v-for="source in dataSources" :key="source.id" :value="source.id">{{
+                  source.name
+                }}</SelectItem></SelectContent
+              ></Select
             >
-              <el-option
-                v-for="source in dataSources"
-                :key="source.id"
-                :label="source.name"
-                :value="source.id"
-              />
-            </el-select>
           </el-form-item>
           <div class="grid grid-cols-2 gap-x-4">
             <el-form-item :label="t('mcpService.tool.maxRows')">
-              <el-input-number v-model="form.maxRows" :min="1" :max="100000" class="w-full" />
+              <NumberField v-model="form.maxRows" :min="1" :max="100000" class="w-full" />
             </el-form-item>
             <el-form-item :label="`${t('mcpService.tool.timeout')} (s)`">
-              <el-input-number v-model="form.timeout" :min="1" :max="300" class="w-full" />
+              <NumberField v-model="form.timeout" :min="1" :max="300" class="w-full" />
             </el-form-item>
           </div>
         </div>
@@ -387,18 +396,23 @@ async function save() {
           @remove="removeParam"
         >
           <template #name="{ row }">
-            <el-input v-model="row.name" placeholder="name" :aria-label="t('common.name')" />
+            <Input v-model="row.name" placeholder="name" :aria-label="t('common.name')" />
           </template>
           <template #type="{ row }">
-            <el-select v-model="row.type" :aria-label="t('common.type')">
-              <el-option v-for="type in paramTypes" :key="type" :label="type" :value="type" />
-            </el-select>
+            <Select v-model="row.type"
+              ><SelectTrigger :aria-label="t('common.type')"><SelectValue /></SelectTrigger
+              ><SelectContent
+                ><SelectItem v-for="type in paramTypes" :key="type" :value="type">{{
+                  type
+                }}</SelectItem></SelectContent
+              ></Select
+            >
           </template>
           <template #required="{ row }">
-            <el-checkbox v-model="row.required" :aria-label="t('mcpService.tool.paramRequired')" />
+            <Checkbox v-model="row.required" :aria-label="t('mcpService.tool.paramRequired')" />
           </template>
           <template #description="{ row }">
-            <el-input
+            <Input
               v-model="row.description"
               :placeholder="t('mcpService.tool.paramDesc')"
               :aria-label="t('common.description')"
@@ -425,15 +439,11 @@ async function save() {
         </template>
         <div class="grid grid-cols-1 gap-x-4 md:grid-cols-2">
           <el-form-item v-for="item in annotations" :key="item.key" :label="item.label">
-            <el-radio-group v-model="form[item.key]">
-              <el-radio-button
-                v-for="option in triStateOptions"
-                :key="option.value"
-                :value="option.value"
-              >
-                {{ option.label }}
-              </el-radio-button>
-            </el-radio-group>
+            <SegmentedTabs
+              v-model="form[item.key]"
+              :aria-label="item.label"
+              :tabs="triStateOptions.map(({ value, label }) => ({ key: value, label }))"
+            />
           </el-form-item>
         </div>
       </PageSection>

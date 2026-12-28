@@ -5,13 +5,22 @@ meta:
 </route>
 
 <script setup lang="ts">
+import { Switch } from "~/components/ui/switch";
+import { Input } from "~/components/ui/input";
+import {
+  Select,
+  SelectTrigger,
+  SelectValue,
+  SelectItem,
+  SelectContent,
+} from "~/components/ui/select";
+import { Textarea } from "~/components/ui/textarea";
 import { Button } from "~/components/ui/button";
 import { computed, nextTick, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useRoute, useRouter } from "vue-router";
 import { useQueryClient } from "@tanstack/vue-query";
 import { toast } from "vue-sonner";
-import type { FormInstance, FormRules } from "element-plus";
 import type { MetricVO } from "~/api/metric";
 import { listMetrics } from "~/api/metric";
 import { getSubject } from "~/api/subject";
@@ -67,12 +76,18 @@ const emptyForm = (): CaseForm => ({
 });
 
 const form = ref(emptyForm());
-const validationForm = ref<FormInstance>();
-const reconciliationRules: FormRules<{ baseline_metric_id?: string }> = {
-  baseline_metric_id: [
-    { required: true, message: t("validation.baselineMetricRequired"), trigger: "change" },
-  ],
-};
+const issue = ref<{ field: keyof CaseForm; message: string }>();
+const fieldError = (field: keyof CaseForm) =>
+  issue.value?.field === field ? issue.value.message : "";
+
+async function focusProblem(field: keyof CaseForm, message: string) {
+  issue.value = { field, message };
+  await nextTick();
+  const control = document.getElementById(`case-field-${field}`);
+  control?.focus({ preventScroll: true });
+  control?.scrollIntoView({ block: "center" });
+}
+
 const { dirty, markClean } = useDirtySnapshot(() => [form.value, structuredArguments.value]);
 
 const restricted = computed(() => editingCase.value?.last_evidence?.result_redacted === true);
@@ -152,6 +167,7 @@ function onMetricChanged() {
   if (form.value.baseline_metric_id === form.value.metric_id) {
     form.value.baseline_metric_id = "";
   }
+  if (advancedArguments.value) return;
   const current = { ...structuredArguments.value };
   const allowed = new Set(metricParameters.value.map((parameter) => parameter.name));
   for (const key of Object.keys(current)) {
@@ -166,7 +182,7 @@ function parseJsonObject(raw: string): Record<string, unknown> | null {
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("invalid");
     return parsed;
   } catch {
-    toast.error(t("validation.argumentsInvalid"));
+    void focusProblem("argumentsJson", t("validation.argumentsInvalid"));
     return null;
   }
 }
@@ -244,6 +260,20 @@ watch(
   },
 );
 watch(structuredArguments, syncArgumentsJson, { deep: true });
+watch(
+  () => ({ ...form.value }),
+  (next, previous) => {
+    const field = issue.value?.field;
+    if (field && next[field] !== previous[field]) issue.value = undefined;
+  },
+);
+watch(
+  () => form.value.assertion_type,
+  () => {
+    if (issue.value?.field === "baseline_metric_id" || issue.value?.field === "expected_value")
+      issue.value = undefined;
+  },
+);
 
 function resetAssertionInputs() {
   if (form.value.assertion_type !== "METRIC_RECONCILIATION") form.value.baseline_metric_id = "";
@@ -253,23 +283,25 @@ function resetAssertionInputs() {
 }
 
 async function save() {
+  if (saving.value || restricted.value || (isEdit.value && !dirty.value)) return;
+  if (!form.value.name.trim()) {
+    return focusProblem("name", t("common.required", { name: t("common.name") }));
+  }
+  if (!form.value.metric_id) {
+    return focusProblem("metric_id", t("common.selectRequired", { name: t("validation.metric") }));
+  }
+  if (!form.value.question?.trim()) {
+    return focusProblem("question", t("common.required", { name: t("validation.question") }));
+  }
   const args = advancedArguments.value
-    ? parseJsonObject(form.value.argumentsJson || "{}")
+    ? parseJsonObject(form.value.argumentsJson)
     : { ...structuredArguments.value };
   if (!args) return;
-  if (!form.value.name.trim() || !form.value.metric_id || !(form.value.question || "").trim()) {
-    toast.warning(t("validation.requiredFields"));
-    return;
-  }
   if (form.value.assertion_type === "METRIC_VALUE" && !form.value.expected_value?.trim()) {
-    toast.warning(t("validation.metricValueRequired"));
-    return;
+    return focusProblem("expected_value", t("validation.metricValueRequired"));
   }
-  if (
-    form.value.assertion_type === "METRIC_RECONCILIATION" &&
-    !(await validationForm.value?.validateField("baseline_metric_id").catch(() => false))
-  ) {
-    return;
+  if (form.value.assertion_type === "METRIC_RECONCILIATION" && !form.value.baseline_metric_id) {
+    return focusProblem("baseline_metric_id", t("validation.baselineMetricRequired"));
   }
   saving.value = true;
   try {
@@ -327,32 +359,23 @@ async function save() {
     :saving="saving"
     :loading="loading"
     :load-failed="loadFailed"
-    :save-disabled="restricted"
+    :save-disabled="restricted || (isEdit && !dirty)"
+    footer-actions
     @save="save"
     @retry="load"
   >
-    <el-alert
-      v-if="restricted"
-      type="warning"
-      :title="t('validation.editRestricted')"
-      :closable="false"
-      show-icon
-      class="mb-5"
-    />
-    <el-form
-      ref="validationForm"
-      :model="form"
-      :rules="reconciliationRules"
-      :disabled="restricted"
-      label-position="top"
-    >
+    <StatusBadge v-if="restricted" role="status" class="mb-5" tone="warning">{{
+      t("validation.editRestricted")
+    }}</StatusBadge>
+    <el-form :model="form" :disabled="restricted || saving" label-position="top">
       <PageSection :level="3" :title="t('validation.sectionQuestion')">
         <div class="grid grid-cols-1 gap-x-4 md:grid-cols-2">
-          <el-form-item :label="t('common.name')" required>
-            <el-input v-model="form.name" />
+          <el-form-item :label="t('common.name')" required :error="fieldError('name')">
+            <Input id="case-field-name" v-model="form.name" />
           </el-form-item>
-          <el-form-item :label="t('validation.metric')" required>
+          <el-form-item :label="t('validation.metric')" required :error="fieldError('metric_id')">
             <el-select
+              id="case-field-metric_id"
               v-model="form.metric_id"
               :disabled="Boolean(editingCase)"
               filterable
@@ -366,8 +389,13 @@ async function save() {
               />
             </el-select>
           </el-form-item>
-          <el-form-item :label="t('validation.question')" required class="col-span-full">
-            <el-input v-model="form.question" type="textarea" :rows="2" />
+          <el-form-item
+            :label="t('validation.question')"
+            :error="fieldError('question')"
+            required
+            class="col-span-full"
+          >
+            <Textarea id="case-field-question" v-model="form.question" :rows="2" />
           </el-form-item>
           <el-form-item :label="t('validation.dimensions')">
             <el-select
@@ -388,17 +416,23 @@ async function save() {
             </el-select>
           </el-form-item>
           <el-form-item :label="t('validation.owner')">
-            <el-input v-model="form.owner" />
+            <Input v-model="form.owner" />
           </el-form-item>
           <el-form-item :label="t('common.description')" class="col-span-full">
-            <el-input v-model="form.description" type="textarea" :rows="2" />
+            <Textarea v-model="form.description" :rows="2" />
           </el-form-item>
         </div>
       </PageSection>
 
       <PageSection :level="3" :title="t('validation.arguments')">
         <template #actions>
-          <Button type="button" variant="outline" size="sm" @click="toggleAdvancedArguments">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            :disabled="saving"
+            @click="toggleAdvancedArguments"
+          >
             {{ advancedArguments ? t("validation.structuredMode") : t("validation.advancedMode") }}
           </Button>
         </template>
@@ -418,10 +452,14 @@ async function save() {
           </div>
           <p v-else class="empty-note">{{ t("validation.noMetricParameters") }}</p>
         </template>
-        <el-form-item v-else :label="t('validation.argumentsJson')">
-          <el-input
+        <el-form-item
+          v-else
+          :label="t('validation.argumentsJson')"
+          :error="fieldError('argumentsJson')"
+        >
+          <Textarea
+            id="case-field-argumentsJson"
             v-model="form.argumentsJson"
-            type="textarea"
             :rows="7"
             spellcheck="false"
             class="mono-input"
@@ -432,21 +470,30 @@ async function save() {
       <PageSection :level="3" :title="t('validation.sectionAssertion')">
         <div class="grid grid-cols-1 gap-x-4 md:grid-cols-2">
           <el-form-item :label="t('validation.assertionType')">
-            <el-select v-model="form.assertion_type" class="w-full" @change="resetAssertionInputs">
-              <el-option
-                v-for="option in assertionOptions"
-                :key="option.value"
-                :label="option.label"
-                :value="option.value"
-              />
-            </el-select>
+            <Select v-model="form.assertion_type" @update:model-value="resetAssertionInputs"
+              ><SelectTrigger class="w-full"><SelectValue /></SelectTrigger
+              ><SelectContent
+                ><SelectItem
+                  v-for="option in assertionOptions"
+                  :key="option.value"
+                  :value="option.value"
+                  >{{ option.label }}</SelectItem
+                ></SelectContent
+              ></Select
+            >
           </el-form-item>
           <el-form-item
             v-if="form.assertion_type === 'METRIC_RECONCILIATION'"
             :label="t('validation.baselineMetric')"
-            prop="baseline_metric_id"
+            :error="fieldError('baseline_metric_id')"
+            required
           >
-            <el-select v-model="form.baseline_metric_id" class="w-full" filterable>
+            <el-select
+              id="case-field-baseline_metric_id"
+              v-model="form.baseline_metric_id"
+              class="w-full"
+              filterable
+            >
               <el-option
                 v-for="option in metricOptions.filter(({ value }) => value !== form.metric_id)"
                 :key="option.value"
@@ -455,22 +502,32 @@ async function save() {
               />
             </el-select>
           </el-form-item>
-          <el-form-item v-else :label="t('validation.expectedValue')">
-            <el-input
+          <el-form-item
+            v-else
+            :label="t('validation.expectedValue')"
+            :required="form.assertion_type === 'METRIC_VALUE'"
+            :error="fieldError('expected_value')"
+          >
+            <Input
+              id="case-field-expected_value"
               v-model.trim="form.expected_value"
-              :disabled="!['ROW_COUNT', 'METRIC_VALUE'].includes(form.assertion_type || '')"
+              :disabled="
+                restricted ||
+                saving ||
+                !['ROW_COUNT', 'METRIC_VALUE'].includes(form.assertion_type || '')
+              "
             />
           </el-form-item>
           <template v-if="hasTolerance">
             <el-form-item :label="t('validation.absoluteTolerance')">
-              <el-input v-model="form.absolute_tolerance" maxlength="128" />
+              <Input v-model="form.absolute_tolerance" maxlength="128" />
             </el-form-item>
             <el-form-item :label="t('validation.relativeTolerance')">
-              <el-input v-model="form.relative_tolerance" maxlength="128" />
+              <Input v-model="form.relative_tolerance" maxlength="128" />
             </el-form-item>
           </template>
           <el-form-item :label="t('validation.enabled')">
-            <el-switch v-model="form.enabled" />
+            <Switch v-model="form.enabled" :aria-label="t('validation.enabled')" />
           </el-form-item>
         </div>
       </PageSection>
@@ -490,7 +547,7 @@ async function save() {
   color: var(--ep-text-color-secondary);
 }
 
-.mono-input :deep(textarea) {
+.mono-input {
   font-family: var(--font-mono);
 }
 </style>

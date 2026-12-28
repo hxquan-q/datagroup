@@ -104,7 +104,7 @@ defineExpose({ open });
         <InfoList layout="inline" :items="facts" />
         <FormFieldRows>
           <FormFieldRow :label="t('common.aliases')" group>
-            <AliasTagEditor v-model="table.aliases" />
+            <AliasEditor v-model="table.aliases" />
           </FormFieldRow>
           <FormFieldRow v-slot="{ id }" :label="t('common.description')">
             <Textarea

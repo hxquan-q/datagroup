@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { Textarea } from "~/components/ui/textarea";
+import { Input } from "~/components/ui/input";
 import { reactive } from "vue";
 import { useI18n } from "vue-i18n";
 import type { McpQaOutcome } from "~/api/mcp-qa-log";
@@ -47,25 +49,17 @@ defineExpose({
       required
       :error="errors.question"
     >
-      <el-input v-model="form.question" type="textarea" :rows="2" @input="errors.question = ''" />
+      <Textarea v-model="form.question" :rows="2" @input="errors.question = ''" />
     </el-form-item>
     <el-form-item
       :label="t('mcpService.toolTest.sessionAnswer')"
       required
       :error="errors.answer_summary"
     >
-      <el-input
-        v-model="form.answer_summary"
-        type="textarea"
-        :rows="3"
-        @input="errors.answer_summary = ''"
-      />
+      <Textarea v-model="form.answer_summary" :rows="3" @input="errors.answer_summary = ''" />
     </el-form-item>
     <el-form-item :label="t('mcpService.toolTest.sessionClientApp')">
-      <el-input
-        v-model="form.client_app"
-        :placeholder="t('mcpService.qaLogs.clientAppPlaceholder')"
-      />
+      <Input v-model="form.client_app" :placeholder="t('mcpService.qaLogs.clientAppPlaceholder')" />
     </el-form-item>
     <el-form-item :label="t('mcpService.toolTest.sessionOutcome')">
       <el-select v-model="form.outcome" clearable class="w-full" :teleported="false">
@@ -78,7 +72,7 @@ defineExpose({
       </el-select>
     </el-form-item>
     <el-form-item :label="t('mcpService.toolTest.sessionKnowledgeGaps')">
-      <el-input v-model="form.knowledge_gaps" type="textarea" :rows="2" />
+      <Textarea v-model="form.knowledge_gaps" :rows="2" />
     </el-form-item>
   </el-form>
 </template>

@@ -4,6 +4,15 @@ meta:
 </route>
 
 <script setup lang="ts">
+import { Switch } from "~/components/ui/switch";
+import {
+  Select,
+  SelectTrigger,
+  SelectValue,
+  SelectItem,
+  SelectContent,
+} from "~/components/ui/select";
+import { Input } from "~/components/ui/input";
 import { Button } from "~/components/ui/button";
 import { LoaderCircle } from "@lucide/vue";
 import { useLeaveGuard } from "~/composables/useWorkspaceRoute";
@@ -172,17 +181,17 @@ async function check() {
         <el-form label-position="top" :disabled="saving || checking" @submit.prevent="save">
           <div class="grid gap-x-4 gap-y-3 sm:grid-cols-2">
             <el-form-item class="!mb-0" :label="t('networkAccess.baseUrl')">
-              <el-input v-model="publicBaseUrl" maxlength="255" clearable />
+              <Input v-model="publicBaseUrl" maxlength="255" type="search" />
             </el-form-item>
             <el-form-item class="!mb-0" :label="t('networkAccess.scope')">
-              <el-select v-model="accessScope" class="w-full">
-                <el-option
-                  v-for="scope in scopes"
-                  :key="scope"
-                  :label="t(`networkAccess.accessScope.${scope}`)"
-                  :value="scope"
-                />
-              </el-select>
+              <Select v-model="accessScope"
+                ><SelectTrigger class="w-full"><SelectValue /></SelectTrigger
+                ><SelectContent
+                  ><SelectItem v-for="scope in scopes" :key="scope" :value="scope">{{
+                    t(`networkAccess.accessScope.${scope}`)
+                  }}</SelectItem></SelectContent
+                ></Select
+              >
             </el-form-item>
           </div>
           <FormActionBar :dirty="dirty">
@@ -236,19 +245,20 @@ async function check() {
           @submit.prevent="check"
         >
           <el-form-item class="!mb-0 min-w-[240px] flex-1" :label="t('networkAccess.service')">
-            <el-select
+            <Select
               v-model="serviceCode"
-              class="w-full"
               :disabled="checking"
-              @change="result = undefined"
+              @update:model-value="result = undefined"
+              ><SelectTrigger class="w-full"><SelectValue /></SelectTrigger
+              ><SelectContent
+                ><SelectItem
+                  v-for="service in services"
+                  :key="service.code"
+                  :value="service.code"
+                  >{{ service.name }}</SelectItem
+                ></SelectContent
+              ></Select
             >
-              <el-option
-                v-for="service in services"
-                :key="service.code"
-                :label="service.name"
-                :value="service.code"
-              />
-            </el-select>
           </el-form-item>
           <Button
             type="submit"
@@ -278,12 +288,11 @@ async function check() {
 
       <PageSection :title="t('networkAccess.listen')">
         <template v-if="linkLocalCount" #actions>
-          <el-switch
-            v-model="showLinkLocal"
-            size="small"
-            :active-text="t('networkAccess.showLinkLocal')"
-            :aria-label="t('networkAccess.showLinkLocal')"
-          />
+          <label class="flex items-center gap-2"
+            ><Switch v-model="showLinkLocal" :aria-label="t('networkAccess.showLinkLocal')" />{{
+              t("networkAccess.showLinkLocal")
+            }}</label
+          >
         </template>
         <InfoList layout="inline" :items="listenerFacts" />
         <h3 id="interfaces-title" class="interfaces-title">

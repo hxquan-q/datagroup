@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import { Textarea } from "~/components/ui/textarea";
+import { Input } from "~/components/ui/input";
+import { Eye, EyeOff } from "@lucide/vue";
+import { Button } from "~/components/ui/button";
 import { ref, computed, onMounted, useId } from "vue";
 import { useI18n } from "vue-i18n";
 import type { FormInstance, FormRules } from "element-plus";
@@ -29,6 +33,7 @@ const props = withDefaults(defineProps<Props>(), { isEdit: false });
 
 // 表单引用
 const formRef = ref<FormInstance>();
+const revealed = ref(false);
 const typeId = useId();
 
 // 支持的数据库类型列表
@@ -123,7 +128,7 @@ defineExpose({
   <el-form ref="formRef" :model="modelValue" :rules="rules" :disabled="disabled" @submit.prevent>
     <FormFieldRows v-slot="{ formItemProps }" element-plus>
       <el-form-item v-bind="formItemProps" :label="t('datasource.connectionName')" prop="name">
-        <el-input
+        <Input
           v-model="modelValue.name"
           :placeholder="t('common.placeholder.name')"
           maxlength="64"
@@ -153,33 +158,40 @@ defineExpose({
       </el-form-item>
 
       <el-form-item v-bind="formItemProps" :label="t('datasource.jdbcUrl')" prop="jdbc_url">
-        <el-input
+        <Textarea
           v-model="modelValue.jdbc_url"
           :placeholder="jdbcUrlPlaceholder"
           :rows="2"
-          type="textarea"
           maxlength="256"
         />
       </el-form-item>
 
       <el-form-item v-bind="formItemProps" :label="t('common.username')" prop="username">
-        <el-input
-          v-model="modelValue.username"
-          :placeholder="t('common.username')"
-          maxlength="64"
-        />
+        <Input v-model="modelValue.username" :placeholder="t('common.username')" maxlength="64" />
       </el-form-item>
 
       <el-form-item v-bind="formItemProps" :label="t('common.password')" prop="password">
         <div class="w-full">
-          <el-input
-            v-model="modelValue.password"
-            type="password"
-            :placeholder="passwordPlaceholder"
-            maxlength="512"
-            autocomplete="new-password"
-            show-password
-          />
+          <div class="relative">
+            <Input
+              v-model="modelValue.password"
+              :type="revealed ? 'text' : 'password'"
+              class="pr-10"
+              :placeholder="passwordPlaceholder"
+              maxlength="512"
+              autocomplete="new-password"
+            /><Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              class="absolute inset-y-0 right-0 h-full"
+              :aria-label="t('auth.showPassword')"
+              :aria-pressed="revealed"
+              :disabled="disabled"
+              @click="revealed = !revealed"
+              ><component :is="revealed ? EyeOff : Eye" :size="16" aria-hidden="true"
+            /></Button>
+          </div>
           <div v-if="isEdit" class="mt-1 text-xs leading-4 text-[var(--ep-text-color-placeholder)]">
             {{ t("datasource.passwordEditHint") }}
           </div>
@@ -187,11 +199,10 @@ defineExpose({
       </el-form-item>
 
       <el-form-item v-bind="formItemProps" :label="t('common.description')" prop="description">
-        <el-input
+        <Textarea
           v-model="modelValue.description"
           :placeholder="t('common.placeholder.description')"
           :rows="3"
-          type="textarea"
           maxlength="1024"
         />
       </el-form-item>

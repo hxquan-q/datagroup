@@ -522,6 +522,33 @@ async function selectSubjectInGrantDialog(page, subjectName) {
   await page.getByRole("option", { name: subjectName, exact: true }).click();
 }
 
+test("group grants open from the keyboard without changing the selected group", async (t) => {
+  const { page, goto, backend } = await openPage(t);
+  backend.state.acls.g1 = backend.state.subjects.map(({ id, name }) => ({
+    id: `grant-${id}`,
+    resource_id: id,
+    resource_name: name,
+    permission: "VIEW",
+  }));
+  await goto("/people/groups");
+  const row = page.getByRole("row").filter({ hasText: "质量组" });
+  const select = row.getByRole("button", { name: /质量组/ }).first();
+  const more = row.getByRole("button", { name: /可问主题/ });
+  await more.waitFor();
+  await select.focus();
+  await page.keyboard.press("Tab");
+  assert.equal(await more.evaluate((el) => el === document.activeElement), true);
+  await page.keyboard.press("Enter");
+  const detail = page.getByRole("dialog", { name: "可问主题" });
+  for (const { name } of backend.state.subjects) {
+    await detail.getByText(name, { exact: true }).waitFor();
+  }
+  await page.keyboard.press("Escape");
+  await detail.waitFor({ state: "hidden" });
+  await page.waitForFunction((el) => el === document.activeElement, await more.elementHandle());
+  assert.equal(await select.getAttribute("aria-pressed"), "false");
+});
+
 test("all-users group shows 全员 in list, detail, revoke confirm and grant title", async (t) => {
   const { page, goto } = await openPage(t);
   await goto("/people/groups");

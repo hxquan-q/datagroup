@@ -38,6 +38,7 @@ export function invalidateWorkbookQueries(
 </script>
 
 <script setup lang="ts">
+import { Textarea } from "~/components/ui/textarea";
 import { Button } from "~/components/ui/button";
 import { Download, LoaderCircle, Upload } from "@lucide/vue";
 import { computed, ref, watch } from "vue";
@@ -222,7 +223,7 @@ async function apply(item: AssistantDraftItem) {
         </p>
         <label class="flex flex-col gap-2">
           {{ t("assistant.instructions") }}
-          <el-input v-model="instructions" :disabled="!!applying" type="textarea" :rows="3" />
+          <Textarea v-model="instructions" :disabled="!!applying" :rows="3" />
         </label>
         <Button
           type="submit"

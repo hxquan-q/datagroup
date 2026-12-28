@@ -15,7 +15,7 @@ const { t } = useI18n();
       <div
         class="result-card-header flex items-center gap-1.5 text-xs font-semibold text-[var(--ep-text-color-secondary)] bg-[var(--ep-fill-color)] py-2 px-3"
       >
-        <el-icon class="text-[var(--ep-color-success)]"><CircleCheck /></el-icon>
+        <CircleCheck class="text-[var(--ep-color-success)]" :size="16" aria-hidden="true" />
         <span>{{ entry.schema ? entry.schema + "." : "" }}{{ entry.table }}</span>
       </div>
       <div class="result-card-body p-0">
@@ -43,19 +43,15 @@ const { t } = useI18n();
           </el-table-column>
           <el-table-column :label="t('mcpService.toolTest.aliasesHeader')" min-width="120">
             <template #default="{ row }">
-              <div class="console-result-tags">
-                <el-tag v-for="value in row.aliases" :key="value" size="small">
-                  {{ value }}
-                </el-tag>
-              </div>
+              <AliasOverflowCell :aliases="row.aliases" :owner-name="row.name" />
             </template>
           </el-table-column>
           <el-table-column :label="t('mcpService.toolTest.sampleValuesHeader')" min-width="120">
             <template #default="{ row }">
               <div class="console-result-tags">
-                <el-tag v-for="value in row.sample_values" :key="value" size="small" type="info">
+                <StatusBadge v-for="value in row.sample_values" :key="value" variant="tag">
                   {{ value }}
-                </el-tag>
+                </StatusBadge>
               </div>
             </template>
           </el-table-column>

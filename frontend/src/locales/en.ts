@@ -1990,6 +1990,7 @@ export default {
       checking: "Checking whether you can edit this service…",
       unconfirmed: "Edit access couldn’t be confirmed. Service information remains read only.",
       retryDescription: "Retry to load this service’s configuration.",
+      refreshFailed: "Service details could not be refreshed. Showing the last loaded details.",
     },
     title: "MCP Services",
     serviceName: "Service Name",
@@ -3099,6 +3100,7 @@ export default {
       batchStatements: "Statements (blank-line separated)",
       batchStatementsPlaceholder: "Separate SELECTs with blank lines, max 10",
       batchStep: "Step {index}",
+      stepSql: "View SQL for step {index}",
       batchSummary: "{total} statements: {succeeded} succeeded, {failed} failed",
       maskedHint: "Masked columns: {columns}",
       objectType: "Object Type",
@@ -3260,6 +3262,7 @@ export default {
   },
 
   apiKeys: {
+    filteredHint: "Try another key name or clear the search to see all keys.",
     searchPlaceholder: "Search API key names",
     title: "API Keys",
     create: "Create API Key",

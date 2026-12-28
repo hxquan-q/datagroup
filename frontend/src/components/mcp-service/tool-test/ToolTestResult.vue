@@ -79,7 +79,7 @@ const errorAdvice = computed(() => {
       <!-- Top-level error -->
       <div v-if="!response.success && response.error" class="error-card">
         <div class="error-header">
-          <el-icon><CircleX /></el-icon>
+          <CircleX :size="16" aria-hidden="true" />
           <span class="error-category">{{ response.error.error_category }}</span>
         </div>
         <pre class="error-message">{{ response.error.message }}</pre>

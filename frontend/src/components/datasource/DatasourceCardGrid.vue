@@ -1,22 +1,22 @@
 <script setup lang="ts">
-import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 import type { RouteLocationRaw } from "vue-router";
 import { Database } from "@lucide/vue";
 import type { DatasourceVO } from "~/api/datasource";
+import DatasourceRowActions from "./DatasourceRowActions.vue";
 
-const props = defineProps<{
-  datasources: DatasourceVO[];
-  hasFilter?: boolean;
-  /** Destination of one card; the list state is carried by the caller. */
+defineProps<{
+  data: DatasourceVO[];
+  exporting?: string | null;
   to: (datasource: DatasourceVO) => RouteLocationRaw;
 }>();
 
+const emit = defineEmits<{
+  edit: [datasource: DatasourceVO];
+  delete: [datasource: DatasourceVO];
+  export: [datasource: DatasourceVO];
+}>();
 const { t } = useI18n();
-
-const emptyDescription = computed(() =>
-  props.hasFilter ? t("common.noSearchResults") : t("datasource.emptyList"),
-);
 
 function metaText(datasource: DatasourceVO): string {
   const parts = [datasource.type];
@@ -28,15 +28,35 @@ function metaText(datasource: DatasourceVO): string {
 </script>
 
 <template>
-  <ResourceCardGrid :count="datasources.length" :empty="emptyDescription">
-    <ResourceCard v-for="datasource in datasources" :key="datasource.id" :to="to(datasource)">
-      <template #icon><Database :size="20" :stroke-width="1.75" aria-hidden="true" /></template>
+  <ResourceCardGrid :count="data.length" :empty="t('datasource.emptyList')">
+    <ResourceCard
+      v-for="datasource in data"
+      :key="datasource.id"
+      :name="datasource.name"
+      :to="to(datasource)"
+    >
+      <template #icon>
+        <Database
+          :size="20"
+          :stroke-width="1.75"
+          class="shrink-0 text-text-secondary"
+          aria-hidden="true"
+        />
+      </template>
+      <template #actions>
+        <DatasourceRowActions
+          :name="datasource.name"
+          :destination="to(datasource)"
+          :exporting="Boolean(exporting)"
+          @edit="emit('edit', datasource)"
+          @export="emit('export', datasource)"
+          @delete="emit('delete', datasource)"
+        />
+      </template>
       <div class="card-stat-row">
         <span class="card-count">{{ datasource.table_count ?? 0 }}</span>
         <span class="card-unit">{{ t("common.tableUnit") }}</span>
       </div>
-
-      <h3 class="card-name" :title="datasource.name">{{ datasource.name }}</h3>
       <p class="card-desc">
         <span class="card-summary font-mono" :title="datasource.jdbc_url">{{
           datasource.jdbc_url

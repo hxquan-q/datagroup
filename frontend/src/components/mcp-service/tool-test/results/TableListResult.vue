@@ -28,7 +28,7 @@ const getDbTypeLabel = (type?: string) => {
     <!-- Business terms section (if any) -->
     <div v-if="data.terms?.length" class="mb-6">
       <div class="result-section-header mb-3">
-        <el-icon class="text-[var(--brand-link)]"><Menu /></el-icon>
+        <Menu class="text-[var(--brand-link)]" :size="16" aria-hidden="true" />
         <span>{{ t("mcpService.toolTest.listTermsTitle") }}</span>
         <span class="text-xs text-(--ink-secondary)">
           {{ totalTerms }} {{ t("mcpService.toolTest.terms") }}
@@ -54,7 +54,7 @@ const getDbTypeLabel = (type?: string) => {
     <!-- Data sources and tables section -->
     <div v-if="data.data_sources?.length">
       <div class="result-section-header mb-3">
-        <el-icon class="text-[var(--brand-link)]"><Coins /></el-icon>
+        <Coins class="text-[var(--brand-link)]" :size="16" aria-hidden="true" />
         <span>{{ t("mcpService.toolTest.listTablesTitle") }}</span>
         <span class="ml-1 text-xs text-(--ink-secondary)">
           {{ totalTables }} {{ t("mcpService.toolTest.tables") }}
@@ -102,7 +102,7 @@ const getDbTypeLabel = (type?: string) => {
                 {{ tbl.description }}
               </p>
               <div v-if="tbl.aliases?.length" class="flex items-center gap-1 shrink-0 flex-wrap">
-                <el-tag v-for="a in tbl.aliases" :key="a" size="small">{{ a }}</el-tag>
+                <StatusBadge v-for="a in tbl.aliases" :key="a" variant="tag">{{ a }}</StatusBadge>
               </div>
             </div>
           </div>

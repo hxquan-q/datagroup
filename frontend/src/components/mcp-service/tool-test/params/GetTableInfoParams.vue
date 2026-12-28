@@ -1,171 +1,215 @@
 <script setup lang="ts">
-import { Button } from "~/components/ui/button";
-import { computed, reactive, watch } from "vue";
+import { computed, nextTick, useTemplateRef } from "vue";
+import { useFieldArray, useForm } from "vee-validate";
 import { useI18n } from "vue-i18n";
 import { Plus, Trash2 } from "@lucide/vue";
+import { z } from "zod";
+import { Button } from "~/components/ui/button";
+import { FormControl, FormField, FormItem, FormLabel, FormMessage } from "~/components/ui/form";
 import { useTablePicker } from "~/composables/useTablePicker";
+import { toTypedSchema } from "~/lib/form-schema";
+import { stripEmpty } from "~/utils/stripEmpty";
 
-defineProps<{ dataSources: { id: string; name: string }[] }>();
-
+const props = defineProps<{
+  dataSources: { id: string; name: string }[];
+  toolType: "GET_TABLE_INFO" | "UPDATE_TABLE_INFO" | "UPDATE_COLUMN_INFO";
+}>();
 const { t } = useI18n();
-
-const {
-  tableLoadingFor,
-  ensureTablesLoaded,
-  schemaOptionsFor,
-  tableOptionsFor,
-  tableIdFor,
-  selectTable,
-} = useTablePicker();
-
-const form = reactive<{ tables: Record<string, any>[] }>({
-  tables: [{ data_source_id: "", schema: "", table: "" }],
+const form = useTemplateRef<HTMLFormElement>("form");
+const editColumn = props.toolType === "UPDATE_COLUMN_INFO";
+const editTable = props.toolType === "UPDATE_TABLE_INFO";
+const picker = useTablePicker();
+const required = (name: string) =>
+  z.string().min(1, t("mcpService.toolTest.requiredHint", { name }));
+const row = z.object({
+  data_source_id: required(t("common.dataSource")),
+  schema: z.string(),
+  table: required(t("mcpService.toolTest.fieldTable")),
+  column: editColumn ? required(t("mcpService.toolTest.fieldColumn")) : z.string(),
+  description: z.string(),
+  aliases: z.array(z.string()),
+});
+type Row = z.infer<typeof row>;
+const emptyRow = (): Row => ({
+  data_source_id: "",
+  schema: "",
+  table: "",
+  column: "",
+  description: "",
+  aliases: [],
 });
 
+const { validate } = useForm({
+  validationSchema: toTypedSchema(z.object({ tables: z.array(row) })),
+  initialValues: { tables: [emptyRow()] },
+});
+const { fields, push, remove } = useFieldArray<Row>("tables");
 const canAddRow = computed(() => {
-  const last = form.tables[form.tables.length - 1];
-  return !!last && !!last.data_source_id;
+  const last = fields.value.at(-1)?.value;
+  return Boolean(
+    last?.data_source_id &&
+    (!editTable || last.table) &&
+    (!editColumn || (last.table && last.column)),
+  );
 });
 
-const addRow = () => {
-  if (!canAddRow.value) return;
-  form.tables.push({ data_source_id: "", schema: "", table: "" });
-};
+function pickSource(entry: Row) {
+  picker.onDsPicked(entry);
+  void picker.ensureTablesLoaded(entry.data_source_id);
+}
 
-const removeRow = (i: number) => {
-  if (form.tables.length > 1) {
-    form.tables.splice(i, 1);
-  }
-};
-
-watch(
-  () => form.tables.map((e) => e.data_source_id),
-  async (ids) => {
-    await Promise.all(ids.map((id: string) => ensureTablesLoaded(id)));
-  },
-  { deep: true },
-);
-
-const rowErrors = reactive<Record<number, string>>({});
-
-watch(
-  () => form.tables,
-  () => Object.keys(rowErrors).forEach((key) => delete rowErrors[Number(key)]),
-  { deep: true },
-);
-
-function validateRows() {
-  Object.keys(rowErrors).forEach((key) => delete rowErrors[Number(key)]);
-  let valid = true;
-  form.tables.forEach((entry, index) => {
-    const missing: string[] = [];
-    if (!entry.data_source_id) missing.push(t("common.dataSource"));
-    if (!entry.table) missing.push(t("mcpService.toolTest.fieldTable"));
-    if (missing.length > 0) {
-      rowErrors[index] = t("mcpService.toolTest.requiredHint", { name: missing.join(" / ") });
-      valid = false;
-    }
-  });
-  return valid;
+function pickTable(entry: Row, id: string | undefined) {
+  if (id && picker.tableIdFor(entry) === id) return;
+  picker.selectTable(entry, id);
+  if (editColumn) picker.onTablePickedForColumn(entry);
+  if (editTable) void picker.onTablePicked(entry);
 }
 
 defineExpose({
-  validate: () => Promise.resolve(validateRows()),
-  getArgs: () => ({
-    tables: form.tables.map((e) => ({
-      data_source_id: e.data_source_id,
-      schema: e.schema || null,
-      table: e.table,
-    })),
-  }),
+  validate: async () => {
+    const { valid } = await validate();
+    if (!valid) {
+      await nextTick();
+      form.value
+        ?.querySelector<HTMLElement>('[aria-invalid="true"] input, input[aria-invalid="true"]')
+        ?.focus();
+    }
+    return valid;
+  },
+  getArgs: () => {
+    const rows = fields.value.map((field) => field.value);
+    if (editColumn) return { columns: rows.map(stripEmpty) };
+    if (editTable) return { tables: rows.map(stripEmpty) };
+    return {
+      tables: rows.map(({ data_source_id, schema, table }) => ({
+        data_source_id,
+        schema: schema || null,
+        table,
+      })),
+    };
+  },
 });
 </script>
 
 <template>
-  <div class="flex flex-col gap-2.5">
-    <div
-      v-for="(entry, i) in form.tables"
-      :key="i"
-      class="flex flex-col gap-2 border border-[var(--ep-border-color-lighter)] rounded-lg p-2.5 bg-[var(--ep-fill-color-blank)] transition-colors hover:border-[var(--ep-border-color)]"
+  <form ref="form" class="flex flex-col gap-3" @submit.prevent>
+    <fieldset
+      v-for="({ value: entry, key }, i) in fields"
+      :key="key"
+      class="grid min-w-0 gap-2 border-b border-(--stroke-default) pb-3"
     >
-      <div class="flex items-center justify-between">
-        <span class="text-xs font-semibold text-[var(--ep-text-color-secondary)]">
-          {{ t("mcpService.toolTest.tableRow", { n: i + 1 }) }}
-        </span>
+      <legend class="flex w-full items-center justify-between text-xs font-medium">
+        {{
+          t(editColumn ? "mcpService.toolTest.columnRow" : "mcpService.toolTest.tableRow", {
+            n: i + 1,
+          })
+        }}
         <Button
           type="button"
           variant="ghost"
           size="icon-sm"
           :aria-label="t('common.delete')"
-          :disabled="form.tables.length <= 1"
+          :disabled="fields.length <= 1"
           class="text-destructive hover:text-destructive"
-          @click="removeRow(i)"
+          @click="remove(i)"
           ><Trash2 aria-hidden="true"
         /></Button>
+      </legend>
+      <FormField v-slot="{ errorMessage }" :name="`tables[${i}].data_source_id`">
+        <FormItem>
+          <FormLabel>{{ t("common.dataSource") }}</FormLabel>
+          <FormControl>
+            <el-select
+              v-model="entry.data_source_id"
+              :aria-label="errorMessage"
+              :teleported="false"
+              :placeholder="t('mcpService.toolTest.dataSourcePlaceholder')"
+              filterable
+              @change="pickSource(entry)"
+            >
+              <el-option v-for="ds in dataSources" :key="ds.id" :label="ds.name" :value="ds.id" />
+            </el-select>
+          </FormControl>
+          <FormMessage />
+        </FormItem>
+      </FormField>
+      <div class="grid grid-cols-2 gap-2">
+        <FormField :name="`tables[${i}].schema`">
+          <FormItem class="min-w-0">
+            <FormLabel>{{ t("mcpService.toolTest.objectSchema") }}</FormLabel>
+            <FormControl>
+              <el-select
+                v-model="entry.schema"
+                :teleported="false"
+                :placeholder="t('mcpService.toolTest.schemaPlaceholder')"
+                filterable
+                clearable
+                value-on-clear=""
+                :loading="picker.tableLoadingFor(entry)"
+                :disabled="!entry.data_source_id"
+                @change="pickTable(entry, undefined)"
+              >
+                <el-option
+                  v-for="s in picker.schemaOptionsFor(entry)"
+                  :key="s"
+                  :label="s"
+                  :value="s"
+                />
+              </el-select>
+            </FormControl>
+            <FormMessage />
+          </FormItem>
+        </FormField>
+        <FormField v-slot="{ errorMessage }" :name="`tables[${i}].table`">
+          <FormItem class="min-w-0">
+            <FormLabel>{{ t("mcpService.toolTest.fieldTable") }}</FormLabel>
+            <FormControl>
+              <el-select
+                :aria-label="errorMessage"
+                :teleported="false"
+                :model-value="picker.tableIdFor(entry)"
+                :placeholder="t('mcpService.toolTest.tablePlaceholder')"
+                filterable
+                clearable
+                :disabled="!entry.data_source_id"
+                :loading="picker.tableLoadingFor(entry)"
+                @update:model-value="pickTable(entry, $event)"
+              >
+                <el-option
+                  v-for="table in picker.tableOptionsFor(entry)"
+                  :key="table.id"
+                  :label="table.label"
+                  :value="table.id"
+                />
+              </el-select>
+            </FormControl>
+            <FormMessage />
+          </FormItem>
+        </FormField>
       </div>
-
-      <el-select
-        v-model="entry.data_source_id"
-        :teleported="false"
-        size="small"
-        class="w-full"
-        :placeholder="t('mcpService.toolTest.dataSourcePlaceholder')"
-        filterable
-        @change="
-          entry.schema = '';
-          entry.table = '';
-        "
-      >
-        <el-option v-for="ds in dataSources" :key="ds.id" :label="ds.name" :value="ds.id" />
-      </el-select>
-
-      <div class="flex gap-2">
-        <el-select
-          v-model="entry.schema"
-          :teleported="false"
-          size="small"
-          :placeholder="t('mcpService.toolTest.schemaPlaceholder')"
-          filterable
-          clearable
-          class="flex-1 min-w-0"
-          :loading="tableLoadingFor(entry)"
-          :disabled="!entry.data_source_id"
-          @change="entry.table = ''"
-        >
-          <el-option v-for="s in schemaOptionsFor(entry)" :key="s" :label="s" :value="s" />
-        </el-select>
-
-        <el-select
-          :teleported="false"
-          :model-value="tableIdFor(entry)"
-          size="small"
-          :placeholder="t('mcpService.toolTest.tablePlaceholder')"
-          filterable
-          clearable
-          class="flex-1 min-w-0"
-          :disabled="!entry.data_source_id"
-          @update:model-value="selectTable(entry, $event)"
-        >
-          <el-option
-            v-for="table in tableOptionsFor(entry)"
-            :key="table.id"
-            :label="table.label"
-            :value="table.id"
-          />
-        </el-select>
-      </div>
-      <p v-if="rowErrors[i]" class="tool-test-field-error">{{ rowErrors[i] }}</p>
-    </div>
-
+      <UpdateColumnInfoParams
+        v-if="editColumn"
+        v-model:column="entry.column"
+        :index="i"
+        :source="entry"
+        @change="picker.onColumnPicked(entry)"
+      />
+      <UpdateTableInfoParams
+        v-if="editColumn || editTable"
+        v-model:description="entry.description"
+        v-model:aliases="entry.aliases"
+        :index="i"
+      />
+    </fieldset>
     <Button
       type="button"
       variant="outline"
       size="sm"
-      class="w-full !border-dashed"
       :disabled="!canAddRow"
-      @click="addRow"
-      ><Plus aria-hidden="true" />
+      @click="push(emptyRow())"
+    >
+      <Plus aria-hidden="true" />
       {{ t("mcpService.toolTest.addRow") }}
     </Button>
-  </div>
+  </form>
 </template>

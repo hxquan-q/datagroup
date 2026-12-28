@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { confirm } from "~/composables/confirm";
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, onMounted, ref, useTemplateRef, watch } from "vue";
 import { Plus, LoaderCircle } from "@lucide/vue";
 import { useI18n } from "vue-i18n";
 import { formatDateTime } from "~/composables/datetime";
@@ -27,6 +27,7 @@ import { useForm } from "vee-validate";
 import { toTypedSchema } from "~/lib/form-schema";
 import { z } from "zod";
 import { FormControl, FormField, FormItem, FormLabel, FormMessage } from "~/components/ui/form";
+import CollectionFeedback from "~/components/common/CollectionFeedback.vue";
 import CopyButton from "~/components/common/CopyButton.vue";
 import { notifyError } from "~/api/http";
 import { createApiKey, deleteApiKey, listApiKeys } from "~/api/auth";
@@ -48,7 +49,14 @@ const authStore = useAuthStore();
 const loading = ref(false);
 const loadFailed = ref(false);
 const keys = ref<ApiKey[]>([]);
-const { filters, keyword, submitSearch, changePage, changeSize } = useSectionCatalog();
+const toolbar = useTemplateRef<InstanceType<typeof ListToolbar>>("toolbar");
+const { filters, keyword, submitSearch, clearSearch, changePage, changeSize } = useSectionCatalog();
+
+function resetSearch() {
+  clearSearch();
+  toolbar.value?.$el.querySelector("input").focus();
+}
+
 const matchedKeys = computed(() =>
   keys.value.filter((key) =>
     key.name.toLocaleLowerCase().includes(filters.value.q.toLocaleLowerCase()),
@@ -179,10 +187,11 @@ onMounted(loadKeys);
   >
     <template #toolbar>
       <ListToolbar
+        ref="toolbar"
         v-model="keyword"
         :placeholder="t('apiKeys.searchPlaceholder')"
         @search="submitSearch()"
-        @clear="submitSearch()"
+        @clear="resetSearch"
       />
     </template>
     <template #toolbarActions>
@@ -272,13 +281,21 @@ onMounted(loadKeys);
       </el-table-column>
 
       <template #empty>
-        <Empty class="py-4">
+        <CollectionFeedback
+          v-if="filters.q"
+          kind="filtered"
+          :title="t('common.noSearchResults')"
+          :description="t('apiKeys.filteredHint')"
+        >
+          <Button type="button" variant="outline" @click="resetSearch">
+            {{ t("common.clearSearch") }}
+          </Button>
+        </CollectionFeedback>
+        <Empty v-else class="py-4">
           <EmptyHeader>
-            <EmptyDescription>
-              {{ t(filters.q ? "common.noSearchResults" : "apiKeys.emptyList") }}
-            </EmptyDescription>
+            <EmptyDescription>{{ t("apiKeys.emptyList") }}</EmptyDescription>
           </EmptyHeader>
-          <EmptyContent v-if="!filters.q">
+          <EmptyContent>
             <Button
               type="button"
               variant="outline"

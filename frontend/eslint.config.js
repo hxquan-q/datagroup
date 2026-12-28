@@ -14,6 +14,29 @@ const COMPOSABLES_BY_FILE = {
 // Page content is composed from components/common blocks; see design-system.md §6.6.
 const PAGE_SKELETON_ELEMENTS = [
   {
+    element: [
+      "ElInput",
+      "el-input",
+      "ElInputNumber",
+      "el-input-number",
+      "ElInputTag",
+      "el-input-tag",
+      "ElSwitch",
+      "el-switch",
+      "ElCheckbox",
+      "el-checkbox",
+      "ElRadioGroup",
+      "el-radio-group",
+      "ElRadioButton",
+      "el-radio-button",
+    ],
+    message: "Use the shared input, number-field, tags-input, switch, checkbox or radio-group.",
+  },
+  {
+    element: ["ElAlert", "el-alert", "ElTag", "el-tag", "ElIcon", "el-icon"],
+    message: "Use StatusBadge, inline feedback and Lucide icons directly.",
+  },
+  {
     element: ["ElButton", "el-button", "ElEmpty", "el-empty", "ElSkeleton", "el-skeleton"],
     message: "Use the shared Button, Empty and Skeleton from components/ui.",
   },
@@ -134,6 +157,13 @@ export default defineConfigWithVueTs(
       "vue/no-restricted-static-attribute": ["error", STRIPED_TABLE],
       // Static styles belong in Tailwind classes; bound :style stays for computed sizes and positions.
       "vue/no-static-inline-styles": ["error", { allowBinding: true }],
+    },
+  },
+  {
+    name: "app/resource-cards",
+    files: ["src/components/{datasource,subject,mcp-service}/**/*.vue"],
+    rules: {
+      "vue/no-restricted-class": ["error", ...OFF_SCALE_CLASSES, "resource-card"],
     },
   },
   {

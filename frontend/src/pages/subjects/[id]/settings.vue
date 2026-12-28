@@ -5,7 +5,7 @@ meta:
 
 <script setup lang="ts">
 import { computed, ref, useId, watch } from "vue";
-import SubjectAliasEditor from "~/components/subject/SubjectAliasEditor.vue";
+import AliasEditor from "~/components/common/AliasEditor.vue";
 import { toast } from "vue-sonner";
 import { useI18n } from "vue-i18n";
 import { useQueryClient } from "@tanstack/vue-query";
@@ -26,7 +26,7 @@ const props = defineProps<{ subjectId: string }>();
 const emit = defineEmits<{ refresh: [] }>();
 
 const { t } = useI18n();
-const aliasEditor = ref<InstanceType<typeof SubjectAliasEditor>>();
+const aliasEditor = ref<InstanceType<typeof AliasEditor>>();
 const queryClient = useQueryClient();
 const detail = useSubjectDetail(() => props.subjectId);
 const subject = computed(() => detail.data.value);
@@ -145,7 +145,7 @@ async function save() {
               </template>
             </FormFieldRow>
             <FormFieldRow :label="t('common.aliases')" group>
-              <SubjectAliasEditor ref="aliasEditor" v-model="form.aliases" />
+              <AliasEditor ref="aliasEditor" v-model="form.aliases" />
             </FormFieldRow>
             <FormFieldRow :label="t('common.description')">
               <template #default="{ id }">

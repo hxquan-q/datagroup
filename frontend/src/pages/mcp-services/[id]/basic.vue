@@ -14,7 +14,6 @@ import { updateMcpService, type McpServiceVO } from "~/api/mcp-service";
 import type { InfoListItem } from "~/components/common/InfoList.vue";
 import McpServiceIdentityFields from "~/components/mcp-service/McpServiceIdentityFields.vue";
 import { Button } from "~/components/ui/button";
-import { Skeleton } from "~/components/ui/skeleton";
 import { useLeaveGuard } from "~/composables/useWorkspaceRoute";
 
 defineOptions({ inheritAttrs: false });
@@ -23,7 +22,7 @@ const props = defineProps<{
   service: McpServiceVO | null;
   serviceRead: "loading" | "loaded" | "failed" | "inaccessible";
 }>();
-const emit = defineEmits<{ refresh: []; retry: [] }>();
+const emit = defineEmits<{ refresh: [] }>();
 
 const { t } = useI18n();
 const formRef = useTemplateRef<FormInstance>("basic-form");
@@ -107,43 +106,12 @@ async function save() {
 <template>
   <WorkSurface fill-available density="compact">
     <PageSection :title="t('mcpService.tab.basic')">
-      <div
-        v-if="serviceRead === 'loading'"
-        class="grid gap-3"
-        role="status"
-        :aria-label="t('common.loading')"
-      >
-        <Skeleton class="h-4 w-28 motion-reduce:animate-none" aria-hidden="true" />
-        <Skeleton class="h-4 w-2/3 max-w-72 motion-reduce:animate-none" aria-hidden="true" />
-      </div>
-      <CollectionFeedback
-        v-else-if="serviceRead !== 'loaded' || !service"
-        kind="error"
-        announce
-        :title="t('mcpService.accessConfig.loadFailed')"
-        :description="
-          t(
-            serviceRead === 'inaccessible'
-              ? 'mcpService.accessConfig.inaccessible'
-              : 'mcpService.configuration.retryDescription',
-          )
-        "
-      >
-        <Button
-          v-if="serviceRead === 'failed'"
-          type="button"
-          variant="outline"
-          @click="emit('retry')"
-        >
-          {{ t("mcpService.accessConfig.retryDetails") }}
-        </Button>
-      </CollectionFeedback>
       <el-form
-        v-else
+        v-if="service"
         ref="basic-form"
         :model="form"
         :rules="rules"
-        class="basic-form"
+        class="w-full"
         label-position="top"
         @submit.prevent="save"
       >
@@ -151,11 +119,11 @@ async function save() {
           ref="identity-fields"
           v-model:name="form.name"
           v-model:description="form.description"
-          :disabled="saving"
+          :disabled="saving || !canEdit"
           compact
         />
         <FormActionBar :dirty="isDirty" :updated-at="service.updated_at ?? null">
-          <Button type="submit" :disabled="saving || !isDirty"
+          <Button type="submit" :disabled="saving || !canEdit || !isDirty"
             ><LoaderCircle
               v-if="saving"
               class="animate-spin motion-reduce:animate-none"
@@ -167,7 +135,7 @@ async function save() {
       </el-form>
     </PageSection>
 
-    <template v-if="serviceRead === 'loaded' && service">
+    <template v-if="service">
       <PageSection :title="t('mcpService.configuration.identity')">
         <InfoList :items="identity" />
       </PageSection>
@@ -175,9 +143,3 @@ async function save() {
     </template>
   </WorkSurface>
 </template>
-
-<style scoped>
-.basic-form {
-  max-inline-size: 48rem;
-}
-</style>

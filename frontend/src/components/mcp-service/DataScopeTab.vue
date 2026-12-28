@@ -179,10 +179,10 @@ onMounted(() => {
         class="scope-entry"
       >
         <div class="flex min-w-0 flex-1 items-start gap-3">
-          <el-icon class="scope-icon">
-            <Database v-if="item.scope_type === 'DATA_SOURCE'" aria-hidden="true" />
-            <Menu v-else aria-hidden="true" />
-          </el-icon>
+          <span class="scope-icon">
+            <Database v-if="item.scope_type === 'DATA_SOURCE'" :size="16" aria-hidden="true" />
+            <Menu v-else :size="16" aria-hidden="true" />
+          </span>
           <div class="flex min-w-0 flex-col gap-1.5">
             <div class="flex min-w-0 items-center gap-2">
               <router-link
@@ -228,7 +228,7 @@ onMounted(() => {
                   >
                     {{ accessSchemas(item).join(", ") }}
                   </span>
-                  <el-icon class="pill-icon"><Pencil /></el-icon>
+                  <Pencil class="pill-icon" :size="16" aria-hidden="true" />
                 </button>
               </template>
               <StatusBadge v-else variant="tag">{{

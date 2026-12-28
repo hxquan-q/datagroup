@@ -19,6 +19,7 @@ import CollectionFeedback from "~/components/common/CollectionFeedback.vue";
 import { Button } from "~/components/ui/button";
 import ListToolbar from "~/components/common/ListToolbar.vue";
 import ViewModeToggle from "~/components/common/ViewModeToggle.vue";
+import DatasourceTable from "~/components/datasource/DatasourceTable.vue";
 import DatasourceCardGrid from "~/components/datasource/DatasourceCardGrid.vue";
 import { notifyError } from "~/api/http";
 import { useSemanticPackageExport } from "~/composables/useSemanticPackageExport";
@@ -220,13 +221,8 @@ const handleDelete = async (datasource: DatasourceVO) => {
             >{{ t("datasource.catalog.retry") }}</Button
           >
         </div>
-        <DatasourceCardGrid
-          v-if="viewMode === 'cards'"
-          :datasources="datasourceList"
-          :to="datasourcePath"
-        />
-        <DatasourceTable
-          v-else
+        <component
+          :is="viewMode === 'cards' ? DatasourceCardGrid : DatasourceTable"
           :data="datasourceList"
           :to="datasourcePath"
           :exporting="exporting"

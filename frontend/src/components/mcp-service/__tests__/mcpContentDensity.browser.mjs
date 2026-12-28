@@ -538,13 +538,13 @@ for (const [width, locale, labels] of [
       (el) => el.disabled && el.getAttribute("aria-busy") === "false",
       await save.elementHandle(),
     );
+    await page.reload({ waitUntil: "commit" });
     const read = page.waitForResponse(
       (r) =>
         r.request().method() === "GET" &&
         new URL(r.url()).pathname === "/v1/subjects/assembly" &&
         r.ok(),
     );
-    await page.reload();
     assert.deepEqual((await (await read).json()).aliases, ["Saved alias"]);
     await remove("Saved alias").waitFor();
     assert.equal(await aliases.getByRole("button").count(), 2);

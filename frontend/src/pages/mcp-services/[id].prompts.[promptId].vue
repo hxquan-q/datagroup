@@ -5,6 +5,9 @@ meta:
 </route>
 
 <script setup lang="ts">
+import { Input } from "~/components/ui/input";
+import { Checkbox } from "~/components/ui/checkbox";
+import { Textarea } from "~/components/ui/textarea";
 import { Button } from "~/components/ui/button";
 import { LoaderCircle, Plus } from "@lucide/vue";
 import { computed, nextTick, ref, useTemplateRef, watch } from "vue";
@@ -202,13 +205,13 @@ async function save() {
     <el-form ref="formRef" :model="form" :rules="rules" label-position="top">
       <PageSection :level="3" :title="t('mcpService.prompt.basicInfo')">
         <el-form-item prop="name" :label="t('mcpService.prompt.promptName')">
-          <el-input v-model="form.name" maxlength="128" />
+          <Input v-model="form.name" maxlength="128" />
         </el-form-item>
         <el-form-item :label="t('common.description')">
-          <el-input
+          <Textarea
             v-model="form.description"
-            type="textarea"
-            :autosize="{ minRows: 2, maxRows: 6 }"
+            rows="2"
+            class="field-sizing-content max-h-[calc(6lh+1.25rem)]"
             :placeholder="t('mcpService.prompt.descPlaceholder')"
           />
         </el-form-item>
@@ -256,13 +259,13 @@ async function save() {
           @remove="removeParam"
         >
           <template #name="{ row }">
-            <el-input v-model="row.name" placeholder="name" :aria-label="t('common.name')" />
+            <Input v-model="row.name" placeholder="name" :aria-label="t('common.name')" />
           </template>
           <template #required="{ row }">
-            <el-checkbox v-model="row.required" :aria-label="t('mcpService.tool.paramRequired')" />
+            <Checkbox v-model="row.required" :aria-label="t('mcpService.tool.paramRequired')" />
           </template>
           <template #description="{ row }">
-            <el-input
+            <Input
               v-model="row.description"
               :placeholder="t('mcpService.tool.paramDesc')"
               :aria-label="t('common.description')"

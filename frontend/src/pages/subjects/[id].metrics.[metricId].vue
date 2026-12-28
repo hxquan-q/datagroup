@@ -5,6 +5,14 @@ meta:
 </route>
 
 <script setup lang="ts">
+import {
+  NumberField,
+  NumberFieldContent,
+  NumberFieldInput,
+  NumberFieldDecrement,
+  NumberFieldIncrement,
+} from "~/components/ui/number-field";
+import { TagsInput } from "~/components/ui/tags-input";
 import { computed, nextTick, onScopeDispose, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useRoute, useRouter } from "vue-router";
@@ -436,10 +444,10 @@ async function save() {
             </div>
             <div class="metric-field metric-field-wide">
               <label for="metric-field-aliases">{{ t("common.aliases") }}</label>
-              <el-input-tag
-                id="metric-field-aliases"
+              <TagsInput
                 v-model="form.aliases"
-                :aria-label="t('common.aliases')"
+                input-id="metric-field-aliases"
+                :input-label="t('common.aliases')"
                 :placeholder="t('metric.aliasesPlaceholder')"
               />
             </div>
@@ -550,10 +558,10 @@ async function save() {
           <div class="metric-field-grid">
             <div class="metric-field">
               <label for="metric-field-dimensions">{{ t("metric.allowedDimensions") }}</label>
-              <el-input-tag
-                id="metric-field-dimensions"
+              <TagsInput
                 v-model="form.allowed_dimensions"
-                :aria-label="t('metric.allowedDimensions')"
+                input-id="metric-field-dimensions"
+                :input-label="t('metric.allowedDimensions')"
                 :placeholder="t('metric.dimensionsPlaceholder')"
               />
             </div>
@@ -616,31 +624,25 @@ async function save() {
             </div>
             <div class="metric-field">
               <label for="metric-field-timeout">{{ t("metric.timeout") }}</label>
-              <el-input-number
-                id="metric-field-timeout"
-                v-model="form.timeout"
-                :min="1"
-                :max="300"
-                :step="1"
-                :precision="0"
-                class="!w-full"
-                :aria-invalid="invalid('timeout')"
-                :aria-describedby="described('timeout')"
-              />
+              <NumberField v-model="form.timeout" :min="1" :max="300" :step="1" class="!w-full"
+                ><NumberFieldContent
+                  ><NumberFieldDecrement /><NumberFieldInput
+                    id="metric-field-timeout"
+                    :aria-invalid="invalid('timeout')"
+                    :aria-describedby="described('timeout')"
+                    class="px-8" /><NumberFieldIncrement /></NumberFieldContent
+              ></NumberField>
             </div>
             <div class="metric-field">
               <label for="metric-field-max-rows">{{ t("metric.maxRows") }}</label>
-              <el-input-number
-                id="metric-field-max-rows"
-                v-model="form.max_rows"
-                :min="1"
-                :max="10000"
-                :step="1"
-                :precision="0"
-                class="!w-full"
-                :aria-invalid="invalid('max-rows')"
-                :aria-describedby="described('max-rows')"
-              />
+              <NumberField v-model="form.max_rows" :min="1" :max="10000" :step="1" class="!w-full"
+                ><NumberFieldContent
+                  ><NumberFieldDecrement /><NumberFieldInput
+                    id="metric-field-max-rows"
+                    :aria-invalid="invalid('max-rows')"
+                    :aria-describedby="described('max-rows')"
+                    class="px-8" /><NumberFieldIncrement /></NumberFieldContent
+              ></NumberField>
             </div>
           </div>
         </PageSection>

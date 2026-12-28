@@ -813,6 +813,16 @@ for (const mobile of [false, true]) {
       await run.click();
       await dialog.locator("pre").getByText("Fixture preview 5", { exact: true }).waitFor();
       assert.deepEqual(requests.at(-1).values, { active: false, quantity: null, note: null });
+      for (const quantity of ["9007199254740993", "0.125"]) {
+        await dialog.getByRole("spinbutton").fill(quantity);
+        const responseNumber = requests.length + 1;
+        await run.click();
+        await dialog
+          .locator("pre")
+          .getByText("Fixture preview " + responseNumber, { exact: true })
+          .waitFor();
+        assert.deepEqual(requests.at(-1).values, { active: false, quantity, note: null });
+      }
       assert.deepEqual(effects.writes, []);
       assert.deepEqual(effects.protocol, []);
       assert.deepEqual(effects.errors, []);
@@ -927,5 +937,163 @@ for (const mobile of [false, true]) {
     assert.deepEqual(effects.protocol, []);
     assert.deepEqual(effects.writes, []);
     assert.deepEqual(effects.errors, []);
+  });
+}
+
+async function openFixtureTool(t, type, data) {
+  const tool = { ...prebuiltInventory, id: type, tool_type: type, name: type.toLowerCase() };
+  const { page, locale, effects } = await toolCatalog(t, {
+    mobile: false,
+    suffix: "/tools",
+    replies: [{ data: { prebuilt: [tool], custom: [] } }],
+  });
+  const requests = [];
+  const labels = locale.mcpService.tool;
+  const detail = locale.mcpService.toolTest;
+  await page.route("**/data-scope", (route) =>
+    route.fulfill({
+      json: { items: [], resolved_data_sources: [{ id: "db", name: "Warehouse" }] },
+    }),
+  );
+  await page.route("**/data-sources/db/tables?**", (route) =>
+    route.fulfill({
+      json: {
+        data: [
+          { id: "stock", name: "stock", schema: "public" },
+          { id: "history", name: "history", schema: "archive" },
+        ],
+        total: 2,
+        total_pages: 1,
+      },
+    }),
+  );
+  await page.route("**/tables/stock/columns?**", (route) =>
+    route.fulfill({
+      json: { data: [{ name: "sku", description: "Product code" }], total: 1, total_pages: 1 },
+    }),
+  );
+  await page.route("**/tools/" + type + "/test", (route) => {
+    requests.push(route.request().postDataJSON().arguments);
+    return route.fulfill({ json: { success: true, execution_time_ms: 1, data } });
+  });
+  await page
+    .getByRole("button", { name: toolTitle(labels.actions.testNamed, labels.type[type]) })
+    .click();
+  const dialog = page.getByRole("dialog");
+  const run = dialog.getByRole("button", { name: detail.runTest });
+  t.after(() => checkEffects(effects, 1));
+  return { page, dialog, run, requests, detail };
+}
+
+async function choose(page, control, value) {
+  await control.click();
+  await page.getByRole("option", { name: value, exact: true }).click();
+}
+
+test("failed batch step reveals its complete SQL without repeating the request", async (t) => {
+  const sql = "SELECT " + "long_column_name, ".repeat(12) + "tail_marker FROM fixture";
+  const { page, dialog, detail, run, requests } = await openFixtureTool(t, "EXECUTE_QUERY_BATCH", {
+    type: "BATCH_EXECUTION",
+    steps: [{ success: false, sql, error: "Synthetic SQL error" }],
+  });
+  await choose(page, dialog.getByRole("combobox").first(), "Warehouse");
+  await dialog.getByPlaceholder(detail.batchStatementsPlaceholder).fill(sql);
+  await run.press("Enter");
+  await dialog.getByText("Synthetic SQL error").waitFor();
+  const name = detail.stepSql.replace("{index}", "1");
+  const viewer = dialog.getByRole("textbox", { name });
+  assert.equal(await viewer.count(), 0);
+  await dialog.getByRole("button", { name }).press("Enter");
+  await viewer.waitFor();
+  assert.equal(await viewer.textContent(), sql);
+  assert.equal(requests.length, 1);
+});
+
+for (const type of ["GET_TABLE_INFO", "UPDATE_TABLE_INFO", "UPDATE_COLUMN_INFO"]) {
+  test(type + " labels, validates and submits the remaining row after removal", async (t) => {
+    const { page, dialog, detail, run, requests } = await openFixtureTool(t, type, {
+      type: "TABLE_METADATA",
+      tables: [],
+    });
+    const groups = dialog.locator("fieldset");
+    await run.press("Enter");
+    const message = detail.requiredHint.replace("{name}", en.common.dataSource);
+    await groups.first().getByText(message, { exact: true }).waitFor();
+    const first = groups.first().getByRole("combobox").first();
+    assert.ok(await first.evaluate((el) => el === document.activeElement));
+    assert.equal(requests.length, 0);
+    for (let index = 0; index < 2; index++) {
+      if (index) await dialog.getByRole("button", { name: detail.addRow }).press("Enter");
+      const group = groups.nth(index);
+      const controls = group.getByRole("combobox");
+      await choose(page, controls.nth(0), "Warehouse");
+      await choose(page, controls.nth(1), "public");
+      await choose(page, controls.nth(2), "stock");
+      if (type === "UPDATE_COLUMN_INFO") {
+        await choose(page, controls.nth(3), "sku");
+        const description = group.getByLabel(en.common.description, { exact: true });
+        await description.fill("Item " + index);
+        await choose(page, controls.nth(2), "stock");
+        assert.equal(await description.inputValue(), "Item " + index);
+        if (index === 0) {
+          await choose(page, controls.nth(1), "archive");
+          assert.equal(await description.inputValue(), "");
+          assert.equal(await controls.nth(3).isDisabled(), true);
+          await run.press("Enter");
+          await group
+            .getByText(detail.requiredHint.replace("{name}", detail.fieldTable), { exact: true })
+            .waitFor();
+          assert.equal(requests.length, 0);
+          await choose(page, controls.nth(1), "public");
+          await choose(page, controls.nth(2), "stock");
+          await choose(page, controls.nth(3), "sku");
+        }
+      }
+    }
+    for (const group of await groups.all()) {
+      for (const label of [en.common.dataSource, detail.objectSchema, detail.fieldTable]) {
+        await group.getByText(label, { exact: true }).waitFor();
+        await group.getByLabel(label, { exact: true }).waitFor();
+      }
+      if (type === "UPDATE_COLUMN_INFO") await group.getByLabel(detail.fieldColumn).waitFor();
+    }
+    await groups.first().getByRole("button", { name: en.common.delete }).press("Enter");
+    const submitted = page.waitForResponse((r) => r.url().endsWith("/tools/" + type + "/test"));
+    await run.press("Enter");
+    await submitted;
+    const table = { data_source_id: "db", schema: "public", table: "stock" };
+    assert.deepEqual(requests, [
+      type === "UPDATE_COLUMN_INFO"
+        ? { columns: [{ ...table, column: "sku", description: "Item 1" }] }
+        : { tables: [table] },
+    ]);
+  });
+}
+
+for (const type of ["TABLE_METADATA", "SEARCH_HIT"]) {
+  test(type + " keeps aliases on one line and opens all values from the keyboard", async (t) => {
+    const aliases = ["SKU", "Product".repeat(18), "Code", "Last alias"];
+    const tables = [{ table: "stock", columns: [{ name: "sku", aliases }] }];
+    const { dialog, run, page, detail } = await openFixtureTool(
+      t,
+      "SEARCH_METADATA",
+      type === "TABLE_METADATA"
+        ? { type, tables }
+        : { type, data_sources: [{ id: "db", name: "Warehouse", tables }] },
+    );
+    const keywords = dialog.getByPlaceholder(detail.keywordsPlaceholder);
+    await keywords.fill("stock");
+    await keywords.press("Enter");
+    await run.press("Enter");
+    const row = dialog.getByRole("row").filter({ hasText: "SKU" });
+    const more = row.getByRole("button", { name: /^\+\d+$/ });
+    await more.waitFor();
+    assert.ok((await row.boundingBox()).height <= 44);
+    await more.press("Enter");
+    const popover = page.locator(".chip-detail-card");
+    for (const alias of aliases) await popover.getByText(alias, { exact: true }).waitFor();
+    await page.keyboard.press("Escape");
+    await popover.waitFor({ state: "hidden" });
+    assert.ok(await more.evaluate((el) => el === document.activeElement));
   });
 }

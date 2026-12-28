@@ -27,16 +27,11 @@ const items = computed<InfoListItem[]>(() => [
 
 <template>
   <div class="flex flex-col gap-4">
-    <el-alert
-      :type="data.recorded ? 'success' : 'warning'"
-      :closable="false"
-      show-icon
-      :title="
-        data.recorded
-          ? t('mcpService.toolTest.sessionRecorded')
-          : t('mcpService.toolTest.sessionNotRecorded')
-      "
-    />
+    <StatusBadge role="status" :tone="data.recorded ? 'success' : 'warning'">{{
+      data.recorded
+        ? t("mcpService.toolTest.sessionRecorded")
+        : t("mcpService.toolTest.sessionNotRecorded")
+    }}</StatusBadge>
     <InfoList :items="items" />
   </div>
 </template>

@@ -19,7 +19,7 @@ const getDbTypeLabel = (type?: string) => {
 <template>
   <div v-if="data.metrics?.length" class="mb-6">
     <div class="result-section-header">
-      <el-icon class="text-[var(--brand-link)]"><Coins /></el-icon>
+      <Coins class="text-[var(--brand-link)]" :size="16" aria-hidden="true" />
       <span>{{ t("mcpService.toolTest.matchMetrics") }} ({{ data.metrics.length }})</span>
     </div>
     <div
@@ -29,7 +29,7 @@ const getDbTypeLabel = (type?: string) => {
     >
       <div class="flex items-center gap-2 flex-wrap">
         <span class="font-semibold text-sm">{{ metric.name }}</span>
-        <el-tag size="small" type="primary">{{ metric.code }}</el-tag>
+        <StatusBadge variant="tag">{{ metric.code }}</StatusBadge>
         <span v-if="metric.owner" class="text-xs text-[var(--ep-text-color-placeholder)]">{{
           metric.owner
         }}</span>
@@ -44,7 +44,7 @@ const getDbTypeLabel = (type?: string) => {
   </div>
   <div v-if="data.terms?.length" class="mb-6">
     <div class="result-section-header">
-      <el-icon class="text-[var(--brand-link)]"><Menu /></el-icon>
+      <Menu class="text-[var(--brand-link)]" :size="16" aria-hidden="true" />
       <span>{{ t("mcpService.toolTest.matchTerms") }} ({{ data.terms.length }})</span>
     </div>
     <div
@@ -63,7 +63,7 @@ const getDbTypeLabel = (type?: string) => {
   </div>
   <div class="mb-1">
     <div class="result-section-header">
-      <el-icon class="text-[var(--brand-link)]"><Coins /></el-icon>
+      <Coins class="text-[var(--brand-link)]" :size="16" aria-hidden="true" />
       <span>{{ t("mcpService.toolTest.matchSources") }}</span>
     </div>
   </div>
@@ -97,7 +97,7 @@ const getDbTypeLabel = (type?: string) => {
               <div
                 class="flex items-center gap-1.5 text-xs font-semibold text-[var(--ep-text-color-secondary)] bg-[var(--ep-fill-color)] py-1.5 px-3"
               >
-                <el-icon class="text-[var(--ep-color-success)]"><CircleCheck /></el-icon>
+                <CircleCheck class="text-[var(--ep-color-success)]" :size="16" aria-hidden="true" />
                 <span
                   ><span class="text-[var(--ep-text-color-placeholder)] font-normal">{{
                     tbl.schema ? tbl.schema + "." : ""
@@ -139,11 +139,7 @@ const getDbTypeLabel = (type?: string) => {
                 </el-table-column>
                 <el-table-column :label="t('mcpService.toolTest.aliasesHeader')" min-width="120">
                   <template #default="{ row }">
-                    <div class="console-result-tags">
-                      <el-tag v-for="value in row.aliases" :key="value" size="small">
-                        {{ value }}
-                      </el-tag>
-                    </div>
+                    <AliasOverflowCell :aliases="row.aliases" :owner-name="row.name" />
                   </template>
                 </el-table-column>
                 <el-table-column
@@ -152,14 +148,9 @@ const getDbTypeLabel = (type?: string) => {
                 >
                   <template #default="{ row }">
                     <div class="console-result-tags">
-                      <el-tag
-                        v-for="value in row.sample_values"
-                        :key="value"
-                        size="small"
-                        type="info"
-                      >
+                      <StatusBadge v-for="value in row.sample_values" :key="value" variant="tag">
                         {{ value }}
-                      </el-tag>
+                      </StatusBadge>
                     </div>
                   </template>
                 </el-table-column>

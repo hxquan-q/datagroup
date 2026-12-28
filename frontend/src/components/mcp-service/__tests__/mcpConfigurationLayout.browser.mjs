@@ -343,3 +343,131 @@ if (!beforeFix) {
     assert.deepEqual(f.unknown, []);
   });
 }
+
+for (const width of [1366, 1848]) {
+  test(`configuration forms align labels, long controls and actions at ${width}px`, async (t) => {
+    const { page, open, ui, errors } = await fixture(t, { width });
+    async function bounds(name) {
+      const text = page.getByRole("textbox", { name, exact: true });
+      await text.waitFor();
+      await page.evaluate(() => document.fonts.ready);
+      return text.evaluate((control) => {
+        const form = control.closest("form");
+        const label = control.labels[0].getBoundingClientRect();
+        const field = control.getBoundingClientRect();
+        const actions = form.querySelector(".form-action-bar").getBoundingClientRect();
+        return [label.left, field.right, actions.left, actions.right];
+      });
+    }
+    await open(servicePath + "/basic");
+    const basic = await bounds(ui.common.description);
+    const nav = page.getByRole("navigation", { name: ui.mcpService.sectionsLabel });
+    await nav
+      .getByRole("link", { name: ui.mcpService.tab.accessControl, exact: true })
+      .press("Enter");
+    const access = await bounds(ui.mcpService.accessControl.ipAllowlist);
+    assert.deepEqual(access, basic);
+    assert.ok(basic[3] - basic[2] >= width - 310, JSON.stringify(basic));
+    assert.deepEqual(errors, []);
+  });
+}
+
+test("refresh failure keeps the current service and retries on its original tab", async (t) => {
+  const { page, open, ui } = await fixture(t, { width: 1366 });
+  await open(servicePath + "/basic" + query);
+  const labels = ui.mcpService;
+  const name = page.getByRole("textbox", { name: ui.common.name, exact: true });
+  await name.fill("New name");
+  await page.route("**" + api, (route) =>
+    route.request().method() === "GET"
+      ? route.fulfill({ status: 503, json: {} })
+      : route.fallback(),
+  );
+  await name.press("Enter");
+  await page.getByRole("alert").filter({ hasText: labels.configuration.refreshFailed }).waitFor();
+  assert.equal(await name.inputValue(), "New name");
+  assert.equal(await name.isDisabled(), true);
+  await page.unroute("**" + api);
+  await page.getByRole("button", { name: labels.accessConfig.retryDetails }).press("Enter");
+  await page.getByRole("heading", { name: "New name", level: 1 }).waitFor();
+  assert.equal(await name.isEnabled(), true);
+  assert.equal(new URL(page.url()).pathname, servicePath + "/basic");
+});
+
+test("QA filters survive navigation and reload per account and service without restoring selections", async (t) => {
+  const { page, open, ui, basic, errors } = await fixture(t, { width: 1366 });
+  const labels = ui.mcpService.qaLogs;
+  const path = servicePath + "/qa-logs" + query;
+  const secret = "fixture-sensitive-text";
+  const reads = [];
+  const row = {
+    id: "example",
+    service_id: "quality",
+    question: "Synthetic question",
+    answer_summary: "Synthetic answer",
+    triage_status: "OPEN",
+    created_at: "2026-12-01T10:00:00Z",
+  };
+  await page.route("**/v1/mcp-services/*/qa-logs?**", (route) => {
+    const filters = Object.fromEntries(new URL(route.request().url()).searchParams);
+    reads.push(filters);
+    const data = filters.keyword ? [] : [row];
+    return route.fulfill({ json: { data, total: data.length, total_pages: data.length } });
+  });
+  await open(path);
+  const keyword = page.getByPlaceholder(labels.keywordPlaceholder);
+  const triage = page.getByRole("tab", { name: labels.triageStatuses.OPEN, exact: true });
+  const selection = page.locator('[data-select-log="example"] [role="checkbox"]').first();
+  await triage.press("Enter");
+  await selection.click();
+  await page.getByRole("button", { name: labels.batchIgnore, exact: true }).waitFor();
+  await page.reload();
+  await selection.waitFor();
+  assert.equal(await selection.getAttribute("aria-checked"), "false");
+  assert.equal(await triage.getAttribute("aria-selected"), "true");
+  await page.getByRole("combobox", { name: ui.common.rowsPerPage }).press("Enter");
+  await page
+    .getByRole("option", { name: ui.common.pageSizeOption.replace("{size}", "20") })
+    .click();
+  await keyword.fill(secret);
+  await keyword.press("Enter");
+  const empty = page.getByText(labels.empty, { exact: true });
+  await empty.waitFor();
+  await page.reload();
+  await empty.waitFor();
+  assert.equal(reads.at(-1).keyword, secret);
+  assert.equal(reads.at(-1).triage_status, "OPEN");
+  assert.equal(reads.at(-1).size, "20");
+  assert.equal(new URL(page.url()).search, query);
+  assert.equal(await page.evaluate((q) => JSON.stringify(localStorage).includes(q), secret), false);
+  await basic();
+  await page.goBack();
+  await empty.waitFor();
+  assert.equal(await keyword.inputValue(), secret);
+  await page.route("**/v1/mcp-services/other", (route) =>
+    route.fulfill({ json: { ...service, id: "other" } }),
+  );
+  await open("/mcp-services/other/qa-logs");
+  await selection.waitFor();
+  assert.equal(await keyword.inputValue(), "");
+  await page.route("**/v1/auth/me", (route) =>
+    route.fulfill({ json: { id: "another", name: "Second tester", role: "ADMIN" } }),
+  );
+  await open(path);
+  await selection.waitFor();
+  assert.equal(await keyword.inputValue(), "");
+  await page.unroute("**/v1/auth/me");
+  await page.reload();
+  await empty.waitFor();
+  await page.getByRole("button", { name: labels.clearFilters }).press("Enter");
+  await selection.waitFor();
+  await page.reload();
+  await selection.waitFor();
+  assert.equal(await keyword.inputValue(), "");
+  assert.equal(reads.at(-1).triage_status, undefined);
+  assert.equal(
+    await page.evaluate((q) => JSON.stringify(sessionStorage).includes(q), secret),
+    false,
+  );
+  assert.deepEqual(errors, []);
+});

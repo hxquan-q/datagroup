@@ -239,7 +239,6 @@ async function apply() {
 .import-body {
   display: flex;
   min-width: 0;
-  max-width: 64rem;
   flex-direction: column;
 }
 

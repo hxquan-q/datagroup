@@ -424,16 +424,22 @@ export function resolutionEvidenceView(raw?: string | null): ResolutionEvidenceV
 
 <script setup lang="ts">
 import { computed, ref, useId, watch } from "vue";
-import { createReusableTemplate, useEventBus, useMediaQuery } from "@vueuse/core";
+import {
+  createReusableTemplate,
+  StorageSerializers,
+  useEventBus,
+  useMediaQuery,
+  useSessionStorage,
+} from "@vueuse/core";
 import { useQuery, useQueryClient } from "@tanstack/vue-query";
-import { useRoute } from "vue-router";
+import { useRoute, type LocationQuery } from "vue-router";
 import { useI18n } from "vue-i18n";
 import { Sparkles, TriangleAlert } from "@lucide/vue";
 import { toast } from "vue-sonner";
 import type { McpQaLogQuery, McpQaOutcome } from "~/api/mcp-qa-log";
 import { listMcpQaLogs, triageMcpQaLogs } from "~/api/mcp-qa-log";
 import { mcpQaLogKeys } from "~/api/query-keys";
-import { maxCatalogPage } from "~/utils/catalog-query";
+import { maxCatalogPage, readSimpleCatalogQuery, singleQueryValue } from "~/utils/catalog-query";
 import { normalizeError } from "~/api/http";
 import type { PageResponse } from "~/api/types.ts";
 import { formatDateTime } from "~/composables/datetime";
@@ -477,20 +483,35 @@ const serviceId = computed(() => {
   return Array.isArray(id) ? (id[0] ?? "") : id;
 });
 const editable = computed(() => auth.isAdmin);
-const pageSize = 10;
 const total = ref(0);
-const page = ref(1);
 const OUTCOMES: McpQaOutcome[] = ["answered", "partial", "clarification", "failed"];
 
-/** Applied filter values; the `*Draft` refs hold unsubmitted text typed in a filter. */
-const keyword = ref("");
-const keywordDraft = ref("");
-const clientApp = ref("");
-const clientAppDraft = ref("");
+// The service workspace remounts on ID changes. Keep only submitted filters in this tab.
+const saved = useSessionStorage<LocationQuery | null>(
+  `xiaoai.qaLogs.${JSON.stringify([auth.user?.id, serviceId.value])}`,
+  null,
+  { serializer: StorageSerializers.object, writeDefaults: false },
+);
+const initial = (auth.user && saved.value) || {};
+const catalog = readSimpleCatalogQuery(initial);
+const page = ref(catalog.page);
+const pageSize = ref(catalog.size);
+const keyword = ref(catalog.q);
+const keywordDraft = ref(keyword.value);
+const clientApp = ref(singleQueryValue(initial.client_app));
+const clientAppDraft = ref(clientApp.value);
 const outcome = ref<"all" | McpQaOutcome>("all");
 const triageFilter = ref<TriageFilter>("all");
-const gapsOnly = ref(false);
-const time = ref<[Date, Date]>();
+updateOutcome(initial.outcome);
+updateTriageFilter(initial.triage_status);
+const triageTabs = computed(() => [
+  { key: "all", label: t("mcpService.qaLogs.triageAll") },
+  ...triageStatuses.map((key) => ({ key, label: triageLabel(key) })),
+]);
+const gapsOnly = ref(initial.has_gaps === "true");
+const start = new Date(singleQueryValue(initial.from));
+const end = new Date(singleQueryValue(initial.to));
+const time = ref<[Date, Date] | undefined>(start <= end ? [start, end] : undefined);
 const selected = ref<McpQaLogVO | null>(null);
 const selectedIds = ref<string[]>([]);
 const triagePending = ref(false);
@@ -541,7 +562,7 @@ const filtered = computed(() =>
 );
 /** Submitted filter values; changing one of these restarts from the first page. */
 const filters = computed<Omit<McpQaLogQuery, "page">>(() => ({
-  size: pageSize,
+  size: pageSize.value,
   keyword: keyword.value || undefined,
   client_app: clientApp.value || undefined,
   outcome: outcome.value === "all" ? undefined : outcome.value,
@@ -554,6 +575,24 @@ const request = computed<McpQaLogQuery>(() => ({ ...filters.value, page: page.va
 const queryKey = computed(() => mcpQaLogKeys.list(serviceId.value, request.value));
 /** The applied query, so the list scrolls back up on a submitted change and not on typed text. */
 const viewportKey = computed(() => JSON.stringify(request.value));
+
+watch(request, (query) => {
+  if (!auth.user) return;
+  saved.value =
+    filtered.value || query.page !== 1 || query.size !== 10
+      ? {
+          q: query.keyword ?? null,
+          client_app: query.client_app ?? null,
+          outcome: query.outcome ?? null,
+          triage_status: query.triage_status ?? null,
+          has_gaps: String(gapsOnly.value),
+          from: query.from ?? null,
+          to: query.to ?? null,
+          page: String(query.page),
+          size: String(query.size),
+        }
+      : null;
+});
 
 function applyTextFilters() {
   keyword.value = keywordDraft.value.trim();
@@ -568,6 +607,7 @@ function clearFilters() {
   triageFilter.value = "all";
   gapsOnly.value = false;
   time.value = undefined;
+  page.value = 1;
   document.getElementById(keywordId)?.focus();
 }
 function updateOutcome(value: unknown) {
@@ -961,7 +1001,7 @@ watch(
     if (!result) return;
     total.value = result.total ?? 0;
     if (fetching || failure) return;
-    const lastPage = maxCatalogPage(total.value, pageSize);
+    const lastPage = maxCatalogPage(total.value, pageSize.value);
     if (page.value > lastPage) page.value = lastPage;
   },
   { immediate: true },
@@ -1064,41 +1104,23 @@ function openDetail(row: McpQaLogVO) {
       :show-range="!!data && !isError"
       :page="page"
       :page-size="pageSize"
-      :page-sizes="[pageSize]"
+      :pagination-disabled="isFetching"
       :viewport-label="bounded ? t('mcpService.qaLogs.recordsLabel') : undefined"
       :viewport-key="viewportKey"
       catalog
       @page-change="page = $event"
+      @page-size-change="pageSize = $event"
     >
       <template #toolbar>
         <div class="qa-toolbar-stack">
           <div class="qa-status-row">
-            <div
-              class="qa-triage-strip"
-              role="group"
+            <SegmentedTabs
+              class="flex-1 max-md:basis-full"
+              :tabs="triageTabs"
+              :model-value="triageFilter"
               :aria-label="t('mcpService.qaLogs.triageStatus')"
-            >
-              <button
-                type="button"
-                class="qa-triage-pill"
-                :class="{ 'is-active': triageFilter === 'all' }"
-                :aria-pressed="triageFilter === 'all'"
-                @click="updateTriageFilter('all')"
-              >
-                {{ t("mcpService.qaLogs.triageAll") }}
-              </button>
-              <button
-                v-for="status in triageStatuses"
-                :key="status"
-                type="button"
-                class="qa-triage-pill"
-                :class="{ 'is-active': triageFilter === status }"
-                :aria-pressed="triageFilter === status"
-                @click="updateTriageFilter(status)"
-              >
-                {{ triageLabel(status) }}
-              </button>
-            </div>
+              @update:model-value="updateTriageFilter"
+            />
             <span v-if="editable && !selectedOpenRows.length" class="qa-select-hint">{{
               t("mcpService.qaLogs.maxSelectHint")
             }}</span>
@@ -1142,6 +1164,7 @@ function openDetail(row: McpQaLogVO) {
                   :id="keywordId"
                   v-model="keywordDraft"
                   type="search"
+                  autocomplete="off"
                   :placeholder="t('mcpService.qaLogs.keywordPlaceholder')"
                   @change="applyTextFilters"
                   @keydown.enter="applyTextFilters"
@@ -1155,6 +1178,7 @@ function openDetail(row: McpQaLogVO) {
                   :id="clientAppId"
                   v-model="clientAppDraft"
                   type="search"
+                  autocomplete="off"
                   :placeholder="t('mcpService.qaLogs.clientAppPlaceholder')"
                   @change="applyTextFilters"
                   @keydown.enter="applyTextFilters"
@@ -1550,56 +1574,13 @@ function openDetail(row: McpQaLogVO) {
   gap: 10px;
 }
 
-.qa-status-row,
-.qa-triage-strip {
+.qa-status-row {
   display: flex;
   min-inline-size: 0;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-}
-
-.qa-status-row {
   justify-content: space-between;
-}
-
-.qa-triage-pill {
-  display: inline-flex;
-  min-block-size: 26px;
-  align-items: center;
-  justify-content: center;
-  padding: 2px 10px;
-  border: 1px solid var(--stroke-default);
-  border-radius: var(--radius-control);
-  background: var(--surface-default);
-  color: var(--ink-secondary);
-  cursor: pointer;
-  font-size: var(--font-size-support);
-  font-weight: 500;
-  line-height: 1.4;
-  white-space: nowrap;
-  transition:
-    color var(--xiaoai-motion),
-    background-color var(--xiaoai-motion),
-    border-color var(--xiaoai-motion);
-}
-
-.qa-triage-pill:hover {
-  border-color: var(--stroke-strong);
-  background: var(--surface-subtle);
-  color: var(--ink-primary);
-}
-
-.qa-triage-pill.is-active {
-  border-color: var(--selection-border);
-  background: var(--brand-soft);
-  color: var(--brand-link);
-  font-weight: 500;
-}
-
-.qa-triage-pill:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
 }
 
 .qa-filters {
@@ -2075,18 +2056,12 @@ function openDetail(row: McpQaLogVO) {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .qa-triage-pill,
   .qa-table :deep(tbody tr) {
     transition: none;
   }
 }
 
 @media (width < 768px) {
-  .qa-triage-pill {
-    min-block-size: 36px;
-    padding-inline: 12px;
-  }
-
   .qa-filters {
     display: grid;
     grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);

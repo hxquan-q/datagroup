@@ -68,7 +68,7 @@ async function removeAlias(index: number, event: MouseEvent) {
         :title="t('common.removeAlias', { alias })"
         @click="removeAlias(index, $event)"
       >
-        <X :size="15" :stroke-width="1.75" aria-hidden="true" />
+        <X :size="14" :stroke-width="1.75" aria-hidden="true" />
       </Button>
     </span>
     <Input

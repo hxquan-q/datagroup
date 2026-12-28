@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Input } from "~/components/ui/input";
 import { confirm } from "~/composables/confirm";
 import { computed, nextTick, ref, watch } from "vue";
 import { useSectionCatalog } from "~/composables/useSectionCatalog";
@@ -7,7 +8,7 @@ import { maxCatalogPage } from "~/utils/catalog-query";
 import { useQuery, useQueryClient } from "@tanstack/vue-query";
 import type { FormInstance, FormRules } from "element-plus";
 import { toast } from "vue-sonner";
-import { Link2, LoaderCircle, Plus, Search } from "@lucide/vue";
+import { Link2, LoaderCircle, Plus } from "@lucide/vue";
 import { PopoverClose } from "reka-ui";
 import ListToolbar from "~/components/common/ListToolbar.vue";
 import SegmentedTabs from "~/components/common/SegmentedTabs.vue";
@@ -24,7 +25,7 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from "~/components/ui/popover";
 import { Switch } from "~/components/ui/switch";
 import { Textarea } from "~/components/ui/textarea";
-import SubjectAliasEditor from "./SubjectAliasEditor.vue";
+import AliasEditor from "~/components/common/AliasEditor.vue";
 import { useTableDensity } from "~/composables/responsiveTable";
 import { useI18n } from "vue-i18n";
 import type {
@@ -674,14 +675,13 @@ const handleRemoveRelation = async (termId: string, relation: TermRelationVO) =>
           <template #default="{ row }">
             <template v-if="getTermRelations(row).length > 0">
               <div class="semantic-chip-row">
-                <el-tag
+                <StatusBadge
                   v-for="rel in getTermDisplayRelations(row)"
                   :key="rel.id"
-                  type="primary"
-                  size="small"
+                  variant="tag"
                   class="semantic-entity-tag"
                 >
-                  <Link2 class="semantic-entity-link-icon" :size="11" aria-hidden="true" />
+                  <Link2 class="semantic-entity-link-icon" :size="12" aria-hidden="true" />
                   <RouterLink
                     v-if="getRelationLink(rel)"
                     class="relation-link truncate"
@@ -692,7 +692,7 @@ const handleRemoveRelation = async (termId: string, relation: TermRelationVO) =>
                   <span v-else class="truncate" :title="getRelationDisplayText(rel)">{{
                     getRelationDisplayText(rel)
                   }}</span>
-                </el-tag>
+                </StatusBadge>
 
                 <Popover>
                   <PopoverTrigger as-child>
@@ -831,15 +831,16 @@ const handleRemoveRelation = async (termId: string, relation: TermRelationVO) =>
           @submit.prevent
         >
           <el-form-item :label="t('common.name')" prop="name">
-            <el-input
+            <Input
               v-model="termFormData.name"
               :placeholder="t('common.placeholder.name')"
               maxlength="64"
-              show-word-limit
-            />
+            /><span class="ml-auto text-xs tabular-nums text-text-muted"
+              >{{ termFormData.name?.length ?? 0 }} / 64</span
+            >
           </el-form-item>
           <el-form-item :label="t('common.aliases')">
-            <SubjectAliasEditor v-model="termFormData.aliases" />
+            <AliasEditor v-model="termFormData.aliases" />
           </el-form-item>
           <el-form-item :label="t('common.description')">
             <Textarea
@@ -881,15 +882,13 @@ const handleRemoveRelation = async (termId: string, relation: TermRelationVO) =>
           <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
             <section class="relation-panel">
               <div class="relation-panel-header">
-                <el-input
+                <Input
                   v-model="tableSearchKeyword"
                   :placeholder="t('subject.searchTable')"
                   :aria-label="t('subject.searchTable')"
-                  :prefix-icon="Search"
-                  clearable
-                  size="default"
-                  @keyup.enter="handleTableSearch"
-                  @clear="handleTableSearch"
+                  type="search"
+                  @keydown.enter.prevent="handleTableSearch"
+                  @search="handleTableSearch"
                 />
               </div>
               <div class="max-h-[240px] overflow-y-auto" @scroll.passive="handleTableListScroll">

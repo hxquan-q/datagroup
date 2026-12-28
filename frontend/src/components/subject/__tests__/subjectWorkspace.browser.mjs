@@ -123,6 +123,39 @@ function noOverflow(page) {
   return page.locator("#main-content").evaluate((main) => main.scrollWidth <= main.clientWidth + 1);
 }
 
+test("modeling and settings keep one primary action with runnable validations", async (t) => {
+  const { page, open, release, i18n } = await fixture(t, { width: 1366 });
+  release();
+  await page.route("**/v1/subjects/quality/validation-cases**", (route) =>
+    route.fulfill({ json: paged([{ id: "sample", subject_id: subject.id, enabled: true }]) }),
+  );
+  const run = page.getByRole("button", { name: i18n.subjectWorkspace.runValidation });
+  const primary = page.locator("main button.bg-primary:visible:enabled");
+  async function checkPrimary(label) {
+    await run.waitFor();
+    await page.waitForFunction((el) => !el.disabled, await run.elementHandle());
+    await page.getByRole("button", { name: label, exact: true }).waitFor();
+    assert.deepEqual(
+      (await primary.allTextContents()).map((text) => text.trim()),
+      [label],
+    );
+  }
+  await open("/tables");
+  await page.getByText(i18n.subject.noTables, { exact: true }).waitFor();
+  await checkPrimary(i18n.subject.addTable);
+  await page.route("**/v1/subjects/quality/tables**", (route) =>
+    route.fulfill({ json: paged([{ id: "jobs", name: "jobs", schema: "prod" }]) }),
+  );
+  await page.reload();
+  await page.getByText("jobs", { exact: true }).first().waitFor();
+  await checkPrimary(i18n.subject.addTable);
+  await open("/relations");
+  await checkPrimary(i18n.relation.createButton);
+  await open("/settings");
+  await page.getByPlaceholder(i18n.common.placeholder.name).fill("Quality draft");
+  await checkPrimary(i18n.common.save);
+});
+
 for (const [width, locale, code] of [
   [1440, "en", 503],
   [1024, "en", 404],

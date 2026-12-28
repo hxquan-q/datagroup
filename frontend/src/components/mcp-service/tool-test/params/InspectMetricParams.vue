@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Input } from "~/components/ui/input";
 import { reactive } from "vue";
 import { useI18n } from "vue-i18n";
 
@@ -27,7 +28,7 @@ defineExpose({
 <template>
   <el-form label-position="top" size="small">
     <el-form-item :label="t('mcpService.toolTest.metric')" required :error="errors.metric">
-      <el-input
+      <Input
         v-model="form.metric"
         :placeholder="t('mcpService.toolTest.metricPlaceholder')"
         @input="errors.metric = ''"

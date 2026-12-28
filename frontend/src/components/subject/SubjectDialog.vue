@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Input } from "~/components/ui/input";
 import { ref, computed, watch, nextTick, useId } from "vue";
 import { LoaderCircle } from "@lucide/vue";
 import { Button } from "~/components/ui/button";
@@ -19,11 +20,11 @@ import { refDebounced } from "@vueuse/core";
 import { datasourceKeys } from "~/api/query-keys";
 import { createSubject, updateSubject } from "~/api/subject";
 import { listDataSources } from "~/api/datasource";
-import SubjectAliasEditor from "./SubjectAliasEditor.vue";
+import AliasEditor from "~/components/common/AliasEditor.vue";
 import { notifyError } from "~/api/http";
 
 const { t } = useI18n();
-const aliasEditor = ref<InstanceType<typeof SubjectAliasEditor>>();
+const aliasEditor = ref<InstanceType<typeof AliasEditor>>();
 
 interface Props {
   modelValue: boolean;
@@ -210,12 +211,13 @@ function onPickerEscape(event: KeyboardEvent) {
         @submit.prevent="handleSubmit"
       >
         <el-form-item :label="t('common.name')" prop="name">
-          <el-input
+          <Input
             v-model="formData.name"
             :placeholder="t('common.placeholder.name')"
             maxlength="64"
-            show-word-limit
-          />
+          /><span class="ml-auto text-xs tabular-nums text-text-muted"
+            >{{ formData.name?.length ?? 0 }} / 64</span
+          >
         </el-form-item>
 
         <el-form-item :label="t('common.aliases')">
@@ -224,7 +226,7 @@ function onPickerEscape(event: KeyboardEvent) {
             :disabled="submitting"
             :aria-label="t('common.aliases')"
           >
-            <SubjectAliasEditor ref="aliasEditor" v-model="formData.aliases" />
+            <AliasEditor ref="aliasEditor" v-model="formData.aliases" />
           </fieldset>
         </el-form-item>
 

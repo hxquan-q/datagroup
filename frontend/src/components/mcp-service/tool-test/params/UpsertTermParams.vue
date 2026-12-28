@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { TagsInput } from "~/components/ui/tags-input";
+import { Textarea } from "~/components/ui/textarea";
 import { Button } from "~/components/ui/button";
 import { Empty, EmptyHeader, EmptyDescription } from "~/components/ui/empty";
 import { computed, reactive, ref, watch } from "vue";
@@ -204,20 +206,17 @@ defineExpose({
       </el-select>
 
       <!-- Description textarea -->
-      <el-input
+      <Textarea
         v-model="entry.description"
-        size="small"
-        type="textarea"
         :rows="2"
         maxlength="500"
-        show-word-limit
         :placeholder="descriptionPlaceholder(entry)"
-      />
+      /><span class="ml-auto text-xs tabular-nums text-text-muted"
+        >{{ entry.description?.length ?? 0 }} / 500</span
+      >
 
-      <!-- Aliases input-tag -->
-      <el-input-tag
+      <TagsInput
         v-model="entry.aliases"
-        size="small"
         class="w-full"
         :placeholder="t('mcpService.toolTest.aliasesPlaceholder')"
       />

@@ -20,6 +20,7 @@ import {
   SelectItem,
   SelectValue,
 } from "~/components/ui/select";
+import { Skeleton } from "~/components/ui/skeleton";
 import { Textarea } from "~/components/ui/textarea";
 import { DialogContent, DialogDescription, DialogPortal, DialogRoot, DialogTitle } from "reka-ui";
 import {
@@ -42,6 +43,7 @@ import {
   listAssistantConversations,
   type AssistantProposal,
 } from "~/api/assistantChat";
+import { normalizeError, resolveErrorMessage } from "~/api/error";
 import { allPages, notifyError } from "~/api/http";
 import type { AssistantDraftItem, UnmatchedDictionaryRow } from "~/api/assistant";
 import {
@@ -200,7 +202,9 @@ const { data: capabilities } = useQuery({
   enabled: computed(() => open.value && !!auth.user),
 });
 
-const historyFailed = ref(false);
+type HistoryState = { status: "loading" | "ready" } | { status: "failed"; message: string };
+const historyState = ref<HistoryState>({ status: "loading" });
+let historyRequest = 0;
 const {
   activeTool,
   busy,
@@ -353,12 +357,27 @@ async function decideBatch(
 }
 
 async function loadHistory() {
+  const request = ++historyRequest;
+  historyState.value = { status: "loading" };
   try {
-    conversations.value = await listAssistantConversations("platform");
-    historyFailed.value = false;
+    const items = await listAssistantConversations("platform");
+    if (request !== historyRequest) return;
+    conversations.value = items;
+    historyState.value = { status: "ready" };
   } catch (error) {
-    historyFailed.value = true;
-    notifyError(error, t("common.loadFailed"));
+    if (request !== historyRequest) return;
+    historyState.value = {
+      status: "failed",
+      message: resolveErrorMessage(normalizeError(error), t("common.loadFailed")),
+    };
+  }
+}
+
+function toggleHistory() {
+  showHistory.value = !showHistory.value;
+  if (showHistory.value) {
+    reading.value = false;
+    void loadHistory();
   }
 }
 
@@ -373,6 +392,7 @@ function closePanel() {
 
 async function handleOpenChange(value: boolean) {
   if (!value) {
+    historyRequest++;
     resizeDrag.value = undefined;
     if (!props.mobile && document.activeElement?.closest("#platform-assistant")) returnFocus();
     return;
@@ -576,11 +596,7 @@ function openSettings() {
                 size="icon-sm"
                 :aria-label="t('assistantChat.history')"
                 :aria-expanded="showHistory"
-                @click="
-                  showHistory = !showHistory;
-                  if (showHistory) reading = false;
-                  loadHistory();
-                "
+                @click="toggleHistory"
               >
                 <History :size="16" aria-hidden="true" />
               </Button>
@@ -605,75 +621,91 @@ function openSettings() {
             </div>
           </div>
 
-          <div v-if="showHistory" ref="historyPanel" class="history-panel">
-            <div v-if="historyPages > 1" class="history-pagination">
-              <Button
-                type="button"
-                size="icon-sm"
-                variant="outline"
-                :disabled="historyPage === 0"
-                :aria-label="t('assistantChat.previousHistoryPage')"
-                @click="historyPage--"
-              >
-                <ChevronLeft :size="16" aria-hidden="true" />
-              </Button>
-              <span aria-live="polite">
-                {{
-                  t("common.tableRange", {
-                    first: historyOffset + 1,
-                    last: historyOffset + visibleHistory.length,
-                    total: conversations.length,
-                  })
-                }}
-              </span>
-              <Button
-                type="button"
-                size="icon-sm"
-                variant="outline"
-                :disabled="historyPage + 1 >= historyPages"
-                :aria-label="t('assistantChat.nextHistoryPage')"
-                @click="historyPage++"
-              >
-                <ChevronRight :size="16" aria-hidden="true" />
+          <div
+            v-if="showHistory"
+            ref="historyPanel"
+            class="history-panel"
+            :aria-busy="historyState.status === 'loading'"
+          >
+            <div v-if="historyState.status === 'loading'" class="space-y-3 p-2" role="status">
+              <span class="sr-only">{{ t("common.loading") }}</span>
+              <Skeleton class="h-5 w-1/2" />
+              <Skeleton class="h-5 w-5/6" />
+              <Skeleton class="h-5 w-4/6" />
+            </div>
+            <div v-else-if="historyState.status === 'failed'" class="p-2 text-body" role="status">
+              <p class="break-words">{{ historyState.message }}</p>
+              <Button type="button" variant="link" @click="loadHistory">
+                {{ t("common.refresh") }}
               </Button>
             </div>
-            <Button v-if="historyFailed" type="button" variant="link" @click="loadHistory">{{
-              t("common.refresh")
-            }}</Button>
-            <div v-else-if="!conversations.length" class="p-4 text-body text-muted-foreground">
+            <p v-else-if="!conversations.length" class="surface-empty" role="status">
               {{ t("assistantChat.noSessions") }}
-            </div>
-            <div v-for="item in visibleHistory" :key="item.id" class="history-row">
-              <button
-                type="button"
-                :disabled="busy || loading"
-                class="cursor-pointer flex-1 truncate text-left text-body"
-                :aria-current="current === item.id ? 'true' : undefined"
-                @click="openConversation(item.id)"
-              >
-                {{ item.title || t("assistantChat.untitled") }}
-              </button>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                :disabled="busy || loading"
-                :aria-label="t('assistantChat.rename')"
-                @click="editConversation(item, false)"
-              >
-                <Pencil :size="14" aria-hidden="true" />
-              </Button>
-              <Button
-                type="button"
-                variant="link-destructive"
-                size="icon-sm"
-                :disabled="busy || loading"
-                :aria-label="t('assistantChat.delete')"
-                @click="editConversation(item, true)"
-              >
-                <Trash2 :size="14" aria-hidden="true" />
-              </Button>
-            </div>
+            </p>
+            <template v-else>
+              <div v-if="historyPages > 1" class="history-pagination">
+                <Button
+                  type="button"
+                  size="icon-sm"
+                  variant="outline"
+                  :disabled="historyPage === 0"
+                  :aria-label="t('assistantChat.previousHistoryPage')"
+                  @click="historyPage--"
+                >
+                  <ChevronLeft :size="16" aria-hidden="true" />
+                </Button>
+                <span aria-live="polite">
+                  {{
+                    t("common.tableRange", {
+                      first: historyOffset + 1,
+                      last: historyOffset + visibleHistory.length,
+                      total: conversations.length,
+                    })
+                  }}
+                </span>
+                <Button
+                  type="button"
+                  size="icon-sm"
+                  variant="outline"
+                  :disabled="historyPage + 1 >= historyPages"
+                  :aria-label="t('assistantChat.nextHistoryPage')"
+                  @click="historyPage++"
+                >
+                  <ChevronRight :size="16" aria-hidden="true" />
+                </Button>
+              </div>
+              <div v-for="item in visibleHistory" :key="item.id" class="history-row">
+                <button
+                  type="button"
+                  :disabled="busy || loading"
+                  class="cursor-pointer flex-1 truncate text-left text-body"
+                  :aria-current="current === item.id ? 'true' : undefined"
+                  @click="openConversation(item.id)"
+                >
+                  {{ item.title || t("assistantChat.untitled") }}
+                </button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  :disabled="busy || loading"
+                  :aria-label="t('assistantChat.rename')"
+                  @click="editConversation(item, false)"
+                >
+                  <Pencil :size="14" aria-hidden="true" />
+                </Button>
+                <Button
+                  type="button"
+                  variant="link-destructive"
+                  size="icon-sm"
+                  :disabled="busy || loading"
+                  :aria-label="t('assistantChat.delete')"
+                  @click="editConversation(item, true)"
+                >
+                  <Trash2 :size="14" aria-hidden="true" />
+                </Button>
+              </div>
+            </template>
           </div>
 
           <template v-else>

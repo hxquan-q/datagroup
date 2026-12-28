@@ -10,12 +10,14 @@ const props = withDefaults(
   defineProps<{
     aliases?: string[];
     ownerName?: string;
+    detailTitle?: string;
     maxVisible?: number;
     editable?: boolean;
   }>(),
   {
     aliases: () => [],
     ownerName: "",
+    detailTitle: "",
     maxVisible: 3,
     editable: false,
   },
@@ -23,6 +25,7 @@ const props = withDefaults(
 
 const emit = defineEmits<{ (e: "edit"): void }>();
 const { t } = useI18n();
+const title = computed(() => props.detailTitle || t("common.aliases"));
 
 /** Text width a cut-off chip keeps visible, about four characters; shorter aliases show whole. */
 const READABLE_CHIP_TEXT = 48;
@@ -103,15 +106,24 @@ watch(detailOpen, (open) => {
     </StatusBadge>
     <Popover v-if="showDetail" v-model:open="detailOpen">
       <PopoverTrigger as-child>
-        <Button type="button" size="xs" variant="secondary" class="semantic-overflow-button">
+        <Button
+          type="button"
+          size="xs"
+          variant="secondary"
+          class="semantic-overflow-button"
+          :aria-label="
+            detailTitle ? `${ownerName} · ${detailTitle} · ${aliases.length}` : undefined
+          "
+          @click.stop
+        >
           {{ hiddenCount > 0 ? `+${hiddenCount}` : t("common.detail") }}
         </Button>
       </PopoverTrigger>
-      <PopoverContent class="w-75 max-w-[calc(100vw-2rem)]" :aria-label="t('common.aliases')">
+      <PopoverContent class="w-75 max-w-[calc(100vw-2rem)]" :aria-label="title">
         <div class="chip-detail-card">
           <div class="chip-detail-header">
             <div>
-              <div class="chip-detail-title">{{ t("common.aliases") }}</div>
+              <div class="chip-detail-title">{{ title }}</div>
               <div class="chip-detail-meta">{{ ownerName }} · {{ aliases.length }}</div>
             </div>
             <Button

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useFormItem } from "element-plus"
 import type { CheckboxRootEmits, CheckboxRootProps } from "reka-ui"
 import type { HTMLAttributes } from "vue"
 import { reactiveOmit } from "@vueuse/core"
@@ -11,6 +12,7 @@ const emits = defineEmits<CheckboxRootEmits>()
 
 const delegatedProps = reactiveOmit(props, "class")
 
+const { form } = useFormItem()
 const forwarded = useForwardPropsEmits(delegatedProps, emits)
 </script>
 
@@ -18,7 +20,7 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits)
   <CheckboxRoot
     v-slot="{ state }"
     data-slot="checkbox"
-    v-bind="forwarded"
+    v-bind="forwarded" :disabled="form?.disabled || props.disabled"
     :class="
       cn('peer size-4 shrink-0 rounded-[4px] border border-border-strong bg-background transition-colors duration-200 hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive data-[state=checked]:border-primary data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground data-[state=indeterminate]:border-primary data-[state=indeterminate]:bg-primary data-[state=indeterminate]:text-primary-foreground',
          props.class)"

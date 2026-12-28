@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Switch } from "~/components/ui/switch";
 import { useI18n } from "vue-i18n";
 import { Play } from "@lucide/vue";
 import { Button } from "~/components/ui/button";
@@ -29,10 +30,10 @@ const { t } = useI18n();
       <slot />
       <div class="tool-draft-switch">
         <span>{{ t("mcpService.tool.actions.draftActivation") }}</span>
-        <el-switch
+        <Switch
           :model-value="enabled"
           :aria-label="t('mcpService.tool.actions.toggleNamed', { name: toolLabel })"
-          @change="emit('toggle')"
+          @update:model-value="emit('toggle')"
         />
       </div>
     </div>

@@ -52,20 +52,20 @@ function trendPoints(index: number) {
 
 <template>
   <ResourceCardGrid :count="services.length" class="mcp-directory-cards">
-    <article v-for="(service, index) in services" :key="service.id" class="resource-card mcp-card">
-      <div class="mcp-card-heading">
-        <h2 class="card-name">
-          <RouterLink :to="to(service.id)" :title="service.name" class="mcp-card-name">
-            {{ service.name }}
-          </RouterLink>
-        </h2>
+    <ResourceCard
+      v-for="(service, index) in services"
+      :key="service.id"
+      :name="service.name"
+      :to="to(service.id)"
+    >
+      <template #actions>
         <McpDirectoryActions
           v-if="manageable"
           :name="service.name"
           @delete="emit('delete', service)"
         />
         <ArrowUpRight v-else :size="16" :stroke-width="1.75" aria-hidden="true" />
-      </div>
+      </template>
       <p class="mcp-card-code font-mono" :title="service.code">{{ service.code }}</p>
       <McpDirectoryStatus :status="service.status" />
 
@@ -103,7 +103,7 @@ function trendPoints(index: number) {
             <PopoverTrigger as-child>
               <button
                 type="button"
-                class="card-trend-caption"
+                class="card-trend-caption relative"
                 :aria-label="`${service.name}: ${t('mcpService.stats.trendTitle')}`"
               >
                 {{ t("mcpService.cardTrendCaption") }}
@@ -134,68 +134,17 @@ function trendPoints(index: number) {
           </Popover>
         </div>
       </div>
-    </article>
+    </ResourceCard>
   </ResourceCardGrid>
 </template>
 
 <style scoped>
-.mcp-card {
-  min-width: 0;
-  padding: 16px;
-  cursor: default;
-  transition:
-    border-color var(--xiaoai-motion),
-    box-shadow var(--xiaoai-motion);
-}
-.mcp-card:hover {
-  border-color: var(--selection-border);
-  box-shadow: var(--shadow-card-hover);
-  transform: none;
-}
-.mcp-card-heading {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-.mcp-card-heading > svg {
-  flex: none;
-  margin-inline-end: 4px;
-  color: var(--ink-secondary);
-}
-.mcp-card-heading .card-name {
-  margin: 0;
-  min-width: 0;
-  font-size: var(--font-size-body);
-}
-.mcp-card-name {
-  display: block;
-  color: var(--brand-link);
-  overflow-wrap: anywhere;
-  white-space: normal;
-}
-.mcp-card-name:hover {
-  text-decoration: underline;
-}
-.mcp-card-name:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: -2px;
-}
 .mcp-card-code {
   margin-block: 2px 8px;
   color: var(--ink-muted);
   font-size: var(--font-size-support);
   overflow-wrap: anywhere;
   white-space: normal;
-}
-@media (width < 768px) {
-  .mcp-card-heading {
-    align-items: flex-start;
-  }
-  .mcp-card-heading :deep(.mcp-directory-menu-trigger) {
-    flex: none;
-  }
 }
 .mcp-card-telemetry {
   padding-block-start: 12px;

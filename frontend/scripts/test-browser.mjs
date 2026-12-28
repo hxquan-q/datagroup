@@ -3,6 +3,12 @@ import { once } from "node:events";
 import { preview } from "vite";
 
 const layout = [
+  "src/components/common/__tests__/nativeFormRows.browser.mjs",
+  "src/components/settings/__tests__/settings.browser.mjs",
+  "src/components/subject/__tests__/qualityWorkbench.browser.mjs",
+  "src/components/mcp-service/__tests__/mcpOverviewGuide.browser.mjs",
+  "src/components/mcp-service/__tests__/mcpToolsCatalog.browser.mjs",
+  "src/components/workbench/__tests__/workbench.browser.mjs",
   "src/components/layouts/consoleShell.browser.mjs",
   "src/components/common/__tests__/catalogViewport.browser.mjs",
   "src/components/common/__tests__/sectionNavigation.browser.mjs",

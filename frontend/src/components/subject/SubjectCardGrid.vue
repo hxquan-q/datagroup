@@ -17,20 +17,20 @@ const { t } = useI18n();
 
 <template>
   <ResourceCardGrid :count="subjects.length">
-    <article v-for="subject in subjects" :key="subject.id" class="resource-card subject-card">
-      <div class="subject-card-heading">
-        <h2 :title="subject.name">
-          <RouterLink :to="to(subject)" class="block min-w-0 truncate">
-            {{ subject.name }}
-          </RouterLink>
-        </h2>
+    <ResourceCard
+      v-for="subject in subjects"
+      :key="subject.id"
+      :name="subject.name"
+      :to="to(subject)"
+      class="min-h-[126px]"
+    >
+      <template v-if="editable" #actions>
         <SubjectRowActions
-          v-if="editable"
           :name="subject.name"
           @edit="emit('edit', subject)"
           @delete="emit('delete', subject)"
         />
-      </div>
+      </template>
 
       <div class="subject-card-source" :aria-label="t('subject.datasource')">
         <Database :size="15" :stroke-width="1.75" aria-hidden="true" />
@@ -52,51 +52,11 @@ const { t } = useI18n();
           :value="t('subject.directory.aliasList', { aliases: subject.aliases.join(', ') })"
         />
       </div>
-    </article>
+    </ResourceCard>
   </ResourceCardGrid>
 </template>
 
 <style scoped>
-.subject-card {
-  display: flex;
-  min-width: 0;
-  min-height: 126px;
-  flex-direction: column;
-  padding: 16px;
-  cursor: default;
-  transition:
-    border-color var(--xiaoai-motion),
-    box-shadow var(--xiaoai-motion);
-}
-.subject-card:hover {
-  border-color: var(--selection-border);
-  box-shadow: var(--shadow-card-hover);
-  transform: none;
-}
-.subject-card-heading {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-.subject-card-heading h2 {
-  min-width: 0;
-  margin: 0;
-  font-size: var(--font-size-body);
-  font-weight: 600;
-  line-height: 1.5;
-}
-.subject-card-heading a {
-  color: var(--brand-link);
-}
-.subject-card-heading a:hover {
-  text-decoration: underline;
-}
-.subject-card-heading a:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: -2px;
-}
 .subject-card-source,
 .subject-card-footer {
   display: flex;

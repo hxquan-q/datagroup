@@ -17,7 +17,7 @@ const cardinalityLabel = (value: string) => {
   <div class="flex flex-col gap-6">
     <section v-if="data.metrics.length">
       <div class="result-section-header">
-        <el-icon class="text-[var(--brand-link)]"><Coins /></el-icon>
+        <Coins class="text-[var(--brand-link)]" :size="16" aria-hidden="true" />
         <span>{{ t("mcpService.toolTest.matchMetrics") }} ({{ data.metrics.length }})</span>
       </div>
       <el-table
@@ -59,7 +59,7 @@ const cardinalityLabel = (value: string) => {
     </section>
     <section v-if="data.relations.length">
       <div class="result-section-header">
-        <el-icon class="text-[var(--brand-link)]"><Network /></el-icon>
+        <Network class="text-[var(--brand-link)]" :size="16" aria-hidden="true" />
         <span>{{ t("mcpService.toolTest.matchRelations") }} ({{ data.relations.length }})</span>
       </div>
       <el-table

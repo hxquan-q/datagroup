@@ -781,7 +781,9 @@ test("an active save exposes an editing pause and never accepts an unsent inline
   const enabled = await addSynonym.isEnabled();
   const duringSave = {
     synonymCanChange: enabled,
-    tagCanBeRemoved: await row.locator(".ep-tag__close").count(),
+    tagCanBeRemoved: await row
+      .getByRole("button", { name: en.common.delete + " Base alias", exact: true })
+      .count(),
     valueCanBeDeleted: await row
       .getByRole("button", { name: en.common.delete, exact: true })
       .isEnabled(),
@@ -828,7 +830,10 @@ test("a failed save unlocks same-field editing, and the retry includes the later
   const row = alpha.getByRole("row").filter({
     has: page.getByText("alpha-all-1", { exact: true }),
   });
-  assert.equal(await row.locator(".ep-tag__close").count(), 1);
+  assert.equal(
+    await row.getByRole("button", { name: en.common.delete + " Base alias", exact: true }).count(),
+    1,
+  );
   await row.getByRole("button", { name: /Add/ }).click();
   const input = row.getByPlaceholder(en.column.synonymPlaceholder);
   await input.fill("Retry synonym");

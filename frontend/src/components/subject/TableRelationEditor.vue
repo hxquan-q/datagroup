@@ -1,4 +1,11 @@
 <script setup lang="ts">
+import {
+  Select,
+  SelectTrigger,
+  SelectValue,
+  SelectItem,
+  SelectContent,
+} from "~/components/ui/select";
 import { computed, nextTick, ref, useId, watch } from "vue";
 import { useQuery } from "@tanstack/vue-query";
 import { ArrowRight, CircleHelp, LockKeyhole } from "@lucide/vue";
@@ -344,22 +351,19 @@ async function save() {
           <div class="relation-cardinality">
             <div class="space-y-1.5">
               <label :for="`${id}-cardinality`">{{ t("relation.cardinality") }}</label>
-              <el-select
-                :id="`${id}-cardinality`"
-                v-model="form.cardinality"
-                :aria-label="t('relation.cardinality')"
-                :aria-describedby="`${id}-cardinality-hint`"
-                :teleported="false"
-                :disabled="saving || !editable"
-                class="w-full"
+              <Select v-model="form.cardinality" :disabled="saving || !editable"
+                ><SelectTrigger
+                  :id="`${id}-cardinality`"
+                  :aria-label="t('relation.cardinality')"
+                  :aria-describedby="`${id}-cardinality-hint`"
+                  class="w-full"
+                  ><SelectValue /></SelectTrigger
+                ><SelectContent
+                  ><SelectItem v-for="item in REL_CARDINALITIES" :key="item" :value="item">{{
+                    cardinalityLabel(item)
+                  }}</SelectItem></SelectContent
+                ></Select
               >
-                <el-option
-                  v-for="item in REL_CARDINALITIES"
-                  :key="item"
-                  :label="cardinalityLabel(item)"
-                  :value="item"
-                />
-              </el-select>
             </div>
             <div :id="`${id}-cardinality-hint`" class="cardinality-hint">
               <CircleHelp :size="15" :stroke-width="1.75" aria-hidden="true" />

@@ -1,4 +1,15 @@
 <script setup lang="ts">
+import { NumberField } from "~/components/ui/number-field";
+import {
+  Select,
+  SelectTrigger,
+  SelectValue,
+  SelectItem,
+  SelectContent,
+} from "~/components/ui/select";
+import { Input } from "~/components/ui/input";
+import { TagsInput } from "~/components/ui/tags-input";
+import { Textarea } from "~/components/ui/textarea";
 import { computed, reactive, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import type { QueryMetricToolArguments } from "~/api/mcp-tool";
@@ -113,16 +124,15 @@ defineExpose({
 <template>
   <el-form label-position="top" size="small">
     <el-form-item :label="t('mcpService.toolTest.metric')" required :error="errors.metric">
-      <el-input
+      <Input
         v-model="form.metric"
         :placeholder="t('mcpService.toolTest.metricPlaceholder')"
         @input="errors.metric = ''"
       />
     </el-form-item>
     <el-form-item :label="t('mcpService.toolTest.metricArguments')" :error="errors.argumentsJson">
-      <el-input
+      <Textarea
         v-model="form.argumentsJson"
-        type="textarea"
         :rows="8"
         spellcheck="false"
         class="font-mono"
@@ -130,9 +140,8 @@ defineExpose({
       />
     </el-form-item>
     <el-form-item :label="t('mcpService.toolTest.dimensions')">
-      <el-input-tag
+      <TagsInput
         v-model="form.dimensions"
-        size="small"
         class="w-full"
         :placeholder="t('mcpService.toolTest.dimensionsPlaceholder')"
       />
@@ -155,10 +164,10 @@ defineExpose({
     </el-form-item>
     <template v-if="form.timeGrain">
       <el-form-item :label="t('mcpService.toolTest.trendStart')" required :error="errors.window">
-        <el-input v-model.trim="form.startTime" @input="errors.window = ''" />
+        <Input v-model.trim="form.startTime" @input="errors.window = ''" />
       </el-form-item>
       <el-form-item :label="t('mcpService.toolTest.trendEnd')" required>
-        <el-input v-model.trim="form.endTime" @input="errors.window = ''" />
+        <Input v-model.trim="form.endTime" @input="errors.window = ''" />
       </el-form-item>
     </template>
     <el-form-item :label="t('mcpService.toolTest.metricSort')">
@@ -166,19 +175,19 @@ defineExpose({
         <el-select v-model="form.sortField" clearable :teleported="false">
           <el-option v-for="field in sortFields" :key="field" :value="field" :label="field" />
         </el-select>
-        <el-select
-          v-if="form.sortField"
-          v-model="form.sortDirection"
-          class="max-w-36"
-          :teleported="false"
+        <Select v-if="form.sortField" v-model="form.sortDirection"
+          ><SelectTrigger class="max-w-36"><SelectValue /></SelectTrigger
+          ><SelectContent
+            ><SelectItem value="asc">{{ t("mcpService.toolTest.sortAscending") }}</SelectItem
+            ><SelectItem value="desc">{{
+              t("mcpService.toolTest.sortDescending")
+            }}</SelectItem></SelectContent
+          ></Select
         >
-          <el-option value="asc" :label="t('mcpService.toolTest.sortAscending')" />
-          <el-option value="desc" :label="t('mcpService.toolTest.sortDescending')" />
-        </el-select>
       </div>
     </el-form-item>
     <el-form-item :label="t('mcpService.toolTest.metricLimit')">
-      <el-input-number v-model="form.limit" :min="1" :max="1000" :precision="0" />
+      <NumberField v-model="form.limit" :min="1" :max="1000" />
     </el-form-item>
   </el-form>
 </template>

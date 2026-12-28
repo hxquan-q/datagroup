@@ -4,6 +4,7 @@ meta:
 </route>
 
 <script setup lang="ts">
+import { Textarea } from "~/components/ui/textarea";
 import { Button } from "~/components/ui/button";
 import { ChevronRight, LoaderCircle, RotateCw } from "@lucide/vue";
 import {
@@ -69,6 +70,7 @@ const auth = useAuthStore();
 watch(
   () => route.hash,
   async (hash) => {
+    if (hash === MCP_RELEASE_QUALITY_ANCHOR && route.query.mcp_release_subject) return;
     await nextTick();
     focusMcpOverviewDestination(hash, ["check", "history"]);
   },
@@ -264,7 +266,7 @@ function captureBoardFocus(): SavedFocus | undefined {
 function restoreBoardFocus(saved: SavedFocus) {
   void nextTick(() => {
     if (!saved.element.isConnected) return;
-    if (document.activeElement !== saved.element) saved.element.focus({ preventScroll: true });
+    if (document.activeElement === document.body) saved.element.focus({ preventScroll: true });
     const element = saved.element;
     if (
       saved.selection &&
@@ -572,14 +574,15 @@ const statusTone = computed<StatusTone>(() =>
 
             <label v-if="editable && diff?.has_changes && !diffFailed" class="release-note">
               <span>{{ t("mcpService.releaseNote") }}</span>
-              <el-input
+              <Textarea
                 v-model="releaseNote"
-                type="textarea"
-                :autosize="{ minRows: 2, maxRows: 4 }"
+                rows="2"
+                class="field-sizing-content max-h-[calc(4lh+1.25rem)]"
                 maxlength="500"
-                show-word-limit
                 :placeholder="t('mcpService.releaseNotePlaceholder')"
-              />
+              /><span class="ml-auto text-xs tabular-nums text-text-muted"
+                >{{ releaseNote?.length ?? 0 }} / 500</span
+              >
             </label>
 
             <div class="release-footer">

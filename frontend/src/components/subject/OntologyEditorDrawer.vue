@@ -1,4 +1,14 @@
 <script setup lang="ts">
+import { Textarea } from "~/components/ui/textarea";
+import {
+  Select,
+  SelectTrigger,
+  SelectValue,
+  SelectItem,
+  SelectContent,
+} from "~/components/ui/select";
+import { Input } from "~/components/ui/input";
+import { TagsInput } from "~/components/ui/tags-input";
 import { Button } from "~/components/ui/button";
 import { Info, LoaderCircle } from "@lucide/vue";
 import { computed, ref, watch } from "vue";
@@ -293,16 +303,16 @@ async function close() {
         @submit.prevent="submit"
       >
         <el-form-item :label="t('common.name')" prop="name"
-          ><el-input v-model="concept.name" maxlength="64"
+          ><Input v-model="concept.name" maxlength="64"
         /></el-form-item>
         <el-form-item :label="t('ontology.code')" prop="code"
-          ><el-input v-model="concept.code" maxlength="128"
+          ><Input v-model="concept.code" maxlength="128"
         /></el-form-item>
         <el-form-item :label="t('ontology.definition')" prop="definition"
-          ><el-input v-model="concept.definition" type="textarea" :rows="3" maxlength="1024"
+          ><Textarea v-model="concept.definition" :rows="3" maxlength="1024"
         /></el-form-item>
         <el-form-item :label="t('ontology.synonyms')" prop="synonyms"
-          ><el-input-tag v-model="concept.synonyms" class="w-full"
+          ><TagsInput v-model="concept.synonyms" class="w-full"
         /></el-form-item>
         <el-form-item :label="t('ontology.mappedTable')" prop="table_id">
           <el-select
@@ -382,7 +392,7 @@ async function close() {
         @submit.prevent="submit"
       >
         <el-form-item :label="t('common.name')" prop="name"
-          ><el-input v-model="relation.name" maxlength="64"
+          ><Input v-model="relation.name" maxlength="64"
         /></el-form-item>
         <div class="grid gap-x-4 sm:grid-cols-2">
           <el-form-item :label="t('ontology.from')" prop="from_concept_id">
@@ -419,14 +429,14 @@ async function close() {
           </el-form-item>
         </div>
         <el-form-item :label="t('ontology.cardinality')" prop="cardinality">
-          <el-select v-model="relation.cardinality" :teleported="false" class="w-full">
-            <el-option
-              v-for="item in cardinalities"
-              :key="item"
-              :label="t(`ontology.cardinalities.${item}`)"
-              :value="item"
-            />
-          </el-select>
+          <Select v-model="relation.cardinality"
+            ><SelectTrigger class="w-full"><SelectValue /></SelectTrigger
+            ><SelectContent
+              ><SelectItem v-for="item in cardinalities" :key="item" :value="item">{{
+                t(`ontology.cardinalities.${item}`)
+              }}</SelectItem></SelectContent
+            ></Select
+          >
         </el-form-item>
         <el-form-item :label="t('ontology.physicalRelation')" prop="table_relation_id">
           <el-select
@@ -450,7 +460,7 @@ async function close() {
           </span>
         </el-form-item>
         <el-form-item :label="t('ontology.definition')" prop="definition"
-          ><el-input v-model="relation.definition" type="textarea" :rows="3" maxlength="1024"
+          ><Textarea v-model="relation.definition" :rows="3" maxlength="1024"
         /></el-form-item>
       </el-form>
       <SheetFooter class="drawer-footer shrink-0 flex-row flex-wrap items-center justify-end">

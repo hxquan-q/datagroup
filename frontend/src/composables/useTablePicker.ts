@@ -142,6 +142,7 @@ export function useTablePicker() {
       const matches = await allPages((page) =>
         listTableInfos(entry.data_source_id, page, 100, table.name),
       );
+      if (tableIdFor(entry) !== table.id) return;
       const fresh = matches.find(
         (t) => t.name === table.name && (!entry.schema || t.schema === entry.schema),
       );

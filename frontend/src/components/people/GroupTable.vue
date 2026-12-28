@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import PeopleTable from "./PeopleTable.vue";
 import { useI18n } from "vue-i18n";
+import AliasOverflowCell from "~/components/common/AliasOverflowCell.vue";
 import StatusBadge from "~/components/common/StatusBadge.vue";
 import { displayGroupName, type UserGroupListItem } from "./peopleFormat";
 
@@ -51,24 +52,13 @@ const { t } = useI18n();
         <span class="cell-num">{{ item.group.member_count }}</span>
       </td>
       <td class="col-subjects">
-        <div v-if="item.subjects.length" class="group-subjects">
-          <StatusBadge
-            v-for="subject in item.subjects.slice(0, 2)"
-            :key="subject"
-            variant="tag"
-            class="group-subject-tag"
-            :title="subject"
-          >
-            {{ subject }}
-          </StatusBadge>
-          <StatusBadge
-            v-if="item.subjects.length > 2"
-            variant="tag"
-            :title="item.subjects.join('、')"
-          >
-            +{{ item.subjects.length - 2 }}
-          </StatusBadge>
-        </div>
+        <AliasOverflowCell
+          v-if="item.subjects.length"
+          :aliases="item.subjects"
+          :owner-name="displayGroupName(item.group, t)"
+          :detail-title="t('people.detail.subjects')"
+          :max-visible="2"
+        />
         <span v-else class="group-no-subjects">
           {{ t("people.groups.noSubjects") }}
         </span>
@@ -167,20 +157,6 @@ const { t } = useI18n();
   font-variant-numeric: tabular-nums;
 }
 
-.group-subjects {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  gap: 4px;
-  overflow: hidden;
-}
-
-.group-subject-tag {
-  max-width: 44%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
 .group-no-subjects {
   color: var(--ink-secondary);
   font-size: var(--font-size-support);
@@ -224,10 +200,6 @@ li + li {
 @container (width < 500px) {
   .col-subjects {
     width: 128px;
-  }
-
-  .group-subject-tag {
-    max-width: 56px;
   }
 }
 </style>

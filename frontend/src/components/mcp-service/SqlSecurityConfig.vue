@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { NumberField } from "~/components/ui/number-field";
 import { computed } from "vue";
 import { TriangleAlert } from "@lucide/vue";
 import { useI18n } from "vue-i18n";
@@ -113,7 +114,7 @@ const annotations = computed(() => {
         </button>
       </div>
       <p class="flex items-start gap-1 mt-2 text-xs text-[var(--ep-color-warning)]">
-        <el-icon><TriangleAlert /></el-icon>
+        <TriangleAlert :size="16" aria-hidden="true" />
         {{ t("mcpService.tool.sqlRiskWarning") }}
       </p>
     </div>
@@ -123,11 +124,10 @@ const annotations = computed(() => {
         <label class="block mb-1.5 text-[var(--ep-text-color-primary)]">{{
           t("mcpService.tool.maxRows")
         }}</label>
-        <el-input-number
+        <NumberField
           :model-value="maxRows"
           :min="1"
           :max="100000"
-          size="small"
           class="w-full"
           @update:model-value="emit('update:maxRows', $event ?? 1000)"
         />
@@ -136,11 +136,10 @@ const annotations = computed(() => {
         <label class="block mb-1.5 text-[var(--ep-text-color-primary)]"
           >{{ t("mcpService.tool.timeout") }} (s)</label
         >
-        <el-input-number
+        <NumberField
           :model-value="timeout"
           :min="1"
           :max="300"
-          size="small"
           class="w-full"
           @update:model-value="emit('update:timeout', $event ?? 30)"
         />

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Textarea } from "~/components/ui/textarea";
 import { reactive } from "vue";
 import { useI18n } from "vue-i18n";
 import { stripEmpty } from "~/utils/stripEmpty";
@@ -58,9 +59,8 @@ defineExpose({
       required
       :error="errors.statementsText"
     >
-      <el-input
+      <Textarea
         v-model="form.statementsText"
-        type="textarea"
         :rows="10"
         spellcheck="false"
         class="font-mono"

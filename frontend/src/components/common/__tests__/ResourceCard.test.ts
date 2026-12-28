@@ -11,10 +11,11 @@ async function renderCard() {
   const app = createSSRApp(() =>
     h(
       ResourceCard,
-      { to: "/subjects/1" },
+      { to: "/subjects/1", name: "生产执行" },
       {
         icon: () => h("svg", { "aria-hidden": "true" }),
-        default: () => h("h3", { class: "card-name" }, "生产执行"),
+        actions: () => h("button", "Actions"),
+        default: () => h("p", "Description"),
       },
     ),
   );
@@ -39,13 +40,13 @@ async function renderGrid(props: GridProps, slots: Record<string, () => unknown>
 }
 
 describe("ResourceCard", () => {
-  it("makes the whole card a link to the object", async () => {
+  it("keeps the object link and its actions independently accessible", async () => {
     const html = await renderCard();
     expect(html).toContain("<a ");
     expect(html).toContain('class="resource-card"');
     expect(html).toContain('href="/subjects/1"');
     expect(html).not.toContain('role="button"');
-    expect(html).toContain('<h3 class="card-name">生产执行</h3>');
+    expect(html).toMatch(/生产执行<\/a>.*<button>Actions<\/button>.*<p>Description<\/p>/s);
   });
 });
 

@@ -202,6 +202,53 @@ test("a regular user with no subjects sees the contact-administrator hint", asyn
   assert.deepEqual(errors, []);
 });
 
+test("an admin can retry failed runtime data while recent releases stay available", async (t) => {
+  const { page, errors } = await context(t);
+  const service = { id: "qa", name: "Quality", status: "PUBLISHED", active_version_number: 1 };
+  const stats = Promise.withResolvers();
+  let recovered = false;
+  await page.route("**/v1/**", async (route) => {
+    switch (new URL(route.request().url()).pathname) {
+      case "/v1/auth/me":
+        return json(route, { ...member, role: "ADMIN" });
+      case "/v1/system/config":
+        return json(route, {});
+      case "/v1/dashboard/overview":
+        return json(route, {
+          data_sources: { total: 1 },
+          subjects: { total: 1 },
+          mcp_services: { total: 1 },
+        });
+      case "/v1/mcp-services":
+        return json(route, subjectPage([service]));
+      case "/v1/mcp-services/qa/diff":
+        return json(route, { has_changes: false });
+      case "/v1/mcp-services/qa/snapshots":
+        return json(route, [{ version_number: 1, created_at: "2026-12-24T08:00:00Z" }]);
+      case "/v1/mcp-services/qa/stats":
+        await stats.promise;
+        return recovered
+          ? json(route, { today_calls: 42, daily_trend: [] })
+          : json(route, { message: "Stats unavailable" }, 503);
+      default:
+        return json(route, subjectPage([]));
+    }
+  });
+  await page.goto(new URL("/", origin).href);
+  const runtime = page.locator(".object-card").filter({ hasText: en.workbench.runtime.title });
+  await runtime.locator('[data-slot="skeleton"]').waitFor();
+  stats.resolve();
+  await runtime.getByText(en.workbench.cardFailed).waitFor();
+  const release = page.locator('a[href="/mcp-services/qa/version"]');
+  await release.waitFor();
+  recovered = true;
+  await runtime.getByRole("button", { name: en.common.refresh }).click();
+  await runtime.getByRole("cell", { name: "42" }).waitFor();
+  assert.equal(await runtime.getByText(en.workbench.cardFailed).count(), 0);
+  assert.equal(await release.isVisible(), true);
+  assert.deepEqual(errors, []);
+});
+
 test("an administrator's home keeps the admin workbench", async (t) => {
   const { page, errors } = await context(t);
   await page.route("**/v1/**", (route) => {

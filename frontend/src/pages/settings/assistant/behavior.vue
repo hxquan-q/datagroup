@@ -4,7 +4,15 @@ meta:
 </route>
 
 <script setup lang="ts">
-import { type FormInstance, type FormRules, type InputNumberInstance } from "element-plus";
+import {
+  NumberField,
+  NumberFieldContent,
+  NumberFieldInput,
+  NumberFieldDecrement,
+  NumberFieldIncrement,
+} from "~/components/ui/number-field";
+import { Textarea } from "~/components/ui/textarea";
+import { type FormInstance, type FormRules } from "element-plus";
 import { RadioGroupRoot, RadioGroupItem } from "reka-ui";
 import { Button } from "~/components/ui/button";
 import { ButtonGroup } from "~/components/ui/button-group";
@@ -63,7 +71,7 @@ const readError = computed(() =>
 );
 
 const formRef = useTemplateRef<FormInstance>("behavior-form");
-const timeoutInput = useTemplateRef<InputNumberInstance>("timeout-input");
+const timeoutInput = useTemplateRef<InstanceType<typeof NumberFieldInput>>("timeout-input");
 const saved = shallowRef<BehaviorForm>();
 const form = ref<BehaviorForm>();
 const saving = ref(false);
@@ -143,7 +151,7 @@ async function discardDraft(event: MouseEvent) {
 async function saveBehavior() {
   if (!dirty.value || saving.value || !form.value) return;
   if (!(await formRef.value?.validate().catch(() => false))) {
-    timeoutInput.value?.focus();
+    timeoutInput.value?.$el.focus();
     return;
   }
   const current = { ...form.value };
@@ -245,9 +253,8 @@ async function saveBehavior() {
             :label="t('assistantSettings.systemPrompt')"
             prop="systemPrompt"
           >
-            <el-input
+            <Textarea
               v-model="form.systemPrompt"
-              type="textarea"
               :rows="5"
               :placeholder="t('assistantSettings.systemPromptPlaceholder')"
             />
@@ -259,13 +266,12 @@ async function saveBehavior() {
             prop="timeout"
             aria-live="polite"
           >
-            <el-input-number
-              ref="timeout-input"
-              v-model="form.timeout"
-              v-bind="timeout"
-              class="!w-full !max-w-48"
-              controls-position="right"
-            />
+            <NumberField v-model="form.timeout" v-bind="timeout" class="!w-full !max-w-48"
+              ><NumberFieldContent
+                ><NumberFieldDecrement /><NumberFieldInput
+                  ref="timeout-input"
+                  class="px-8" /><NumberFieldIncrement /></NumberFieldContent
+            ></NumberField>
           </el-form-item>
 
           <el-form-item

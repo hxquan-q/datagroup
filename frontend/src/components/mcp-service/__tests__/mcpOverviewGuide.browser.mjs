@@ -69,7 +69,7 @@ async function openOverview(
     if (url.pathname === api) {
       events.overview++;
       if (wait) await wait;
-      if (readError)
+      if (readError && events.overview === 1)
         return route.fulfill({
           status: readError,
           json: { message: "Synthetic service read failed" },
@@ -237,10 +237,16 @@ for (const mobile of [false, true]) {
       await page.getByText("Synthetic service read failed", { exact: true }).waitFor();
       assert.ok((await page.getByText(mcp.notPublished, { exact: true }).count()) > 0);
     } else {
-      const guide = page.getByRole("region", { name: mcp.overviewGuide.title });
-      await guide.getByText(mcp.overviewGuide.unconfirmed, { exact: true }).waitFor();
-      assert.equal(await guide.getByRole("link").count(), 0);
-      assert.equal(await guide.getByRole("button").count(), 0);
+      const retry = page.getByRole("button", { name: mcp.accessConfig.retryDetails });
+      await retry.waitFor();
+      const nav = page.getByRole("navigation", { name: mcp.sectionsLabel });
+      assert.equal(await nav.count(), 0);
+      await retry.press("Enter");
+      await page.getByRole("region", { name: mcp.runtime.title }).waitFor();
+      await nav.waitFor();
+      if (!mobile) assert.equal(await nav.getByRole("link").count(), 11);
+      assert.equal(events.overview, 2);
+      assert.equal(new URL(page.url()).search, "?q=manufacturing&page=3");
     }
     assert.equal(events.scope + events.snapshots + events.subject, 0);
     noWrites(events);
@@ -259,8 +265,13 @@ if (!beforeChanges) {
       const { page, locale, events } = await openOverview(t, { mobile, wait });
       const { overviewGuide: labels, runtime, tab } = locale.mcpService;
       const guide = page.getByRole("region", { name: labels.title });
-      await guide.getByRole("status").getByText(labels.loading, { exact: true }).waitFor();
-      assert.equal(await guide.getByRole("link").count(), 0);
+      await page
+        .getByRole("status", { name: locale.mcpService.accessConfig.loadingDetails })
+        .waitFor();
+      assert.equal(
+        await page.getByRole("navigation", { name: locale.mcpService.sectionsLabel }).count(),
+        0,
+      );
       assert.equal(await page.getByRole("region", { name: runtime.title }).count(), 0);
       finishRead();
       await page
@@ -314,9 +325,14 @@ if (!beforeChanges) {
     test("a denied overview cannot disclose details or release evidence at " + width, async (t) => {
       const { page, locale, events } = await openOverview(t, { mobile, readError: 403 });
       const mcp = locale.mcpService;
-      const guide = page.getByRole("region", { name: mcp.overviewGuide.title });
-      await guide.getByText(mcp.overviewGuide.unconfirmed, { exact: true }).waitFor();
-      assert.equal(await guide.getByRole("link").count(), 0);
+      await page.getByText(mcp.accessConfig.inaccessible, { exact: true }).waitFor();
+      const back = page.getByRole("link", { name: mcp.accessConfig.backToServices });
+      assert.equal(await back.getAttribute("href"), "/mcp-services?q=manufacturing&page=3");
+      assert.equal(await page.getByRole("navigation", { name: mcp.sectionsLabel }).count(), 0);
+      assert.equal(
+        await page.getByRole("button", { name: mcp.accessConfig.retryDetails }).count(),
+        0,
+      );
       assert.equal(await page.getByRole("heading", { name: mcp.serviceInfo }).count(), 0);
       assert.equal(await page.getByRole("region", { name: mcp.runtime.title }).count(), 0);
       assert.equal(

@@ -139,10 +139,10 @@ const handleCancel = () => {
             class="scope-row"
           >
             <div class="flex min-w-0 items-center gap-2">
-              <el-icon class="text-[var(--ink-secondary)]" aria-hidden="true">
-                <Database v-if="item.scope_type === 'DATA_SOURCE'" aria-hidden="true" />
-                <Menu v-else />
-              </el-icon>
+              <span class="text-[var(--ink-secondary)]" aria-hidden="true">
+                <Database v-if="item.scope_type === 'DATA_SOURCE'" :size="16" aria-hidden="true" />
+                <Menu v-else :size="16" />
+              </span>
               <span class="truncate text-sm text-[var(--ep-text-color-primary)]">
                 {{ item.reference_name || item.reference_id }}
               </span>

@@ -1899,6 +1899,7 @@ export default {
       checking: "正在确认能否编辑此服务…",
       unconfirmed: "无法确认编辑权限，当前仅展示只读信息。",
       retryDescription: "请重试加载此服务的配置。",
+      refreshFailed: "服务详情刷新失败，当前显示上次加载的内容。",
     },
     title: "MCP 服务",
     serviceName: "服务",
@@ -2948,6 +2949,7 @@ export default {
       batchStatements: "SQL 语句（空行分隔）",
       batchStatementsPlaceholder: "每条 SELECT 用空行分隔，最多 10 条",
       batchStep: "步骤 {index}",
+      stepSql: "查看第 {index} 步 SQL",
       batchSummary: "共 {total} 条：成功 {succeeded} 条，失败 {failed} 条",
       maskedHint: "已脱敏列：{columns}",
       objectType: "对象类型",
@@ -3105,6 +3107,7 @@ export default {
   },
 
   apiKeys: {
+    filteredHint: "请尝试其他密钥名称，或清除搜索以查看全部密钥。",
     searchPlaceholder: "搜索 API 密钥名称",
     title: "API Key 管理",
     create: "创建 API Key",

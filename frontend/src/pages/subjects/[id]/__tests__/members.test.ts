@@ -246,11 +246,11 @@ async function renderPage(locale: "en" | "zh" = "en") {
     app.component(name, slotHost(name));
   }
   app.component("StatusBadge", slotHost("StatusBadge"));
-  app.component("el-table", ElTable);
-  app.component("el-table-column", ElTableColumn);
-  app.component("el-select", ElSelect);
-  app.component("el-option", ElOption);
-  app.component("el-option-group", ElOptionGroup);
+  app.component("ElTable", ElTable);
+  app.component("ElTableColumn", ElTableColumn);
+  app.component("ElSelect", ElSelect);
+  app.component("ElOption", ElOption);
+  app.component("ElOptionGroup", ElOptionGroup);
   return (await renderToString(app)).replaceAll(/<!--.*?-->| data-v-[\da-f]+(?:="")?/g, "");
 }
 

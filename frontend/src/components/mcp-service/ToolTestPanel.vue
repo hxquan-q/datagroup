@@ -131,18 +131,14 @@ const handleTestClick = async () => {
         :data-sources="dataSources"
       />
       <GetTableInfoParams
-        v-else-if="tool.tool_type === 'GET_TABLE_INFO'"
+        v-else-if="
+          tool.tool_type === 'GET_TABLE_INFO' ||
+          tool.tool_type === 'UPDATE_TABLE_INFO' ||
+          tool.tool_type === 'UPDATE_COLUMN_INFO'
+        "
+        :key="tool.tool_type"
         ref="paramRef"
-        :data-sources="dataSources"
-      />
-      <UpdateTableInfoParams
-        v-else-if="tool.tool_type === 'UPDATE_TABLE_INFO'"
-        ref="paramRef"
-        :data-sources="dataSources"
-      />
-      <UpdateColumnInfoParams
-        v-else-if="tool.tool_type === 'UPDATE_COLUMN_INFO'"
-        ref="paramRef"
+        :tool-type="tool.tool_type"
         :data-sources="dataSources"
       />
       <UpsertTermParams

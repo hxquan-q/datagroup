@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { TagsInput } from "~/components/ui/tags-input";
 import { reactive } from "vue";
 import { useI18n } from "vue-i18n";
 import { stripEmpty } from "~/utils/stripEmpty";
@@ -31,12 +32,11 @@ defineExpose({
       :required="requireKeywords"
       :error="errors.keywords"
     >
-      <el-input-tag
+      <TagsInput
         v-model="form.keywords"
-        size="small"
         class="w-full"
         :placeholder="t('mcpService.toolTest.keywordsPlaceholder')"
-        @change="errors.keywords = ''"
+        @update:model-value="errors.keywords = ''"
       />
     </el-form-item>
   </el-form>

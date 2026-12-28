@@ -5,9 +5,10 @@ meta:
 </route>
 
 <script setup lang="ts">
+import { Skeleton } from "~/components/ui/skeleton";
 import { Button } from "~/components/ui/button";
 import { LoaderCircle, Power, PowerOff } from "@lucide/vue";
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from "vue";
 import { useRoute } from "vue-router";
 import { toast } from "vue-sonner";
 import { confirm } from "~/composables/confirm";
@@ -113,6 +114,7 @@ const statusTone = (status?: string): StatusTone => {
   return "neutral";
 };
 
+const workspace = useTemplateRef<InstanceType<typeof WorkspaceShell>>("workspace");
 const availabilityId = "service-availability";
 
 const loadService = async () => {
@@ -150,6 +152,11 @@ const loadDiff = async () => {
 const refreshAll = async () => {
   await Promise.all([loadService(), loadDiff()]);
 };
+
+async function retryDetail() {
+  workspace.value?.focusHeading();
+  await refreshAll();
+}
 
 const queryClient = useQueryClient();
 // Edits, releases, rollbacks and status changes alter what the workbench and subject
@@ -210,7 +217,7 @@ watch(
   },
   { immediate: true, flush: "post" },
 );
-onMounted(() => Promise.all([loadService(), loadDiff()]));
+onMounted(refreshAll);
 // The platform assistant can change this service's scope, tools and status; the open tab reloads
 // by remounting, since scope and tool tabs keep their own copy of the draft.
 const assistantRevision = ref(0);
@@ -222,15 +229,68 @@ onBeforeUnmount(() => serviceReadController?.abort());
 </script>
 
 <template>
-  <WorkspaceShell content-class="detail-page-content">
+  <WorkspaceShell ref="workspace" :ready="Boolean(service)" content-class="detail-page-content">
     <template #header>
-      <DetailPageShell :breadcrumbs="breadcrumbs" :title="service?.name || serviceId">
+      <DetailPageShell
+        :breadcrumbs="breadcrumbs"
+        :title="service?.name || serviceId"
+        focusable-title
+      >
         <template #badges>
           <StatusBadge v-if="service" :tone="statusTone(service.status)">
             {{ statusLabel(service.status) }}
           </StatusBadge>
         </template>
       </DetailPageShell>
+      <div
+        v-if="service && serviceRead === 'failed' && segment !== 'connect'"
+        role="alert"
+        class="flex flex-wrap items-center gap-2 text-sm text-destructive"
+      >
+        {{ t("mcpService.configuration.refreshFailed") }}
+        <Button type="button" variant="outline" size="sm" @click="loadService">
+          {{ t("mcpService.accessConfig.retryDetails") }}
+        </Button>
+      </div>
+    </template>
+    <template #state>
+      <WorkSurface
+        v-if="serviceRead === 'loading'"
+        as="div"
+        role="status"
+        :aria-label="t('mcpService.accessConfig.loadingDetails')"
+      >
+        <Skeleton class="h-4 w-32 motion-reduce:animate-none" aria-hidden="true" />
+        <Skeleton class="h-4 w-2/3 max-w-72 motion-reduce:animate-none" aria-hidden="true" />
+      </WorkSurface>
+      <WorkSurface v-else as="div">
+        <CollectionFeedback
+          kind="error"
+          announce
+          :title="t('mcpService.accessConfig.loadFailed')"
+          :description="
+            t(
+              serviceRead === 'inaccessible'
+                ? 'mcpService.accessConfig.inaccessible'
+                : 'mcpService.configuration.retryDescription',
+            )
+          "
+        >
+          <Button
+            v-if="serviceRead === 'failed'"
+            type="button"
+            variant="outline"
+            @click="retryDetail"
+          >
+            {{ t("mcpService.accessConfig.retryDetails") }}
+          </Button>
+          <Button v-else as-child variant="outline">
+            <RouterLink :to="directoryLocation">
+              {{ t("mcpService.accessConfig.backToServices") }}
+            </RouterLink>
+          </Button>
+        </CollectionFeedback>
+      </WorkSurface>
     </template>
     <template #navigation>
       <SectionNav :items="sections" :active="segment" :label="t('mcpService.sectionsLabel')" />

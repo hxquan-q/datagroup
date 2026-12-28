@@ -64,9 +64,7 @@ useEventBus(assistantWorkspaceChange).on(refresh);
 // /subjects/:id is the overview; every other section is its own path segment.
 const { tab: segment, section } = useDetailTabs("/subjects", { indexTab: "overview" });
 const validationVariant = computed(() =>
-  ["metrics", "dictionary", "validation", "members"].includes(segment.value)
-    ? "outline"
-    : "default",
+  ["overview", "impact"].includes(segment.value) ? "default" : "outline",
 );
 
 // Regular users read the five subject assets; the remaining sections are administrator pages.

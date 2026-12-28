@@ -249,7 +249,9 @@ function valueErrorMessage(error: unknown) {
           </p>
           <ul v-else class="flex flex-wrap gap-2 py-1">
             <li v-for="value in values as ColumnValueVO[]" :key="value.id">
-              <el-tag size="small" :title="value.synonyms.join(', ')">{{ value.value }}</el-tag>
+              <StatusBadge variant="tag" :title="value.synonyms.join(', ')">{{
+                value.value
+              }}</StatusBadge>
             </li>
           </ul>
         </div>

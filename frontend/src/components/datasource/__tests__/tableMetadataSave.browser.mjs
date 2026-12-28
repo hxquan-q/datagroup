@@ -155,6 +155,29 @@ async function fixture(t, { rejectAlpha = false } = {}) {
   };
 }
 
+test("alias editing respects IME, Escape and keyboard focus inside the table dialog", async (t) => {
+  const { dialog, open, page, writes } = await fixture(t);
+  await open("alpha");
+  const add = dialog.getByRole("button", { name: en.common.addAlias });
+  const input = dialog.getByRole("textbox", { name: en.common.addAlias });
+  await add.click();
+  await input.focus();
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Input.imeSetComposition", { text: "质检", selectionStart: 2, selectionEnd: 2 });
+  await page.keyboard.press("Enter");
+  assert.ok(await input.isVisible());
+  await cdp.send("Input.insertText", { text: "质检" });
+  await input.press("Escape");
+  await add.waitFor();
+  assert.equal(await dialog.getByText("质检", { exact: true }).count(), 0);
+  assert.ok(await add.evaluate((el) => el === document.activeElement));
+  await dialog
+    .getByRole("button", { name: en.common.removeAlias.replace("{alias}", "records") })
+    .press("Space");
+  assert.ok(await add.evaluate((el) => el === document.activeElement));
+  assert.deepEqual(writes, []);
+});
+
 test("a completed table save refreshes the metadata list without closing a newer draft or refetching its columns", async (t) => {
   const {
     columnReads,

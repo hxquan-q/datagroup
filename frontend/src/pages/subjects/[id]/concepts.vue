@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Input } from "~/components/ui/input";
 import { ArrowUpRight, LoaderCircle, Plus, RefreshCw } from "@lucide/vue";
 import { computed, defineAsyncComponent, nextTick, ref, useTemplateRef, watch } from "vue";
 import { createReusableTemplate, useMediaQuery } from "@vueuse/core";
@@ -491,12 +492,13 @@ async function remove(kind: "concept" | "relation", id: string) {
                 </template>
                 <template #synonyms>
                   <span v-if="active.synonyms.length" class="flex min-w-0 flex-wrap gap-2 py-0.5">
-                    <el-tag
+                    <StatusBadge
                       v-for="synonym in active.synonyms"
                       :key="synonym"
+                      variant="tag"
                       class="semantic-alias-tag max-w-full"
                       :title="synonym"
-                      >{{ synonym }}</el-tag
+                      >{{ synonym }}</StatusBadge
                     >
                   </span>
                   <span v-else class="text-[var(--ink-secondary)]">{{ t("ontology.none") }}</span>
@@ -598,9 +600,9 @@ async function remove(kind: "concept" | "relation", id: string) {
           :detail-scroll-key="selected"
         >
           <template #list-header>
-            <el-input
+            <Input
               v-model="search"
-              clearable
+              type="search"
               :placeholder="t('ontology.filter')"
               :aria-label="t('ontology.filter')"
             />

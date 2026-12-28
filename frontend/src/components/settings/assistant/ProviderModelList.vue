@@ -1,27 +1,62 @@
 <script setup lang="ts">
-import { Button } from "~/components/ui/button";
-import { LoaderCircle } from "@lucide/vue";
+import ListRowActions from "~/components/common/ListRowActions.vue";
 import { useI18n } from "vue-i18n";
 import type { ModelVO } from "~/api/assistantChat";
 import { useAssistantSettingsMessages } from "./assistantSettingsMessages";
 
-defineProps<{
+export interface ModelOperation {
+  model: string;
+  action: "toggle" | "allowChat" | "default" | "delete";
+}
+
+const props = defineProps<{
   models: ModelVO[];
-  busyModel?: string;
+  busyModel?: ModelOperation;
   disabled?: boolean;
   providerEnabled?: boolean;
 }>();
 
 const emit = defineEmits<{
   edit: [model: ModelVO];
-  toggle: [model: ModelVO];
-  allowChat: [model: ModelVO];
-  setDefault: [model: ModelVO];
-  delete: [model: ModelVO];
+  change: [model: ModelVO, action: ModelOperation["action"]];
 }>();
 
 const { t } = useI18n({ useScope: "global" });
 const settingsT = useAssistantSettingsMessages();
+
+function modelActions(model: ModelVO) {
+  const disabled = props.disabled || !!props.busyModel;
+  const operation = (action: ModelOperation["action"], label: string) => ({
+    label,
+    inline: true,
+    disabled,
+    danger: action === "delete",
+    loading: props.busyModel?.model === model.id && props.busyModel.action === action,
+    run: () => emit("change", model, action),
+  });
+
+  const actions = [];
+  if (model.enabled && !model.chat_capable) {
+    actions.push(operation("allowChat", settingsT("allowChat")));
+  }
+  if (model.enabled && !model.is_default && props.providerEnabled !== false) {
+    actions.push(operation("default", t("assistantSettings.makeDefault")));
+  }
+  actions.push(
+    {
+      label: settingsT("configureReasoning"),
+      inline: true,
+      disabled,
+      run: () => emit("edit", model),
+    },
+    operation(
+      "toggle",
+      t(model.enabled ? "assistantSettings.disable" : "assistantSettings.enable"),
+    ),
+    operation("delete", t("common.delete")),
+  );
+  return actions;
+}
 </script>
 
 <template>
@@ -59,50 +94,7 @@ const settingsT = useAssistantSettingsMessages();
           </StatusBadge>
         </div>
 
-        <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <Button
-            v-if="model.enabled && !model.chat_capable"
-            type="button"
-            variant="link"
-            :disabled="disabled || Boolean(busyModel)"
-            @click="emit('allowChat', model)"
-            ><LoaderCircle v-if="busyModel === model.id" class="animate-spin" aria-hidden="true" />
-            {{ settingsT("allowChat") }}
-          </Button>
-          <Button
-            v-if="model.enabled && !model.is_default && providerEnabled !== false"
-            type="button"
-            variant="link"
-            :disabled="disabled || Boolean(busyModel)"
-            @click="emit('setDefault', model)"
-            ><LoaderCircle v-if="busyModel === model.id" class="animate-spin" aria-hidden="true" />
-            {{ t("assistantSettings.makeDefault") }}
-          </Button>
-          <Button
-            type="button"
-            variant="link"
-            :disabled="disabled || Boolean(busyModel)"
-            @click="emit('edit', model)"
-          >
-            {{ settingsT("configureReasoning") }}
-          </Button>
-          <Button
-            type="button"
-            variant="link"
-            :disabled="disabled || Boolean(busyModel)"
-            @click="emit('toggle', model)"
-            ><LoaderCircle v-if="busyModel === model.id" class="animate-spin" aria-hidden="true" />
-            {{ model.enabled ? t("assistantSettings.disable") : t("assistantSettings.enable") }}
-          </Button>
-          <Button
-            type="button"
-            variant="link-destructive"
-            :disabled="disabled || Boolean(busyModel)"
-            @click="emit('delete', model)"
-            ><LoaderCircle v-if="busyModel === model.id" class="animate-spin" aria-hidden="true" />
-            {{ t("common.delete") }}
-          </Button>
-        </div>
+        <ListRowActions :actions="modelActions(model)" />
       </li>
     </ul>
   </div>

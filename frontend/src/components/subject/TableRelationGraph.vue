@@ -1,9 +1,17 @@
 <script setup lang="ts">
+import {
+  Select,
+  SelectTrigger,
+  SelectValue,
+  SelectItem,
+  SelectContent,
+} from "~/components/ui/select";
+import { Input } from "~/components/ui/input";
 import { Button } from "~/components/ui/button";
 import { Empty, EmptyHeader, EmptyDescription } from "~/components/ui/empty";
 import { useElementSize } from "@vueuse/core";
 import { useI18n } from "vue-i18n";
-import { RotateCcw, Search, Sparkles } from "@lucide/vue";
+import { RotateCcw, Sparkles } from "@lucide/vue";
 import { Background, BaseEdge, Controls, MiniMap, VueFlow } from "@xyflow/vue";
 import "@xyflow/vue/dist/style.css";
 import type { TableRelationRecommendationVO, TableRelationVO } from "~/api/table-relation";
@@ -124,11 +132,10 @@ function confirmBatch() {
         </button>
       </div>
       <div class="relation-toolbar-actions flex flex-wrap items-center gap-2">
-        <el-input
+        <Input
           v-model="searchQuery"
-          size="small"
-          clearable
-          :prefix-icon="Search"
+          type="search"
+          :aria-label="t('relation.searchTables')"
           :placeholder="t('relation.searchTables')"
           class="!w-48"
         />
@@ -272,20 +279,22 @@ function confirmBatch() {
               <div class="text-xs text-[var(--ep-text-color-secondary)]">
                 {{ t("relation.cardinality") }}
               </div>
-              <el-select
+              <Select
                 v-if="editable && selectedEdge.recommendation"
                 v-model="selectedEdge.recommendation.cardinality"
-                size="small"
-                class="mt-1 w-full"
-                ><el-option
-                  v-for="item in ['MANY_TO_ONE', 'ONE_TO_ONE', 'ONE_TO_MANY', 'MANY_TO_MANY']"
-                  :key="item"
-                  :label="cardinalityLabel(item)"
-                  :value="item"
-              /></el-select>
-              <el-tag v-else size="small" class="mt-1">{{
+                ><SelectTrigger class="mt-1 w-full"><SelectValue /></SelectTrigger
+                ><SelectContent
+                  ><SelectItem
+                    v-for="item in ['MANY_TO_ONE', 'ONE_TO_ONE', 'ONE_TO_MANY', 'MANY_TO_MANY']"
+                    :key="item"
+                    :value="item"
+                    >{{ cardinalityLabel(item) }}</SelectItem
+                  ></SelectContent
+                ></Select
+              >
+              <StatusBadge v-else variant="tag" class="mt-1">{{
                 cardinalityLabel(selectedEdge.cardinality)
-              }}</el-tag>
+              }}</StatusBadge>
             </div>
             <div v-if="selectedEdge.confidence" class="flex gap-4 text-xs">
               <span
@@ -298,13 +307,9 @@ function confirmBatch() {
               ><span>{{ t("relation.score") }}: {{ selectedEdge.score }}</span>
             </div>
             <div v-if="selectedEdge.evidence?.length" class="flex flex-wrap gap-1">
-              <el-tag
-                v-for="code in selectedEdge.evidence"
-                :key="code"
-                size="small"
-                effect="plain"
-                >{{ evidenceLabel(code) }}</el-tag
-              >
+              <StatusBadge v-for="code in selectedEdge.evidence" :key="code" variant="tag">{{
+                evidenceLabel(code)
+              }}</StatusBadge>
             </div>
           </div>
           <div v-if="editable && selectedEdge.recommendation" class="mt-5 flex flex-col gap-2">

@@ -106,10 +106,13 @@ const statusText = computed(() => {
   <WorkSurface density="compact" class="metric-result-card">
     <div>
       <div class="flex flex-wrap items-center gap-2">
-        <el-icon v-if="failedResults.length" class="text-[var(--ep-color-danger)]"
-          ><CircleX
-        /></el-icon>
-        <el-icon v-else class="text-[var(--ep-color-success)]"><CircleCheck /></el-icon>
+        <CircleX
+          v-if="failedResults.length"
+          class="text-[var(--ep-color-danger)]"
+          :size="16"
+          aria-hidden="true"
+        />
+        <CircleCheck v-else class="text-[var(--ep-color-success)]" :size="16" aria-hidden="true" />
         <span class="text-sm font-semibold text-[var(--ep-text-color-primary)]">{{
           data.metric.name
         }}</span>

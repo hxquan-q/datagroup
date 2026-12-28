@@ -1,41 +1,44 @@
 <script setup lang="ts">
+import { Input } from "~/components/ui/input";
+import { TagsInput } from "~/components/ui/tags-input";
+import { Switch } from "~/components/ui/switch";
 withDefaults(
   defineProps<{
-    parameter: { type?: string; description?: string };
+    parameter: { name?: string; type?: string; description?: string };
     modelValue: any;
-    size?: "small" | "default" | "large";
     placeholder?: string;
     teleported?: boolean;
   }>(),
   { teleported: true },
 );
 
-defineEmits<{ (e: "update:modelValue", v: any): void }>();
+const emit = defineEmits<{ (e: "update:modelValue", v: any): void }>();
+
+// SQL parameters carry the literal value, including digits beyond Number.MAX_SAFE_INTEGER.
+function updateNumber(event: Event) {
+  const value = (event.target as HTMLInputElement).value;
+  emit("update:modelValue", value === "" ? undefined : value);
+}
 </script>
 
 <template>
-  <el-input
+  <Input
     v-if="parameter.type === 'String'"
     :model-value="modelValue"
-    :size="size"
     :placeholder="placeholder"
     class="w-full"
     @update:model-value="$emit('update:modelValue', $event)"
   />
-  <el-input
+  <Input
     v-else-if="parameter.type === 'Number'"
     type="number"
     :model-value="modelValue"
-    :size="size"
     class="w-full"
-    @update:model-value="$emit('update:modelValue', $event === '' ? undefined : $event)"
-  >
-    <template #suffix>
-      <span class="text-xs font-mono font-semibold text-[var(--ep-text-color-placeholder)]">#</span>
-    </template>
-  </el-input>
-  <el-switch
+    @input="updateNumber"
+  />
+  <Switch
     v-else-if="parameter.type === 'Boolean'"
+    :aria-label="parameter.name"
     :model-value="modelValue"
     @update:model-value="$emit('update:modelValue', $event)"
   />
@@ -47,18 +50,16 @@ defineEmits<{ (e: "update:modelValue", v: any): void }>();
     class="w-full"
     @update:model-value="$emit('update:modelValue', $event)"
   />
-  <el-input-tag
+  <TagsInput
     v-else-if="parameter.type === 'Array'"
     :model-value="modelValue"
-    :size="size"
     :placeholder="$t('mcpService.toolTest.tagPlaceholder')"
     class="w-full"
     @update:model-value="$emit('update:modelValue', $event)"
   />
-  <el-input
+  <Input
     v-else
     :model-value="modelValue"
-    :size="size"
     :placeholder="placeholder"
     class="w-full"
     @update:model-value="$emit('update:modelValue', $event)"
