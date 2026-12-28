@@ -78,35 +78,20 @@ describe("http helpers", () => {
 
 describe("http interceptors", () => {
   it("adds the bearer token, Accept-Language, and unwraps response data", async () => {
-    let captured: any;
-    const adapter = async (config: any) => {
-      captured = config;
-      return {
-        data: { ok: true },
-        status: 200,
-        statusText: "OK",
-        headers: {},
-        config,
-      };
-    };
+    const adapter = vi.fn(adapterReturning({ ok: true }));
 
     i18n.global.locale.value = "zh";
     const result = await http.get("/ping", { adapter });
 
     expect(result).toEqual({ ok: true });
+    const [[captured]] = adapter.mock.calls;
     expect(captured.headers.get("Authorization")).toBe("Bearer token-123");
     expect(captured.headers.get("Accept-Language")).toBe("zh-CN");
   });
 
   it("shows a localized recovery warning toast when a response carries index_sync_warning", async () => {
     const { toast } = await import("vue-sonner");
-    const adapter = async (config: any) => ({
-      data: { id: "tbl-1", index_sync_warning: "INDEX_SYNC_FAILED" },
-      status: 200,
-      statusText: "OK",
-      headers: {},
-      config,
-    });
+    const adapter = adapterReturning({ id: "tbl-1", index_sync_warning: "INDEX_SYNC_FAILED" });
 
     const result = await http.put("/v1/data-sources/ds-1/tables/tbl-1", {}, { adapter });
 

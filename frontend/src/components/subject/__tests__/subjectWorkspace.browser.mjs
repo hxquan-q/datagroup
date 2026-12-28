@@ -318,6 +318,11 @@ async function membersFixture(t, width = 390) {
       ]);
     if (url.pathname === "/v1/users") {
       const keyword = (url.searchParams.get("keyword") || "").trim().toLowerCase();
+      if (keyword === "outside-directory") {
+        return json(
+          pageOf([{ ...longUser, id: "outside", name: keyword, display_name: "远程用户" }]),
+        );
+      }
       const matched = keyword
         ? users.filter((user) =>
             [user.name, user.display_name].some((text) => text.toLowerCase().includes(keyword)),
@@ -333,101 +338,120 @@ async function membersFixture(t, width = 390) {
   return { page, errors, writes };
 }
 
+test("the first remote selection keeps its label outside the default directory", async (t) => {
+  const labels = zh.subjectWorkspace.members;
+  const { page, errors, writes } = await membersFixture(t);
+  await page.goto(new URL("/subjects/quality/members", origin).href);
+  await page.getByRole("button", { name: labels.add, exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  const picker = dialog.getByRole("combobox");
+  await picker.click();
+  await picker.fill("outside-directory");
+  await page.getByRole("option", { name: /远程用户/ }).click();
+  await page
+    .getByRole("option", { name: new RegExp(labels.allUsers) })
+    .first()
+    .waitFor();
+  assert.equal(await picker.inputValue(), "");
+  assert.equal(
+    await dialog.locator('[data-slot="tags-input-item"]').innerText(),
+    "远程用户（outside-directory）",
+  );
+  assert.deepEqual(errors, []);
+  assert.deepEqual(writes, []);
+});
+
+async function memberOptionGeometry(option, description) {
+  const name = option.getByText(memberFixture.longDeptDisplayName, { exact: false });
+  const meta = option.getByText(description, { exact: true });
+  const [rowBox, nameBox, metaBox] = await Promise.all([
+    option.boundingBox(),
+    name.boundingBox(),
+    meta.boundingBox(),
+  ]);
+  assert.ok(rowBox && nameBox && metaBox);
+  return {
+    nameWidth: nameBox.width,
+    metaRight: metaBox.x + metaBox.width,
+    optionRight: rowBox.x + rowBox.width,
+  };
+}
+
 test("the members page keeps long names and departments readable at 390px", async (t) => {
   const labels = zh.subjectWorkspace.members;
   const { page, errors, writes } = await membersFixture(t);
   await page.goto(new URL("/subjects/quality/members", origin).href);
   await page.locator(".members-workspace").waitFor();
 
-  const query = page.locator(".permission-query");
-  await query.locator(".ep-select__wrapper").click();
-  await query.locator("input").first().fill("b14i");
-  const deptOption = page
-    .getByRole("option", { name: new RegExp(memberFixture.longDeptDisplayName) })
-    .first();
+  const picker = page.getByRole("combobox", { name: labels.permissionPerson });
+  await picker.click();
+  await picker.fill("b14i");
+  const listbox = page.getByRole("listbox");
+  const deptOption = listbox.getByRole("option", {
+    name: new RegExp(memberFixture.longDeptDisplayName),
+  });
   await deptOption.waitFor();
-  await page.waitForFunction(() =>
-    [...document.querySelectorAll(".ep-select__popper")].some(
-      (element) =>
-        element.getClientRects().length > 0 &&
-        element.querySelector('[role="option"] > span > span'),
-    ),
-  );
+  const controls = await picker.getAttribute("aria-controls");
+  assert.ok(controls);
+  assert.equal(await listbox.getAttribute("id"), controls);
   assert.equal(
     await page.evaluate(() => document.documentElement.scrollWidth <= 390),
     true,
     "the permission dropdown fits the 390px viewport",
   );
-  const queryGeometry = await page.evaluate((deptName) => {
-    const popper = [...document.querySelectorAll(".ep-select__popper")].find(
-      (element) => element.getClientRects().length > 0,
-    );
-    const option = [...popper.querySelectorAll('[role="option"]')].find((element) =>
-      element.textContent.includes(deptName),
-    );
-    const [name, meta] = option.querySelectorAll(":scope > span > span");
-    return {
-      popper: popper.getBoundingClientRect().toJSON(),
-      option: option.getBoundingClientRect().toJSON(),
-      name: name.getBoundingClientRect().toJSON(),
-      meta: meta.getBoundingClientRect().toJSON(),
-    };
-  }, memberFixture.longDeptDisplayName);
-  assert.ok(queryGeometry.popper.left >= 0 && queryGeometry.popper.right <= 390);
-  assert.ok(
-    queryGeometry.name.width >= 48,
-    `the long department leaves room for the name: ${queryGeometry.name.width}`,
+  const popper = await listbox.boundingBox();
+  assert.ok(popper && popper.x >= 0 && popper.x + popper.width <= 390);
+  const queryGeometry = await memberOptionGeometry(
+    deptOption,
+    `${memberFixture.longDeptOrg} / ${memberFixture.longDeptDept}`,
   );
   assert.ok(
-    queryGeometry.meta.right <= queryGeometry.option.right + 1,
+    queryGeometry.nameWidth >= 48,
+    `the long department leaves room for the name: ${queryGeometry.nameWidth}`,
+  );
+  assert.ok(
+    queryGeometry.metaRight <= queryGeometry.optionRight + 1,
     "the long department stays inside its option",
   );
 
   await page.locator(".members-workspace").getByText(labels.title, { exact: true }).first().click();
-  await page.waitForFunction(
-    () =>
-      ![...document.querySelectorAll(".ep-select__popper")].some(
-        (element) => element.getClientRects().length > 0,
-      ),
-  );
+  await listbox.waitFor({ state: "hidden" });
 
   await page.getByRole("button", { name: labels.add, exact: true }).click();
   const dialog = page.getByRole("dialog");
   await dialog.waitFor();
   await dialog.getByRole("combobox").click();
-  const addDeptOption = dialog
+  const addDeptOption = page
     .getByRole("option", { name: new RegExp(memberFixture.longDeptDisplayName) })
     .first();
   await addDeptOption.waitFor();
-  const addGeometry = await addDeptOption.evaluate((option) => {
-    const [name, meta] = option.querySelectorAll(":scope > span > span");
-    const optionRect = option.getBoundingClientRect();
-    return {
-      option: optionRect.toJSON(),
-      name: name.getBoundingClientRect().toJSON(),
-      meta: meta.getBoundingClientRect().toJSON(),
-    };
-  });
+  const addGeometry = await memberOptionGeometry(addDeptOption, labels.addAlready);
   assert.ok(
-    addGeometry.name.width >= 48,
-    `the add-option name keeps a readable width: ${addGeometry.name.width}`,
+    addGeometry.nameWidth >= 48,
+    `the add-option name keeps a readable width: ${addGeometry.nameWidth}`,
   );
   assert.ok(
-    addGeometry.meta.right <= addGeometry.option.right + 1,
+    addGeometry.metaRight <= addGeometry.optionRight + 1,
     "the add-option department stays inside its option",
   );
 
-  await dialog
+  await page
     .getByRole("option", { name: new RegExp(memberFixture.longGroupName) })
     .first()
     .click();
-  await dialog
+  const searched = page.waitForResponse(
+    (r) => new URL(r.url()).searchParams.get("keyword") === memberFixture.longLoginName,
+  );
+  await dialog.getByRole("combobox").fill(memberFixture.longLoginName);
+  await searched;
+  const tags = dialog.locator('[data-slot="tags-input-item"]');
+  assert.equal(await tags.first().innerText(), memberFixture.longGroupName);
+  await page
     .getByRole("option", { name: new RegExp(memberFixture.longDisplayName) })
     .first()
     .click();
   await dialog.getByText(labels.addTitle, { exact: true }).click();
-  const tags = dialog.locator(".ep-select__selected-item .ep-tag");
-  await tags.first().waitFor();
+  await tags.nth(1).waitFor();
   assert.equal(await tags.count(), 2, "both selected members appear as tags");
   assert.deepEqual(
     await tags.evaluateAll((nodes) =>

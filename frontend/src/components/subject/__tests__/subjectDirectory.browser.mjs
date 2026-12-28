@@ -54,6 +54,14 @@ const subjects = [
   })),
 ];
 
+async function assertSelectedSource(dialog, label) {
+  const picker = dialog.getByRole("combobox");
+  await picker.waitFor();
+  await dialog.page().getByRole("listbox").waitFor({ state: "hidden" });
+  const displayed = (await picker.inputValue()) || (await picker.getAttribute("placeholder"));
+  if (displayed !== label) await dialog.getByText(label, { exact: true }).waitFor();
+}
+
 let browser;
 before(async () => {
   browser = await chromium.launch({ executablePath: process.env.SUBJECT_DIRECTORY_CHROMIUM });
@@ -387,13 +395,7 @@ if (!baseline) {
       assert.equal(await entry.count(), 0);
       assert.equal(await name.inputValue(), draft.name);
       assert.equal(await description.inputValue(), draft.description);
-      assert.equal(
-        await dialog
-          .locator(".subject-datasource-picker .ep-select__selection")
-          .getByText("Manufacturing analytics", { exact: true })
-          .isVisible(),
-        true,
-      );
+      await assertSelectedSource(dialog, "Manufacturing analytics");
       assert.equal(await dialog.getByText("FPY", { exact: true }).isVisible(), true);
       assert.equal(await dialog.getByText("Scratch", { exact: true }).count(), 0);
       assert.equal(posts.length, 0);
@@ -483,13 +485,13 @@ for (const config of [{ width: 1366 }, { width: 390, mobile: true }]) {
     assert.equal(await page.getByRole("option", { name: "Old warehouse", exact: true }).count(), 0);
     await capture(page, "source-search-latest-" + config.width);
     await current.click();
-    assert.equal(
-      await dialog
-        .locator(".subject-datasource-picker .ep-select__selection")
-        .getByText("New warehouse", { exact: true })
-        .isVisible(),
-      true,
-    );
+    await assertSelectedSource(dialog, "New warehouse");
+    await picker.click();
+    assert.equal(await picker.inputValue(), "");
+    await page.getByRole("listbox").waitFor();
+    await page.getByRole("option", { name: "Initial warehouse", exact: true }).waitFor();
+    await picker.press("Escape");
+    await assertSelectedSource(dialog, "New warehouse");
     assert.deepEqual(writes, []);
     assert.deepEqual(errors, []);
   });
@@ -511,10 +513,7 @@ for (const config of [{ width: 1366 }, { width: 390, mobile: true }]) {
     await picker.click();
     await picker.fill("ledger");
     await page.getByRole("option", { name: "Ledger warehouse", exact: true }).click();
-    await dialog
-      .locator(".subject-datasource-picker .ep-select__selection")
-      .getByText("Ledger warehouse", { exact: true })
-      .waitFor();
+    await assertSelectedSource(dialog, "Ledger warehouse");
     assert.deepEqual(terms, ["ledger"]);
     assert.deepEqual(writes, []);
     assert.deepEqual(errors, []);
@@ -546,6 +545,10 @@ test("a failed data source lookup retries the same search without losing the top
   const picker = dialog.getByRole("combobox");
   await picker.click();
   await page.getByRole("option", { name: "Initial warehouse" }).waitFor();
+  await picker.press("Escape");
+  await page.getByRole("listbox").waitFor({ state: "hidden" });
+  assert.ok(await dialog.isVisible());
+  await picker.click();
   await picker.fill("ledger");
   const retry = page
     .getByRole("status")
@@ -571,10 +574,7 @@ test("a failed data source lookup retries the same search without losing the top
   await menu().click();
   await page.getByRole("menuitem", { name: messages.common.edit }).click();
   const edit = page.getByRole("dialog", { name: messages.subject.editTitle });
-  await edit
-    .locator(".subject-datasource-picker .ep-select__selection")
-    .getByText(inspection.datasource_name, { exact: true })
-    .waitFor();
+  await assertSelectedSource(edit, inspection.datasource_name);
   assert.equal(await edit.getByRole("combobox").isDisabled(), true);
   assert.equal(reads.length, beforeEdit);
   assert.deepEqual(reads.filter(Boolean), ["ledger", "ledger", "ledger"]);

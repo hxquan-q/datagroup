@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import SearchSelect from "~/components/common/SearchSelect.vue";
 import { computed, nextTick, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { useQueries, useQuery } from "@tanstack/vue-query";
@@ -167,26 +168,17 @@ async function remove(index: number) {
         </div>
         <div class="mapping-field">
           <label :for="`metric-mapping-${index}-table_name`">{{ fieldLabel("table_name") }}</label>
-          <el-select
+          <SearchSelect
             v-if="tables.length"
             :id="`metric-mapping-${index}-table_name`"
             :model-value="tableValue(row)"
             :aria-label="fieldLabel('table_name')"
             :aria-invalid="isIncomplete(row, 'table_name') || undefined"
             :placeholder="t('metric.editor.mappingPickTable')"
-            filterable
             allow-create
-            default-first-option
-            class="w-full"
+            :options="tableOptions(row)"
             @update:model-value="pickTable(row, $event)"
-          >
-            <el-option
-              v-for="option in tableOptions(row)"
-              :key="option.value"
-              :label="option.label"
-              :value="option.value"
-            />
-          </el-select>
+          />
           <Input
             v-else
             :id="`metric-mapping-${index}-table_name`"
@@ -198,25 +190,16 @@ async function remove(index: number) {
         </div>
         <div class="mapping-field">
           <label :for="`metric-mapping-${index}-column`">{{ fieldLabel("column") }}</label>
-          <el-select
+          <SearchSelect
             v-if="columnQuery(row)?.data?.length"
             :id="`metric-mapping-${index}-column`"
             v-model="row.column"
             :aria-label="fieldLabel('column')"
             :aria-invalid="isIncomplete(row, 'column') || undefined"
             :placeholder="t('metric.editor.mappingPickColumn')"
-            filterable
             allow-create
-            default-first-option
-            class="w-full"
-          >
-            <el-option
-              v-for="option in columnOptions(row)"
-              :key="option.value"
-              :label="option.label"
-              :value="option.value"
-            />
-          </el-select>
+            :options="columnOptions(row)"
+          />
           <Input
             v-else
             :id="`metric-mapping-${index}-column`"
@@ -295,8 +278,8 @@ async function remove(index: number) {
   color: var(--ink-secondary);
   font-size: var(--font-size-support);
 }
-.mapping-field input,
-.mapping-field :deep(.ep-select__selected-item) {
+.mapping-field :deep(input),
+.mapping-field :deep([data-selected-label]) {
   font-family: var(--font-mono);
 }
 .mapping-remove {

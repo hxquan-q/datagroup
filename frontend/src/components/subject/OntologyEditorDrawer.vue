@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import SearchSelect from "~/components/common/SearchSelect.vue";
 import { Textarea } from "~/components/ui/textarea";
 import {
   Select,
@@ -147,6 +148,9 @@ watch(
 const columnsLoading = columnsQuery.isFetching;
 const saving = ref(false);
 const form = ref<FormInstance>();
+const conceptOptions = computed(() =>
+  props.concepts.map((item) => ({ value: item.id, label: `${item.name} (${item.code})` })),
+);
 const joins = computed(() =>
   matchingTableRelations(
     props.concepts,
@@ -315,41 +319,23 @@ async function close() {
           ><TagsInput v-model="concept.synonyms" class="w-full"
         /></el-form-item>
         <el-form-item :label="t('ontology.mappedTable')" prop="table_id">
-          <el-select
+          <SearchSelect
             v-model="concept.table_id"
-            :teleported="false"
-            filterable
             :disabled="Boolean(mappingLocked)"
-            class="w-full"
-          >
-            <el-option
-              v-for="item in tableOptions"
-              :key="item.value"
-              :label="item.label"
-              :value="item.value"
-            />
-          </el-select>
+            :options="tableOptions"
+          />
           <span v-if="mappingLocked" class="text-xs text-[var(--ink-secondary)]">{{
             t("ontology.mappingLocked")
           }}</span>
         </el-form-item>
         <div class="grid gap-x-4 sm:grid-cols-2">
           <el-form-item :label="t('ontology.primaryKey')" prop="primary_key_column">
-            <el-select
+            <SearchSelect
               v-model="concept.primary_key_column"
-              :teleported="false"
               :loading="columnsLoading"
               :disabled="!concept.table_id"
-              filterable
-              class="w-full"
-            >
-              <el-option
-                v-for="item in columnOptions(concept.primary_key_column)"
-                :key="item.value"
-                :label="item.label"
-                :value="item.value"
-              />
-            </el-select>
+              :options="columnOptions(concept.primary_key_column)"
+            />
             <span
               v-if="columnsQuery.isError.value && !columnsLoading"
               role="alert"
@@ -361,23 +347,13 @@ async function close() {
             >
           </el-form-item>
           <el-form-item :label="t('ontology.displayColumn')" prop="display_column">
-            <el-select
+            <SearchSelect
               v-model="concept.display_column"
-              :teleported="false"
               :loading="columnsLoading"
               :disabled="!concept.table_id"
               clearable
-              :value-on-clear="''"
-              filterable
-              class="w-full"
-            >
-              <el-option
-                v-for="item in columnOptions(concept.display_column)"
-                :key="item.value"
-                :label="item.label"
-                :value="item.value"
-              />
-            </el-select>
+              :options="columnOptions(concept.display_column)"
+            />
           </el-form-item>
         </div>
       </el-form>
@@ -396,36 +372,18 @@ async function close() {
         /></el-form-item>
         <div class="grid gap-x-4 sm:grid-cols-2">
           <el-form-item :label="t('ontology.from')" prop="from_concept_id">
-            <el-select
+            <SearchSelect
               v-model="relation.from_concept_id"
-              :teleported="false"
-              filterable
-              class="w-full"
+              :options="conceptOptions"
               @change="resetJoin"
-            >
-              <el-option
-                v-for="item in concepts"
-                :key="item.id"
-                :label="`${item.name} (${item.code})`"
-                :value="item.id"
-              />
-            </el-select>
+            />
           </el-form-item>
           <el-form-item :label="t('ontology.to')" prop="to_concept_id">
-            <el-select
+            <SearchSelect
               v-model="relation.to_concept_id"
-              :teleported="false"
-              filterable
-              class="w-full"
+              :options="conceptOptions"
               @change="resetJoin"
-            >
-              <el-option
-                v-for="item in concepts"
-                :key="item.id"
-                :label="`${item.name} (${item.code})`"
-                :value="item.id"
-              />
-            </el-select>
+            />
           </el-form-item>
         </div>
         <el-form-item :label="t('ontology.cardinality')" prop="cardinality">
@@ -439,19 +397,12 @@ async function close() {
           >
         </el-form-item>
         <el-form-item :label="t('ontology.physicalRelation')" prop="table_relation_id">
-          <el-select
+          <SearchSelect
             v-model="relation.table_relation_id"
-            :teleported="false"
-            filterable
-            class="w-full"
-          >
-            <el-option
-              v-for="item in joins"
-              :key="item.id"
-              :label="tableRelationLabel(item, tables)"
-              :value="item.id"
-            />
-          </el-select>
+            :options="
+              joins.map((item) => ({ value: item.id, label: tableRelationLabel(item, tables) }))
+            "
+          />
           <span
             v-if="relation.from_concept_id && relation.to_concept_id && !joins.length"
             class="text-xs text-[var(--ink-secondary)]"

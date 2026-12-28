@@ -5,6 +5,7 @@ meta:
 </route>
 
 <script setup lang="ts">
+import SearchSelect from "~/components/common/SearchSelect.vue";
 import {
   NumberField,
   NumberFieldContent,
@@ -424,23 +425,19 @@ async function save() {
             </div>
             <div class="metric-field">
               <label for="metric-field-concept">{{ t("ontology.owningConcept") }}</label>
-              <el-select
+              <SearchSelect
                 id="metric-field-concept"
                 v-model="form.concept_id"
                 :aria-label="t('ontology.owningConcept')"
                 :loading="conceptsLoading"
-                :value-on-clear="''"
                 clearable
-                filterable
-                class="w-full"
-              >
-                <el-option
-                  v-for="item in concepts"
-                  :key="item.id"
-                  :label="`${item.name} (${item.code})`"
-                  :value="item.id"
-                />
-              </el-select>
+                :options="
+                  (concepts ?? []).map((item) => ({
+                    value: item.id,
+                    label: `${item.name} (${item.code})`,
+                  }))
+                "
+              />
             </div>
             <div class="metric-field metric-field-wide">
               <label for="metric-field-aliases">{{ t("common.aliases") }}</label>
@@ -567,26 +564,18 @@ async function save() {
             </div>
             <div class="metric-field">
               <label for="metric-field-permission">{{ t("metric.permissionDimension") }}</label>
-              <el-select
+              <SearchSelect
                 id="metric-field-permission"
                 v-model="form.permission_dimension"
                 clearable
-                :value-on-clear="''"
                 :aria-label="t('metric.permissionDimension')"
                 :placeholder="t('metric.permissionDimensionPlaceholder')"
-                class="w-full"
-              >
-                <el-option
-                  v-for="name in [
-                    ...new Set(
-                      form.dimension_mappings.map((row) => row.name).filter((name) => name?.trim()),
-                    ),
-                  ]"
-                  :key="name"
-                  :label="name"
-                  :value="name"
-                />
-              </el-select>
+                :options="[
+                  ...new Set(
+                    form.dimension_mappings.map((row) => row.name).filter((name) => name?.trim()),
+                  ),
+                ]"
+              />
               <p class="field-help">{{ t("metric.editor.permissionHint") }}</p>
             </div>
             <MetricEditorMappings

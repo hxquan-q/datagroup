@@ -215,8 +215,8 @@ async function restore() {
 
 <template>
   <WorkSurface
-    density="compact"
     :id="MCP_OVERVIEW_ANCHORS.history"
+    density="compact"
     :title="t('mcpService.release.historyTitle')"
   >
     <div v-if="loading" v-loading="true" class="min-h-20" />

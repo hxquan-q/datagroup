@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { ref } from "vue";
+import { ref, type FunctionalComponent } from "vue";
 import { peopleKeys, subjectKeys } from "~/api/query-keys";
 import { confirm } from "~/composables/confirm";
 import UserDetailPanel from "../UserDetailPanel.vue";
@@ -19,7 +19,7 @@ const {
   useQueryMock: vi.fn(),
   useQueryClientMock: vi.fn(),
   invalidateQueriesMock: vi.fn<InvalidateFn>(() => Promise.resolve()),
-  grantDialog: { emitOnSetup: false },
+  grantDialog: { emitOnRender: false },
   clickLabels: new Set<string>(),
   editRef: { armed: false },
 }));
@@ -42,42 +42,22 @@ vi.mock("@tanstack/vue-query", () => ({
   useQueryClient: useQueryClientMock,
 }));
 vi.mock("../GrantSubjectDialog.vue", async () => {
-  const { defineComponent, h } = await import("vue");
-  return {
-    default: defineComponent({
-      name: "GrantSubjectDialogStub",
-      emits: ["granted", "update:modelValue"],
-      setup(_, { emit }) {
-        if (grantDialog.emitOnSetup) emit("granted");
-        return () => h("div", { "data-stub": "grant-dialog" });
-      },
-    }),
+  const { h } = await import("vue");
+  const GrantSubjectDialogStub: FunctionalComponent = (_, { emit }) => {
+    if (grantDialog.emitOnRender) emit("granted");
+    return h("div", { "data-stub": "grant-dialog" });
   };
+  return { default: GrantSubjectDialogStub };
 });
 vi.mock("../UserEditForm.vue", async () => {
-  const { defineComponent, h } = await import("vue");
-  return {
-    default: defineComponent({
-      name: "UserEditFormStub",
-      emits: ["saved", "cancel"],
-      setup(_, { emit }) {
-        emit("saved");
-        return () => h("div", { "data-stub": "user-edit-form" });
-      },
-    }),
+  const { h } = await import("vue");
+  const UserEditFormStub: FunctionalComponent = (_, { emit }) => {
+    emit("saved");
+    return h("div", { "data-stub": "user-edit-form" });
   };
+  return { default: UserEditFormStub };
 });
-vi.mock("../ResetPasswordDialog.vue", async () => {
-  const { defineComponent } = await import("vue");
-  return {
-    default: defineComponent({
-      name: "ResetPasswordDialogStub",
-      props: { modelValue: Boolean, user: Object },
-      emits: ["update:modelValue", "success"],
-      setup: () => () => null,
-    }),
-  };
-});
+vi.mock("../ResetPasswordDialog.vue", () => ({ default: () => null }));
 vi.mock("vue-sonner", () => ({
   toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() },
 }));
@@ -226,7 +206,7 @@ describe("people grant cache invalidation", () => {
     vi.clearAllMocks();
     invalidateQueriesMock.mockReset();
     invalidateQueriesMock.mockImplementation(() => Promise.resolve());
-    grantDialog.emitOnSetup = false;
+    grantDialog.emitOnRender = false;
     clickLabels.clear();
     editRef.armed = false;
     vi.mocked(confirm).mockResolvedValue(false);
@@ -251,7 +231,7 @@ describe("people grant cache invalidation", () => {
   });
 
   it("invalidates subject member lists after the group page reports a successful grant", async () => {
-    grantDialog.emitOnSetup = true;
+    grantDialog.emitOnRender = true;
 
     await renderSsr(UserGroupDetailPanel, { group: qualityGroup });
 

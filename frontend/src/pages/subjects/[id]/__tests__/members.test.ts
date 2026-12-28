@@ -171,46 +171,23 @@ const ElTableColumn = defineComponent({
   },
 });
 
-const ElSelect = defineComponent({
-  name: "ElSelect",
-  props: { modelValue: { type: [String, Array], default: "" }, placeholder: String },
-  setup(props, { slots, attrs }) {
-    return () =>
-      h(
-        "div",
-        { ...attrs, class: "stub-select", "data-placeholder": props.placeholder },
-        slots.default?.(),
-      );
-  },
+vi.mock("~/components/common/SearchSelect.vue", async () => {
+  const { defineComponent, h } = await import("vue");
+  return {
+    default: defineComponent({
+      name: "SearchSelectStub",
+      props: {
+        modelValue: { type: [String, Array], default: "" },
+        options: { type: Array, required: true },
+        placeholder: { type: String, default: "" },
+      },
+      setup(props) {
+        return () => h("input", { role: "combobox", placeholder: props.placeholder });
+      },
+    }),
+  };
 });
-const ElOption = defineComponent({
-  name: "ElOption",
-  props: {
-    label: { type: String, default: "" },
-    value: { type: String, default: "" },
-    disabled: Boolean,
-  },
-  setup(props, { slots }) {
-    return () =>
-      h(
-        "div",
-        {
-          class: "stub-option",
-          "data-value": props.value,
-          "aria-disabled": props.disabled || undefined,
-        },
-        [slots.default?.() ?? props.label],
-      );
-  },
-});
-const ElOptionGroup = defineComponent({
-  name: "ElOptionGroup",
-  props: { label: { type: String, default: "" } },
-  setup(props, { slots }) {
-    return () =>
-      h("div", { class: "stub-option-group", "data-label": props.label }, slots.default?.());
-  },
-});
+
 function acl(
   overrides: Partial<AclEntry> & Pick<AclEntry, "id" | "principal_type" | "principal_id">,
 ): AclEntry {
@@ -248,9 +225,6 @@ async function renderPage(locale: "en" | "zh" = "en") {
   app.component("StatusBadge", slotHost("StatusBadge"));
   app.component("ElTable", ElTable);
   app.component("ElTableColumn", ElTableColumn);
-  app.component("ElSelect", ElSelect);
-  app.component("ElOption", ElOption);
-  app.component("ElOptionGroup", ElOptionGroup);
   return (await renderToString(app)).replaceAll(/<!--.*?-->| data-v-[\da-f]+(?:="")?/g, "");
 }
 
@@ -336,6 +310,7 @@ describe("subject members page", () => {
     const html = await renderPage();
     expect(html).toContain("No members yet");
     expect(html).toContain("Check access");
+    expect(html).toContain('placeholder="Search and select a person"');
     expect(html).toContain("Select a person to see whether they can ask this subject and why.");
   });
 

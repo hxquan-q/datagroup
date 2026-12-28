@@ -392,7 +392,7 @@ const handleSubmitTerm = async () => {
 
     handleCloseTermDialog();
     emit("refresh");
-  } catch (error: any) {
+  } catch (error) {
     console.error("Submit term failed:", error);
     notifyError(error, t("common.operationFailed"));
   } finally {
@@ -411,7 +411,7 @@ const handleDeleteTerm = async (term: TermVO) => {
     await deleteTerm(term.id);
     toast.success(t("subject.deleteTermSuccess"));
     emit("refresh");
-  } catch (error: any) {
+  } catch (error) {
     console.error("Failed to delete term:", error);
     notifyError(error, t("common.operationFailed"));
   }
@@ -573,7 +573,7 @@ const handleSubmitRelation = async () => {
     await refreshTerms();
     resetRelationEditorState();
     relationDialogVisible.value = false;
-  } catch (error: any) {
+  } catch (error) {
     console.error("Failed to add relations:", error);
     notifyError(error, t("common.operationFailed"));
   } finally {
@@ -592,7 +592,7 @@ const handleRemoveRelation = async (termId: string, relation: TermRelationVO) =>
     await unlinkTermRelation(termId, relation.id);
     toast.success(t("subject.removeRelationSuccess"));
     await refreshTerms();
-  } catch (error: any) {
+  } catch (error) {
     console.error("Failed to remove relation:", error);
     notifyError(error, t("common.operationFailed"));
   }

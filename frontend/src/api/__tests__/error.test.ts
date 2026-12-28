@@ -15,7 +15,7 @@ import {
 
 const toastError = vi.mocked(toast.error);
 
-function axiosError(overrides: Record<string, any>): Record<string, any> {
+function axiosError(overrides: Record<string, unknown>) {
   return {
     isAxiosError: true,
     message: "Request failed",

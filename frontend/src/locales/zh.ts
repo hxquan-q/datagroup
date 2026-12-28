@@ -314,6 +314,7 @@ export default {
   common: {
     workspaceSectionContent: "工作区栏目内容",
     sectionNavigationDescription: "进入当前工作区的任一功能区。",
+    selectOption: "请选择",
     clearSearch: "清除搜索",
     rowsPerPage: "每页条数",
     pageSizeOption: "{size} 条/页",

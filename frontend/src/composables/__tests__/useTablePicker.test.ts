@@ -36,6 +36,24 @@ beforeEach(() => {
 });
 
 describe("useTablePicker", () => {
+  it("retries failed lookups while keeping successful empty results", async () => {
+    const picker = useTablePicker();
+    const entry = { data_source_id: "ds", schema: "public", table: "stock" };
+    listTables
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValueOnce(page([table("stock")], 1, 1));
+    listColumns.mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce(page([], 1, 1));
+    await picker.ensureTablesLoaded("ds");
+    expect(picker.tableFailedFor(entry)).toBe(true);
+    await picker.ensureTablesLoaded("ds");
+    expect(picker.tableFailedFor(entry)).toBe(false);
+    await picker.ensureColumnsLoaded(entry);
+    expect(picker.columnFailedFor(entry)).toBe(true);
+    await picker.ensureColumnsLoaded(entry);
+    expect(picker.columnFailedFor(entry)).toBe(false);
+    await picker.ensureColumnsLoaded(entry);
+    expect(listColumns).toHaveBeenCalledTimes(2);
+  });
   it("loads every page of tables and columns", async () => {
     listTables.mockImplementation(async (_ds, current) => page([table(`t${current}`)], current, 3));
     listColumns.mockImplementation(async (_ds, _table, current) =>

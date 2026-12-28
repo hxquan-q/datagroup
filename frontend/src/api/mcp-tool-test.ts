@@ -2,7 +2,7 @@ import { post } from "./http";
 import type { MetricJoinPlan } from "./metric";
 
 export interface ToolTestRequest {
-  arguments: Record<string, any>;
+  arguments: Record<string, unknown>;
 }
 
 export interface ToolTestResponse {
@@ -55,7 +55,7 @@ export interface SampleData {
   type: "SAMPLE_DATA";
   table: string;
   columns: string[];
-  rows: any[][];
+  rows: unknown[][];
   masked_columns?: string[];
   truncated?: boolean;
 }
@@ -146,7 +146,7 @@ export interface MetricExecution {
     allowed_dimensions?: string[];
     revision?: number;
   };
-  parameters: Record<string, any>;
+  parameters: Record<string, unknown>;
   dimensions: string[];
   execution: SqlExecution;
 }
@@ -171,7 +171,7 @@ export interface MetadataUpdateResult {
 export interface SqlExecution {
   type: "SQL_EXECUTION";
   executed_sql: string;
-  bindings?: any[];
+  bindings?: unknown[];
   results: StatementResult[];
 }
 
@@ -247,7 +247,7 @@ export interface SelectResult {
   success: true;
   type: "SELECT";
   columns: string[];
-  rows: any[][];
+  rows: unknown[][];
   /** Rows returned in this response; equals the row limit when truncated. */
   returned_rows: number;
   truncated: boolean;

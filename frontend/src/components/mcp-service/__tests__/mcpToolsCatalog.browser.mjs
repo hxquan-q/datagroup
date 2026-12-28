@@ -940,6 +940,43 @@ for (const mobile of [false, true]) {
   });
 }
 
+test("SQL defaults match the visible tags, switch and numeric literal", async (t) => {
+  const parameters = [
+    { name: "sites", type: "Array", default_value: " A, , B " },
+    { name: "active", type: "Boolean", default_value: "FALSE" },
+    { name: "quantity", type: "Number", default_value: "9007199254740993" },
+  ];
+  const tool = {
+    ...boardTool,
+    enabled: true,
+    config: { parameters, data_source_id: "db", sql_template: "SELECT 1" },
+  };
+  const { page, locale, effects } = await toolCatalog(t, {
+    mobile: false,
+    replies: [{ data: { prebuilt: [], custom: [tool] } }],
+  });
+  const labels = locale.mcpService.tool;
+  const requests = [];
+  await page.route("**/tools/" + tool.id + "/test", (route) => {
+    requests.push(route.request().postDataJSON().arguments);
+    return route.fulfill({
+      json: { success: true, execution_time_ms: 1, data: { type: "TABLE_METADATA", tables: [] } },
+    });
+  });
+  await page.getByRole("button", { name: toolTitle(labels.actions.testNamed, tool.title) }).click();
+  const dialog = page.getByRole("dialog");
+  const tags = dialog.locator('[data-slot="tags-input-item"]');
+  await tags.nth(1).waitFor();
+  assert.deepEqual(await tags.allTextContents(), ["A", "B"]);
+  assert.equal(await dialog.getByRole("switch", { name: "active" }).isChecked(), false);
+  assert.equal(await dialog.getByRole("spinbutton").inputValue(), "9007199254740993");
+  const done = page.waitForResponse((r) => r.url().endsWith("/tools/" + tool.id + "/test"));
+  await dialog.getByRole("button", { name: locale.mcpService.toolTest.runTest }).click();
+  await done;
+  assert.deepEqual(requests, [{ sites: ["A", "B"], active: false, quantity: "9007199254740993" }]);
+  checkEffects(effects, 1);
+});
+
 async function openFixtureTool(t, type, data) {
   const tool = { ...prebuiltInventory, id: type, tool_type: type, name: type.toLowerCase() };
   const { page, locale, effects } = await toolCatalog(t, {
@@ -1007,6 +1044,30 @@ test("failed batch step reveals its complete SQL without repeating the request",
   await viewer.waitFor();
   assert.equal(await viewer.textContent(), sql);
   assert.equal(requests.length, 1);
+});
+
+test("table lookup failure offers retry without running the tool", async (t) => {
+  const { page, dialog, run, requests } = await openFixtureTool(t, "GET_TABLE_INFO", {
+    type: "TABLE_METADATA",
+    tables: [],
+  });
+  await page.route(
+    "**/data-sources/db/tables?**",
+    (route) => route.fulfill({ status: 503, json: {} }),
+    { times: 1 },
+  );
+  const controls = dialog.getByRole("combobox");
+  await choose(page, controls.first(), "Warehouse");
+  await controls.nth(2).click();
+  await page.getByRole("listbox").getByRole("button", { name: en.common.refresh }).click();
+  await page.getByRole("option", { name: "public.stock", exact: true }).click();
+  assert.equal(requests.length, 0);
+  const done = page.waitForResponse((r) => r.url().endsWith("/tools/GET_TABLE_INFO/test"));
+  await run.click();
+  await done;
+  assert.deepEqual(requests, [
+    { tables: [{ data_source_id: "db", schema: "public", table: "stock" }] },
+  ]);
 });
 
 for (const type of ["GET_TABLE_INFO", "UPDATE_TABLE_INFO", "UPDATE_COLUMN_INFO"]) {

@@ -190,8 +190,13 @@ test("an administrator grants all users, removes the grant and checks who can as
 
   // Permission query: the employee is an individual grantee of this subject.
   const query = page.locator(".permission-query");
-  await query.locator(".ep-select__wrapper").click();
-  await query.locator("input").first().fill("B12");
+  const personPicker = query.getByRole("combobox", { name: labels.permissionPerson });
+  await personPicker.click();
+  const searched = page.waitForResponse(
+    (response) => new URL(response.url()).searchParams.get("keyword") === "B12",
+  );
+  await personPicker.fill("B12");
+  await searched;
   const personOption = page.getByRole("option", { name: /B12 员工/ }).first();
   await personOption.waitFor();
   await personOption.click();
@@ -203,8 +208,11 @@ test("an administrator grants all users, removes the grant and checks who can as
   const dialog = page.getByRole("dialog", { name: labels.addTitle, exact: true });
   await dialog.waitFor();
   await dialog.getByRole("combobox").click();
-  const allOption = dialog.getByRole("option", { name: new RegExp(labels.allUsers) }).first();
+  const allOption = page.getByRole("option", { name: new RegExp(labels.allUsers) }).first();
   await allOption.waitFor();
+  const existing = page.getByRole("option", { name: /B12 员工/ });
+  assert.equal(await existing.isDisabled(), true);
+  assert.ok((await existing.innerText()).includes(labels.addAlready));
   await allOption.click();
   await dialog.getByText(labels.addTitle, { exact: true }).click();
   await dialog.getByRole("button", { name: labels.addConfirm, exact: true }).click();
@@ -258,8 +266,11 @@ function dropdownGeometry(dialog) {
         height: rect.height,
       };
     };
-    const popper = node.querySelector(".ep-select__popper");
-    const option = node.querySelector('[role="option"]');
+    const controls = node.querySelector('[role="combobox"]').getAttribute("aria-controls");
+    const popper = node.ownerDocument.querySelector(
+      `[role="listbox"][id="${CSS.escape(controls)}"]`,
+    );
+    const option = popper?.querySelector('[role="option"]');
     const optionBox = option ? box(option) : undefined;
     const hitPoint = optionBox
       ? document.elementFromPoint(
@@ -331,12 +342,15 @@ for (const [width, height] of [
     const dialog = page.getByRole("dialog", { name: labels.addTitle, exact: true });
     await dialog.waitFor();
     await dialog.getByRole("combobox").click();
-    const firstOption = dialog.getByRole("option").first();
-    await firstOption.waitFor();
+    const firstOption = page.getByRole("option").first();
+    await page
+      .getByRole("option", { name: new RegExp(labels.allUsers) })
+      .first()
+      .waitFor();
     assert.match(await firstOption.innerText(), new RegExp(labels.allUsers));
     assertDropdownFits(await dropdownGeometry(dialog), "initial");
 
-    const longOption = dialog.getByRole("option", { name: new RegExp(longDisplayName) });
+    const longOption = page.getByRole("option", { name: new RegExp(longDisplayName) });
     await longOption.waitFor();
     assert.equal(
       await longOption.getAttribute("title"),
@@ -345,9 +359,9 @@ for (const [width, height] of [
     );
 
     for (let index = 0; index < 4; index += 1) {
-      await dialog.getByRole("option").nth(index).click();
+      await page.getByRole("option").nth(index).click();
     }
-    const tags = dialog.locator(".ep-select__selected-item .ep-tag");
+    const tags = dialog.locator('[data-slot="tags-input-item"]');
     await tags.nth(3).waitFor();
     assert.equal(await tags.count(), 4, "four members are selected");
     assert.equal(

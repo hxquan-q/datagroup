@@ -15,6 +15,7 @@ import {
   type SemanticPackageDataSource,
   type SemanticPackageTarget,
 } from "~/api/semantic-package";
+import SearchSelect from "~/components/common/SearchSelect.vue";
 import { Button } from "~/components/ui/button";
 import { FormControl, FormField, FormItem, FormLabel, FormMessage } from "~/components/ui/form";
 import { Input } from "~/components/ui/input";
@@ -167,12 +168,22 @@ const sources = useQuery({
   meta: { inlineError: true },
   staleTime: 0,
 });
-const options = computed(() => (searchPending.value ? [] : (sources.data.value?.data ?? [])));
-const listed = computed(() => options.value.some((option) => option.id === dataSourceId.value));
+const options = computed(() =>
+  searchPending.value
+    ? []
+    : (sources.data.value?.data ?? []).map((ds) => ({ value: ds.id, label: ds.name })),
+);
+const listed = computed(() => options.value.some((option) => option.value === dataSourceId.value));
 const selectedDetail = useDatasourceDetail(
   () => dataSourceId.value,
   () => Boolean(dataSourceId.value) && !listed.value,
 );
+
+const pickerOptions = computed(() => {
+  const detail = selectedDetail.data.value;
+  if (!dataSourceId.value || listed.value || !detail) return options.value;
+  return [{ value: dataSourceId.value, label: detail.name }, ...options.value];
+});
 
 watch(dataSourceId, () => (pickerError.value = ""));
 
@@ -310,35 +321,28 @@ function submit() {
 
       <div v-else class="grid gap-2">
         <Label :for="pickerId">{{ t("semanticPackage.target.pickSource") }}</Label>
-        <el-select
+        <SearchSelect
           :id="pickerId"
           v-model="dataSourceId"
           class="w-full"
-          filterable
           remote
-          :debounce="0"
+          :options="pickerOptions"
           :disabled="previewing"
-          :remote-method="searchSources"
+          :aria-invalid="!!pickerError"
+          :aria-describedby="pickerError ? `${pickerId}-error` : undefined"
           :loading="searchPending || sources.isFetching.value"
           :placeholder="t('semanticPackage.target.pickSource')"
-          :no-data-text="
-            t(
-              sources.isError.value
-                ? 'common.loadFailed'
-                : search
-                  ? 'common.noSearchResults'
-                  : 'datasource.emptyList',
-            )
-          "
+          :empty-text="search ? t('common.noSearchResults') : t('datasource.emptyList')"
+          :error="sources.isError.value ? t('common.loadFailed') : undefined"
+          @retry="sources.refetch()"
+          @search="searchSources"
+        />
+        <p
+          v-if="pickerError"
+          :id="`${pickerId}-error`"
+          role="alert"
+          class="m-0 text-xs text-destructive"
         >
-          <el-option
-            v-if="dataSourceId && !listed && selectedDetail.data.value"
-            :value="dataSourceId"
-            :label="selectedDetail.data.value.name"
-          />
-          <el-option v-for="ds in options" :key="ds.id" :label="ds.name" :value="ds.id" />
-        </el-select>
-        <p v-if="pickerError" role="alert" class="m-0 text-xs text-destructive">
           {{ pickerError }}
         </p>
       </div>

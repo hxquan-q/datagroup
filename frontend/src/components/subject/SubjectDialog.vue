@@ -21,6 +21,7 @@ import { datasourceKeys } from "~/api/query-keys";
 import { createSubject, updateSubject } from "~/api/subject";
 import { listDataSources } from "~/api/datasource";
 import AliasEditor from "~/components/common/AliasEditor.vue";
+import SearchSelect from "~/components/common/SearchSelect.vue";
 import { notifyError } from "~/api/http";
 
 const { t } = useI18n();
@@ -58,7 +59,6 @@ const visible = computed({
 
 const isEdit = computed(() => !!props.subject);
 
-const datasourcePickerOpen = ref(false);
 const search = ref("");
 const keyword = refDebounced(search, 300);
 const searchPending = computed(() => search.value !== keyword.value);
@@ -71,25 +71,15 @@ const sources = useQuery({
   staleTime: 0,
 });
 const searchFailed = computed(() => !searchPending.value && sources.isError.value);
-const datasources = computed(() =>
-  searchPending.value || searchFailed.value ? [] : (sources.data.value?.data ?? []),
-);
-function retryOnEnter(event: KeyboardEvent) {
-  if (
-    !datasourcePickerOpen.value ||
-    !searchFailed.value ||
-    event.isComposing ||
-    event.keyCode === 229
-  )
-    return;
-  event.preventDefault();
-  event.stopPropagation();
-  void sources.refetch();
-}
-
-function searchDatasources(value: string) {
-  search.value = value.trim();
-}
+const datasourceOptions = computed(() => {
+  const subject = props.subject;
+  if (subject) {
+    const { datasource_id: value, datasource_name } = subject;
+    return [{ value, label: datasource_name || value }];
+  }
+  if (searchPending.value || searchFailed.value) return [];
+  return (sources.data.value?.data ?? []).map((ds) => ({ value: ds.id, label: ds.name }));
+});
 
 const rules = computed<FormRules>(() => ({
   name: [
@@ -126,7 +116,6 @@ watch(
   () => props.modelValue,
   (newVal) => {
     search.value = "";
-    datasourcePickerOpen.value = false;
     if (newVal) {
       opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
       if (!props.subject) {
@@ -179,13 +168,6 @@ const handleSubmit = async () => {
 
 function setOpen(open: boolean) {
   if (!submitting.value) visible.value = open;
-}
-
-function onPickerEscape(event: KeyboardEvent) {
-  if (datasourcePickerOpen.value || event.isComposing) return;
-  event.preventDefault();
-  event.stopPropagation();
-  setOpen(false);
 }
 </script>
 
@@ -242,55 +224,21 @@ function onPickerEscape(event: KeyboardEvent) {
         </el-form-item>
 
         <el-form-item :label="t('subject.datasource')" prop="datasource_id">
-          <el-select
+          <SearchSelect
             v-model="formData.datasource_id"
             :placeholder="t('subject.selectDatasource')"
             :disabled="isEdit || submitting"
-            :teleported="false"
+            :options="datasourceOptions"
             :aria-label="t('subject.datasource')"
             :loading="!isEdit && (searchPending || sources.isFetching.value)"
-            :debounce="0"
-            :no-data-text="
-              t(
-                searchFailed
-                  ? 'common.loadFailed'
-                  : search
-                    ? 'common.noSearchResults'
-                    : 'datasource.emptyList',
-              )
-            "
-            filterable
+            :empty-text="search ? t('common.noSearchResults') : t('datasource.emptyList')"
+            :error="searchFailed ? t('datasource.catalog.loadFailed') : undefined"
             remote
-            :remote-method="searchDatasources"
-            class="subject-datasource-picker w-full"
-            @visible-change="datasourcePickerOpen = $event"
-            @keydown.esc.capture="onPickerEscape"
-            @keydown.enter.capture="retryOnEnter"
-          >
-            <el-option
-              v-if="subject"
-              :value="subject.datasource_id"
-              :label="subject.datasource_name || subject.datasource_id"
-            />
-            <template v-else>
-              <el-option v-for="ds in datasources" :key="ds.id" :label="ds.name" :value="ds.id" />
-            </template>
-            <template v-if="searchFailed" #empty>
-              <div class="flex flex-wrap items-center gap-2 px-3 py-2 text-sm" role="status">
-                {{ t("datasource.catalog.loadFailed") }}
-                <Button
-                  type="button"
-                  variant="outline"
-                  class="max-md:min-h-11"
-                  :disabled="submitting"
-                  @mousedown.prevent
-                  @click.stop="sources.refetch()"
-                >
-                  {{ t("common.refresh") }}
-                </Button>
-              </div>
-            </template>
-          </el-select>
+            class="w-full"
+            @search="search = $event.trim()"
+            @change="formRef?.clearValidate('datasource_id')"
+            @retry="sources.refetch()"
+          />
         </el-form-item>
       </el-form>
       <DialogFooter>
@@ -305,13 +253,3 @@ function onPickerEscape(event: KeyboardEvent) {
     </DialogContent>
   </Dialog>
 </template>
-
-<style scoped>
-.subject-datasource-picker :deep(.ep-select__popper) {
-  position: static !important;
-  inset: auto !important;
-  width: 100% !important;
-  max-width: 100%;
-  margin-top: 6px;
-}
-</style>

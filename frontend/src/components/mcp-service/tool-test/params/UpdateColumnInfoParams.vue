@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import SearchSelect from "~/components/common/SearchSelect.vue";
 import { useI18n } from "vue-i18n";
 import { FormControl, FormField, FormItem, FormLabel, FormMessage } from "~/components/ui/form";
 import { useTablePicker } from "~/composables/useTablePicker";
@@ -10,7 +11,8 @@ defineProps<{
 defineEmits<{ change: [] }>();
 const column = defineModel<string>("column", { required: true });
 const { t } = useI18n();
-const { columnLoadingFor, columnOptionsFor } = useTablePicker();
+const { columnLoadingFor, columnOptionsFor, columnFailedFor, ensureColumnsLoaded } =
+  useTablePicker();
 </script>
 
 <template>
@@ -18,20 +20,18 @@ const { columnLoadingFor, columnOptionsFor } = useTablePicker();
     <FormItem>
       <FormLabel>{{ t("mcpService.toolTest.fieldColumn") }}</FormLabel>
       <FormControl>
-        <el-select
+        <SearchSelect
           v-model="column"
           :aria-label="errorMessage"
-          :teleported="false"
           :placeholder="t('mcpService.toolTest.columnPlaceholder')"
-          filterable
           clearable
-          value-on-clear=""
           :disabled="!source.data_source_id || !source.table"
           :loading="columnLoadingFor(source)"
+          :options="columnOptionsFor(source)"
+          :error="columnFailedFor(source) ? t('common.loadFailed') : undefined"
+          @retry="ensureColumnsLoaded(source)"
           @change="$emit('change')"
-        >
-          <el-option v-for="c in columnOptionsFor(source)" :key="c" :label="c" :value="c" />
-        </el-select>
+        />
       </FormControl>
       <FormMessage />
     </FormItem>

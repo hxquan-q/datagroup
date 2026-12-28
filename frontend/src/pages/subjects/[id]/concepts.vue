@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import SearchSelect from "~/components/common/SearchSelect.vue";
 import { Input } from "~/components/ui/input";
 import { ArrowUpRight, LoaderCircle, Plus, RefreshCw } from "@lucide/vue";
 import { computed, defineAsyncComponent, nextTick, ref, useTemplateRef, watch } from "vue";
@@ -255,6 +256,19 @@ function physicalRelationName(id: string) {
   const item = relationById.value.get(id);
   return item ? tableRelationLabel(item, tables.value) : id;
 }
+const reviewOptions = computed(() => [
+  ...candidateTables.value.map((table) => ({
+    value: "table:" + table.id,
+    label: qualifiedTableName(table),
+    group: t("ontology.mappedTable"),
+  })),
+  ...candidateJoins.value.map((join) => ({
+    value: "join:" + join.table_relation_id,
+    label: physicalRelationName(join.table_relation_id),
+    group: t("ontology.physicalRelation"),
+  })),
+]);
+
 function reviewCandidate(key: string) {
   if (key.startsWith("table:")) {
     const table = candidateTables.value.find((item) => item.id === key.slice(6));
@@ -320,34 +334,17 @@ async function remove(kind: "concept" | "relation", id: string) {
           @click="drawer = { mode: createMode }"
           ><Plus aria-hidden="true" />{{ createLabel }}</Button
         >
-        <el-select
+        <SearchSelect
           v-if="admin"
           model-value=""
-          filterable
           class="w-48!"
           :placeholder="t('ontology.reviewCandidates')"
           :aria-label="t('ontology.reviewCandidates')"
           :disabled="loading || failed"
-          :no-data-text="t('ontology.noCandidates')"
+          :empty-text="t('ontology.noCandidates')"
+          :options="reviewOptions"
           @change="reviewCandidate"
-        >
-          <el-option-group v-if="candidateTables.length" :label="t('ontology.mappedTable')">
-            <el-option
-              v-for="table in candidateTables"
-              :key="table.id"
-              :value="'table:' + table.id"
-              :label="qualifiedTableName(table)"
-            />
-          </el-option-group>
-          <el-option-group v-if="candidateJoins.length" :label="t('ontology.physicalRelation')">
-            <el-option
-              v-for="join in candidateJoins"
-              :key="join.table_relation_id"
-              :value="'join:' + join.table_relation_id"
-              :label="physicalRelationName(join.table_relation_id)"
-            />
-          </el-option-group>
-        </el-select>
+        />
         <Button
           v-if="admin"
           type="button"

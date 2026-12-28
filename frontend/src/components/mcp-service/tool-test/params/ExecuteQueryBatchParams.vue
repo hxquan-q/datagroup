@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import SearchSelect from "~/components/common/SearchSelect.vue";
 import { Textarea } from "~/components/ui/textarea";
 import { reactive } from "vue";
 import { useI18n } from "vue-i18n";
@@ -42,17 +43,12 @@ defineExpose({
 <template>
   <el-form label-position="top" size="small">
     <el-form-item :label="t('common.dataSource')" required :error="errors.data_source_id">
-      <el-select
+      <SearchSelect
         v-model="form.data_source_id"
-        :teleported="false"
-        size="small"
-        class="w-full"
         :placeholder="t('mcpService.toolTest.dataSourcePlaceholder')"
-        filterable
+        :options="dataSources.map((ds) => ({ value: ds.id, label: ds.name }))"
         @change="errors.data_source_id = ''"
-      >
-        <el-option v-for="ds in dataSources" :key="ds.id" :label="ds.name" :value="ds.id" />
-      </el-select>
+      />
     </el-form-item>
     <el-form-item
       :label="t('mcpService.toolTest.batchStatements')"

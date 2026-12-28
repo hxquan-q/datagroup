@@ -41,6 +41,11 @@ export interface ParamSqlConfig {
   destructive?: boolean | null;
 }
 
+export interface ToolConfig extends Partial<ParamSqlConfig> {
+  sql_policy?: SqlPolicy;
+  [key: string]: unknown;
+}
+
 export interface McpToolVO {
   id: string;
   tool_type:
@@ -63,7 +68,7 @@ export interface McpToolVO {
   title?: string;
   description: string;
   enabled: boolean;
-  config: Record<string, any> | null;
+  config: ToolConfig | null;
 }
 
 export interface ToolsResponse {

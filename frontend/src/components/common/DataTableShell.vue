@@ -1,4 +1,11 @@
 <script setup lang="ts">
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "~/components/ui/select";
 import { useMediaQuery, useWindowSize } from "@vueuse/core";
 import { computed, inject, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
@@ -47,6 +54,8 @@ const props = withDefaults(defineProps<Props>(), {
   fixedBody: false,
   paginationDisabled: false,
   showRange: true,
+  viewportLabel: undefined,
+  viewportKey: undefined,
   skeleton: false,
   skeletonLabel: "",
   skeletonVariant: "table",
@@ -144,20 +153,20 @@ const emit = defineEmits<{
         @current-change="(p: number) => emit('pageChange', p)"
       >
         <span v-if="pageSizes.length > 1" class="ep-pagination__sizes">
-          <el-select
+          <Select
             :model-value="pageSize"
             :disabled="props.loading || props.paginationDisabled"
-            :aria-label="t('common.rowsPerPage')"
-            :validate-event="false"
-            @change="(size: number) => emit('pageSizeChange', size)"
+            @update:model-value="(size) => emit('pageSizeChange', Number(size))"
           >
-            <el-option
-              v-for="size in pageSizes"
-              :key="size"
-              :value="size"
-              :label="t('common.pageSizeOption', { size })"
-            />
-          </el-select>
+            <SelectTrigger class="w-32" :aria-label="t('common.rowsPerPage')"
+              ><SelectValue
+            /></SelectTrigger>
+            <SelectContent
+              ><SelectItem v-for="size in pageSizes" :key="size" :value="size">{{
+                t("common.pageSizeOption", { size })
+              }}</SelectItem></SelectContent
+            >
+          </Select>
         </span>
       </el-pagination>
     </div>

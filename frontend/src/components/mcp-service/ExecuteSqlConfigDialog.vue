@@ -12,7 +12,7 @@ import {
   DialogTitle,
 } from "~/components/ui/dialog";
 import SqlSecurityConfig from "./SqlSecurityConfig.vue";
-import type { McpToolVO, SqlPolicy } from "~/api/mcp-tool";
+import type { McpToolVO } from "~/api/mcp-tool";
 import { notifyError } from "~/api/http";
 import { updateTool } from "~/api/mcp-tool";
 
@@ -43,9 +43,9 @@ const form = reactive({
 });
 
 const initForm = () => {
-  const cfg = props.tool.config as any;
+  const cfg = props.tool.config;
   if (cfg?.sql_policy) {
-    const p = cfg.sql_policy as SqlPolicy;
+    const p = cfg.sql_policy;
     form.allowSelect = p.allow_select;
     form.allowInsert = p.allow_insert;
     form.allowUpdate = p.allow_update;
@@ -71,7 +71,7 @@ watch(
 const handleSave = async () => {
   saving.value = true;
   try {
-    const existing = (props.tool.config as any) || {};
+    const existing = props.tool.config ?? {};
     const config = {
       ...existing,
       sql_policy: {
@@ -96,7 +96,7 @@ const handleSave = async () => {
     });
     toast.success(t("common.saveSuccess"));
     emit("saved");
-  } catch (e: any) {
+  } catch (e) {
     notifyError(e, t("common.operationFailed"));
   } finally {
     saving.value = false;

@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, reactive, ref } from "vue";
 import { useI18n } from "vue-i18n";
-import type { FormInstance } from "element-plus";
+import type { FormInstance, FormRules } from "element-plus";
+import type { ParameterValue } from "../../ParameterInput.vue";
 import type { McpToolVO } from "~/api/mcp-tool";
 import { stripEmpty } from "~/utils/stripEmpty";
 
@@ -12,12 +13,20 @@ const props = defineProps<{
 
 const { t } = useI18n();
 
-const paramDefs = computed(() => (props.tool?.config as any)?.parameters || []);
+const paramDefs = computed(() => props.tool.config?.parameters ?? []);
 
-const form = reactive<Record<string, any>>({});
-(paramDefs.value || []).forEach((p: any) => {
-  form[p.name] = p.default_value ?? undefined;
-});
+const form = reactive<Record<string, ParameterValue>>({});
+for (const p of paramDefs.value) {
+  const raw = p.default_value;
+  if (raw == null) continue;
+  if (p.type === "Array")
+    form[p.name] = raw
+      .split(",")
+      .map((value) => value.trim())
+      .filter(Boolean);
+  else if (p.type === "Boolean") form[p.name] = raw.toLowerCase() === "true";
+  else form[p.name] = raw;
+}
 
 const dsNameMap = computed(() => {
   const map: Record<string, string> = {};
@@ -30,7 +39,7 @@ const dsNameMap = computed(() => {
 const formRef = ref<FormInstance>();
 
 const formRules = computed(() => {
-  const rules: Record<string, any> = {};
+  const rules: FormRules = {};
   for (const p of paramDefs.value) {
     if (p.required) {
       rules[p.name] = [
@@ -53,12 +62,12 @@ defineExpose({
 
 <template>
   <div
-    v-if="(tool.config as any)?.data_source_id"
+    v-if="tool.config?.data_source_id"
     class="ds-readonly flex items-center gap-2 py-2.5 px-3.5 bg-[var(--ep-fill-color-lighter)] border border-[var(--ep-border-color-lighter)] rounded-lg mb-5"
   >
     <span class="text-xs text-[var(--ep-text-color-secondary)]">{{ t("common.dataSource") }}</span>
     <span class="text-body font-semibold text-[var(--ep-text-color-primary)]">{{
-      dsNameMap[(tool.config as any).data_source_id] || (tool.config as any).data_source_id
+      dsNameMap[tool.config.data_source_id] || tool.config.data_source_id
     }}</span>
   </div>
   <div v-if="paramDefs.length === 0" class="text-sm text-[var(--ep-text-color-placeholder)]">

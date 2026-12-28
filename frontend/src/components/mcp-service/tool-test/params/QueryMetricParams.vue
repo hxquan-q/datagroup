@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import SearchSelect from "~/components/common/SearchSelect.vue";
 import { NumberField } from "~/components/ui/number-field";
 import {
   Select,
@@ -70,7 +71,7 @@ function assertSafeIntegerLiterals(source: string) {
 }
 
 function parseMetricArguments() {
-  let metricArguments: Record<string, any> = {};
+  let metricArguments: QueryMetricToolArguments["arguments"] = {};
   const raw = form.argumentsJson.trim();
   if (raw) {
     assertSafeIntegerLiterals(raw);
@@ -147,20 +148,13 @@ defineExpose({
       />
     </el-form-item>
     <el-form-item :label="t('mcpService.toolTest.timeGrain')">
-      <el-select
+      <SearchSelect
         v-model="form.timeGrain"
-        :teleported="false"
         clearable
         :placeholder="t('mcpService.toolTest.noTimeGrain')"
+        :options="Object.entries(grainLabels).map(([value, label]) => ({ value, label }))"
         @change="errors.window = ''"
-      >
-        <el-option
-          v-for="(label, grain) in grainLabels"
-          :key="grain"
-          :value="grain"
-          :label="label"
-        />
-      </el-select>
+      />
     </el-form-item>
     <template v-if="form.timeGrain">
       <el-form-item :label="t('mcpService.toolTest.trendStart')" required :error="errors.window">
@@ -172,9 +166,7 @@ defineExpose({
     </template>
     <el-form-item :label="t('mcpService.toolTest.metricSort')">
       <div class="flex w-full gap-2">
-        <el-select v-model="form.sortField" clearable :teleported="false">
-          <el-option v-for="field in sortFields" :key="field" :value="field" :label="field" />
-        </el-select>
+        <SearchSelect v-model="form.sortField" clearable :options="sortFields" />
         <Select v-if="form.sortField" v-model="form.sortDirection"
           ><SelectTrigger class="max-w-36"><SelectValue /></SelectTrigger
           ><SelectContent

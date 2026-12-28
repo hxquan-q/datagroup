@@ -243,9 +243,7 @@ if (!beforeRedesign) {
     await page.getByRole("tab", { name: i18n.metric.editor.dimensionsTab }).click();
     const column = page.locator("#metric-mapping-0-column");
     await column.click();
-    await page
-      .locator(".ep-select-dropdown__item:visible", { hasText: "region · varchar" })
-      .click();
+    await page.getByRole("option", { name: "region · varchar", exact: true }).click();
     const rows = page.locator(".mapping-row");
     const unlisted = i18n.metric.editor.mappingUnlisted.replace("{name}", "lines");
     await rows.nth(1).getByText(unlisted, { exact: true }).waitFor();
@@ -272,9 +270,7 @@ if (!beforeRedesign) {
     const row = page.locator(".mapping-row").nth(2);
     await row.getByText("manufacturing.factories", { exact: true }).waitFor();
     await page.locator("#metric-mapping-2-column").click();
-    await page
-      .locator(".ep-select-dropdown__item:visible", { hasText: "site_code · varchar" })
-      .click();
+    await page.getByRole("option", { name: "site_code · varchar", exact: true }).click();
     await page.getByRole("button", { name: i18n.common.save, exact: true }).click();
     await page.waitForURL(/\/subjects\/quality\/metrics\?metric=fpy/);
     assert.deepEqual(writes[0].payload.dimension_mappings, [

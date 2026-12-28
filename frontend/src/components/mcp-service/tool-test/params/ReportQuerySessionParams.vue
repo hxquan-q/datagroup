@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import SearchSelect from "~/components/common/SearchSelect.vue";
 import { Textarea } from "~/components/ui/textarea";
 import { Input } from "~/components/ui/input";
 import { reactive } from "vue";
@@ -62,14 +63,13 @@ defineExpose({
       <Input v-model="form.client_app" :placeholder="t('mcpService.qaLogs.clientAppPlaceholder')" />
     </el-form-item>
     <el-form-item :label="t('mcpService.toolTest.sessionOutcome')">
-      <el-select v-model="form.outcome" clearable class="w-full" :teleported="false">
-        <el-option
-          v-for="item in OUTCOMES"
-          :key="item"
-          :label="t(`mcpService.qaLogs.outcomes.${item}`)"
-          :value="item"
-        />
-      </el-select>
+      <SearchSelect
+        v-model="form.outcome"
+        clearable
+        :options="
+          OUTCOMES.map((value) => ({ value, label: t(`mcpService.qaLogs.outcomes.${value}`) }))
+        "
+      />
     </el-form-item>
     <el-form-item :label="t('mcpService.toolTest.sessionKnowledgeGaps')">
       <Textarea v-model="form.knowledge_gaps" :rows="2" />

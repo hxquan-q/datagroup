@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import SearchSelect from "~/components/common/SearchSelect.vue";
 import {
   Select,
   SelectTrigger,
@@ -271,7 +272,7 @@ async function save() {
                   tableLabels[side]
                 }}</span>
               </div>
-              <el-select
+              <SearchSelect
                 v-else
                 :id="`${id}-${side}-table`"
                 :model-value="form[REL_ENDPOINTS[side].table]"
@@ -279,24 +280,15 @@ async function save() {
                 :aria-invalid="attempted && !form[REL_ENDPOINTS[side].table]"
                 :disabled="saving || tablesPending || tablesError || !editable"
                 :placeholder="t('relation.editor.pickTable')"
-                :teleported="false"
-                filterable
-                class="w-full"
+                :options="tableOptions"
                 @update:model-value="pickTable(side, $event)"
-              >
-                <el-option
-                  v-for="item in tableOptions"
-                  :key="item.value"
-                  :label="item.label"
-                  :value="item.value"
-                />
-              </el-select>
+              />
               <p v-if="attempted && !form[REL_ENDPOINTS[side].table]" class="field-error">
                 {{ t("relation.editor.pickTable") }}
               </p>
 
               <label :for="`${id}-${side}-column`">{{ t(fieldLabels[side].column) }}</label>
-              <el-select
+              <SearchSelect
                 :id="`${id}-${side}-column`"
                 :model-value="form[REL_ENDPOINTS[side].column]"
                 :aria-label="t(fieldLabels[side].column)"
@@ -315,18 +307,11 @@ async function save() {
                       : 'relation.editor.pickTableFirst',
                   )
                 "
-                :teleported="false"
-                filterable
-                class="w-full"
+                :options="
+                  optionsFor(side).map((option) => ({ value: option.name, label: option.label }))
+                "
                 @update:model-value="pickColumn(side, $event)"
-              >
-                <el-option
-                  v-for="option in optionsFor(side)"
-                  :key="option.name"
-                  :label="option.label"
-                  :value="option.name"
-                />
-              </el-select>
+              />
               <div :id="`${id}-${side}-hint`" class="endpoint-status" tabindex="-1">
                 <p v-if="fieldStatus(side)" role="status">{{ fieldStatus(side) }}</p>
                 <p

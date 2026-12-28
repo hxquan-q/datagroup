@@ -224,6 +224,7 @@ For paginated directories inside a section, give `DataTableShell` a localized `v
 | 目录与详情 | `ListPageShell`、`DetailPageShell`、`WorkspaceShell` | 由父级提供标题和主操作。正文使用主区可用宽度，桌面沿用外壳的 24px 边距。禁止给整页加居中限宽、嵌套外壳或重复内边距。 |
 | 路由与视图切换 | `SectionNav`、`SegmentedTabs`、`ViewModeToggle` | 可收藏的栏目用路由链接，返回时恢复当前项。面板内切换用方向键，已有 Reka `TabsRoot` 和 `TabsContent` 时用 `embedded` 保留关联。互斥设置值保留单选语义，取消切换时保留原值、草稿和焦点。 |
 | 列表与卡片 | `DataTableShell`、`ListToolbar`、`ResourceCardGrid` | 搜索与筛选进 `#toolbar`，刷新和附加操作进 `#toolbarActions`。输入防抖，回车立即提交，清空和新筛选回第一页。远程查询按最后一次请求展示。表格和卡片共用筛选、分页、权限和行操作。短列表也要填满桌面内容区，不按行数收缩。 |
+| 选项与检索 | `Select`、`SearchSelect` | 固定值与每页条数使用前者。后者复用 Reka Combobox，按[选择字段接入](../../DESIGN.md#给新的选择字段接线)处理分组、多选、远程结果、清除和键盘操作。 |
 | 内容与操作 | `PageSection`、`InfoList`、`StatusBadge`、`ListIdentityCell`、`ListRowActions`、`CopyButton` | 名称定位对象，技术标识可复制，长值能查看全文。复制、菜单和行点击各只触发自己的动作。页面只有一个实心主操作，危险操作独立确认。 |
 | 编辑与反馈 | `FormFieldRows`、`FormFieldRow`、`FormActionBar`、`useLeaveGuard` | 对齐标签和错误信息。校验失败定位字段，保存中防重入，失败保留草稿，保存成功或明确放弃后才清除。密钥只在必要时显示，关闭即清空。 |
 | 浮层与确认 | `Dialog`、`Sheet`、`Popover`、`DropdownMenu`、`confirm()` | 短表单用弹窗，辅助详情用抽屉，关联摘要用浮层，行操作用菜单，复杂编辑走子路由。打开时焦点进入，Esc 只关闭最上层，退出还焦点。确认时复查当前对象，切换对象后不提交过期操作。 |

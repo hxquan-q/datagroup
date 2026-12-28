@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import SearchSelect from "~/components/common/SearchSelect.vue";
 import { TagsInput } from "~/components/ui/tags-input";
 import { Textarea } from "~/components/ui/textarea";
 import { Button } from "~/components/ui/button";
@@ -176,34 +177,23 @@ defineExpose({
       </div>
 
       <!-- Subject select -->
-      <el-select
+      <SearchSelect
         v-model="entry.subject_name"
-        :teleported="false"
-        size="small"
-        class="w-full"
         :placeholder="t('mcpService.toolTest.subjectPlaceholder')"
-        filterable
+        :options="subjects.map((s) => s.name)"
         @change="onSubjectPicked(entry)"
-      >
-        <el-option v-for="s in subjects" :key="s.id" :label="s.name" :value="s.name" />
-      </el-select>
+      />
 
       <!-- Term name select / input -->
-      <el-select
+      <SearchSelect
         v-model="entry.name"
-        :teleported="false"
-        size="small"
-        class="w-full"
         :placeholder="t('mcpService.toolTest.termNamePlaceholder')"
-        filterable
         allow-create
-        default-first-option
         :disabled="!entry.subject_name"
         :loading="termLoading"
+        :options="termNamesFor(entry)"
         @change="onTermPicked(entry)"
-      >
-        <el-option v-for="n in termNamesFor(entry)" :key="n" :label="n" :value="n" />
-      </el-select>
+      />
 
       <!-- Description textarea -->
       <Textarea

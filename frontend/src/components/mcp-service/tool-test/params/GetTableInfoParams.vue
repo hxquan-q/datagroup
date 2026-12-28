@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import SearchSelect from "~/components/common/SearchSelect.vue";
 import { computed, nextTick, useTemplateRef } from "vue";
 import { useFieldArray, useForm } from "vee-validate";
 import { useI18n } from "vue-i18n";
@@ -119,16 +120,13 @@ defineExpose({
         <FormItem>
           <FormLabel>{{ t("common.dataSource") }}</FormLabel>
           <FormControl>
-            <el-select
+            <SearchSelect
               v-model="entry.data_source_id"
               :aria-label="errorMessage"
-              :teleported="false"
               :placeholder="t('mcpService.toolTest.dataSourcePlaceholder')"
-              filterable
+              :options="dataSources.map((ds) => ({ value: ds.id, label: ds.name }))"
               @change="pickSource(entry)"
-            >
-              <el-option v-for="ds in dataSources" :key="ds.id" :label="ds.name" :value="ds.id" />
-            </el-select>
+            />
           </FormControl>
           <FormMessage />
         </FormItem>
@@ -138,24 +136,17 @@ defineExpose({
           <FormItem class="min-w-0">
             <FormLabel>{{ t("mcpService.toolTest.objectSchema") }}</FormLabel>
             <FormControl>
-              <el-select
+              <SearchSelect
                 v-model="entry.schema"
-                :teleported="false"
                 :placeholder="t('mcpService.toolTest.schemaPlaceholder')"
-                filterable
                 clearable
-                value-on-clear=""
                 :loading="picker.tableLoadingFor(entry)"
+                :error="picker.tableFailedFor(entry) ? t('common.loadFailed') : undefined"
                 :disabled="!entry.data_source_id"
+                :options="picker.schemaOptionsFor(entry)"
+                @retry="picker.ensureTablesLoaded(entry.data_source_id)"
                 @change="pickTable(entry, undefined)"
-              >
-                <el-option
-                  v-for="s in picker.schemaOptionsFor(entry)"
-                  :key="s"
-                  :label="s"
-                  :value="s"
-                />
-              </el-select>
+              />
             </FormControl>
             <FormMessage />
           </FormItem>
@@ -164,24 +155,22 @@ defineExpose({
           <FormItem class="min-w-0">
             <FormLabel>{{ t("mcpService.toolTest.fieldTable") }}</FormLabel>
             <FormControl>
-              <el-select
+              <SearchSelect
                 :aria-label="errorMessage"
-                :teleported="false"
                 :model-value="picker.tableIdFor(entry)"
                 :placeholder="t('mcpService.toolTest.tablePlaceholder')"
-                filterable
                 clearable
                 :disabled="!entry.data_source_id"
                 :loading="picker.tableLoadingFor(entry)"
+                :error="picker.tableFailedFor(entry) ? t('common.loadFailed') : undefined"
+                :options="
+                  picker
+                    .tableOptionsFor(entry)
+                    .map((table) => ({ value: table.id, label: table.label }))
+                "
+                @retry="picker.ensureTablesLoaded(entry.data_source_id)"
                 @update:model-value="pickTable(entry, $event)"
-              >
-                <el-option
-                  v-for="table in picker.tableOptionsFor(entry)"
-                  :key="table.id"
-                  :label="table.label"
-                  :value="table.id"
-                />
-              </el-select>
+              />
             </FormControl>
             <FormMessage />
           </FormItem>

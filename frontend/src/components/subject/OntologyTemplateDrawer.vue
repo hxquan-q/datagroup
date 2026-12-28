@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import SearchSelect from "~/components/common/SearchSelect.vue";
 import { Button } from "~/components/ui/button";
 import { LoaderCircle } from "@lucide/vue";
 import { computed, ref, watch } from "vue";
@@ -216,24 +217,21 @@ function close() {
                   {{ item.table_name }} · {{ item.primary_key_column
                   }}<template v-if="item.display_column"> · {{ item.display_column }}</template>
                 </p>
-                <el-select
+                <SearchSelect
                   v-model="conceptTables[item.code]"
-                  :teleported="false"
                   class="mt-2 w-full"
-                  size="small"
                   clearable
                   :placeholder="t('ontology.template.selectTable')"
                   :disabled="item.status === 'EXISTING'"
-                >
-                  <el-option
-                    v-for="candidate in item.candidates"
-                    :key="candidate.table_id"
-                    :value="candidate.table_id"
-                    :label="
-                      candidate.schema ? `${candidate.schema}.${candidate.name}` : candidate.name
-                    "
-                  />
-                </el-select>
+                  :options="
+                    item.candidates.map((candidate) => ({
+                      value: candidate.table_id,
+                      label: candidate.schema
+                        ? `${candidate.schema}.${candidate.name}`
+                        : candidate.name,
+                    }))
+                  "
+                />
               </div>
             </div>
           </PageSection>
@@ -256,28 +254,20 @@ function close() {
                     {{ t(`ontology.template.status.${item.status}`) }}
                   </StatusBadge>
                 </div>
-                <el-select
+                <SearchSelect
                   v-model="relationJoins[relationKey(item)]"
-                  :teleported="false"
                   class="mt-2 w-full"
-                  size="small"
                   clearable
                   :placeholder="t('ontology.template.selectRelation')"
                   :disabled="item.status === 'EXISTING'"
-                >
-                  <el-option
-                    v-for="candidate in item.candidates"
-                    :key="candidate.id"
-                    :value="candidate.id"
-                    :label="candidate.name"
-                  >
-                    <span>{{ candidate.name }}</span>
-                    <span class="ml-2 text-xs text-[var(--ep-text-color-secondary)]">
-                      {{ candidate.fact_table_name }}.{{ candidate.fact_column }} →
-                      {{ candidate.dimension_table_name }}.{{ candidate.dimension_column }}
-                    </span>
-                  </el-option>
-                </el-select>
+                  :options="
+                    item.candidates.map((candidate) => ({
+                      value: candidate.id,
+                      label: candidate.name,
+                      description: `${candidate.fact_table_name}.${candidate.fact_column} → ${candidate.dimension_table_name}.${candidate.dimension_column}`,
+                    }))
+                  "
+                />
               </div>
             </div>
           </PageSection>

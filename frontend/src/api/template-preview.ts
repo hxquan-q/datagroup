@@ -3,7 +3,7 @@ import { post } from "./http";
 export interface TemplatePreviewRequest {
   mode: "TEXT" | "SQL";
   template: string;
-  values: Record<string, any>;
+  values: Record<string, unknown>;
 }
 
 export interface TemplatePreviewResponse {

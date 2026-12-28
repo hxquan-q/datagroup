@@ -36,7 +36,7 @@ export const i18n = createI18n({
   messages: {}, // 先空，配合异步加载
 });
 
-const loaders: Record<AppLang, () => Promise<any>> = {
+const loaders: Record<AppLang, () => Promise<{ default: MessageSchema }>> = {
   en: () => import("../locales/en"),
   zh: () => import("../locales/zh"),
 };
@@ -44,7 +44,7 @@ const loaders: Record<AppLang, () => Promise<any>> = {
 export async function setI18nLanguage(lang: AppLang) {
   if (!i18n.global.availableLocales.includes(lang)) {
     const mod = await loaders[lang]();
-    i18n.global.setLocaleMessage(lang, mod.default || mod);
+    i18n.global.setLocaleMessage(lang, mod.default);
   }
   i18n.global.locale.value = lang;
   if (typeof document !== "undefined") {

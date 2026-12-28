@@ -14,7 +14,7 @@
     "test:browser": "node scripts/test-browser.mjs",
     "test:watch": "vitest",
     "typecheck": "vue-tsc -b",
-    "lint": "eslint .",
+    "lint": "eslint . --max-warnings 0",
     "lint:fix": "eslint . --fix",
     "format": "prettier --write .",
     "format:check": "prettier --check .",

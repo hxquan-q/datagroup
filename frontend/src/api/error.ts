@@ -32,7 +32,7 @@ export class ApiError extends Error {
   }
 }
 
-function isRecord(value: unknown): value is Record<string, any> {
+function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
 
@@ -57,7 +57,7 @@ export function normalizeError(err: unknown): ApiError {
     return new ApiError("canceled", 0, "canceled", { raw: err });
   }
 
-  if (axios.isAxiosError(err)) {
+  if (axios.isAxiosError<unknown>(err)) {
     if (err.code === "ECONNABORTED" || /timeout/i.test(err.message)) {
       return new ApiError("timeout", 0, err.message, { raw: err });
     }

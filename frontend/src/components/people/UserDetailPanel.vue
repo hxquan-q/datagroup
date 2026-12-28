@@ -204,7 +204,7 @@ async function toggleStatus() {
       </ul>
     </PageSection>
 
-    <p id="people-self-note" v-if="protection.isSelf" class="people-self-note" role="note">
+    <p v-if="protection.isSelf" id="people-self-note" class="people-self-note" role="note">
       <CircleAlert :size="16" :stroke-width="1.75" aria-hidden="true" />
       <span>{{ t("people.detail.selfProtection") }}</span>
     </p>

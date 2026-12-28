@@ -353,14 +353,27 @@ async function peopleLayout(page, path) {
   if (directory) await page.locator(".people-detail-head h2").waitFor();
 
   const box = (selector) => page.locator(selector).boundingBox();
-  const [header, sidebar, title, strip, list, links] = await Promise.all([
-    box(".app-header"),
-    box(".app-sidebar"),
-    box(".detail-shell h1"),
-    tabs.boundingBox(),
-    box(directory ? ".people-list-panel" : ".people-log-shell"),
-    tabs.getByRole("link").evaluateAll((items) => items.map((el) => el.getBoundingClientRect().y)),
-  ]);
+  // Measure both panes in the same frame after Vue mounts the directory and its viewport.
+  const { header, sidebar, title, strip, list, right, links } = await page.evaluate(
+    async (directory) => {
+      await new Promise(requestAnimationFrame);
+      const rect = (selector) => document.querySelector(selector).getBoundingClientRect().toJSON();
+      const list = rect(directory ? ".people-list-panel" : ".people-log-shell");
+      return {
+        header: rect(".app-header"),
+        sidebar: rect(".app-sidebar"),
+        title: rect(".detail-shell h1"),
+        strip: rect("[data-section-navigation-tabs]"),
+        list,
+        right: directory ? rect(".people-detail") : list,
+        links: Array.from(
+          document.querySelectorAll("[data-section-navigation-tabs] a"),
+          (link) => link.getBoundingClientRect().y,
+        ),
+      };
+    },
+    directory,
+  );
   assert.deepEqual(links, Array(4).fill(links[0]), path);
   assert.equal(header.y, 0);
   assert.equal(header.height, 52);
@@ -380,10 +393,9 @@ async function peopleLayout(page, path) {
     );
   });
   assert.ok(tableGap <= 1, `${path} table inset or missing width: ${tableGap}px`);
-  const right = directory ? await box(".people-detail") : list;
   assert.equal(right.y, list.y);
   assert.equal(right.x + right.width, strip.x + strip.width);
-  assert.equal(right.height, list.height);
+  assert.equal(right.height, list.height, path);
   const bottom = list.y + list.height;
   assert.ok(bottom <= height && bottom >= height - 12, `${path} bottom: ${bottom}`);
   if (path !== "/people/groups") {

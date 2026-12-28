@@ -13,9 +13,9 @@ const props = withDefaults(
     allowUpdate: boolean;
     allowDelete: boolean;
     allowDdl: boolean;
-    allowMetadata: boolean;
-    allowTransaction: boolean;
-    allowSet: boolean;
+    allowMetadata?: boolean;
+    allowTransaction?: boolean;
+    allowSet?: boolean;
     allowMulti?: boolean;
     maxRows: number;
     timeout: number;

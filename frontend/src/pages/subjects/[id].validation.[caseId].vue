@@ -5,6 +5,7 @@ meta:
 </route>
 
 <script setup lang="ts">
+import SearchSelect from "~/components/common/SearchSelect.vue";
 import { Switch } from "~/components/ui/switch";
 import { Input } from "~/components/ui/input";
 import {
@@ -374,20 +375,12 @@ async function save() {
             <Input id="case-field-name" v-model="form.name" />
           </el-form-item>
           <el-form-item :label="t('validation.metric')" required :error="fieldError('metric_id')">
-            <el-select
+            <SearchSelect
               id="case-field-metric_id"
               v-model="form.metric_id"
               :disabled="Boolean(editingCase)"
-              filterable
-              class="w-full"
-            >
-              <el-option
-                v-for="option in metricOptions"
-                :key="option.value"
-                :label="option.label"
-                :value="option.value"
-              />
-            </el-select>
+              :options="metricOptions"
+            />
           </el-form-item>
           <el-form-item
             :label="t('validation.question')"
@@ -398,22 +391,13 @@ async function save() {
             <Textarea id="case-field-question" v-model="form.question" :rows="2" />
           </el-form-item>
           <el-form-item :label="t('validation.dimensions')">
-            <el-select
+            <SearchSelect
               v-model="form.dimensions"
               multiple
-              filterable
               allow-create
-              default-first-option
-              class="w-full"
               :placeholder="t('validation.dimensionsPlaceholder')"
-            >
-              <el-option
-                v-for="dimension in dimensionOptions"
-                :key="dimension"
-                :label="dimension"
-                :value="dimension"
-              />
-            </el-select>
+              :options="dimensionOptions"
+            />
           </el-form-item>
           <el-form-item :label="t('validation.owner')">
             <Input v-model="form.owner" />
@@ -488,19 +472,11 @@ async function save() {
             :error="fieldError('baseline_metric_id')"
             required
           >
-            <el-select
+            <SearchSelect
               id="case-field-baseline_metric_id"
               v-model="form.baseline_metric_id"
-              class="w-full"
-              filterable
-            >
-              <el-option
-                v-for="option in metricOptions.filter(({ value }) => value !== form.metric_id)"
-                :key="option.value"
-                :label="option.label"
-                :value="option.value"
-              />
-            </el-select>
+              :options="metricOptions.filter(({ value }) => value !== form.metric_id)"
+            />
           </el-form-item>
           <el-form-item
             v-else

@@ -228,9 +228,9 @@ for (const config of [{ width: 1440 }, { width: 1024 }, { width: 390, mobile: tr
     const first = editor.getByRole("combobox", { name: locale.relation.factTable, exact: true });
     assert.equal(await first.evaluate((el) => document.activeElement === el), true);
     await first.press("ArrowDown");
-    await editor.getByRole("option", { name: "production.orders", exact: true }).waitFor();
+    await page.getByRole("option", { name: "production.orders", exact: true }).waitFor();
     await page.keyboard.press("Escape");
-    await editor
+    await page
       .getByRole("option", { name: "production.orders", exact: true })
       .waitFor({ state: "hidden" });
     await editor.waitFor();
@@ -256,7 +256,7 @@ async function openOptions(dialog, label) {
 
 async function setOption(dialog, label, option) {
   await openOptions(dialog, label);
-  await dialog.getByRole("option", { name: option }).click();
+  await dialog.page().getByRole("option", { name: option }).click();
 }
 
 if (!baseline) {
@@ -278,10 +278,10 @@ if (!baseline) {
     await setOption(editor, locale.relation.factTable, "archive.orders_archive");
     await setOption(editor, locale.relation.factTable, "production.orders");
     await openOptions(editor, locale.relation.factColumn);
-    const field = editor.getByRole("option", { name: "customer_id · bigint", exact: true });
+    const field = page.getByRole("option", { name: "customer_id · bigint", exact: true });
     await field.waitFor();
     await page.waitForTimeout(850);
-    assert.equal(await editor.getByRole("option", { name: /archive_key/ }).count(), 0);
+    assert.equal(await page.getByRole("option", { name: /archive_key/ }).count(), 0);
     await field.click();
     await editor.getByText("reference.customers.id", { exact: true }).waitFor();
     await editor.getByText("production.orders.customer_id", { exact: true }).waitFor();

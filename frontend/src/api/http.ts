@@ -125,12 +125,12 @@ http.interceptors.response.use(
 );
 
 // 统一导出带类型的方法
-export async function get<T>(
+export async function get<T, P extends object = object>(
   url: string,
-  params?: Record<string, any>,
+  params?: P,
   signal?: AbortSignal,
 ): Promise<T> {
-  return http.get<unknown, T>(url, { params, signal }) as Promise<T>;
+  return http.get<unknown, T, unknown, P>(url, { params, signal }) as Promise<T>;
 }
 
 /** Reads the JSON error body that a blob request receives as a Blob; already reported failures pass through. */
@@ -175,7 +175,7 @@ export async function getBlob(
   }
 }
 
-export async function post<T, B = any>(
+export async function post<T, B = unknown>(
   url: string,
   body?: B,
   signal?: AbortSignal,
@@ -184,20 +184,24 @@ export async function post<T, B = any>(
   return http.post<unknown, T, B>(url, body, { signal, timeout: timeoutMs }) as Promise<T>;
 }
 
-export async function put<T, B = any>(url: string, body?: B, signal?: AbortSignal): Promise<T> {
+export async function put<T, B = unknown>(url: string, body?: B, signal?: AbortSignal): Promise<T> {
   return http.put<unknown, T, B>(url, body, { signal }) as Promise<T>;
 }
 
-export async function patch<T, B = any>(url: string, body?: B, signal?: AbortSignal): Promise<T> {
+export async function patch<T, B = unknown>(
+  url: string,
+  body?: B,
+  signal?: AbortSignal,
+): Promise<T> {
   return http.patch<unknown, T, B>(url, body, { signal }) as Promise<T>;
 }
 
-export async function del<T>(
+export async function del<T, P extends object = object>(
   url: string,
-  params?: Record<string, any>,
+  params?: P,
   signal?: AbortSignal,
 ): Promise<T> {
-  return http.delete<unknown, T>(url, { params, signal }) as Promise<T>;
+  return http.delete<unknown, T, unknown, P>(url, { params, signal }) as Promise<T>;
 }
 
 /** Load every page of a paged list endpoint: the first page, then the rest in parallel. */

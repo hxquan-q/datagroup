@@ -320,6 +320,7 @@ export default {
   common: {
     workspaceSectionContent: "Workspace section content",
     sectionNavigationDescription: "Choose a section of the current workspace.",
+    selectOption: "Select an option",
     clearSearch: "Clear search",
     rowsPerPage: "Rows per page",
     pageSizeOption: "{size} / page",

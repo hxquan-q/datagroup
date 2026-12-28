@@ -138,7 +138,7 @@ const handleDelete = async (tool: McpToolVO) => {
           >
             <span class="flex items-center gap-1">
               <Coins :size="16" aria-hidden="true" />
-              {{ dsNameMap[tool.config.data_source_id] || tool.config.data_source_id }}
+              {{ dsNameMap[tool.config.data_source_id ?? ""] || tool.config.data_source_id }}
             </span>
             <span class="text-[var(--ep-border-color)]">|</span>
             <span class="flex items-center gap-1">

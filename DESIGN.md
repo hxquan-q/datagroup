@@ -27,8 +27,15 @@
 - 同一视口最多一个实心主操作。进入编辑或建模任务后，保留当前任务的主操作，父级的跨页操作使用次级样式。保留树表、主从、关系图、对话及发布双栏各自的滚动和选择行为。
 - 首次读取未完成时显示骨架。详情不可用时由父级的 `ready` 和 `#state` 接管，按原因提供重试或返回。已有内容刷新失败时保留可用数据和草稿。空结果只在成功返回后展示。操作反馈用 `vue-sonner`，接口错误沿用 `notifyError`。同一失败只提示一次，需用户修正的字段在原位置持续显示原因。
 - 已提交的普通筛选条件与分页使用现有路由查询契约。问答关键词和客户端信息仅在当前浏览器标签页按用户及服务隔离恢复。切换结果集后清除勾选，不自动重放批量操作。
-- 新表单使用项目现有的 vee-validate 与 zod。字段使用 `Input`、`Textarea`、`Select`、`NumberField`、`TagsInput`、`Switch` 或 `Checkbox`，按已有插槽关联标签、说明和错误。重复参数填入后仍须看得见字段名。保留表格、树、日期、分页及需要远程搜索、联动或多选创建的数据选择器。不要为普通单选复制复杂选择器。
+- 新表单使用项目现有的 vee-validate 与 zod。字段使用 `Input`、`Textarea`、`Select`、`NumberField`、`TagsInput`、`Switch` 或 `Checkbox`，按已有插槽关联标签、说明和错误。重复参数填入后仍须看得见字段名。表格、树、日期、分页继续使用现有重型控件。分页条数和固定选项用 `Select`，业务对象搜索、联动、多选和可创建值用 [SearchSelect](frontend/src/components/common/SearchSelect.vue)。
 - 校验失败时将焦点移到首个错误，保存中阻止重复提交，失败后保留草稿。长结果可以先给摘要，但须能查看已返回的全文。展开 SQL 详情不得再次执行查询。
+
+### 给新的选择字段接线
+
+- 选项是字符串数组或包含 `value`、`label` 的对象数组。需要区分同名对象时提供 `description` 或 `group`。单选绑定字符串，多选同时传 `multiple` 并绑定字符串数组。只有业务允许录入新值时才传 `allow-create`。
+- [远程数据源](frontend/src/components/subject/SubjectDialog.vue)通过 `@search` 接收关键词，由调用方防抖和取消过期请求，使用 `loading`、`empty-text`、`error` 和 `@retry` 表达加载与失败。已选名称在切换搜索结果后仍可核对。成员授权弹窗使用 `inline`，让多选列表留在弹窗内。
+- [表和字段联动](frontend/src/components/mcp-service/tool-test/params/GetTableInfoParams.vue)只在已提交的选项改变后清理下游值。键盘输入、中文候选、选项高亮都不能提交表单。Esc 先关选项列表，再次按下才关闭上层弹窗。
+- 测试按字段标签找 `combobox`，用 `aria-controls` 核对 `listbox`。检查无匹配、重试、清空、重选、键盘确认、长名称和提交载荷。用 `pnpm lint` 检查新增调用，警告数量须为零。
 
 ### 怎么证明新增页面可以复用
 

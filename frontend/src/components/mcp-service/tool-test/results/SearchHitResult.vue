@@ -48,16 +48,16 @@ const getDbTypeLabel = (type?: string) => {
       <span>{{ t("mcpService.toolTest.matchTerms") }} ({{ data.terms.length }})</span>
     </div>
     <div
-      v-for="t in data.terms"
-      :key="`${t.name}-${t.subject_name}`"
+      v-for="term in data.terms"
+      :key="`${term.name}-${term.subject_name}`"
       class="p-3 rounded mb-2 bg-[var(--ep-fill-color-lighter)]"
     >
       <div class="flex items-center gap-2">
-        <span class="font-semibold text-sm">{{ t.name }}</span>
-        <span class="text-xs text-[var(--ep-text-color-placeholder)]"> {{ t.subject_name }}</span>
+        <span class="font-semibold text-sm">{{ term.name }}</span>
+        <span class="text-xs text-[var(--ep-text-color-placeholder)]">{{ term.subject_name }}</span>
       </div>
-      <p v-if="t.description" class="text-sm mt-1 text-[var(--ep-text-color-secondary)]">
-        {{ t.description }}
+      <p v-if="term.description" class="text-sm mt-1 text-[var(--ep-text-color-secondary)]">
+        {{ term.description }}
       </p>
     </div>
   </div>

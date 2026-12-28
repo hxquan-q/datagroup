@@ -113,12 +113,6 @@ body {
     width: var(--console-button-height);
   }
 
-  /* Element Plus hard-codes a 32px default select; match the 30px console control height (24px line box). */
-  .ep-select:not(.ep-select--large, .ep-select--small) .ep-select__wrapper {
-    min-height: var(--ep-component-size);
-    padding-block: calc((var(--ep-component-size) - 24px) / 2);
-  }
-
   /* Form items set a 32px line box, which pads the 30px radio-button face to 32px. */
   .ep-radio-group {
     line-height: 1;
@@ -171,9 +165,7 @@ body {
 }
 
 .ep-input__wrapper,
-.el-input__wrapper,
-.ep-select__wrapper,
-.el-select__wrapper {
+.el-input__wrapper {
   border-radius: var(--radius-control);
 }
 

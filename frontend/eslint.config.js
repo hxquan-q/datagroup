@@ -15,6 +15,12 @@ const COMPOSABLES_BY_FILE = {
 const PAGE_SKELETON_ELEMENTS = [
   {
     element: [
+      "ElSelect",
+      "el-select",
+      "ElOption",
+      "el-option",
+      "ElOptionGroup",
+      "el-option-group",
       "ElInput",
       "el-input",
       "ElInputNumber",
@@ -30,7 +36,7 @@ const PAGE_SKELETON_ELEMENTS = [
       "ElRadioButton",
       "el-radio-button",
     ],
-    message: "Use the shared input, number-field, tags-input, switch, checkbox or radio-group.",
+    message: "Use Select, SearchSelect or the matching shared field from components/ui.",
   },
   {
     element: ["ElAlert", "el-alert", "ElTag", "el-tag", "ElIcon", "el-icon"],

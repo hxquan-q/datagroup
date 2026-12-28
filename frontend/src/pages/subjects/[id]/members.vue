@@ -50,6 +50,7 @@ meta:
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
+import { refDebounced } from "@vueuse/core";
 import { useQuery, useQueryClient } from "@tanstack/vue-query";
 import { toast } from "vue-sonner";
 import { LoaderCircle, Plus, RefreshCw } from "@lucide/vue";
@@ -70,6 +71,7 @@ import { confirm } from "~/composables/confirm";
 import { formatDateTime } from "~/composables/datetime";
 import DataTableSkeleton from "~/components/common/DataTableSkeleton.vue";
 import ListToolbar from "~/components/common/ListToolbar.vue";
+import SearchSelect from "~/components/common/SearchSelect.vue";
 import { Button } from "~/components/ui/button";
 import {
   Dialog,
@@ -124,18 +126,43 @@ const groupsQuery = useQuery({
   enabled: computed(() => addOpen.value),
 });
 
+function useMemberSearch() {
+  const search = ref("");
+  const keyword = refDebounced(search, 300);
+  const pending = computed(() => search.value !== keyword.value);
+  const results = useQuery({
+    queryKey: computed(() => peopleKeys.userList({ page: 1, size: 50, keyword: keyword.value })),
+    queryFn: ({ queryKey: [, , , query], signal }) => listUsers(query, signal),
+    enabled: computed(() => !!search.value && !pending.value),
+    meta: { inlineError: true },
+    staleTime: 0,
+  });
+  const users = computed(() => {
+    if (!search.value) return baseUsers.value;
+    if (pending.value || results.isError.value) return [];
+    return results.data.value?.data ?? [];
+  });
+  return {
+    search,
+    users,
+    searching: computed(() => !!search.value && (pending.value || results.isFetching.value)),
+    failed: computed(() => !!search.value && !pending.value && results.isError.value),
+  };
+}
+
 const selectedPrincipals = ref<string[]>([]);
-const addKeyword = ref("");
-const addSearchResults = ref<UserOption[]>([]);
-const addSearching = ref(false);
-const addSearchFailed = ref(false);
+const {
+  search: addKeyword,
+  users: addUsers,
+  searching: addSearching,
+  failed: addSearchFailed,
+} = useMemberSearch();
 const adding = ref(false);
 const addFailure = ref("");
 const removingKey = ref("");
-let addSearchToken = 0;
 
 const addGroupOptions = computed(() => {
-  const query = addKeyword.value.trim().toLocaleLowerCase();
+  const query = addKeyword.value.toLocaleLowerCase();
   const groups = groupsQuery.data.value ?? [];
   if (!query) return groups;
   return groups.filter((group) =>
@@ -144,26 +171,51 @@ const addGroupOptions = computed(() => {
     ),
   );
 });
-const addUserOptions = computed(() =>
-  addKeyword.value.trim() ? addSearchResults.value : baseUsers.value,
-);
-const addHasOptions = computed(() =>
-  Boolean(addGroupOptions.value.length || addUserOptions.value.length),
-);
+const addOptions = computed(() => [
+  ...addGroupOptions.value.map((group) => {
+    const value = principalKey("GROUP", group.id);
+    const disabled = existingKeys.value.has(value);
+    return {
+      value,
+      label: groupName(group),
+      group: t("subjectWorkspace.members.addGroups"),
+      disabled,
+      description: disabled
+        ? t("subjectWorkspace.members.addAlready")
+        : t("subjectWorkspace.members.memberCount", { count: group.member_count ?? 0 }),
+    };
+  }),
+  ...addUsers.value.map((user) => {
+    const value = principalKey("USER", user.id);
+    const disabled = existingKeys.value.has(value);
+    return {
+      value,
+      label: userLabel(user),
+      group: t("subjectWorkspace.members.addUsers"),
+      disabled,
+      description: disabled ? t("subjectWorkspace.members.addAlready") : userMeta(user),
+    };
+  }),
+]);
 
 const selectedUserId = ref("");
 const selectedPerson = ref<UserOption>();
-const personKeyword = ref("");
-const personSearchResults = ref<UserOption[]>([]);
-const personSearching = ref(false);
-const personSearchFailed = ref(false);
-let personSearchToken = 0;
-
-const personOptions = computed<UserOption[]>(() => {
-  const list = personKeyword.value.trim() ? personSearchResults.value : baseUsers.value;
+const {
+  search: personKeyword,
+  users: people,
+  searching: personSearching,
+  failed: personSearchFailed,
+} = useMemberSearch();
+const personOptions = computed(() => {
+  const list = people.value;
   const selected = selectedPerson.value;
-  if (selected && !list.some((user) => user.id === selected.id)) return [selected, ...list];
-  return list;
+  const users =
+    selected && !list.some((user) => user.id === selected.id) ? [selected, ...list] : list;
+  return users.map((user) => ({
+    value: user.id,
+    label: userLabel(user),
+    description: userMeta(user),
+  }));
 });
 
 const personSubjectsQuery = useQuery({
@@ -239,64 +291,13 @@ function removeDescription(entry: AclEntry, name: string) {
     { name },
   );
 }
-function personSearchErrorText() {
-  return t("subjectWorkspace.members.permissionSearchFailed");
+function selectPerson() {
+  selectedPerson.value = people.value.find((user) => user.id === selectedUserId.value);
 }
 
-async function searchPersons(query: string) {
-  const value = query.trim();
-  personKeyword.value = value;
-  const token = ++personSearchToken;
-  personSearchFailed.value = false;
-  if (!value) {
-    personSearchResults.value = [];
-    personSearching.value = false;
-    return;
-  }
-  personSearching.value = true;
-  try {
-    const page = await listUsers({ page: 1, size: 50, keyword: value });
-    if (token !== personSearchToken) return;
-    personSearchResults.value = page.data;
-  } catch {
-    if (token !== personSearchToken) return;
-    personSearchFailed.value = true;
-  } finally {
-    if (token === personSearchToken) personSearching.value = false;
-  }
-}
-function selectPerson(id: string) {
-  selectedUserId.value = id;
-  selectedPerson.value = personOptions.value.find((user) => user.id === id);
-}
-
-async function searchAddCandidates(query: string) {
-  const value = query.trim();
-  addKeyword.value = value;
-  const token = ++addSearchToken;
-  addSearchFailed.value = false;
-  if (!value) {
-    addSearchResults.value = [];
-    addSearching.value = false;
-    return;
-  }
-  addSearching.value = true;
-  try {
-    const page = await listUsers({ page: 1, size: 50, keyword: value });
-    if (token !== addSearchToken) return;
-    addSearchResults.value = page.data;
-  } catch {
-    if (token !== addSearchToken) return;
-    addSearchFailed.value = true;
-  } finally {
-    if (token === addSearchToken) addSearching.value = false;
-  }
-}
 function openAdd() {
   selectedPrincipals.value = [];
   addKeyword.value = "";
-  addSearchResults.value = [];
-  addSearchFailed.value = false;
   addFailure.value = "";
   addOpen.value = true;
 }
@@ -535,38 +536,20 @@ function personErrorMessage(error: unknown) {
           <label for="member-permission-person" class="text-xs text-[var(--ink-secondary)]">
             {{ t("subjectWorkspace.members.permissionPerson") }}
           </label>
-          <el-select
+          <SearchSelect
             id="member-permission-person"
-            :model-value="selectedUserId"
-            filterable
+            v-model="selectedUserId"
             remote
-            remote-show-suffix
-            :remote-method="searchPersons"
+            :options="personOptions"
             :loading="personSearching"
             :placeholder="t('subjectWorkspace.members.permissionPlaceholder')"
             :aria-label="t('subjectWorkspace.members.permissionPerson')"
             class="w-full"
-            popper-class="members-query-popper"
-            @update:model-value="selectPerson"
-          >
-            <el-option
-              v-for="person in personOptions"
-              :key="person.id"
-              :label="userLabel(person)"
-              :value="person.id"
-            >
-              <span class="flex min-w-0 items-center justify-between gap-3">
-                <span class="min-w-0 truncate">{{ userLabel(person) }}</span>
-                <span
-                  v-if="userMeta(person)"
-                  class="max-w-[50%] shrink-0 truncate text-xs text-muted-foreground"
-                  >{{ userMeta(person) }}</span
-                >
-              </span>
-            </el-option>
-          </el-select>
+            @search="personKeyword = $event.trim()"
+            @change="selectPerson"
+          />
           <p v-if="personSearchFailed" role="alert" class="text-xs text-[var(--status-danger)]">
-            {{ personSearchErrorText() }}
+            {{ t("subjectWorkspace.members.permissionSearchFailed") }}
           </p>
 
           <p v-if="!selectedUserId" class="surface-note">
@@ -617,75 +600,19 @@ function personErrorMessage(error: unknown) {
           <DialogDescription>{{ t("subjectWorkspace.members.addHint") }}</DialogDescription>
         </DialogHeader>
 
-        <div class="min-w-0">
-          <el-select
-            v-model="selectedPrincipals"
-            multiple
-            filterable
-            remote
-            :reserve-keyword="false"
-            :remote-method="searchAddCandidates"
-            :loading="addSearching"
-            :teleported="false"
-            :placeholder="t('subjectWorkspace.members.addPlaceholder')"
-            :aria-label="t('subjectWorkspace.members.addPlaceholder')"
-            class="members-add-select w-full min-w-0"
-          >
-            <template #label="{ label }">
-              <span :title="label">{{ label }}</span>
-            </template>
-            <el-option-group
-              v-if="addGroupOptions.length"
-              :label="t('subjectWorkspace.members.addGroups')"
-            >
-              <el-option
-                v-for="group in addGroupOptions"
-                :key="principalKey('GROUP', group.id)"
-                :label="groupName(group)"
-                :title="groupName(group)"
-                :value="principalKey('GROUP', group.id)"
-                :disabled="existingKeys.has(principalKey('GROUP', group.id))"
-              >
-                <span class="flex min-w-0 items-center justify-between gap-3">
-                  <span class="min-w-0 truncate">{{ groupName(group) }}</span>
-                  <span class="max-w-[50%] shrink-0 truncate text-xs text-muted-foreground">
-                    {{
-                      existingKeys.has(principalKey("GROUP", group.id))
-                        ? t("subjectWorkspace.members.addAlready")
-                        : t("subjectWorkspace.members.memberCount", {
-                            count: group.member_count ?? 0,
-                          })
-                    }}
-                  </span>
-                </span>
-              </el-option>
-            </el-option-group>
-            <el-option-group
-              v-if="addUserOptions.length"
-              :label="t('subjectWorkspace.members.addUsers')"
-            >
-              <el-option
-                v-for="user in addUserOptions"
-                :key="principalKey('USER', user.id)"
-                :label="userLabel(user)"
-                :title="userLabel(user)"
-                :value="principalKey('USER', user.id)"
-                :disabled="existingKeys.has(principalKey('USER', user.id))"
-              >
-                <span class="flex min-w-0 items-center justify-between gap-3">
-                  <span class="min-w-0 truncate">{{ userLabel(user) }}</span>
-                  <span class="max-w-[50%] shrink-0 truncate text-xs text-muted-foreground">
-                    {{
-                      existingKeys.has(principalKey("USER", user.id))
-                        ? t("subjectWorkspace.members.addAlready")
-                        : userMeta(user)
-                    }}
-                  </span>
-                </span>
-              </el-option>
-            </el-option-group>
-          </el-select>
-        </div>
+        <SearchSelect
+          v-model="selectedPrincipals"
+          multiple
+          inline
+          remote
+          :options="addOptions"
+          :loading="addSearching"
+          :disabled="adding"
+          :placeholder="t('subjectWorkspace.members.addPlaceholder')"
+          :aria-label="t('subjectWorkspace.members.addPlaceholder')"
+          class="w-full min-w-0"
+          @search="addKeyword = $event.trim()"
+        />
         <p
           v-if="groupsQuery.isError.value || usersQuery.isError.value || addSearchFailed"
           role="alert"
@@ -694,7 +621,7 @@ function personErrorMessage(error: unknown) {
           {{ t("common.loadFailed") }}
         </p>
         <p
-          v-else-if="!addHasOptions && !addSearching && !groupsQuery.isPending.value"
+          v-else-if="!addOptions.length && !addSearching && !groupsQuery.isPending.value"
           class="text-xs text-[var(--ink-secondary)]"
         >
           {{ t("subjectWorkspace.members.addNoOptions") }}
@@ -780,38 +707,5 @@ function personErrorMessage(error: unknown) {
   display: grid;
   justify-items: start;
   gap: 8px;
-}
-</style>
-
-<style>
-/* The dialog is portaled to body, so the dropdown stays in the dialog's layout instead of floating over it. */
-.members-add-select .ep-select__popper {
-  position: static !important;
-  inset: auto !important;
-  width: 100% !important;
-  max-width: 100%;
-  margin-top: 6px;
-}
-.members-query-popper {
-  max-width: min(420px, calc(100vw - 48px));
-}
-.members-query-popper .ep-select-dropdown__item > span {
-  min-width: 0;
-}
-.members-query-popper .ep-select-dropdown__item > span > span:first-child,
-.members-add-select .ep-select-dropdown__item > span > span:first-child,
-.members-add-select .ep-select__selected-item .ep-select__tags-text {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.members-query-popper .ep-select-dropdown__item > span > span:nth-child(2),
-.members-add-select .ep-select-dropdown__item > span > span:nth-child(2) {
-  max-width: 50%;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 </style>

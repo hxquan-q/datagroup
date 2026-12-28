@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import SearchSelect from "~/components/common/SearchSelect.vue";
 import { computed, reactive, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { Button } from "~/components/ui/button";
@@ -186,33 +187,16 @@ const handleConfirm = async () => {
           prop="allowed_schemas"
           :label="t('mcpService.dataScope.allowedSchemas')"
         >
-          <el-select
+          <SearchSelect
             v-model="form.allowed_schemas"
-            :teleported="false"
             multiple
-            filterable
             allow-create
-            default-first-option
             clearable
-            collapse-tags
-            collapse-tags-tooltip
-            :max-collapse-tags="3"
-            class="w-full"
             :loading="loadingSchemas"
             :placeholder="t('mcpService.dataScope.allowedSchemasPlaceholder')"
-          >
-            <el-option
-              v-for="schema in schemaOptions"
-              :key="schema"
-              :label="schema"
-              :value="schema"
-            />
-            <template #empty>
-              <div class="px-3 py-4 text-center text-xs text-[var(--ep-text-color-secondary)]">
-                {{ loadingSchemas ? t("common.loading") : t("mcpService.dataScope.noSchemas") }}
-              </div>
-            </template>
-          </el-select>
+            :empty-text="t('mcpService.dataScope.noSchemas')"
+            :options="schemaOptions"
+          />
         </el-form-item>
       </el-form>
 

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Empty, EmptyHeader, EmptyDescription } from "~/components/ui/empty";
 import { computed, defineAsyncComponent, ref, watch } from "vue";
+import type { DefaultLabelFormatterCallbackParams } from "echarts";
 import type { EChartsCoreOption } from "echarts/core";
 import { useI18n } from "vue-i18n";
 import { useMediaQuery } from "@vueuse/core";
@@ -186,6 +187,8 @@ const replayItems = computed<InfoListItem[]>(() => {
   return items;
 });
 
+type AxisItem = DefaultLabelFormatterCallbackParams & { axisValue?: string };
+
 const trendOption = computed<EChartsCoreOption>(() => {
   const colors = chartColors.value;
   const trend = fillDailyTrendGaps(stats.value?.daily_trend || []);
@@ -204,7 +207,7 @@ const trendOption = computed<EChartsCoreOption>(() => {
     tooltip: {
       trigger: "axis",
       axisPointer: { type: "shadow" },
-      formatter: (params: any) => {
+      formatter: (params: AxisItem | AxisItem[]) => {
         const items = Array.isArray(params) ? params : [params];
         const lines = items.map((item) => {
           const value = item.value == null ? "-" : String(item.value);
@@ -269,7 +272,7 @@ const toolDistributionOption = computed<EChartsCoreOption>(() => {
     tooltip: {
       trigger: "axis",
       axisPointer: { type: "shadow" },
-      formatter: (params: any) => {
+      formatter: (params: AxisItem | AxisItem[]) => {
         const item = Array.isArray(params) ? params[0] : params;
         const tool = tools[item?.dataIndex];
         if (!tool) return "";
@@ -304,7 +307,8 @@ const toolDistributionOption = computed<EChartsCoreOption>(() => {
           position: "right",
           color: colors.label,
           textBorderWidth: 0,
-          formatter: ({ dataIndex }: any) => `${tools[dataIndex]?.percentage ?? 0}%`,
+          formatter: ({ dataIndex }: DefaultLabelFormatterCallbackParams) =>
+            `${tools[dataIndex]?.percentage ?? 0}%`,
         },
         itemStyle: { borderRadius: [0, 4, 4, 0] },
       },

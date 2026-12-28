@@ -221,7 +221,7 @@ for (const config of [{ vw: 1440 }, { vw: 1024 }, { vw: 390, mobile: true }]) {
     const dialog = f.picker();
     await dialog.waitFor();
     if (base) {
-      await dialog.locator(".ep-select__wrapper").click();
+      await dialog.getByRole("combobox").click();
       await f.page.getByRole("option", { name: "production", exact: true }).click();
       await dialog.getByText("readings", { exact: true }).first().waitFor();
       await capture(f.page, `picker-${config.vw}`);

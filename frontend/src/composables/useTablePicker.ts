@@ -17,12 +17,13 @@ export interface TableInfoEntry {
  * Module-level caches shared by all table-picker forms (tool-test params).
  * Reset by the dialog shell on each open so stale lists are refetched.
  */
-const tablesByDs = ref<Record<string, TableInfoEntry[]>>({});
-/** Data source ids whose table list is being fetched. */
-const tablesLoading = ref<Record<string, boolean>>({});
-const columnsByTable = ref<Record<string, TableColumnVO[]>>({});
-/** Column cache keys whose column list is being fetched. */
-const columnsLoading = ref<Record<string, boolean>>({});
+type Lookup<T> = Record<string, T[] | "loading" | "failed" | undefined>;
+const tablesByDs = ref<Lookup<TableInfoEntry>>({});
+const columnsByTable = ref<Lookup<TableColumnVO>>({});
+
+function loaded<T>(result: Lookup<T>[string]): T[] {
+  return Array.isArray(result) ? result : [];
+}
 
 /** Clear cached table/column lists (call when the test dialog opens). */
 export function resetTablePickerCache() {
@@ -37,13 +38,20 @@ interface TableRef {
   table?: string;
 }
 
+interface MetadataRow extends Required<TableRef> {
+  column: string;
+  description: string;
+  aliases: string[];
+}
+
 export function useTablePicker() {
   const ensureTablesLoaded = async (dsId: string) => {
-    if (!dsId || tablesByDs.value[dsId]) return;
-    tablesLoading.value[dsId] = true;
+    const cache = tablesByDs.value;
+    if (!dsId || cache[dsId] === "loading" || Array.isArray(cache[dsId])) return;
+    cache[dsId] = "loading";
     try {
       const tables = await allPages((page) => listTableInfos(dsId, page, 100));
-      tablesByDs.value[dsId] = tables.map((t) => ({
+      cache[dsId] = tables.map((t) => ({
         id: t.id,
         schema: t.schema,
         name: t.name,
@@ -51,63 +59,62 @@ export function useTablePicker() {
         aliases: t.aliases ?? [],
       }));
     } catch {
-      tablesByDs.value[dsId] = [];
-    } finally {
-      delete tablesLoading.value[dsId];
+      cache[dsId] = "failed";
     }
   };
 
   const tableLoadingFor = (entry: TableRef) =>
-    Boolean(tablesLoading.value[entry.data_source_id ?? ""]);
+    tablesByDs.value[entry.data_source_id ?? ""] === "loading";
+  const tableFailedFor = (entry: TableRef) =>
+    tablesByDs.value[entry.data_source_id ?? ""] === "failed";
 
-  const schemaOptionsFor = (entry: any) =>
+  const schemaOptionsFor = (entry: TableRef) =>
     [
       ...new Set(
-        (tablesByDs.value[entry?.data_source_id] || []).map((t) => t.schema).filter(Boolean),
+        loaded(tablesByDs.value[entry.data_source_id ?? ""])
+          .map((t) => t.schema)
+          .filter(Boolean),
       ),
-    ].sort() as string[];
+    ].sort();
 
   /**
    * Tables of the entry's data source, narrowed to its schema. Options are keyed by table id;
    * without a schema filter the label carries the schema, so same-named tables stay distinct.
    */
-  const tableOptionsFor = (entry: any) =>
-    (tablesByDs.value[entry?.data_source_id] || [])
+  const tableOptionsFor = (entry: TableRef) =>
+    loaded(tablesByDs.value[entry.data_source_id ?? ""])
       .filter((t) => !entry.schema || t.schema === entry.schema)
       .map((t) => ({
         id: t.id,
         label: entry.schema || !t.schema ? t.name : `${t.schema}.${t.name}`,
       }));
 
-  const colKey = (entry: any) =>
-    `${entry?.data_source_id ?? ""}\u0000${entry?.schema ?? ""}\u0000${entry?.table ?? ""}`;
+  const colKey = (entry: TableRef) =>
+    `${entry.data_source_id ?? ""}\u0000${entry.schema ?? ""}\u0000${entry.table ?? ""}`;
 
-  const ensureColumnsLoaded = async (entry: any) => {
+  const ensureColumnsLoaded = async (entry: TableRef) => {
     const key = colKey(entry);
-    if (!entry?.data_source_id || !entry?.table || columnsByTable.value[key]) return;
-    const table = tablesByDs.value[entry.data_source_id]?.find(
-      (t) => t.name === entry.table && (!entry.schema || t.schema === entry.schema),
-    );
+    const dsId = entry.data_source_id;
+    const cache = columnsByTable.value;
+    if (!dsId || !entry.table || cache[key] === "loading" || Array.isArray(cache[key])) return;
+    const table = findTableInDs(entry);
     if (!table) return;
-    columnsLoading.value[key] = true;
+    cache[key] = "loading";
     try {
-      columnsByTable.value[key] = await allPages((page) =>
-        listTableColumns(entry.data_source_id, table.id, page, 100),
-      );
+      cache[key] = await allPages((page) => listTableColumns(dsId, table.id, page, 100));
     } catch {
-      columnsByTable.value[key] = [];
-    } finally {
-      delete columnsLoading.value[key];
+      cache[key] = "failed";
     }
   };
 
-  const columnLoadingFor = (entry: TableRef) => Boolean(columnsLoading.value[colKey(entry)]);
+  const columnLoadingFor = (entry: TableRef) => columnsByTable.value[colKey(entry)] === "loading";
+  const columnFailedFor = (entry: TableRef) => columnsByTable.value[colKey(entry)] === "failed";
 
-  const columnOptionsFor = (entry: any) =>
-    (columnsByTable.value[colKey(entry)] || []).map((c) => c.name);
+  const columnOptionsFor = (entry: TableRef) =>
+    loaded(columnsByTable.value[colKey(entry)]).map((c) => c.name);
 
-  const findTableInDs = (entry: any) =>
-    tablesByDs.value[entry?.data_source_id]?.find(
+  const findTableInDs = (entry: TableRef) =>
+    loaded(tablesByDs.value[entry.data_source_id ?? ""]).find(
       (t) => t.name === entry.table && (!entry.schema || t.schema === entry.schema),
     );
 
@@ -116,13 +123,13 @@ export function useTablePicker() {
 
   /** Points the entry at the picked table option, filling in its schema; an empty id clears it. */
   const selectTable = (entry: TableRef, id: string | undefined) => {
-    const table = tablesByDs.value[entry.data_source_id ?? ""]?.find((t) => t.id === id);
+    const table = loaded(tablesByDs.value[entry.data_source_id ?? ""]).find((t) => t.id === id);
     if (table) entry.schema = table.schema;
     entry.table = table?.name ?? "";
   };
 
   /** Data source picked: reset dependent fields. */
-  const onDsPicked = (entry: any) => {
+  const onDsPicked = (entry: MetadataRow) => {
     entry.schema = "";
     entry.table = "";
     entry.column = "";
@@ -131,7 +138,7 @@ export function useTablePicker() {
   };
 
   /** Table picked: refresh and echo current table description/aliases, then load its columns. */
-  const onTablePicked = async (entry: any) => {
+  const onTablePicked = async (entry: MetadataRow) => {
     entry.column = "";
     entry.description = "";
     entry.aliases = [];
@@ -157,7 +164,7 @@ export function useTablePicker() {
   };
 
   /** Table picked in column metadata form: clear column & metadata, load columns (do NOT echo table metadata). */
-  const onTablePickedForColumn = (entry: any) => {
+  const onTablePickedForColumn = (entry: MetadataRow) => {
     entry.column = "";
     entry.description = "";
     entry.aliases = [];
@@ -165,16 +172,16 @@ export function useTablePicker() {
   };
 
   /** Column picked: echo current column description/aliases. */
-  const onColumnPicked = (entry: any) => {
-    const col = (columnsByTable.value[colKey(entry)] || []).find((c) => c.name === entry.column);
+  const onColumnPicked = (entry: MetadataRow) => {
+    const col = loaded(columnsByTable.value[colKey(entry)]).find((c) => c.name === entry.column);
     entry.description = col?.description ?? "";
     entry.aliases = col?.aliases ? [...col.aliases] : [];
   };
 
   return {
-    tablesByDs,
+    tableFailedFor,
     tableLoadingFor,
-    columnsByTable,
+    columnFailedFor,
     columnLoadingFor,
     ensureTablesLoaded,
     schemaOptionsFor,

@@ -212,7 +212,7 @@ export const SelectValue = defineComponent({
 
 export const FormField = defineComponent({
   name: "MockFormField",
-  props: { name: String },
+  props: { name: { type: String, required: true } },
   setup(_, { slots }) {
     return () =>
       slots.default?.({
