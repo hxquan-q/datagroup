@@ -5,7 +5,7 @@ import { Empty, EmptyDescription, EmptyHeader } from "~/components/ui/empty";
 import { Switch } from "~/components/ui/switch";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "~/components/ui/tooltip";
 import { useQueryClient } from "@tanstack/vue-query";
-import { ElMessage } from "element-plus";
+import { toast } from "vue-sonner";
 import { onScopeDispose, reactive, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { saveColumnMetadata, type TableColumnVO } from "~/api/column";
@@ -84,9 +84,7 @@ async function requestValueMatchingChange(column: TableColumnVO) {
       extract_value_enabled: enabled,
     });
     if (ownsView()) {
-      ElMessage.success(
-        t(enabled ? "column.valueMatchingEnabled" : "column.valueMatchingDisabled"),
-      );
+      toast.success(t(enabled ? "column.valueMatchingEnabled" : "column.valueMatchingDisabled"));
     }
     await queryClient.invalidateQueries({
       queryKey: tableInfoKeys.columns(datasourceId, tableId),

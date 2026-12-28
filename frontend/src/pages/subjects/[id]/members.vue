@@ -51,7 +51,7 @@ meta:
 import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { useQuery, useQueryClient } from "@tanstack/vue-query";
-import { ElMessage } from "element-plus";
+import { toast } from "vue-sonner";
 import { LoaderCircle, Plus, RefreshCw } from "@lucide/vue";
 import { normalizeError, notifyError } from "~/api/error";
 import {
@@ -333,7 +333,7 @@ async function submitAdd() {
     notifyError(failure, t("common.operationFailed"));
     return;
   }
-  ElMessage.success(t("subjectWorkspace.members.addSuccess", { count: succeeded.length }));
+  toast.success(t("subjectWorkspace.members.addSuccess", { count: succeeded.length }));
   addOpen.value = false;
 }
 async function removeMember(entry: AclEntry) {
@@ -350,7 +350,7 @@ async function removeMember(entry: AclEntry) {
   removingKey.value = key;
   try {
     await revokeAcl("SUBJECT", props.subjectId, entry.principal_id, entry.principal_type);
-    ElMessage.success(t("subjectWorkspace.members.removeSuccess", { name }));
+    toast.success(t("subjectWorkspace.members.removeSuccess", { name }));
     void invalidateMemberQueries(client, props.subjectId);
   } catch (error) {
     notifyError(error, t("common.operationFailed"));

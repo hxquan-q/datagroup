@@ -10,7 +10,7 @@ import { computed, nextTick, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useRoute, useRouter } from "vue-router";
 import { useQueryClient } from "@tanstack/vue-query";
-import { ElMessage } from "element-plus";
+import { toast } from "vue-sonner";
 import type { FormInstance, FormRules } from "element-plus";
 import type { MetricVO } from "~/api/metric";
 import { listMetrics } from "~/api/metric";
@@ -166,7 +166,7 @@ function parseJsonObject(raw: string): Record<string, unknown> | null {
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("invalid");
     return parsed;
   } catch {
-    ElMessage.error(t("validation.argumentsInvalid"));
+    toast.error(t("validation.argumentsInvalid"));
     return null;
   }
 }
@@ -258,11 +258,11 @@ async function save() {
     : { ...structuredArguments.value };
   if (!args) return;
   if (!form.value.name.trim() || !form.value.metric_id || !(form.value.question || "").trim()) {
-    ElMessage.warning(t("validation.requiredFields"));
+    toast.warning(t("validation.requiredFields"));
     return;
   }
   if (form.value.assertion_type === "METRIC_VALUE" && !form.value.expected_value?.trim()) {
-    ElMessage.warning(t("validation.metricValueRequired"));
+    toast.warning(t("validation.metricValueRequired"));
     return;
   }
   if (
@@ -298,10 +298,10 @@ async function save() {
       const updatePayload = { ...payload };
       delete updatePayload.metric_id;
       await updateValidationCase(editingCase.value.id, updatePayload);
-      ElMessage.success(t("validation.updateSuccess"));
+      toast.success(t("validation.updateSuccess"));
     } else {
       await createValidationCase(subjectId.value, payload);
-      ElMessage.success(t("validation.createSuccess"));
+      toast.success(t("validation.createSuccess"));
     }
     markClean();
     // The workspace may still cache this subject's cases and publish check.

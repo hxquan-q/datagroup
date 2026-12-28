@@ -9,7 +9,7 @@ import { Button } from "~/components/ui/button";
 import { LoaderCircle, Power, PowerOff } from "@lucide/vue";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRoute } from "vue-router";
-import { ElMessage } from "element-plus";
+import { toast } from "vue-sonner";
 import { confirm } from "~/composables/confirm";
 import { useI18n } from "vue-i18n";
 import { useQueryClient } from "@tanstack/vue-query";
@@ -173,7 +173,7 @@ const handleDisable = async () => {
   statusChanging.value = true;
   try {
     await disableMcpService(serviceId);
-    ElMessage.success(t("mcpService.disableSuccess"));
+    toast.success(t("mcpService.disableSuccess"));
     await afterChange();
   } catch (error) {
     notifyError(error, t("common.operationFailed"));
@@ -187,7 +187,7 @@ const handleEnable = async () => {
   statusChanging.value = true;
   try {
     await enableMcpService(serviceId);
-    ElMessage.success(t("mcpService.enableSuccess"));
+    toast.success(t("mcpService.enableSuccess"));
     await afterChange();
   } catch (error) {
     notifyError(error, t("common.operationFailed"));

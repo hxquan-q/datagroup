@@ -10,7 +10,7 @@ import {
 } from "~/components/ui/dialog";
 import { useQueryClient } from "@tanstack/vue-query";
 import { computed, onScopeDispose, reactive, ref, watch } from "vue";
-import { ElMessage } from "element-plus";
+import { toast } from "vue-sonner";
 import { useI18n } from "vue-i18n";
 import { notifyError } from "~/api/http";
 import { tableInfoKeys } from "~/api/query-keys";
@@ -77,7 +77,7 @@ async function save() {
     await updateTable(datasourceId, tableId, { ...draft, aliases: [...draft.aliases] });
     void queryClient.invalidateQueries({ queryKey: tableInfoKeys.list(datasourceId), exact: true });
     if (ownsDialog()) {
-      ElMessage.success(t("common.saveSuccess"));
+      toast.success(t("common.saveSuccess"));
       closeDialog();
     }
   } catch (error) {

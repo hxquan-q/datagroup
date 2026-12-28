@@ -43,8 +43,8 @@ vi.mock("~/composables/useSubjectWorkbench", async () => {
   };
 });
 
-vi.mock("element-plus", () => ({
-  ElMessage: { success: vi.fn(), warning: vi.fn(), error: vi.fn() },
+vi.mock("vue-sonner", () => ({
+  toast: { success: vi.fn(), warning: vi.fn(), error: vi.fn() },
 }));
 
 vi.mock("@tanstack/vue-query", async () => {

@@ -10,7 +10,7 @@ import { useLeaveGuard } from "~/composables/useWorkspaceRoute";
 import { computed, onMounted, ref } from "vue";
 import { useMediaQuery } from "@vueuse/core";
 import { useI18n } from "vue-i18n";
-import { ElMessage } from "element-plus";
+import { toast } from "vue-sonner";
 import { listMcpServices, type McpServiceVO } from "~/api/mcp-service";
 import {
   checkMcpConnectivity,
@@ -128,7 +128,7 @@ async function save() {
       }),
     );
     result.value = undefined;
-    ElMessage.success(t("networkAccess.saved"));
+    toast.success(t("networkAccess.saved"));
   } catch (error) {
     notifyError(error, t("common.operationFailed"));
   } finally {

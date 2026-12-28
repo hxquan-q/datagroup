@@ -12,7 +12,7 @@ import {
 import { Checkbox } from "~/components/ui/checkbox";
 import { computed, onScopeDispose, reactive, ref, watch } from "vue";
 import { useQueryClient } from "@tanstack/vue-query";
-import { ElMessage } from "element-plus";
+import { toast } from "vue-sonner";
 import { useI18n } from "vue-i18n";
 import { notifyError } from "~/api/http";
 import { relationColumnKeys, tableInfoKeys } from "~/api/query-keys";
@@ -67,7 +67,7 @@ async function confirmSync() {
     void queryClient.invalidateQueries(relationColumnKeys.forTable(tableId));
 
     if (ownsDialog()) {
-      ElMessage.success(t("tableInfo.syncSuccess"));
+      toast.success(t("tableInfo.syncSuccess"));
       visible.value = false;
     }
   } catch (error) {

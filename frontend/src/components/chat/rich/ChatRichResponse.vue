@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { math } from "@stream-markdown/math";
 import { useMutationObserver } from "@vueuse/core";
-import { ElMessage } from "element-plus";
+import { toast } from "vue-sonner";
 import { onMounted, shallowRef, useId, useTemplateRef } from "vue";
 import type { ControlsConfig, Extensions } from "vue-stream-markdown";
 import MessageResponse from "~/components/ai-elements/message/MessageResponse.vue";
@@ -41,8 +41,8 @@ const controls: ControlsConfig = {
           ? {
               ...item,
               async onClick() {
-                if (await copyToClipboard(node.value)) ElMessage.success(richT("copied"));
-                else ElMessage.error(richT("copyFailed"));
+                if (await copyToClipboard(node.value)) toast.success(richT("copied"));
+                else toast.error(richT("copyFailed"));
               },
             }
           : item,

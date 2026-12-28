@@ -1132,7 +1132,7 @@ test("a failed concept read offers recovery before reporting an empty subject", 
   await page.getByRole("heading", { name: labels.ontology.loadFailed, exact: true }).waitFor();
   assert.equal(await page.getByText(labels.ontology.empty, { exact: true }).count(), 0);
   assert.equal(await page.locator(".ontology-body [aria-busy=true]").count(), 0);
-  assert.equal(await page.locator(".ep-message").count(), 0);
+  assert.equal(await page.locator("[data-sonner-toast]").count(), 0);
   await capture("concepts-load-failed");
   failed = false;
   await page.getByRole("button", { name: labels.ontology.retry, exact: true }).click();
@@ -1251,7 +1251,7 @@ test("concept mappings name the schema, link to the table and field, and keep un
   const failure = dialog.getByRole("alert").filter({ hasText: en.ontology.columnsLoadFailed });
   await failure.waitFor();
   assert.ok(await dialog.getByRole("button", { name: en.common.save, exact: true }).isDisabled());
-  assert.equal(await page.locator("[data-sonner-toast], .ep-message").count(), 0);
+  assert.equal(await page.locator("[data-sonner-toast]").count(), 0);
   await capture("concept-columns-failed");
   plantColumnsFail = false;
   await failure.getByRole("button", { name: en.ontology.retry, exact: true }).click();
@@ -1296,7 +1296,7 @@ test("a failed concept relation read keeps the loaded concepts and retries in pl
     await page.getByRole("heading", { name: en.ontology.loadFailed, exact: true }).count(),
     0,
   );
-  assert.equal(await page.locator("[data-sonner-toast], .ep-message").count(), 0);
+  assert.equal(await page.locator("[data-sonner-toast]").count(), 0);
   await capture("concepts-partial-load-failed");
   relationsFail = false;
   await notice.getByRole("button", { name: en.ontology.retry, exact: true }).click();

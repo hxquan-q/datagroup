@@ -6,7 +6,8 @@ meta:
 <script setup lang="ts">
 import { LoaderCircle } from "@lucide/vue";
 import { computed, nextTick, ref, useTemplateRef, watch } from "vue";
-import { ElMessage, type FormInstance, type FormRules } from "element-plus";
+import { toast } from "vue-sonner";
+import { type FormInstance, type FormRules } from "element-plus";
 import { useI18n } from "vue-i18n";
 import { notifyError } from "~/api/http";
 import { updateMcpService, type McpServiceVO } from "~/api/mcp-service";
@@ -93,7 +94,7 @@ async function save() {
     };
     await updateMcpService(props.serviceId, payload);
     form.value = payload;
-    ElMessage.success(t("common.saveSuccess"));
+    toast.success(t("common.saveSuccess"));
     emit("refresh");
   } catch (error) {
     notifyError(error, t("common.operationFailed"));

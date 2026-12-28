@@ -5,7 +5,7 @@ import { createReusableTemplate, useMediaQuery } from "@vueuse/core";
 import { useQuery, useQueryClient } from "@tanstack/vue-query";
 import { useRoute } from "vue-router";
 import { useI18n } from "vue-i18n";
-import { ElMessage } from "element-plus";
+import { toast } from "vue-sonner";
 import { allPages, notifyError } from "~/api/http";
 import {
   deleteConcept,
@@ -280,7 +280,7 @@ async function remove(kind: "concept" | "relation", id: string) {
   if (!confirmed) return;
   try {
     await (kind === "concept" ? deleteConcept : deleteConceptRelation)(subjectId, id);
-    ElMessage.success(t("common.deleteSuccess"));
+    toast.success(t("common.deleteSuccess"));
     void refresh(subjectId);
   } catch (error) {
     notifyError(error, t("common.operationFailed"));

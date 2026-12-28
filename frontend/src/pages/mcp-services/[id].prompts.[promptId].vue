@@ -11,7 +11,8 @@ import { computed, nextTick, ref, useTemplateRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useQueryClient } from "@tanstack/vue-query";
 import { useRoute, useRouter } from "vue-router";
-import { ElMessage, type FormInstance, type FormRules } from "element-plus";
+import { toast } from "vue-sonner";
+import { type FormInstance, type FormRules } from "element-plus";
 import type { McpPromptVO, PromptParameter } from "~/api/mcp-prompt";
 import { createPrompt, listPrompts, updatePrompt } from "~/api/mcp-prompt";
 import { getMcpService } from "~/api/mcp-service";
@@ -114,7 +115,7 @@ watch([serviceId, promptId], load, { immediate: true });
 
 async function scanParams() {
   if (!form.value.content) {
-    ElMessage.warning(t("mcpService.prompt.contentRequired"));
+    toast.warning(t("mcpService.prompt.contentRequired"));
     return;
   }
   scanning.value = true;
@@ -126,9 +127,9 @@ async function scanParams() {
       ...added.map((name) => ({ name, description: "", required: false })),
     );
     if (added.length) {
-      ElMessage.success(t("mcpService.tool.scanParamsSuccess", { count: added.length }));
+      toast.success(t("mcpService.tool.scanParamsSuccess", { count: added.length }));
     } else {
-      ElMessage.info(t("mcpService.tool.scanParamsNoNew"));
+      toast.info(t("mcpService.tool.scanParamsNoNew"));
     }
   } catch (error) {
     notifyError(error, t("common.operationFailed"));
@@ -151,7 +152,7 @@ function removeParam(index: number) {
 async function save() {
   if (!(await formRef.value?.validate().catch(() => false))) return;
   if (!form.value.content.trim()) {
-    ElMessage.warning(t("mcpService.prompt.contentRequired"));
+    toast.warning(t("mcpService.prompt.contentRequired"));
     return;
   }
   saving.value = true;
@@ -171,7 +172,7 @@ async function save() {
       await createPrompt(serviceId.value, body);
     }
     markClean();
-    ElMessage.success(t("common.saveSuccess"));
+    toast.success(t("common.saveSuccess"));
     void queryClient.invalidateQueries({ queryKey: mcpPromptKeys.list(serviceId.value) });
     await nextTick();
     // A created prompt replaces the blank /new entry so Back does not reopen an empty form.

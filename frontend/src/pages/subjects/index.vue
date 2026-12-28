@@ -6,7 +6,7 @@ meta:
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import { useLocalStorage } from "@vueuse/core";
-import { ElMessage } from "element-plus";
+import { toast } from "vue-sonner";
 import { CircleAlert, LoaderCircle, Plus, RefreshCw } from "@lucide/vue";
 import { useI18n } from "vue-i18n";
 import { useRoute } from "vue-router";
@@ -106,7 +106,7 @@ async function remove(subject: SubjectVO) {
 
   try {
     await deleteSubject(subject.id);
-    ElMessage.success(t("common.deleteSuccess"));
+    toast.success(t("common.deleteSuccess"));
     void queryClient.invalidateQueries({ queryKey: subjectKeys.subject(subject.id) });
     await invalidateLists();
   } catch (error) {

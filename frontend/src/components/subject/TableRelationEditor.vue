@@ -2,7 +2,7 @@
 import { computed, nextTick, ref, useId, watch } from "vue";
 import { useQuery } from "@tanstack/vue-query";
 import { ArrowRight, CircleHelp, LockKeyhole } from "@lucide/vue";
-import { ElMessage } from "element-plus";
+import { toast } from "vue-sonner";
 import { useI18n } from "vue-i18n";
 import type { TableInfoVO } from "~/api/subject";
 import { normalizeError, resolveErrorMessage } from "~/api/error";
@@ -197,7 +197,7 @@ async function save() {
   try {
     if (row) await updateTableRelation(row.id, body);
     else await createTableRelation(props.subjectId, body);
-    ElMessage.success(t(row ? "relation.updateSuccess" : "relation.createSuccess"));
+    toast.success(t(row ? "relation.updateSuccess" : "relation.createSuccess"));
     open.value = false;
     emit("saved");
   } catch (error) {

@@ -3,7 +3,7 @@ import { computed, defineAsyncComponent, onScopeDispose, ref, watch } from "vue"
 import { useRoute, useRouter } from "vue-router";
 import { useI18n } from "vue-i18n";
 import { useQuery, useQueryClient } from "@tanstack/vue-query";
-import { ElMessage } from "element-plus";
+import { toast } from "vue-sonner";
 import { confirm } from "~/composables/confirm";
 import {
   Dialog,
@@ -266,7 +266,7 @@ async function confirmRecommendation(item: TableRelationRecommendationVO) {
     recommendations.value = recommendations.value.filter(
       (candidate) => recommendationKey(candidate) !== key,
     );
-    ElMessage.success(t("relation.confirmSuccess"));
+    toast.success(t("relation.confirmSuccess"));
     relationsChanged();
   } catch (error) {
     notifyError(error, t("common.operationFailed"));
@@ -300,11 +300,11 @@ async function confirmSelectedRecommendations() {
   selectedRecommendations.value = [];
   batchConfirming.value = false;
   if (succeeded.size) {
-    ElMessage.success(t("relation.batchConfirmSuccess", { count: succeeded.size }));
+    toast.success(t("relation.batchConfirmSuccess", { count: succeeded.size }));
     relationsChanged();
   }
   const failed = results.length - succeeded.size;
-  if (failed) ElMessage.warning(t("relation.batchConfirmPartial", { count: failed }));
+  if (failed) toast.warning(t("relation.batchConfirmPartial", { count: failed }));
 }
 
 async function confirmGraphBatch(items: TableRelationRecommendationVO[]) {
@@ -322,7 +322,7 @@ async function remove(row: TableRelationVO) {
   if (!accepted) return;
   try {
     await deleteTableRelation(row.id);
-    ElMessage.success(t("relation.deleteSuccess"));
+    toast.success(t("relation.deleteSuccess"));
     relationsChanged();
   } catch (error) {
     notifyError(error, t("common.operationFailed"));

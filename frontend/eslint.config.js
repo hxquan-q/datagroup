@@ -117,8 +117,8 @@ export default defineConfigWithVueTs(
             COMPOSABLES_BY_FILE,
             {
               name: "element-plus",
-              importNames: ["ElMessageBox"],
-              message: "Use confirm() from ~/composables/confirm.",
+              importNames: ["ElMessageBox", "ElMessage"],
+              message: "Use confirm() from ~/composables/confirm or toast from vue-sonner.",
             },
           ],
         },

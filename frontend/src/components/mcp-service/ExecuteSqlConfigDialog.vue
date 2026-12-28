@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, reactive, watch } from "vue";
-import { ElMessage } from "element-plus";
+import { toast } from "vue-sonner";
 import { useI18n } from "vue-i18n";
 import { Button } from "~/components/ui/button";
 import { LoaderCircle } from "@lucide/vue";
@@ -94,7 +94,7 @@ const handleSave = async () => {
       enabled: props.tool.enabled,
       config: JSON.stringify(config),
     });
-    ElMessage.success(t("common.saveSuccess"));
+    toast.success(t("common.saveSuccess"));
     emit("saved");
   } catch (e: any) {
     notifyError(e, t("common.operationFailed"));

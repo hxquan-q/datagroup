@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import { CircleAlert, LoaderCircle, Plus, RefreshCw, Unlink } from "@lucide/vue";
-import { ElMessage } from "element-plus";
+import { toast } from "vue-sonner";
 import { useI18n } from "vue-i18n";
 import { useQuery, useQueryClient } from "@tanstack/vue-query";
 import { useElementSize, useMediaQuery } from "@vueuse/core";
@@ -70,7 +70,7 @@ async function remove(table: TableInfoVO) {
   removing.value = true;
   try {
     await removeTableFromSubject(subjectId, table.id);
-    ElMessage.success(t("subject.removeTableSuccess"));
+    toast.success(t("subject.removeTableSuccess"));
     await invalidateSubjectLinks(client, subjectId, true);
   } catch (error) {
     notifyError(error, t("common.operationFailed"));

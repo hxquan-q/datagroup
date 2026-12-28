@@ -4,7 +4,7 @@ import { useI18n } from "vue-i18n";
 import { useRoute, useRouter } from "vue-router";
 import { useQuery, useQueryClient } from "@tanstack/vue-query";
 import { useElementSize, useMediaQuery } from "@vueuse/core";
-import { ElMessage } from "element-plus";
+import { toast } from "vue-sonner";
 import { ArrowLeft, CircleAlert, Pencil, Play, Plus, RefreshCw } from "@lucide/vue";
 import { listMetrics } from "~/api/metric";
 import type { ValidationCaseVO } from "~/api/validation-case";
@@ -254,15 +254,13 @@ async function runCase(row: ValidationCaseVO) {
     const result = await runValidationCase(row.id);
     await recordResult(result);
     emit("refresh");
-    ElMessage({
-      type:
-        statusTone(result) === "danger"
-          ? "error"
-          : statusTone(result) === "warning"
-            ? "warning"
-            : "success",
-      message: visibleCheckMessage(result, t) || resultLabel(result),
-    });
+    toast[
+      statusTone(result) === "danger"
+        ? "error"
+        : statusTone(result) === "warning"
+          ? "warning"
+          : "success"
+    ](visibleCheckMessage(result, t) || resultLabel(result));
   } catch (error) {
     runProblem.value = resolveErrorMessage(normalizeError(error), t("validation.runFailed"));
   } finally {
@@ -304,7 +302,7 @@ async function runBatch() {
     if (progress.rejected || progress.issues) {
       runProblem.value = t("validation.workbench.batchOutcome", progress);
     } else {
-      ElMessage.success(t("validation.batchFinished", progress));
+      toast.success(t("validation.batchFinished", progress));
     }
   } finally {
     batch.value = undefined;
@@ -325,7 +323,7 @@ async function remove(row: ValidationCaseVO) {
     await deleteValidationCase(row.id);
     if (selectedId.value === row.id) setOpen(false);
     emit("refresh");
-    ElMessage.success(t("validation.deleteSuccess"));
+    toast.success(t("validation.deleteSuccess"));
     await list.refetch();
   } catch (error) {
     runProblem.value = resolveErrorMessage(normalizeError(error), t("common.operationFailed"));

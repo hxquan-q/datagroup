@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, watch } from "vue";
-import { ElMessage } from "element-plus";
+import { toast } from "vue-sonner";
 import { useI18n } from "vue-i18n";
 import { Button } from "~/components/ui/button";
 import {
@@ -81,13 +81,13 @@ const handleSubmit = async () => {
     if (!valid) return;
 
     if ((formData.value.data_scopes?.length ?? 0) === 0) {
-      ElMessage.warning(t("mcpService.create.dataScopeRequired"));
+      toast.warning(t("mcpService.create.dataScopeRequired"));
       return;
     }
 
     submitting.value = true;
     const res = await createMcpService(formData.value);
-    ElMessage.success(t("common.saveSuccess"));
+    toast.success(t("common.saveSuccess"));
 
     emit("success", res.id);
   } catch (error) {

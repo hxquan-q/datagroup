@@ -9,7 +9,7 @@ import { LoaderCircle } from "@lucide/vue";
 import { useEventBus } from "@vueuse/core";
 import { useQueryClient } from "@tanstack/vue-query";
 import { useRoute } from "vue-router";
-import { ElMessage } from "element-plus";
+import { toast } from "vue-sonner";
 import { useI18n } from "vue-i18n";
 import { normalizeError, notifyError } from "~/api/http";
 import { subjectKeys, workbenchKeys } from "~/api/query-keys";
@@ -128,14 +128,13 @@ async function runValidations() {
   try {
     const summary = await runSubjectValidations(subject);
     const failed = summary.fail + summary.error;
-    ElMessage({
-      type: failed ? "warning" : "success",
-      message: t("subjectWorkspace.runSummary", {
+    toast[failed ? "warning" : "success"](
+      t("subjectWorkspace.runSummary", {
         total: summary.total,
         pass: summary.pass,
         fail: failed,
       }),
-    });
+    );
     runCount.value += 1;
     await Promise.all([refresh(), queryClient.invalidateQueries({ queryKey: workbenchKeys.all })]);
   } catch (error) {

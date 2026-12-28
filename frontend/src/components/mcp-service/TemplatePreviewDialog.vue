@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from "vue";
-import { ElMessage } from "element-plus";
+import { toast } from "vue-sonner";
 import { useI18n } from "vue-i18n";
 import { Button } from "~/components/ui/button";
 import { LoaderCircle } from "@lucide/vue";
@@ -75,7 +75,7 @@ watch(
 const doPreview = async () => {
   const hasValue = Object.values(values.value).some((value) => value !== null);
   if (!hasValue && (props.mode === "SQL" || props.parameters.length > 0)) {
-    ElMessage.warning(t("mcpService.tool.previewEmptyValues"));
+    toast.warning(t("mcpService.tool.previewEmptyValues"));
     return;
   }
 

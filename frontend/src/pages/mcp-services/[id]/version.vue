@@ -21,7 +21,7 @@ import { mcpDirectoryLocation } from "~/utils/mcp-directory";
 import { useRoute } from "vue-router";
 import { useQuery, useQueryClient } from "@tanstack/vue-query";
 import McpReleaseHistory from "~/components/mcp-service/McpReleaseHistory.vue";
-import { ElMessage } from "element-plus";
+import { toast } from "vue-sonner";
 import { confirm } from "~/composables/confirm";
 import { useI18n } from "vue-i18n";
 import { notifyError } from "~/api/http";
@@ -463,7 +463,7 @@ async function publish() {
   publishing.value = true;
   try {
     await publishMcpService(target, { release_note: releaseNote.value.trim() });
-    ElMessage.success(
+    toast.success(
       status === "DISABLED"
         ? t("mcpService.publishSuccessDisabled")
         : t("mcpService.publishSuccess"),

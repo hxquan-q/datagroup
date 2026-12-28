@@ -6,7 +6,7 @@ meta:
 <script setup lang="ts">
 import { computed, ref, useId, watch } from "vue";
 import SubjectAliasEditor from "~/components/subject/SubjectAliasEditor.vue";
-import { ElMessage } from "element-plus";
+import { toast } from "vue-sonner";
 import { useI18n } from "vue-i18n";
 import { useQueryClient } from "@tanstack/vue-query";
 import { notifyError } from "~/api/http";
@@ -107,7 +107,7 @@ async function save() {
       (old) => old && { ...old, ...saved, aliases: [...saved.aliases] },
     );
     form.value = saved;
-    ElMessage.success(t("subject.updateSuccess"));
+    toast.success(t("subject.updateSuccess"));
     emit("refresh");
   } catch (error) {
     notifyError(error, t("common.operationFailed"));

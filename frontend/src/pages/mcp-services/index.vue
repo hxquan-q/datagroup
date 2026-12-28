@@ -7,7 +7,7 @@ meta:
 import { computed, ref } from "vue";
 import { useLocalStorage } from "@vueuse/core";
 import { useQuery, useQueryClient } from "@tanstack/vue-query";
-import { ElMessage } from "element-plus";
+import { toast } from "vue-sonner";
 import { useI18n } from "vue-i18n";
 import { useRoute, useRouter } from "vue-router";
 import { ChevronDown, CircleAlert, LoaderCircle, Plus, RefreshCw, Shield } from "@lucide/vue";
@@ -139,7 +139,7 @@ async function remove(service: McpServiceVO) {
 
   try {
     await deleteMcpService(service.id);
-    ElMessage.success(t("mcpService.deleteSuccess"));
+    toast.success(t("mcpService.deleteSuccess"));
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: mcpDirectoryKeys.all }),
       queryClient.invalidateQueries({ queryKey: workbenchKeys.all }),

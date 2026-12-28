@@ -10,7 +10,7 @@ import {
 } from "~/components/ui/dialog";
 import { useQueryClient } from "@tanstack/vue-query";
 import { computed, onScopeDispose, reactive, ref, watch } from "vue";
-import { ElMessage } from "element-plus";
+import { toast } from "vue-sonner";
 import { useI18n } from "vue-i18n";
 import { saveColumnMetadata, type TableColumnVO } from "~/api/column";
 import { notifyError } from "~/api/http";
@@ -120,7 +120,7 @@ async function save() {
     });
     void queryClient.invalidateQueries(relationColumnKeys.forTable(tableId));
     if (ownsDialog()) {
-      ElMessage.success(t("common.saveSuccess"));
+      toast.success(t("common.saveSuccess"));
       emit("saved", { datasourceId, tableId, session });
       closeDialog();
     }

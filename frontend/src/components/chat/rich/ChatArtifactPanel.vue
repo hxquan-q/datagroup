@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Copy, Download, X } from "@lucide/vue";
-import { ElMessage } from "element-plus";
+import { toast } from "vue-sonner";
 import { computed, ref, watch } from "vue";
 import {
   Artifact,
@@ -37,8 +37,8 @@ watch(
 );
 
 async function copySource() {
-  if (await copyToClipboard(props.artifact.code)) ElMessage.success(richT("copied"));
-  else ElMessage.error(richT("copyFailed"));
+  if (await copyToClipboard(props.artifact.code)) toast.success(richT("copied"));
+  else toast.error(richT("copyFailed"));
 }
 
 function downloadSource() {

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, ref, watch } from "vue";
-import { ElMessage } from "element-plus";
+import { toast } from "vue-sonner";
 import { confirm } from "~/composables/confirm";
 import { Settings } from "@lucide/vue";
 import { useI18n } from "vue-i18n";
@@ -106,7 +106,7 @@ const handleToggle = async (tool: McpToolVO) => {
       enabled: !tool.enabled,
     });
     tool.enabled = !tool.enabled;
-    ElMessage.success(t("common.saveSuccess"));
+    toast.success(t("common.saveSuccess"));
     emit("refresh");
   } catch (e) {
     notifyError(e, t("common.operationFailed"));
@@ -117,7 +117,7 @@ const applyReadOnlyPreset = async () => {
   if (!props.editable) return;
   const targets = props.tools.filter((tool) => isWriteTool(tool) && tool.enabled);
   if (!targets.length) {
-    ElMessage.info(t("mcpService.tool.readOnlyAlready"));
+    toast.info(t("mcpService.tool.readOnlyAlready"));
     return;
   }
   try {
@@ -130,7 +130,7 @@ const applyReadOnlyPreset = async () => {
       if (!props.editable) return;
       await updateTool(props.serviceId, tool.id, { tool_type: tool.tool_type, enabled: false });
     }
-    ElMessage.success(t("mcpService.tool.readOnlyPresetDone"));
+    toast.success(t("mcpService.tool.readOnlyPresetDone"));
     emit("refresh");
   } catch (e) {
     notifyError(e, t("common.operationFailed"));

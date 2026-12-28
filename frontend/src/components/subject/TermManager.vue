@@ -6,7 +6,7 @@ import { subjectKeys } from "~/api/query-keys";
 import { maxCatalogPage } from "~/utils/catalog-query";
 import { useQuery, useQueryClient } from "@tanstack/vue-query";
 import type { FormInstance, FormRules } from "element-plus";
-import { ElMessage } from "element-plus";
+import { toast } from "vue-sonner";
 import { Link2, LoaderCircle, Plus, Search } from "@lucide/vue";
 import { PopoverClose } from "reka-ui";
 import ListToolbar from "~/components/common/ListToolbar.vue";
@@ -383,10 +383,10 @@ const handleSubmitTerm = async () => {
         aliases: termFormData.value.aliases,
       };
       await updateTerm(editingTerm.value.id, updateData);
-      ElMessage.success(t("subject.updateTermSuccess"));
+      toast.success(t("subject.updateTermSuccess"));
     } else {
       await createTerm(props.subjectId, termFormData.value);
-      ElMessage.success(t("subject.addTermSuccess"));
+      toast.success(t("subject.addTermSuccess"));
     }
 
     handleCloseTermDialog();
@@ -408,7 +408,7 @@ const handleDeleteTerm = async (term: TermVO) => {
   if (!accepted) return;
   try {
     await deleteTerm(term.id);
-    ElMessage.success(t("subject.deleteTermSuccess"));
+    toast.success(t("subject.deleteTermSuccess"));
     emit("refresh");
   } catch (error: any) {
     console.error("Failed to delete term:", error);
@@ -513,7 +513,7 @@ const loadColumnsForTable = async (tableId: string) => {
 
 const handleSubmitRelation = async () => {
   if (selectedTableIds.value.size === 0) {
-    ElMessage.warning(t("subject.selectTable"));
+    toast.warning(t("subject.selectTable"));
     return;
   }
 
@@ -555,14 +555,14 @@ const handleSubmitRelation = async () => {
     const skippedCount = totalIntentCount - payloads.length;
 
     if (payloads.length === 0) {
-      ElMessage.warning(t("subject.relationAlreadyExists"));
+      toast.warning(t("subject.relationAlreadyExists"));
       relationDialogLoading.value = false;
       return;
     }
 
     await Promise.all(payloads.map((body) => linkTermRelation(relationTermId.value, body)));
 
-    ElMessage.success(
+    toast.success(
       t("subject.addRelationResult", {
         added: payloads.length,
         skipped: skippedCount,
@@ -589,7 +589,7 @@ const handleRemoveRelation = async (termId: string, relation: TermRelationVO) =>
   if (!accepted) return;
   try {
     await unlinkTermRelation(termId, relation.id);
-    ElMessage.success(t("subject.removeRelationSuccess"));
+    toast.success(t("subject.removeRelationSuccess"));
     await refreshTerms();
   } catch (error: any) {
     console.error("Failed to remove relation:", error);

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, useId, watch } from "vue";
 import { useQuery, useQueryClient } from "@tanstack/vue-query";
-import { ElMessage } from "element-plus";
+import { toast } from "vue-sonner";
 import { useI18n } from "vue-i18n";
 import { getSchemas } from "~/api/datasource";
 import { normalizeError, resolveErrorMessage } from "~/api/error";
@@ -148,7 +148,7 @@ async function submit() {
       if (counts.added || counts.skipped) progress.value = counts;
       return;
     }
-    ElMessage.success(t("subject.linkedTables.result", counts));
+    toast.success(t("subject.linkedTables.result", counts));
     open.value = false;
   } finally {
     submitting.value = false;

@@ -11,7 +11,7 @@ import { useQueryClient } from "@tanstack/vue-query";
 import { useEventBus } from "@vueuse/core";
 import { confirm } from "~/composables/confirm";
 import type { InfoListItem } from "~/components/common/InfoList.vue";
-import { ElMessage } from "element-plus";
+import { toast } from "vue-sonner";
 import { computed, nextTick, onScopeDispose, ref, useTemplateRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useRoute, useRouter } from "vue-router";
@@ -186,7 +186,7 @@ async function removeTable() {
     if (!confirmed || !currentView()) return;
 
     await deleteTable(source, table.id);
-    ElMessage.success(t("tableInfo.removeSuccess"));
+    toast.success(t("tableInfo.removeSuccess"));
     if (currentView() && activeTable.value?.id === table.id) {
       const list = orderedTables.value;
       const index = list.findIndex((item) => item.id === table.id);

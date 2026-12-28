@@ -6,7 +6,7 @@ meta:
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import { useLocalStorage } from "@vueuse/core";
-import { ElMessage } from "element-plus";
+import { toast } from "vue-sonner";
 import { confirm } from "~/composables/confirm";
 import { useI18n } from "vue-i18n";
 import { useRoute } from "vue-router";
@@ -101,7 +101,7 @@ const handleDelete = async (datasource: DatasourceVO) => {
 
   try {
     await deleteDataSource(datasource.id);
-    ElMessage.success(t("common.deleteSuccess"));
+    toast.success(t("common.deleteSuccess"));
     void invalidateWorkbench();
     await invalidateDatasourceLists();
   } catch (error) {

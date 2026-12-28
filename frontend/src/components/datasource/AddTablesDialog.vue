@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ElMessage } from "element-plus";
+import { toast } from "vue-sonner";
 import { ref, useId } from "vue";
 import { useI18n } from "vue-i18n";
 import { normalizeError, resolveErrorMessage } from "~/api/error";
@@ -67,7 +67,7 @@ async function addSelected() {
   try {
     const result = await submit();
     if (!result) return;
-    ElMessage.success(t("tableInfo.importResult", result));
+    toast.success(t("tableInfo.importResult", result));
     emit("added");
   } catch (error) {
     failure.value = resolveErrorMessage(normalizeError(error), t("tableInfo.addFailed"));

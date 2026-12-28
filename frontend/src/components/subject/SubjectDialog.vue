@@ -10,7 +10,7 @@ import {
   DialogTitle,
 } from "~/components/ui/dialog";
 import { Textarea } from "~/components/ui/textarea";
-import { ElMessage } from "element-plus";
+import { toast } from "vue-sonner";
 import { useI18n } from "vue-i18n";
 import type { FormInstance, FormRules } from "element-plus";
 import type { SubjectVO, CreateSubjectRequest, UpdateSubjectRequest } from "~/api/subject";
@@ -160,10 +160,10 @@ const handleSubmit = async () => {
         aliases: formData.value.aliases,
       };
       await updateSubject(props.subject!.id, updateData);
-      ElMessage.success(t("subject.updateSuccess"));
+      toast.success(t("subject.updateSuccess"));
     } else {
       await createSubject(formData.value);
-      ElMessage.success(t("subject.createSuccess"));
+      toast.success(t("subject.createSuccess"));
     }
 
     emit("success");

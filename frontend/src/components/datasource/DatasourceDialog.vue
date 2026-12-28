@@ -9,7 +9,7 @@ import {
   DialogTitle,
 } from "~/components/ui/dialog";
 import { ref, computed, onScopeDispose, watch } from "vue";
-import { ElMessage } from "element-plus";
+import { toast } from "vue-sonner";
 import { useQueryClient } from "@tanstack/vue-query";
 import { useI18n } from "vue-i18n";
 import type { DatasourceVO, DataSourcePayload } from "~/api/datasource";
@@ -199,7 +199,7 @@ async function handleSubmit() {
     void queryClient.invalidateQueries({ queryKey: workbenchKeys.all });
 
     if (ownsDialog()) {
-      ElMessage.success(t("common.saveSuccess"));
+      toast.success(t("common.saveSuccess"));
       visible.value = false;
     }
   } catch (error) {

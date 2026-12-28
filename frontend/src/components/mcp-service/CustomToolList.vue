@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { defineAsyncComponent, onMounted, ref, watch } from "vue";
-import { ElMessage } from "element-plus";
+import { toast } from "vue-sonner";
 import { confirm } from "~/composables/confirm";
 import { useI18n } from "vue-i18n";
 import { useRoute, useRouter } from "vue-router";
@@ -62,7 +62,7 @@ const handleToggle = async (tool: McpToolVO) => {
       tool_type: tool.tool_type,
       enabled: !tool.enabled,
     });
-    ElMessage.success(t("common.saveSuccess"));
+    toast.success(t("common.saveSuccess"));
     emit("refresh");
   } catch (e) {
     notifyError(e, t("common.operationFailed"));
@@ -87,7 +87,7 @@ const handleDelete = async (tool: McpToolVO) => {
     });
     if (!accepted || !props.editable) return;
     await deleteCustomTool(props.serviceId, tool.id);
-    ElMessage.success(t("common.deleteSuccess"));
+    toast.success(t("common.deleteSuccess"));
     emit("refresh");
   } catch (e) {
     notifyError(e, t("common.operationFailed"));

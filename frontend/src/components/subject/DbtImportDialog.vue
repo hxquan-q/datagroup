@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
-import { ElMessage } from "element-plus";
+import { toast } from "vue-sonner";
 import { LoaderCircle, Upload } from "@lucide/vue";
 import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
@@ -69,18 +69,18 @@ async function upload(event: Event) {
   reading.value = true;
   try {
     if (file.size > maxLength * 4) {
-      ElMessage.warning(t("dbtImport.fileTooLarge"));
+      toast.warning(t("dbtImport.fileTooLarge"));
       return;
     }
     const content = await file.text();
     if (current !== request) return;
     if (content.length > maxLength) {
-      ElMessage.warning(t("dbtImport.fileTooLarge"));
+      toast.warning(t("dbtImport.fileTooLarge"));
       return;
     }
     yaml.value = content;
   } catch {
-    ElMessage.error(t("dbtImport.fileReadFailed"));
+    toast.error(t("dbtImport.fileReadFailed"));
   } finally {
     reading.value = false;
   }
@@ -151,7 +151,7 @@ async function apply() {
     if (!accepted || current !== request) return;
     const result = await applyDbtImport(props.subjectId, yaml.value, plan.token, ids);
     if (current !== request) return;
-    ElMessage.success(t("dbtImport.applied", { count: result.items.length }));
+    toast.success(t("dbtImport.applied", { count: result.items.length }));
     visible.value = false;
     emit("applied");
   } catch (error) {

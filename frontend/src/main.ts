@@ -8,14 +8,11 @@ import "~/utils/codemirror/editor-theme.css";
 
 import { i18n, setupI18n } from "./plugins/i18n";
 
-// If you want to use ElMessage, import it.
-import "element-plus/theme-chalk/src/message.scss";
-import "element-plus/theme-chalk/src/message-box.scss";
 import "~/styles/tailwind.css";
 
 // if you do not need ssg:
 import { createApp } from "vue";
-import { ElMessage, provideGlobalConfig } from "element-plus";
+import { provideGlobalConfig } from "element-plus";
 import { createRouter, createWebHistory } from "vue-router";
 import { pinia } from "./stores";
 import { setupLazyLoadRecovery } from "~/plugins/lazy-load";
@@ -24,10 +21,7 @@ import { installRouteGuard } from "~/plugins/route-guard";
 
 const app = createApp(App);
 
-// Toasts mount outside App.vue's el-config-provider. Give them the app
-// context and the "ep" namespace up front, so their first render already uses console styles.
 provideGlobalConfig({ namespace: "ep" }, app, true);
-ElMessage._context = app._context;
 
 const router = createRouter({
   history: createWebHistory(),

@@ -8,7 +8,7 @@ import {
   type ComponentPublicInstance,
 } from "vue";
 import { confirm } from "./confirm";
-import { ElMessage } from "element-plus";
+import { toast } from "vue-sonner";
 import type { InputInstance } from "element-plus";
 import { useI18n } from "vue-i18n";
 import {
@@ -232,7 +232,7 @@ export function useColumnValuesEditor(datasourceId: () => string, tableId: () =>
   const handleExtractValues = async () => {
     if (!currentColumn.value?.id || extractingValues.value) return;
     if (hasUnsavedValueChanges.value) {
-      ElMessage.warning(t("column.saveBeforeExtract"));
+      toast.warning(t("column.saveBeforeExtract"));
       return;
     }
 
@@ -257,12 +257,12 @@ export function useColumnValuesEditor(datasourceId: () => string, tableId: () =>
 
       if (!session.isCurrent()) return;
       if (hasUnsavedValueChanges.value) {
-        ElMessage.warning(t("column.saveBeforeExtract"));
+        toast.warning(t("column.saveBeforeExtract"));
         return;
       }
       await extractColumnValues(session.source, session.table, session.column, overwrite);
       if (session.isCurrent()) {
-        ElMessage.success(t("column.extractSuccess"));
+        toast.success(t("column.extractSuccess"));
         valuesPage.value = 1;
         await loadValues();
       }
@@ -336,7 +336,7 @@ export function useColumnValuesEditor(datasourceId: () => string, tableId: () =>
 
     const validationError = validateColumnValue(row.value, row);
     if (validationError) {
-      ElMessage.warning(validationError);
+      toast.warning(validationError);
       focusDraftValueInput();
       return;
     }
@@ -381,7 +381,7 @@ export function useColumnValuesEditor(datasourceId: () => string, tableId: () =>
       return;
     }
     if (normalizedInput.length > maxValueLength.value) {
-      ElMessage.warning(t("column.valueLengthExceeded", { max: maxValueLength.value }));
+      toast.warning(t("column.valueLengthExceeded", { max: maxValueLength.value }));
       row._editing = false;
       row._synonymInput = "";
       return;
@@ -395,7 +395,7 @@ export function useColumnValuesEditor(datasourceId: () => string, tableId: () =>
       (item) => normalizeForCompare(item) === normalizeForCompare(normalizedInput),
     );
     if (duplicatedSynonym) {
-      ElMessage.warning(t("column.synonymDuplicate"));
+      toast.warning(t("column.synonymDuplicate"));
       row._editing = false;
       row._synonymInput = "";
       return;
@@ -424,7 +424,7 @@ export function useColumnValuesEditor(datasourceId: () => string, tableId: () =>
     const session = captureValuesSession();
     if (!session || pendingSaves.has(session.key)) return;
     if (hasDraftRow.value) {
-      ElMessage.warning(t("column.finishDraftBeforeSave"));
+      toast.warning(t("column.finishDraftBeforeSave"));
       focusDraftValueInput();
       return;
     }
@@ -443,7 +443,7 @@ export function useColumnValuesEditor(datasourceId: () => string, tableId: () =>
         deletedIds,
       );
       if (session.isCurrent()) {
-        ElMessage.success(t("common.saveSuccess"));
+        toast.success(t("common.saveSuccess"));
         valuesDialogVisible.value = false;
         resetValueDialogState();
       }
@@ -459,7 +459,7 @@ export function useColumnValuesEditor(datasourceId: () => string, tableId: () =>
 
   const handleValuePageChange = async (nextPage: number) => {
     if (hasDraftRow.value) {
-      ElMessage.warning(t("column.finishDraftBeforeAction"));
+      toast.warning(t("column.finishDraftBeforeAction"));
       focusDraftValueInput();
       return;
     }
@@ -470,7 +470,7 @@ export function useColumnValuesEditor(datasourceId: () => string, tableId: () =>
 
   const handleValuePageSizeChange = async (nextSize: number) => {
     if (hasDraftRow.value) {
-      ElMessage.warning(t("column.finishDraftBeforeAction"));
+      toast.warning(t("column.finishDraftBeforeAction"));
       focusDraftValueInput();
       return;
     }
