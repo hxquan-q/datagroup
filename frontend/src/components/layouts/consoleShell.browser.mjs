@@ -774,6 +774,14 @@ test("workbench attention groups mixed kinds with counts", async (t) => {
   );
   const list = page.locator(".attention-list");
   assert.equal(await list.getByRole("link").count(), 3);
+  assert.doesNotMatch(await list.innerText(), /[·•]/);
+  const links = list.getByRole("link");
+  assert.match(await links.nth(0).innerText(), /2/);
+  assert.match(await links.nth(1).innerText(), /1/);
+  assert.equal(
+    (await links.nth(2).innerText()).replace(/\s+/g, " ").trim(),
+    `Draft service ${i18n.workbench.attention.kinds.serviceUnpublished.action}`,
+  );
   assert.deepEqual(
     await list
       .locator(".attention-name")

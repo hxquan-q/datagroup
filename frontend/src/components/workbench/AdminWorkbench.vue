@@ -106,8 +106,8 @@ const mine = computed(() =>
   attention.value.filter((item) => !!auth.user?.id && item.createdBy === auth.user.id),
 );
 const scopeTabs = computed(() => [
-  { key: "all", label: t("workbench.attention.all"), badge: attention.value.length },
-  { key: "mine", label: t("workbench.attention.mine"), badge: mine.value.length },
+  { key: "all", label: t("workbench.attention.all") },
+  { key: "mine", label: t("workbench.attention.mine") },
 ]);
 const scopedItems = computed(() => (scope.value === "mine" ? mine.value : attention.value));
 const attentionEmptyText = computed(() => {
@@ -117,57 +117,30 @@ const attentionEmptyText = computed(() => {
     : t("workbench.attention.empty");
 });
 const expanded = ref(false);
-const visibleItems = computed(() =>
-  expanded.value ? scopedItems.value : scopedItems.value.slice(0, ATTENTION_VISIBLE),
-);
 const extraCount = computed(() => Math.max(0, scopedItems.value.length - ATTENTION_VISIBLE));
 watch(scope, () => (expanded.value = false));
 watch(extraCount, (count) => {
   if (!count) expanded.value = false;
 });
 
-/** Kinds keep the order they first appear in the scoped list; counts cover the full kind. */
+/** Group totals include items beyond the collapsed list. */
 const attentionGroups = computed(() => {
-  const order: AttentionKind[] = [];
-  const counts = new Map<AttentionKind, number>();
-  const tones = new Map<AttentionKind, AttentionTone>();
-  for (const item of scopedItems.value) {
-    if (!counts.has(item.kind)) order.push(item.kind);
-    counts.set(item.kind, (counts.get(item.kind) ?? 0) + 1);
-    if (!tones.has(item.kind)) tones.set(item.kind, item.tone);
-  }
-  const visibleByKind = new Map<AttentionKind, AttentionItem[]>();
-  for (const item of visibleItems.value) {
-    const items = visibleByKind.get(item.kind);
-    if (items) items.push(item);
-    else visibleByKind.set(item.kind, [item]);
-  }
-  return order
-    .filter((kind) => visibleByKind.has(kind))
-    .map((kind) => ({
-      kind,
-      tone: tones.get(kind)!,
-      count: counts.get(kind)!,
-      items: visibleByKind.get(kind)!,
-    }));
+  const groups = new Map<
+    AttentionKind,
+    { tone: AttentionTone; count: number; items: AttentionItem[] }
+  >();
+  scopedItems.value.forEach((item, index) => {
+    const visible = expanded.value || index < ATTENTION_VISIBLE;
+    const group = groups.get(item.kind);
+    if (group) {
+      group.count++;
+      if (visible) group.items.push(item);
+    } else if (visible) {
+      groups.set(item.kind, { tone: item.tone, count: 1, items: [item] });
+    }
+  });
+  return groups;
 });
-
-const attentionText = (item: AttentionItem) => {
-  const params = {
-    name: item.name ?? "",
-    count: item.count ?? 0,
-  };
-  // Named objects lead with the object; the kind explains what needs doing underneath.
-  const summaryKey = `workbench.attention.kinds.${item.kind}.summary`;
-  const named = Boolean(item.name) && te(summaryKey);
-  return {
-    title: named ? item.name! : t(`workbench.attention.kinds.${item.kind}.title`),
-    detail: t(`workbench.attention.kinds.${item.kind}.${named ? "summary" : "detail"}`, params),
-    action: t(`workbench.attention.kinds.${item.kind}.action`),
-  };
-};
-const attentionGroupLabel = (kind: AttentionKind, count: number) =>
-  t(`workbench.attention.groups.${kind}`, { count });
 
 const visitTypeLabel = (type: string) => t(`workbench.recent.types.${type}`);
 const formatCount = (value: number) => value.toLocaleString(locale.value);
@@ -238,25 +211,33 @@ const formatCount = (value: number) => value.toLocaleString(locale.value);
         </template>
         <Skeleton v-if="attentionLoading" class="h-32 w-full" />
         <ul v-else-if="scopedItems.length" id="workbench-attention-items" class="attention-list">
-          <template v-for="group in attentionGroups" :key="group.kind">
-            <li class="attention-group-header">
+          <template v-for="[kind, group] in attentionGroups" :key="kind">
+            <li :id="`attention-${kind}`" class="attention-group-header">
               <span class="attention-dot" :data-tone="group.tone" aria-hidden="true" />
-              <span>{{ attentionGroupLabel(group.kind, group.count) }}</span>
+              <span>{{ t(`workbench.attention.groups.${kind}`, { count: group.count }) }}</span>
             </li>
             <li v-for="item in group.items" :key="item.key">
-              <RouterLink :to="item.to" class="attention-row">
-                <span class="attention-dot" :data-tone="item.tone" aria-hidden="true" />
+              <RouterLink
+                :to="item.to"
+                class="attention-row"
+                :aria-describedby="`attention-${kind}`"
+              >
                 <span class="attention-main">
-                  <span class="attention-name" :title="attentionText(item).title">
-                    {{ attentionText(item).title }}
+                  <span class="attention-name" :title="item.name">
+                    {{ item.name || t(`workbench.attention.kinds.${kind}.title`) }}
                   </span>
-                  <span class="attention-detail">{{ attentionText(item).detail }}</span>
+                  <span
+                    v-if="te(`workbench.attention.kinds.${kind}.detail`)"
+                    class="attention-detail"
+                  >
+                    {{ t(`workbench.attention.kinds.${kind}.detail`, { count: item.count }) }}
+                  </span>
                 </span>
                 <span class="attention-action">
-                  {{ attentionText(item).action }}
+                  {{ t(`workbench.attention.kinds.${kind}.action`) }}
                   <ChevronRight
                     class="attention-chevron"
-                    :size="15"
+                    :size="16"
                     :stroke-width="1.75"
                     aria-hidden="true"
                   />
@@ -403,7 +384,8 @@ const formatCount = (value: number) => value.toLocaleString(locale.value);
                 <span class="recent-copy">
                   <span class="recent-name" :title="visit.name">{{ visit.name }}</span>
                   <span class="recent-meta">
-                    {{ visitTypeLabel(visit.type) }} · {{ relativeDay(visit.visitedAt) }}
+                    <span>{{ visitTypeLabel(visit.type) }}</span>
+                    <span>{{ relativeDay(visit.visitedAt) }}</span>
                   </span>
                 </span>
                 <ChevronRight
@@ -686,6 +668,8 @@ const formatCount = (value: number) => value.toLocaleString(locale.value);
 }
 
 .recent-meta {
+  display: flex;
+  gap: 12px;
   overflow: hidden;
   color: var(--ink-muted);
   font-size: var(--font-size-support);
@@ -746,8 +730,8 @@ const formatCount = (value: number) => value.toLocaleString(locale.value);
 .attention-row {
   display: grid;
   min-height: 36px;
-  grid-template-columns: 8px minmax(0, 1fr) 96px;
-  grid-template-areas: "dot main action";
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "main action";
   align-items: center;
   column-gap: 10px;
   margin-inline: -8px;
@@ -769,20 +753,11 @@ const formatCount = (value: number) => value.toLocaleString(locale.value);
 }
 
 .attention-dot {
+  width: 6px;
+  height: 6px;
   flex: none;
   border-radius: 50%;
   background: var(--ink-muted);
-}
-
-.attention-group-header .attention-dot {
-  width: 6px;
-  height: 6px;
-}
-
-.attention-row .attention-dot {
-  grid-area: dot;
-  width: 8px;
-  height: 8px;
 }
 
 .attention-dot[data-tone="danger"] {
@@ -803,7 +778,6 @@ const formatCount = (value: number) => value.toLocaleString(locale.value);
 
 .attention-name {
   min-width: 0;
-  max-width: min(220px, 45%);
   flex: 0 1 auto;
   overflow: hidden;
   color: var(--ink-primary);
@@ -816,7 +790,7 @@ const formatCount = (value: number) => value.toLocaleString(locale.value);
 
 .attention-detail {
   min-width: 0;
-  flex: 1 1 0;
+  flex: none;
   overflow: hidden;
   color: var(--ink-secondary);
   font-size: var(--font-size-support);
@@ -844,7 +818,6 @@ const formatCount = (value: number) => value.toLocaleString(locale.value);
 @media (width < 768px) {
   .attention-row {
     min-height: 44px;
-    grid-template-columns: 8px minmax(0, 1fr) auto;
     padding-block: 8px;
   }
 

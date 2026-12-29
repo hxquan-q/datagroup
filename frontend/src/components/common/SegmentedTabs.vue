@@ -58,7 +58,7 @@ useResizeObserver(tablist, revealActiveTab);
     <div ref="tablist" v-bind="$attrs" class="segmented-tabs">
       <TabsTrigger v-for="tab in tabs" :key="tab.key" :value="tab.key" class="segmented-tab">
         <span>{{ tab.label }}</span>
-        <span v-if="tab.badge !== undefined" class="segmented-tab-badge">{{ tab.badge }}</span>
+        <span v-if="tab.badge !== undefined" class="segmented-tab-count">{{ tab.badge }}</span>
       </TabsTrigger>
     </div>
   </TabsList>
@@ -86,7 +86,7 @@ useResizeObserver(tablist, revealActiveTab);
           @click="activeKey = tab.key"
         >
           <span>{{ tab.label }}</span>
-          <span v-if="tab.badge !== undefined" class="segmented-tab-badge">{{ tab.badge }}</span>
+          <span v-if="tab.badge !== undefined" class="segmented-tab-count">{{ tab.badge }}</span>
         </button>
       </RovingFocusItem>
     </div>
@@ -147,22 +147,11 @@ useResizeObserver(tablist, revealActiveTab);
   outline-offset: -2px;
 }
 
-.segmented-tab-badge {
-  min-width: 18px;
-  padding: 1px 6px;
-  border-radius: var(--radius-pill);
-  background: var(--surface-subtle);
+.segmented-tab-count {
   color: var(--ink-secondary);
-  font-family: var(--font-mono);
   font-size: var(--font-size-support);
-  font-weight: 500;
-  line-height: 16px;
-  text-align: center;
-}
-
-.segmented-tab[aria-selected="true"] .segmented-tab-badge {
-  background: var(--brand-soft);
-  color: var(--brand-link);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
 }
 
 @media (width < 768px) {
