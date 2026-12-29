@@ -18,6 +18,7 @@ import com.dati.permission.domain.model.ResourceType;
 import com.dati.permission.repository.dao.ResourceAclDAO;
 import com.dati.permission.repository.mapper.ResourceAclMapper;
 import com.dati.permission.repository.po.ResourceAclPO;
+import com.dati.permission.server.pojo.BatchGrantResponse;
 import com.dati.permission.server.pojo.UserSubjectSourceVO;
 import com.dati.permission.server.pojo.UserSubjectVO;
 import com.dati.semantic.repository.dao.SubjectDAO;
@@ -31,6 +32,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -121,6 +123,102 @@ public class AclService {
                 ResourceType.SUBJECT, resourceId, principalType, principalId);
         adminAuditService.record(AuditTargetType.SUBJECT_GRANT, resourceId, subject.getName(),
                 AuditAction.DELETE, oldValue, null);
+    }
+
+    /**
+     * Grants and revokes subject VIEW permissions for one principal in one transaction. Subject ids are
+     * trimmed and deduplicated in request order, null lists are treated as empty, and null or blank entries
+     * and ids present in both lists are rejected. The principal and every target subject are validated
+     * before any row is written. Existing grants and absent revocations are skipped without audit entries.
+     */
+    @Transactional
+    public BatchGrantResponse batchGrants(ResourceType type, PrincipalType principalType, String principalId,
+                                          List<String> grantSubjectIds, List<String> revokeSubjectIds) {
+        permissionService.requireAdmin();
+        requireSubjectType(type);
+        List<String> grants = normalizeSubjectIds(grantSubjectIds);
+        List<String> revokes = normalizeSubjectIds(revokeSubjectIds);
+        Set<String> grantSet = new HashSet<>(grants);
+        for (String id : revokes) {
+            if (grantSet.contains(id)) {
+                throw new DatiException(ErrorCode.INVALID_PARAMETER,
+                        "subject_id in both grant_subject_ids and revoke_subject_ids: " + id);
+            }
+        }
+        validatePrincipal(principalType, principalId);
+        if (grants.isEmpty() && revokes.isEmpty()) {
+            return new BatchGrantResponse(0, 0);
+        }
+
+        Set<String> allIds = new LinkedHashSet<>(grants);
+        allIds.addAll(revokes);
+        Map<String, SubjectPO> subjectsById = subjectDAO.findAllById(allIds).stream()
+                .collect(Collectors.toMap(SubjectPO::getId, subject -> subject));
+        for (String id : allIds) {
+            if (!subjectsById.containsKey(id)) {
+                throw new DatiException(ErrorCode.SM_SUBJECT_NOT_FOUND, id);
+            }
+        }
+
+        Map<String, ResourceAclPO> existingBySubject = new HashMap<>();
+        for (ResourceAclPO row : aclDAO.findByResourceTypeAndPrincipalTypeAndPrincipalIdOrderByCreatedAtDesc(
+                ResourceType.SUBJECT, principalType, principalId)) {
+            existingBySubject.put(row.getResourceId(), row);
+        }
+
+        String actor = RequestContext.currentUserId();
+        int grantedCount = 0;
+        for (String id : grants) {
+            if (existingBySubject.containsKey(id)) {
+                continue;
+            }
+            Instant now = Instant.now();
+            ResourceAclPO po = new ResourceAclPO();
+            po.setResourceType(ResourceType.SUBJECT);
+            po.setResourceId(id);
+            po.setPrincipalType(principalType);
+            po.setPrincipalId(principalId);
+            po.setPermission(Permission.VIEW);
+            po.setCreatedBy(actor);
+            po.setCreatedAt(now);
+            po.setUpdatedBy(actor);
+            po.setUpdatedAt(now);
+            ResourceAclPO saved = aclDAO.save(po);
+            existingBySubject.put(id, saved);
+            adminAuditService.record(AuditTargetType.SUBJECT_GRANT, id, subjectsById.get(id).getName(),
+                    AuditAction.CREATE, null, grantSnapshot(saved));
+            grantedCount++;
+        }
+
+        int revokedCount = 0;
+        for (String id : revokes) {
+            ResourceAclPO existing = existingBySubject.remove(id);
+            if (existing == null) {
+                continue;
+            }
+            Map<String, Object> oldValue = grantSnapshot(existing);
+            aclDAO.deleteByResourceTypeAndResourceIdAndPrincipalTypeAndPrincipalId(
+                    ResourceType.SUBJECT, id, principalType, principalId);
+            adminAuditService.record(AuditTargetType.SUBJECT_GRANT, id, subjectsById.get(id).getName(),
+                    AuditAction.DELETE, oldValue, null);
+            revokedCount++;
+        }
+        return new BatchGrantResponse(grantedCount, revokedCount);
+    }
+
+    private static List<String> normalizeSubjectIds(List<String> rawIds) {
+        if (rawIds == null || rawIds.isEmpty()) {
+            return List.of();
+        }
+        Set<String> distinct = new LinkedHashSet<>();
+        for (String id : rawIds) {
+            if (id == null || id.isBlank()) {
+                throw new DatiException(ErrorCode.INVALID_PARAMETER,
+                        "subject ids must not contain null or blank values");
+            }
+            distinct.add(id.trim());
+        }
+        return List.copyOf(distinct);
     }
 
     /** Lists the grants of one subject with principal and grantor details. */

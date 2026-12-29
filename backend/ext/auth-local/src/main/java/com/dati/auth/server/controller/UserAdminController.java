@@ -8,6 +8,7 @@ import com.dati.auth.server.pojo.ResetPasswordRequest;
 import com.dati.auth.server.pojo.UpdateUserRequest;
 import com.dati.auth.server.pojo.UpdateUserStatusRequest;
 import com.dati.auth.server.pojo.UserAccountVO;
+import com.dati.auth.server.pojo.UserDepartmentCountVO;
 import com.dati.base.pojo.IdResponse;
 import com.dati.base.pojo.PageReq;
 import com.dati.base.pojo.PageResponse;
@@ -20,6 +21,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
 
 /** Admin-only account administration; self-registration and account deletion do not exist. */
 @RestController
@@ -40,8 +43,16 @@ public class UserAdminController {
             @RequestParam(name = "status", required = false) UserStatus status,
             @RequestParam(name = "group_id", required = false) String groupId,
             @RequestParam(name = "org", required = false) String org,
-            @RequestParam(name = "dept", required = false) String dept) {
-        return userAccountService.listUsers(pageReq, keyword, role, status, groupId, org, dept);
+            @RequestParam(name = "dept", required = false) String dept,
+            @RequestParam(name = "unassigned_org", defaultValue = "false") boolean unassignedOrg,
+            @RequestParam(name = "unassigned_dept", defaultValue = "false") boolean unassignedDept) {
+        return userAccountService.listUsers(pageReq, keyword, role, status, groupId, org, dept,
+                unassignedOrg, unassignedDept);
+    }
+
+    @GetMapping("/department-tree")
+    public List<UserDepartmentCountVO> departmentTree() {
+        return userAccountService.departmentTree();
     }
 
     @PostMapping

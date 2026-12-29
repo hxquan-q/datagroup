@@ -10,6 +10,7 @@ import com.dati.permission.domain.model.PrincipalType;
 import com.dati.permission.domain.model.ResourceAcl;
 import com.dati.permission.domain.model.ResourceType;
 import com.dati.permission.domain.service.AclService;
+import com.dati.permission.server.pojo.BatchGrantResponse;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -24,6 +25,8 @@ import org.springframework.test.web.servlet.MockMvc;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -255,6 +258,123 @@ class AclControllerTest {
                 eq(PrincipalType.USER), eq("u2"));
         verify(aclService, never()).list(eq(ResourceType.SUBJECT), eq("sub-1"));
         verify(aclService, never()).listByPrincipal(PrincipalType.GROUP, PrincipalType.ALL_USERS);
+
+        mockMvc.perform(post("/v1/acls/batch")
+                        .header("Authorization", "Bearer test")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"resource_type":"SUBJECT","principal_type":"USER","principal_id":"u2",
+                                 "grant_subject_ids":["sub-1"]}
+                                """))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("PM001"));
+        verify(aclService, never()).batchGrants(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("Batch grants return granted and revoked counts directly")
+    void batchGrantsReturnsCounts() throws Exception {
+        when(aclService.batchGrants(ResourceType.SUBJECT, PrincipalType.USER, "u2",
+                List.of("s1", "s2"), List.of("s3"))).thenReturn(new BatchGrantResponse(2, 1));
+
+        mockMvc.perform(post("/v1/acls/batch")
+                        .header("Authorization", "Bearer test")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"resource_type":"SUBJECT","principal_type":"USER","principal_id":"u2",
+                                 "grant_subject_ids":["s1","s2"],"revoke_subject_ids":["s3"]}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.granted").value(2))
+                .andExpect(jsonPath("$.revoked").value(1))
+                .andExpect(jsonPath("$.id").doesNotExist());
+
+        verify(aclService).batchGrants(ResourceType.SUBJECT, PrincipalType.USER, "u2",
+                List.of("s1", "s2"), List.of("s3"));
+    }
+
+    @Test
+    @DisplayName("Batch grants default omitted subject lists to empty lists")
+    void batchGrantsDefaultOmittedListsToEmpty() throws Exception {
+        when(aclService.batchGrants(ResourceType.SUBJECT, PrincipalType.GROUP, "ALL_USERS",
+                List.of(), List.of())).thenReturn(new BatchGrantResponse(0, 0));
+
+        mockMvc.perform(post("/v1/acls/batch")
+                        .header("Authorization", "Bearer test")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"resource_type":"SUBJECT","principal_type":"GROUP","principal_id":"ALL_USERS"}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.granted").value(0))
+                .andExpect(jsonPath("$.revoked").value(0));
+    }
+
+    @Test
+    @DisplayName("Batch grants reject invalid bean validation fields with 400 before calling the service")
+    void batchGrantsRejectInvalidRequestFields() throws Exception {
+        String tooManyIds = IntStream.range(0, 501)
+                .mapToObj(i -> "\"s" + i + "\"")
+                .collect(Collectors.joining(",", "[", "]"));
+        List<String> invalidBodies = List.of(
+                "{\"principal_type\":\"USER\",\"principal_id\":\"u2\"}",
+                "{\"resource_type\":\"SUBJECT\",\"principal_id\":\"u2\"}",
+                "{\"resource_type\":\"SUBJECT\",\"principal_type\":\"USER\"}",
+                "{\"resource_type\":\"SUBJECT\",\"principal_type\":\"USER\",\"principal_id\":\" \"}",
+                "{\"resource_type\":\"SUBJECT\",\"principal_type\":\"TEAM\",\"principal_id\":\"u2\"}",
+                "{\"resource_type\":\"SUBJECT\",\"principal_type\":\"USER\",\"principal_id\":\"u2\","
+                        + "\"grant_subject_ids\":" + tooManyIds + "}",
+                "{\"resource_type\":\"SUBJECT\",\"principal_type\":\"USER\",\"principal_id\":\"u2\","
+                        + "\"revoke_subject_ids\":" + tooManyIds + "}");
+
+        for (String body : invalidBodies) {
+            mockMvc.perform(post("/v1/acls/batch")
+                            .header("Authorization", "Bearer test")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(body))
+                    .andExpect(status().isBadRequest());
+        }
+        verify(aclService, never()).batchGrants(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("Batch grants propagate overlap, non-subject type and missing subject errors")
+    void batchGrantsPropagateServiceErrors() throws Exception {
+        when(aclService.batchGrants(eq(ResourceType.SUBJECT), eq(PrincipalType.USER), eq("u2"), any(), any()))
+                .thenThrow(new DatiException(ErrorCode.INVALID_PARAMETER, "overlap"));
+        mockMvc.perform(post("/v1/acls/batch")
+                        .header("Authorization", "Bearer test")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"resource_type":"SUBJECT","principal_type":"USER","principal_id":"u2",
+                                 "grant_subject_ids":["s1"],"revoke_subject_ids":["s1"]}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("CM001"));
+
+        when(aclService.batchGrants(eq(ResourceType.DATA_SOURCE), eq(PrincipalType.USER), eq("u2"), any(), any()))
+                .thenThrow(new DatiException(ErrorCode.INVALID_PARAMETER, "type"));
+        mockMvc.perform(post("/v1/acls/batch")
+                        .header("Authorization", "Bearer test")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"resource_type":"DATA_SOURCE","principal_type":"USER","principal_id":"u2",
+                                 "grant_subject_ids":["ds-1"]}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("CM001"));
+
+        when(aclService.batchGrants(eq(ResourceType.SUBJECT), eq(PrincipalType.USER), eq("u2"), any(), any()))
+                .thenThrow(new DatiException(ErrorCode.SM_SUBJECT_NOT_FOUND, "missing"));
+        mockMvc.perform(post("/v1/acls/batch")
+                        .header("Authorization", "Bearer test")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"resource_type":"SUBJECT","principal_type":"USER","principal_id":"u2",
+                                 "grant_subject_ids":["missing"]}
+                                """))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("SM001"));
     }
 
     private static User user(UserRole role) {

@@ -1595,6 +1595,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/acls/batch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["batchGrants"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/mcp-services/{id}/qa-logs/triage": {
         parameters: {
             query?: never;
@@ -1701,6 +1717,22 @@ export interface paths {
         };
         /** Download the xlsx template for bulk user import */
         get: operations["downloadUserImportTemplate"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/users/department-tree": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["departmentTree"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3085,20 +3117,15 @@ export interface components {
             reason?: string | null;
         };
         JsonNode: {
-            array?: boolean;
-            empty?: boolean;
-            null?: boolean;
-            float?: boolean;
-            container?: boolean;
-            string?: boolean;
-            integral_number?: boolean;
             /** @enum {string} */
             node_type?: "ARRAY" | "BINARY" | "BOOLEAN" | "MISSING" | "NULL" | "NUMBER" | "OBJECT" | "POJO" | "STRING";
+            string?: boolean;
+            integral_number?: boolean;
             missing_node?: boolean;
             value_node?: boolean;
+            container?: boolean;
             object?: boolean;
             pojo?: boolean;
-            number?: boolean;
             floating_point_number?: boolean;
             short?: boolean;
             int?: boolean;
@@ -3110,6 +3137,11 @@ export interface components {
             textual?: boolean;
             boolean?: boolean;
             binary?: boolean;
+            array?: boolean;
+            empty?: boolean;
+            null?: boolean;
+            float?: boolean;
+            number?: boolean;
             embedded_value?: boolean;
         };
         SemanticPackage: {
@@ -4016,6 +4048,21 @@ export interface components {
             principal_type: "USER" | "GROUP";
             principal_id: string;
         };
+        BatchGrantRequest: {
+            /** @enum {string} */
+            resource_type: "DATA_SOURCE" | "SUBJECT" | "MCP_SERVICE";
+            /** @enum {string} */
+            principal_type: "USER" | "GROUP";
+            principal_id: string;
+            grant_subject_ids?: string[];
+            revoke_subject_ids?: string[];
+        };
+        BatchGrantResponse: {
+            /** Format: int32 */
+            granted?: number;
+            /** Format: int32 */
+            revoked?: number;
+        };
         ChangeRef: {
             /** @enum {string} */
             object_type?: "TABLE" | "COLUMN" | "COLUMN_VALUE" | "TERM" | "METRIC" | "TABLE_RELATION" | "CONCEPT" | "CONCEPT_RELATION";
@@ -4162,6 +4209,12 @@ export interface components {
             description?: string;
             value?: string;
             set?: boolean;
+        };
+        UserDepartmentCountVO: {
+            org?: string | null;
+            dept?: string | null;
+            /** Format: int64 */
+            user_count?: number;
         };
         UserGroupVO: {
             id?: string;
@@ -6583,6 +6636,8 @@ export interface operations {
                 group_id?: string;
                 org?: string;
                 dept?: string;
+                unassigned_org?: boolean;
+                unassigned_dept?: boolean;
             };
             header?: never;
             path?: never;
@@ -8801,6 +8856,30 @@ export interface operations {
             };
         };
     };
+    batchGrants: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BatchGrantRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["BatchGrantResponse"];
+                };
+            };
+        };
+    };
     triageQaLogs: {
         parameters: {
             query?: never;
@@ -9051,6 +9130,26 @@ export interface operations {
                 };
                 content: {
                     "*/*": string;
+                };
+            };
+        };
+    };
+    departmentTree: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["UserDepartmentCountVO"][];
                 };
             };
         };

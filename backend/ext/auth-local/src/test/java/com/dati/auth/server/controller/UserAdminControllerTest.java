@@ -6,6 +6,7 @@ import com.dati.auth.domain.service.UserAccountService;
 import com.dati.auth.server.pojo.CreateUserRequest;
 import com.dati.auth.server.pojo.UpdateUserRequest;
 import com.dati.auth.server.pojo.UserAccountVO;
+import com.dati.auth.server.pojo.UserDepartmentCountVO;
 import com.dati.auth.server.pojo.UserGroupBriefVO;
 import com.dati.base.pojo.PageResponse;
 import org.junit.jupiter.api.DisplayName;
@@ -24,6 +25,7 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -102,7 +104,7 @@ class UserAdminControllerTest {
                 new org.springframework.data.domain.PageImpl<>(List.of(vo),
                         org.springframework.data.domain.PageRequest.of(0, 20), 1));
         when(userAccountService.listUsers(any(), eq("ali"), eq(UserRole.USER), eq(UserStatus.ACTIVE),
-                eq("g-1"), eq("acme"), eq("platform"))).thenReturn(page);
+                eq("g-1"), eq("acme"), eq("platform"), eq(false), eq(false))).thenReturn(page);
 
         mockMvc.perform(get("/v1/users")
                         .param("keyword", "ali")
@@ -124,6 +126,56 @@ class UserAdminControllerTest {
                 .andExpect(jsonPath("$.data[0].groups[0].id").value("g-1"))
                 .andExpect(jsonPath("$.data[0].groups[0].name").value("质量部"))
                 .andExpect(jsonPath("$.total").value(1));
+    }
+
+    @Test
+    @DisplayName("List forwards unassigned flags and composes them with org")
+    void listForwardsUnassignedFlags() throws Exception {
+        when(userAccountService.listUsers(any(), isNull(), isNull(), isNull(), isNull(), isNull(), isNull(),
+                eq(true), eq(true))).thenReturn(PageResponse.of(new org.springframework.data.domain.PageImpl<>(
+                        List.of(), org.springframework.data.domain.PageRequest.of(0, 20), 0)));
+        mockMvc.perform(get("/v1/users")
+                        .param("unassigned_org", "true")
+                        .param("unassigned_dept", "true")
+                        .param("page", "1")
+                        .param("size", "20"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(0));
+        verify(userAccountService).listUsers(any(), isNull(), isNull(), isNull(), isNull(), isNull(), isNull(),
+                eq(true), eq(true));
+
+        when(userAccountService.listUsers(any(), isNull(), isNull(), isNull(), isNull(), eq("acme"), isNull(),
+                eq(false), eq(true))).thenReturn(PageResponse.of(new org.springframework.data.domain.PageImpl<>(
+                        List.of(), org.springframework.data.domain.PageRequest.of(0, 10), 0)));
+        mockMvc.perform(get("/v1/users")
+                        .param("org", "acme")
+                        .param("unassigned_dept", "true"))
+                .andExpect(status().isOk());
+        verify(userAccountService).listUsers(any(), isNull(), isNull(), isNull(), isNull(), eq("acme"), isNull(),
+                eq(false), eq(true));
+    }
+
+    @Test
+    @DisplayName("Department tree returns org, dept and user_count rows in service order")
+    void departmentTreeReturnsOrgDeptAndUserCount() throws Exception {
+        when(userAccountService.departmentTree()).thenReturn(List.of(
+                new UserDepartmentCountVO("acme", "platform", 3L),
+                new UserDepartmentCountVO("acme", null, 1L),
+                new UserDepartmentCountVO(null, null, 2L)));
+
+        mockMvc.perform(get("/v1/users/department-tree"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(3))
+                .andExpect(jsonPath("$[0].org").value("acme"))
+                .andExpect(jsonPath("$[0].dept").value("platform"))
+                .andExpect(jsonPath("$[0].user_count").value(3))
+                .andExpect(jsonPath("$[1].org").value("acme"))
+                .andExpect(jsonPath("$[1].dept").value(org.hamcrest.Matchers.nullValue()))
+                .andExpect(jsonPath("$[1].user_count").value(1))
+                .andExpect(jsonPath("$[2].org").value(org.hamcrest.Matchers.nullValue()))
+                .andExpect(jsonPath("$[2].dept").value(org.hamcrest.Matchers.nullValue()))
+                .andExpect(jsonPath("$[2].user_count").value(2));
+        verify(userAccountService).departmentTree();
     }
 
     @Test

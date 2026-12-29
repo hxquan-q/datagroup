@@ -5,10 +5,14 @@ import com.dati.auth.domain.model.UserRole;
 import com.dati.auth.domain.model.UserStatus;
 import com.dati.auth.domain.service.ApiKeyService;
 import com.dati.auth.domain.service.UserAccountService;
+import com.dati.auth.server.pojo.UserDepartmentCountVO;
 import com.dati.auth.repository.dao.UserRepository;
 import com.dati.auth.repository.mapper.UserMapper;
 import com.dati.auth.repository.po.UserPO;
 import com.dati.base.RequestContext;
+import com.dati.base.pojo.PageReq;
+import com.dati.base.pojo.PageResponse;
+import com.dati.auth.server.pojo.UserAccountVO;
 import com.dati.common.JsonUtils;
 import com.dati.permission.domain.model.AuditAction;
 import com.dati.permission.domain.model.AuditTargetType;
@@ -36,6 +40,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -444,6 +451,10 @@ class UserAccountIntegrationTest {
             http.perform(get("/v1/users/search").param("keyword", target.login())
                             .header(AUTH, authorization))
                     .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("PM001"));
+            http.perform(get("/v1/users/department-tree").header(AUTH, authorization))
+                    .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("PM001"));
+            http.perform(get("/v1/users").param("unassigned_org", "true").header(AUTH, authorization))
+                    .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("PM001"));
             http.perform(delete("/v1/user-attribute-defs/" + orgDefId).header(AUTH, authorization))
                     .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("PM001"));
         }
@@ -664,6 +675,173 @@ class UserAccountIntegrationTest {
                     .andExpect(jsonPath("$.total").value(1))
                     .andExpect(jsonPath("$.data[0].id").value(session.userId()));
         }
+    }
+
+    @Test
+    @DisplayName("Unassigned org and dept filters match missing, empty and whitespace values and compose with other filters")
+    void unassignedFiltersComposeWithOrgDeptAndOtherFilters() throws Exception {
+        Session admin = account(UserRole.ADMIN);
+        String prefix = "unass-" + shortId() + "-";
+        String groupId = createGroup(admin, "未分配筛选组-" + shortId());
+        String orgA = "orgA-" + shortId();
+        String deptA = "deptA-" + shortId();
+        String deptB = "deptB-" + shortId();
+
+        String userA = createViaApi(admin, prefix + "a", "User A", "USER", orgA, deptA, List.of(groupId));
+        String userB = createViaApi(admin, prefix + "b", "User B", "USER", orgA, null, null);
+        String userC = createViaApi(admin, prefix + "c", "User C", "USER", null, deptB, null);
+        String userD = createViaApi(admin, prefix + "d", "User D", "USER", null, null, null);
+
+        String orgDefId = jdbc.queryForObject(
+                "select id from user_attribute_def where attribute_key = 'org'", String.class);
+        String deptDefId = jdbc.queryForObject(
+                "select id from user_attribute_def where attribute_key = 'dept'", String.class);
+        jdbc.update("""
+                insert into user_attribute_value (id, created_at, updated_at, user_id, attribute_id, value_text)
+                values (?, current_timestamp, current_timestamp, ?, ?, '')
+                """, UUID.randomUUID().toString(), userD, orgDefId);
+        jdbc.update("""
+                insert into user_attribute_value (id, created_at, updated_at, user_id, attribute_id, value_text)
+                values (?, current_timestamp, current_timestamp, ?, ?, '   ')
+                """, UUID.randomUUID().toString(), userC, orgDefId);
+        jdbc.update("""
+                insert into user_attribute_value (id, created_at, updated_at, user_id, attribute_id, value_text)
+                values (?, current_timestamp, current_timestamp, ?, ?, '  ')
+                """, UUID.randomUUID().toString(), userD, deptDefId);
+
+        http.perform(get("/v1/users").header(AUTH, admin.web()).param("keyword", prefix))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(4));
+        http.perform(get("/v1/users").header(AUTH, admin.web())
+                        .param("keyword", prefix).param("unassigned_org", "true"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(2))
+                .andExpect(jsonPath("$.data[0].id").value(userC))
+                .andExpect(jsonPath("$.data[1].id").value(userD));
+        http.perform(get("/v1/users").header(AUTH, admin.web())
+                        .param("keyword", prefix).param("unassigned_dept", "true"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(2))
+                .andExpect(jsonPath("$.data[0].id").value(userB))
+                .andExpect(jsonPath("$.data[1].id").value(userD));
+        http.perform(get("/v1/users").header(AUTH, admin.web())
+                        .param("keyword", prefix).param("org", orgA).param("unassigned_dept", "true"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(1))
+                .andExpect(jsonPath("$.data[0].id").value(userB));
+        http.perform(get("/v1/users").header(AUTH, admin.web())
+                        .param("keyword", prefix).param("dept", deptB).param("unassigned_org", "true"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(1))
+                .andExpect(jsonPath("$.data[0].id").value(userC));
+        http.perform(get("/v1/users").header(AUTH, admin.web())
+                        .param("keyword", prefix).param("group_id", groupId).param("unassigned_dept", "true"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(0));
+        http.perform(get("/v1/users").header(AUTH, admin.web())
+                        .param("keyword", prefix).param("group_id", groupId).param("unassigned_org", "true"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(0));
+        http.perform(get("/v1/users").header(AUTH, admin.web())
+                        .param("keyword", prefix).param("group_id", groupId).param("unassigned_dept", "false"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(1))
+                .andExpect(jsonPath("$.data[0].id").value(userA));
+    }
+
+    @Test
+    @DisplayName("Department tree partitions all accounts in sorted buckets and every bucket matches listUsers total")
+    void departmentTreeMatchesListUsersBucketTotalsAndSortsDeterministically() throws Exception {
+        Session admin = account(UserRole.ADMIN);
+        Map<List<String>, Long> before = bucketCountsFromHttp(admin);
+
+        String orgA = "aTreeOrg-" + shortId();
+        String orgB = "bTreeOrg-" + shortId();
+        String deptP = "TreeDeptP-" + shortId();
+        String deptQ = "TreeDeptQ-" + shortId();
+
+        createViaApi(admin, "t1-" + shortId(), "T1", "USER", orgA, deptP, null);
+        String disabledUser = createViaApi(admin, "t2-" + shortId(), "T2", "USER", orgA, deptP, null);
+        http.perform(json(put("/v1/users/" + disabledUser + "/status"), Map.of("status", "DISABLED"))
+                        .header(AUTH, admin.web()))
+                .andExpect(status().isOk());
+        createViaApi(admin, "t3-" + shortId(), "T3", "ADMIN", orgA, null, null);
+        createViaApi(admin, "t4-" + shortId(), "T4", "USER", orgB, deptQ, null);
+        createViaApi(admin, "t5-" + shortId(), "T5", "USER", orgB, deptQ, null);
+        createViaApi(admin, "t6-" + shortId(), "T6", "USER", null, null, null);
+        String blankOrgUser = createViaApi(admin, "t7-" + shortId(), "T7", "USER", null, deptQ, null);
+        String orgDefId = jdbc.queryForObject(
+                "select id from user_attribute_def where attribute_key = 'org'", String.class);
+        jdbc.update("""
+                insert into user_attribute_value (id, created_at, updated_at, user_id, attribute_id, value_text)
+                values (?, current_timestamp, current_timestamp, ?, ?, '')
+                """, UUID.randomUUID().toString(), blankOrgUser, orgDefId);
+
+        Map<List<String>, Long> after = bucketCountsFromHttp(admin);
+
+        assertThat(after.getOrDefault(Arrays.asList(orgA, deptP), 0L)
+                - before.getOrDefault(Arrays.asList(orgA, deptP), 0L)).isEqualTo(2L);
+        assertThat(after.getOrDefault(Arrays.asList(orgA, null), 0L)
+                - before.getOrDefault(Arrays.asList(orgA, null), 0L)).isEqualTo(1L);
+        assertThat(after.getOrDefault(Arrays.asList(orgB, deptQ), 0L)
+                - before.getOrDefault(Arrays.asList(orgB, deptQ), 0L)).isEqualTo(2L);
+        assertThat(after.getOrDefault(Arrays.asList(null, null), 0L)
+                - before.getOrDefault(Arrays.asList(null, null), 0L)).isEqualTo(1L);
+        assertThat(after.getOrDefault(Arrays.asList(null, deptQ), 0L)
+                - before.getOrDefault(Arrays.asList(null, deptQ), 0L)).isEqualTo(1L);
+        long totalBefore = before.values().stream().mapToLong(Long::longValue).sum();
+        long totalAfter = after.values().stream().mapToLong(Long::longValue).sum();
+        assertThat(totalAfter - totalBefore).isEqualTo(7L);
+        assertThat(totalAfter).isEqualTo(jdbc.queryForObject("select count(*) from users", Long.class));
+
+        User actor = new User();
+        actor.setId(admin.userId());
+        actor.setName(admin.login());
+        actor.setRole(UserRole.ADMIN);
+        RequestContext.setUser(actor);
+        try {
+            List<UserDepartmentCountVO> tree = userAccountService.departmentTree();
+            assertThat(tree).hasSize(after.size());
+            Comparator<String> textOrder = Comparator.nullsLast(
+                    String.CASE_INSENSITIVE_ORDER.thenComparing(Comparator.naturalOrder()));
+            Comparator<UserDepartmentCountVO> expectedOrder = Comparator
+                    .comparing(UserDepartmentCountVO::org, textOrder)
+                    .thenComparing(UserDepartmentCountVO::dept, textOrder);
+            List<UserDepartmentCountVO> sortedCopy = tree.stream().sorted(expectedOrder).toList();
+            assertThat(tree).containsExactlyElementsOf(sortedCopy);
+
+            PageReq pageReq = new PageReq();
+            pageReq.setPage(1);
+            pageReq.setSize(100);
+            for (UserDepartmentCountVO vo : tree) {
+                PageResponse<UserAccountVO> page = userAccountService.listUsers(pageReq, null, null, null, null,
+                        vo.org(), vo.dept(), vo.org() == null, vo.dept() == null);
+                assertThat(page.getTotal())
+                        .as("listUsers total for bucket org=%s dept=%s", vo.org(), vo.dept())
+                        .isEqualTo(vo.userCount());
+            }
+            PageResponse<UserAccountVO> allUsers = userAccountService.listUsers(
+                    pageReq, null, null, null, null, null, null, false, false);
+            assertThat(allUsers.getTotal()).isEqualTo(totalAfter);
+        } finally {
+            RequestContext.clear();
+        }
+    }
+
+    private Map<List<String>, Long> bucketCountsFromHttp(Session admin) throws Exception {
+        MvcResult result = http.perform(get("/v1/users/department-tree").header(AUTH, admin.web()))
+                .andExpect(status().isOk())
+                .andReturn();
+        List<Map<String, Object>> rows = JsonPath.read(result.getResponse().getContentAsString(), "$");
+        Map<List<String>, Long> counts = new HashMap<>();
+        for (Map<String, Object> row : rows) {
+            String org = (String) row.get("org");
+            String dept = (String) row.get("dept");
+            long count = ((Number) row.get("user_count")).longValue();
+            List<String> key = Arrays.asList(org, dept);
+            assertThat(counts.put(key, count)).as("unique bucket org=%s dept=%s", org, dept).isNull();
+        }
+        return counts;
     }
 
     private Session account(UserRole role) throws Exception {

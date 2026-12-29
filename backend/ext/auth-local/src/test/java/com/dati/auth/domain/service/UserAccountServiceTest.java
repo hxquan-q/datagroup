@@ -12,15 +12,22 @@ import com.dati.auth.repository.dao.UserRepository;
 import com.dati.auth.repository.po.UserPO;
 import com.dati.auth.server.pojo.CreateUserRequest;
 import com.dati.auth.server.pojo.UpdateUserRequest;
+import com.dati.auth.server.pojo.UserDepartmentCountVO;
 import com.dati.base.RequestContext;
 import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
+import com.dati.base.pojo.PageReq;
+import com.dati.base.pojo.PageResponse;
 import com.dati.permission.domain.model.AuditAction;
 import com.dati.permission.domain.model.AuditTargetType;
 import com.dati.permission.domain.service.AdminAuditService;
 import com.dati.permission.domain.service.PermissionService;
 import com.dati.permission.domain.service.UserAttributeService;
 import com.dati.permission.repository.dao.UserAttributeDefDAO;
+import com.dati.permission.repository.po.UserAttributeDefPO;
+import com.dati.auth.server.pojo.UserAccountVO;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.TypedQuery;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -30,9 +37,14 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -43,8 +55,12 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -65,6 +81,7 @@ class UserAccountServiceTest {
     @Mock private ApplicationEventPublisher eventPublisher;
     @Mock private JwtTokenHelper jwtTokenHelper;
     @Mock private LoginAttemptService loginAttempts;
+    @Mock private EntityManager entityManager;
 
     private UserAccountService service;
 
@@ -72,7 +89,7 @@ class UserAccountServiceTest {
     void setUp() {
         service = new UserAccountService(userRepository, passwordEncoder, permissionService, adminAuditService,
                 userAttributeService, attributeDefDAO, userGroupDAO, memberDAO, eventPublisher, jwtTokenHelper,
-                loginAttempts);
+                loginAttempts, entityManager);
         User admin = new User();
         admin.setId("admin-2");
         admin.setName("admin2");
@@ -422,6 +439,106 @@ class UserAccountServiceTest {
         verify(userRepository, never()).changePassword(any(), any(), anyInt(), any());
         verify(userRepository, never()).save(any());
         assertThat(stored.getCredentialVersion()).isZero();
+    }
+
+    @Test
+    @DisplayName("Department tree requires an administrator")
+    void departmentTreeRequiresAdmin() {
+        doThrow(new DatiException(ErrorCode.PERMISSION_DENIED)).when(permissionService).requireAdmin();
+
+        DatiException ex = assertThrows(DatiException.class, () -> service.departmentTree());
+
+        assertThat(ex.getCode()).isEqualTo(ErrorCode.PERMISSION_DENIED);
+        verify(userRepository, never()).findAll();
+    }
+
+    @Test
+    @DisplayName("Department tree buckets each account once by exact org and dept and sorts nulls last")
+    @SuppressWarnings("unchecked")
+    void departmentTreeBucketsAndSortsAccounts() {
+        when(attributeDefDAO.findByAttributeKey("org"))
+                .thenReturn(Optional.of(attributeDef("def-org", "org")));
+        when(attributeDefDAO.findByAttributeKey("dept"))
+                .thenReturn(Optional.of(attributeDef("def-dept", "dept")));
+        TypedQuery<Object[]> query = mock(TypedQuery.class);
+        when(entityManager.createQuery(anyString(), eq(Object[].class))).thenReturn(query);
+        when(query.setParameter(eq("attributeIds"), any())).thenReturn(query);
+        when(query.getResultList()).thenReturn(List.of(
+                new Object[]{"u1", "def-org", "beta"},
+                new Object[]{"u1", "def-dept", "zeta"},
+                new Object[]{"u2", "def-org", "Alpha"},
+                new Object[]{"u2", "def-dept", "QA"},
+                new Object[]{"u3", "def-org", "Alpha"},
+                new Object[]{"u3", "def-dept", "QA"},
+                new Object[]{"u4", "def-org", "Alpha"},
+                new Object[]{"u4", "def-dept", ""},
+                new Object[]{"u6", "def-org", "  "},
+                new Object[]{"u6", "def-dept", "Support"},
+                new Object[]{"u7", "def-org", "alpha"}));
+        when(userRepository.findAll()).thenReturn(List.of(
+                user("u1", "u1", UserRole.USER, UserStatus.ACTIVE),
+                user("u2", "u2", UserRole.USER, UserStatus.ACTIVE),
+                user("u3", "u3", UserRole.USER, UserStatus.DISABLED),
+                user("u4", "u4", UserRole.USER, UserStatus.ACTIVE),
+                user("u5", "u5", UserRole.USER, UserStatus.ACTIVE),
+                user("u6", "u6", UserRole.USER, UserStatus.ACTIVE),
+                user("u7", "u7", UserRole.ADMIN, UserStatus.ACTIVE)));
+
+        List<UserDepartmentCountVO> tree = service.departmentTree();
+
+        assertThat(tree).containsExactly(
+                new UserDepartmentCountVO("Alpha", "QA", 2L),
+                new UserDepartmentCountVO("Alpha", null, 1L),
+                new UserDepartmentCountVO("alpha", null, 1L),
+                new UserDepartmentCountVO("beta", "zeta", 1L),
+                new UserDepartmentCountVO(null, "Support", 1L),
+                new UserDepartmentCountVO(null, null, 1L));
+        verify(query).setParameter(eq("attributeIds"), argThat(value ->
+                value instanceof Collection<?> ids && ids.size() == 2
+                        && ids.contains("def-org") && ids.contains("def-dept")));
+    }
+
+    @Test
+    @DisplayName("Department tree puts every user in the unassigned bucket when org and dept defs are missing")
+    void departmentTreeWithoutDefsCountsEveryoneUnassigned() {
+        when(attributeDefDAO.findByAttributeKey("org")).thenReturn(Optional.empty());
+        when(attributeDefDAO.findByAttributeKey("dept")).thenReturn(Optional.empty());
+        when(userRepository.findAll()).thenReturn(List.of(
+                user("u1", "u1", UserRole.USER, UserStatus.ACTIVE),
+                user("u2", "u2", UserRole.ADMIN, UserStatus.DISABLED)));
+
+        List<UserDepartmentCountVO> tree = service.departmentTree();
+
+        assertThat(tree).containsExactly(new UserDepartmentCountVO(null, null, 2L));
+        verify(entityManager, never()).createQuery(anyString(), eq(Object[].class));
+    }
+
+    @Test
+    @DisplayName("List with unassigned_org still returns users when the org attribute definition is absent")
+    @SuppressWarnings("unchecked")
+    void listUsersUnassignedOrgWithoutDefReturnsAllUsers() {
+        when(attributeDefDAO.findByAttributeKey("org")).thenReturn(Optional.empty());
+        PageReq pageReq = new PageReq();
+        pageReq.setPage(1);
+        pageReq.setSize(10);
+        when(userRepository.findAll(any(Specification.class), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(user("u1", "alice", UserRole.USER, UserStatus.ACTIVE)),
+                        PageRequest.of(0, 10), 1));
+        when(userAttributeService.attributeValuesByUser(any(), any())).thenReturn(Map.of());
+
+        PageResponse<UserAccountVO> page = service.listUsers(pageReq, null, null, null, null,
+                null, null, true, false);
+
+        assertThat(page.getTotal()).isEqualTo(1);
+        assertThat(page.getData()).extracting(UserAccountVO::getId).containsExactly("u1");
+        verify(userRepository).findAll(any(Specification.class), any(Pageable.class));
+    }
+
+    private static UserAttributeDefPO attributeDef(String id, String key) {
+        UserAttributeDefPO po = new UserAttributeDefPO();
+        po.setId(id);
+        po.setAttributeKey(key);
+        return po;
     }
 
     private static UserPO user(String id, String name, UserRole role, UserStatus status) {

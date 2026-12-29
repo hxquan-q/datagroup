@@ -6,6 +6,8 @@ import com.dati.permission.domain.model.ResourceAcl;
 import com.dati.permission.domain.model.ResourceType;
 import com.dati.permission.domain.service.AclService;
 import com.dati.permission.server.pojo.AclEntryVO;
+import com.dati.permission.server.pojo.BatchGrantRequest;
+import com.dati.permission.server.pojo.BatchGrantResponse;
 import com.dati.permission.server.pojo.GrantRequest;
 import com.dati.permission.server.pojo.PrincipalAclVO;
 import jakarta.validation.Valid;
@@ -36,6 +38,12 @@ public class AclController {
                             @Valid @RequestBody GrantRequest request) {
         String id = aclService.grant(type, resourceId, request.getPrincipalType(), request.getPrincipalId());
         return new IdResponse(id);
+    }
+
+    @PostMapping("/batch")
+    public BatchGrantResponse batchGrants(@Valid @RequestBody BatchGrantRequest request) {
+        return aclService.batchGrants(request.getResourceType(), request.getPrincipalType(),
+                request.getPrincipalId(), request.getGrantSubjectIds(), request.getRevokeSubjectIds());
     }
 
     @DeleteMapping("/{type}/{resourceId}/{principalType}/{principalId}")

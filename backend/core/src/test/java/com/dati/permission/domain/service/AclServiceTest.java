@@ -18,6 +18,7 @@ import com.dati.permission.domain.model.ResourceAcl;
 import com.dati.permission.domain.model.ResourceType;
 import com.dati.permission.repository.dao.ResourceAclDAO;
 import com.dati.permission.repository.po.ResourceAclPO;
+import com.dati.permission.server.pojo.BatchGrantResponse;
 import com.dati.permission.server.pojo.UserSubjectSourceVO;
 import com.dati.permission.server.pojo.UserSubjectVO;
 import com.dati.semantic.repository.dao.SubjectDAO;
@@ -32,6 +33,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -45,7 +47,9 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -429,6 +433,139 @@ class AclServiceTest {
         assertThat(assertThrows(DatiException.class,
                 () -> service.listUserSubjects("u1")).getCode())
                 .isEqualTo(ErrorCode.PERMISSION_DENIED);
+    }
+
+    @Test
+    @DisplayName("Batch grants require an administrator")
+    void batchGrantsRequireAdmin() {
+        doThrow(new DatiException(ErrorCode.PERMISSION_DENIED)).when(permissionService).requireAdmin();
+        DatiException denied = assertThrows(DatiException.class, () -> service.batchGrants(
+                ResourceType.SUBJECT, PrincipalType.USER, "u3", List.of("sub-1"), List.of()));
+        assertThat(denied.getCode()).isEqualTo(ErrorCode.PERMISSION_DENIED);
+        verifyNoInteractions(aclDAO, adminAuditService, subjectDAO);
+    }
+
+    @Test
+    @DisplayName("Batch grants reject non-subject resource types")
+    void batchGrantsRejectNonSubjectTypes() {
+        DatiException wrongType = assertThrows(DatiException.class, () -> service.batchGrants(
+                ResourceType.DATA_SOURCE, PrincipalType.USER, "u3", List.of("sub-1"), List.of()));
+        assertThat(wrongType.getCode()).isEqualTo(ErrorCode.INVALID_PARAMETER);
+        verifyNoInteractions(aclDAO, adminAuditService, subjectDAO);
+    }
+
+    @Test
+    @DisplayName("Batch grants reject overlap and blank subject ids before any lookup or write")
+    void batchGrantsRejectOverlapAndBlankIds() {
+        DatiException overlap = assertThrows(DatiException.class, () -> service.batchGrants(
+                ResourceType.SUBJECT, PrincipalType.USER, "u3", List.of("sub-1", "sub-2"), List.of("sub-2")));
+        assertThat(overlap.getCode()).isEqualTo(ErrorCode.INVALID_PARAMETER);
+
+        DatiException blankGrant = assertThrows(DatiException.class, () -> service.batchGrants(
+                ResourceType.SUBJECT, PrincipalType.USER, "u3", List.of("sub-1", "  "), List.of()));
+        assertThat(blankGrant.getCode()).isEqualTo(ErrorCode.INVALID_PARAMETER);
+
+        DatiException blankRevoke = assertThrows(DatiException.class, () -> service.batchGrants(
+                ResourceType.SUBJECT, PrincipalType.USER, "u3", List.of(), List.of(" ")));
+        assertThat(blankRevoke.getCode()).isEqualTo(ErrorCode.INVALID_PARAMETER);
+
+        DatiException nullEntry = assertThrows(DatiException.class, () -> service.batchGrants(
+                ResourceType.SUBJECT, PrincipalType.USER, "u3", Arrays.asList("sub-1", null), null));
+        assertThat(nullEntry.getCode()).isEqualTo(ErrorCode.INVALID_PARAMETER);
+
+        verifyNoInteractions(aclDAO, adminAuditService, subjectDAO);
+        verify(userService, never()).getUserMap(any());
+    }
+
+    @Test
+    @DisplayName("Batch grants reject unknown principals and missing subjects without partial writes or audits")
+    void batchGrantsValidateEverythingBeforeWriting() {
+        when(userService.getUserMap(List.of("u-x"))).thenReturn(Map.of());
+        DatiException badPrincipal = assertThrows(DatiException.class, () -> service.batchGrants(
+                ResourceType.SUBJECT, PrincipalType.USER, "u-x", List.of("sub-1"), List.of("sub-2")));
+        assertThat(badPrincipal.getCode()).isEqualTo(ErrorCode.INVALID_PARAMETER);
+        verifyNoInteractions(aclDAO, adminAuditService);
+
+        when(userService.getUserMap(List.of("u3"))).thenReturn(Map.of("u3", principalUser()));
+        when(subjectDAO.findAllById(any())).thenReturn(List.of(
+                subjectPo("sub-1", "质量管理"), subjectPo("sub-2", "生产执行")));
+        DatiException missingSubject = assertThrows(DatiException.class, () -> service.batchGrants(
+                ResourceType.SUBJECT, PrincipalType.USER, "u3", List.of("sub-1", "sub-missing"), List.of("sub-2")));
+        assertThat(missingSubject.getCode()).isEqualTo(ErrorCode.SM_SUBJECT_NOT_FOUND);
+        verifyNoInteractions(aclDAO, adminAuditService);
+    }
+
+    @Test
+    @DisplayName("Batch grants skip existing grants and absent revocations, deduplicate ids and audit only changes")
+    void batchGrantsAreIdempotentAndAuditOnlyChanges() {
+        when(userService.getUserMap(List.of("u3"))).thenReturn(Map.of("u3", principalUser()));
+        SubjectPO s1 = subjectPo("sub-1", "质量管理");
+        SubjectPO s2 = subjectPo("sub-2", "生产执行");
+        SubjectPO s3 = subjectPo("sub-3", "设备管理");
+        SubjectPO s4 = subjectPo("sub-4", "仓储管理");
+        when(subjectDAO.findAllById(any())).thenReturn(List.of(s1, s2, s3, s4));
+        ResourceAclPO existingGrant = aclPo("acl-existing", PrincipalType.USER, "u3", Permission.VIEW, "other-admin");
+        existingGrant.setResourceId("sub-1");
+        ResourceAclPO revokeTarget = aclPo("acl-revoke", PrincipalType.USER, "u3", Permission.VIEW, "other-admin");
+        revokeTarget.setResourceId("sub-3");
+        when(aclDAO.findByResourceTypeAndPrincipalTypeAndPrincipalIdOrderByCreatedAtDesc(
+                ResourceType.SUBJECT, PrincipalType.USER, "u3")).thenReturn(List.of(existingGrant, revokeTarget));
+        when(aclDAO.save(any(ResourceAclPO.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        BatchGrantResponse result = service.batchGrants(ResourceType.SUBJECT, PrincipalType.USER, "u3",
+                List.of("sub-1", " sub-2 ", "sub-2"), List.of("sub-3", "sub-4", "sub-3"));
+
+        assertThat(result.granted()).isEqualTo(1);
+        assertThat(result.revoked()).isEqualTo(1);
+        assertThat(existingGrant.getCreatedBy()).isEqualTo("other-admin");
+        assertThat(existingGrant.getCreatedAt()).isEqualTo(GRANTED_AT);
+
+        ArgumentCaptor<ResourceAclPO> saved = ArgumentCaptor.forClass(ResourceAclPO.class);
+        verify(aclDAO, times(1)).save(saved.capture());
+        assertThat(saved.getValue().getResourceId()).isEqualTo("sub-2");
+        assertThat(saved.getValue().getPermission()).isEqualTo(Permission.VIEW);
+        assertThat(saved.getValue().getPrincipalType()).isEqualTo(PrincipalType.USER);
+        assertThat(saved.getValue().getPrincipalId()).isEqualTo("u3");
+        assertThat(saved.getValue().getCreatedBy()).isEqualTo("admin-1");
+        assertThat(saved.getValue().getUpdatedBy()).isEqualTo("admin-1");
+        assertThat(saved.getValue().getCreatedAt()).isNotNull();
+        verify(aclDAO, never()).refreshCreatedAt(any(), any());
+
+        verify(aclDAO, times(1)).deleteByResourceTypeAndResourceIdAndPrincipalTypeAndPrincipalId(
+                ResourceType.SUBJECT, "sub-3", PrincipalType.USER, "u3");
+        verify(aclDAO, never()).deleteByResourceTypeAndResourceIdAndPrincipalTypeAndPrincipalId(
+                ResourceType.SUBJECT, "sub-4", PrincipalType.USER, "u3");
+
+        verify(adminAuditService, times(1)).record(eq(AuditTargetType.SUBJECT_GRANT), eq("sub-2"), eq("生产执行"),
+                eq(AuditAction.CREATE), isNull(), any());
+        verify(adminAuditService, times(1)).record(eq(AuditTargetType.SUBJECT_GRANT), eq("sub-3"), eq("设备管理"),
+                eq(AuditAction.DELETE), any(), isNull());
+    }
+
+    @Test
+    @DisplayName("Batch grants treat null lists as empty and allow the built-in all-users group")
+    void batchGrantsHandleNullListsAndAllUsersGroup() {
+        BatchGrantResponse empty = service.batchGrants(ResourceType.SUBJECT, PrincipalType.GROUP,
+                PrincipalType.ALL_USERS, null, null);
+        assertThat(empty.granted()).isZero();
+        assertThat(empty.revoked()).isZero();
+        verifyNoInteractions(aclDAO, adminAuditService);
+
+        when(subjectDAO.findAllById(any())).thenReturn(List.of(subjectPo("sub-1", "质量管理")));
+        when(aclDAO.findByResourceTypeAndPrincipalTypeAndPrincipalIdOrderByCreatedAtDesc(
+                ResourceType.SUBJECT, PrincipalType.GROUP, PrincipalType.ALL_USERS)).thenReturn(List.of());
+        when(aclDAO.save(any(ResourceAclPO.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        BatchGrantResponse granted = service.batchGrants(ResourceType.SUBJECT, PrincipalType.GROUP,
+                PrincipalType.ALL_USERS, List.of("sub-1"), List.of());
+
+        assertThat(granted.granted()).isEqualTo(1);
+        assertThat(granted.revoked()).isZero();
+        verify(userGroupDAO, never()).existsById(any());
+        ArgumentCaptor<ResourceAclPO> saved = ArgumentCaptor.forClass(ResourceAclPO.class);
+        verify(aclDAO).save(saved.capture());
+        assertThat(saved.getValue().getPrincipalType()).isEqualTo(PrincipalType.GROUP);
+        assertThat(saved.getValue().getPrincipalId()).isEqualTo(PrincipalType.ALL_USERS);
     }
 
     private static SubjectPO subjectPo() {

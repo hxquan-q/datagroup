@@ -17,6 +17,7 @@ import com.dati.auth.repository.po.UserPO;
 import com.dati.auth.server.pojo.CreateUserRequest;
 import com.dati.auth.server.pojo.UpdateUserRequest;
 import com.dati.auth.server.pojo.UserAccountVO;
+import com.dati.auth.server.pojo.UserDepartmentCountVO;
 import com.dati.auth.server.pojo.UserGroupBriefVO;
 import com.dati.base.RequestContext;
 import com.dati.base.exception.DatiException;
@@ -32,6 +33,7 @@ import com.dati.permission.domain.service.UserAttributeService;
 import com.dati.permission.repository.dao.UserAttributeDefDAO;
 import com.dati.permission.repository.po.UserAttributeDefPO;
 import com.dati.permission.repository.po.UserAttributeValuePO;
+import jakarta.persistence.EntityManager;
 import jakarta.persistence.criteria.CriteriaBuilder;
 import jakarta.persistence.criteria.CriteriaQuery;
 import jakarta.persistence.criteria.Predicate;
@@ -52,6 +54,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -86,6 +89,7 @@ public class UserAccountService {
     private final ApplicationEventPublisher eventPublisher;
     private final JwtTokenHelper jwtTokenHelper;
     private final LoginAttemptService loginAttempts;
+    private final EntityManager entityManager;
 
     public UserAccountService(UserRepository userRepository,
                               BCryptPasswordEncoder passwordEncoder,
@@ -97,7 +101,8 @@ public class UserAccountService {
                               UserGroupMemberDAO memberDAO,
                               ApplicationEventPublisher eventPublisher,
                               JwtTokenHelper jwtTokenHelper,
-                              LoginAttemptService loginAttempts) {
+                              LoginAttemptService loginAttempts,
+                              EntityManager entityManager) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.permissionService = permissionService;
@@ -109,34 +114,34 @@ public class UserAccountService {
         this.eventPublisher = eventPublisher;
         this.jwtTokenHelper = jwtTokenHelper;
         this.loginAttempts = loginAttempts;
+        this.entityManager = entityManager;
     }
 
-    /** Paged account list with optional keyword, role, status, group, organization and department filters. */
+    /**
+     * Paged account list with optional keyword, role, status, group, organization and department filters.
+     * A true unassigned flag matches accounts without a non-blank value for that attribute, including when
+     * the attribute definition itself is absent.
+     */
     @Transactional(readOnly = true)
     public PageResponse<UserAccountVO> listUsers(PageReq pageReq, String keyword, UserRole role, UserStatus status,
-                                                 String groupId, String org, String dept) {
+                                                 String groupId, String org, String dept,
+                                                 boolean unassignedOrg, boolean unassignedDept) {
         permissionService.requireAdmin();
         String normalizedKeyword = keyword == null ? "" : keyword.trim();
         String normalizedGroupId = groupId == null || groupId.isBlank() ? null : groupId.trim();
         boolean allUsersGroup = UserGroupService.ALL_USERS.equalsIgnoreCase(normalizedGroupId);
         String normalizedOrg = org == null ? "" : org.trim();
         String normalizedDept = dept == null ? "" : dept.trim();
-        String orgDefId = null;
-        if (!normalizedOrg.isEmpty()) {
-            orgDefId = attributeDefId(ORG_KEY).orElse(null);
-            if (orgDefId == null) {
-                return emptyPage(pageReq);
-            }
+        String orgDefId = (!normalizedOrg.isEmpty() || unassignedOrg)
+                ? attributeDefId(ORG_KEY).orElse(null) : null;
+        if (!normalizedOrg.isEmpty() && orgDefId == null) {
+            return emptyPage(pageReq);
         }
-        String deptDefId = null;
-        if (!normalizedDept.isEmpty()) {
-            deptDefId = attributeDefId(DEPT_KEY).orElse(null);
-            if (deptDefId == null) {
-                return emptyPage(pageReq);
-            }
+        String deptDefId = (!normalizedDept.isEmpty() || unassignedDept)
+                ? attributeDefId(DEPT_KEY).orElse(null) : null;
+        if (!normalizedDept.isEmpty() && deptDefId == null) {
+            return emptyPage(pageReq);
         }
-        String finalOrgDefId = orgDefId;
-        String finalDeptDefId = deptDefId;
         PageRequest pageable = PageRequest.of(pageReq.getPage() - 1, pageReq.getSize(),
                 Sort.by(Sort.Direction.ASC, "name"));
         Specification<UserPO> specification = (root, query, cb) -> {
@@ -156,11 +161,17 @@ public class UserAccountService {
             if (normalizedGroupId != null && !allUsersGroup) {
                 predicates.add(groupExists(query, cb, root, normalizedGroupId));
             }
-            if (finalOrgDefId != null) {
-                predicates.add(attributeExists(query, cb, root, finalOrgDefId, normalizedOrg));
+            if (orgDefId != null && !normalizedOrg.isEmpty()) {
+                predicates.add(attributeExists(query, cb, root, orgDefId, normalizedOrg));
             }
-            if (finalDeptDefId != null) {
-                predicates.add(attributeExists(query, cb, root, finalDeptDefId, normalizedDept));
+            if (orgDefId != null && unassignedOrg) {
+                predicates.add(attributeMissing(query, cb, root, orgDefId));
+            }
+            if (deptDefId != null && !normalizedDept.isEmpty()) {
+                predicates.add(attributeExists(query, cb, root, deptDefId, normalizedDept));
+            }
+            if (deptDefId != null && unassignedDept) {
+                predicates.add(attributeMissing(query, cb, root, deptDefId));
             }
             return cb.and(predicates.toArray(Predicate[]::new));
         };
@@ -176,6 +187,70 @@ public class UserAccountService {
                         groups.getOrDefault(po.getId(), List.of())))
                 .toList();
         return PageResponse.of(new PageImpl<>(rows, pageable, page.getTotalElements()));
+    }
+
+    /**
+     * Counts every account once in its exact trimmed (org, dept) bucket, where blank or missing values
+     * map to null. Buckets sort by non-null org, then non-null dept, case-insensitively with natural-order ties.
+     */
+    @Transactional(readOnly = true)
+    public List<UserDepartmentCountVO> departmentTree() {
+        permissionService.requireAdmin();
+        String orgDefId = attributeDefId(ORG_KEY).orElse(null);
+        String deptDefId = attributeDefId(DEPT_KEY).orElse(null);
+        List<String> defIds = new ArrayList<>(2);
+        if (orgDefId != null) {
+            defIds.add(orgDefId);
+        }
+        if (deptDefId != null) {
+            defIds.add(deptDefId);
+        }
+        Map<String, String> orgByUser = new HashMap<>();
+        Map<String, String> deptByUser = new HashMap<>();
+        if (!defIds.isEmpty()) {
+            List<Object[]> rows = entityManager.createQuery("""
+                    select v.userId, v.attributeId, v.valueText from UserAttributeValuePO v
+                    where v.attributeId in :attributeIds
+                    """, Object[].class).setParameter("attributeIds", defIds).getResultList();
+            for (Object[] row : rows) {
+                String userId = (String) row[0];
+                String attributeId = (String) row[1];
+                String value = trimmedOrNull((String) row[2]);
+                if (value == null) {
+                    continue;
+                }
+                if (orgDefId != null && orgDefId.equals(attributeId)) {
+                    orgByUser.put(userId, value);
+                } else if (deptDefId != null && deptDefId.equals(attributeId)) {
+                    deptByUser.put(userId, value);
+                }
+            }
+        }
+        Map<DepartmentBucket, Long> counts = new HashMap<>();
+        for (UserPO po : userRepository.findAll()) {
+            DepartmentBucket bucket = new DepartmentBucket(orgByUser.get(po.getId()), deptByUser.get(po.getId()));
+            counts.merge(bucket, 1L, Long::sum);
+        }
+        Comparator<String> textOrder = Comparator.nullsLast(
+                String.CASE_INSENSITIVE_ORDER.thenComparing(Comparator.naturalOrder()));
+        Comparator<DepartmentBucket> bucketOrder = Comparator.comparing(DepartmentBucket::org, textOrder)
+                .thenComparing(DepartmentBucket::dept, textOrder);
+        return counts.entrySet().stream()
+                .sorted(Map.Entry.comparingByKey(bucketOrder))
+                .map(entry -> new UserDepartmentCountVO(
+                        entry.getKey().org(), entry.getKey().dept(), entry.getValue()))
+                .toList();
+    }
+
+    private record DepartmentBucket(String org, String dept) {
+    }
+
+    private static String trimmedOrNull(String value) {
+        if (value == null) {
+            return null;
+        }
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
     }
 
     @Transactional
@@ -592,6 +667,17 @@ public class UserAccountService {
                         cb.equal(attribute.get("attributeId"), attributeId),
                         cb.equal(attribute.get("valueText"), value));
         return cb.exists(sub);
+    }
+
+    private static Predicate attributeMissing(CriteriaQuery<?> query, CriteriaBuilder cb, Root<UserPO> root,
+                                              String attributeId) {
+        Subquery<Integer> sub = query.subquery(Integer.class);
+        Root<UserAttributeValuePO> attribute = sub.from(UserAttributeValuePO.class);
+        sub.select(cb.literal(1))
+                .where(cb.equal(attribute.get("userId"), root.get("id")),
+                        cb.equal(attribute.get("attributeId"), attributeId),
+                        cb.notEqual(cb.trim(attribute.get("valueText")), ""));
+        return cb.not(cb.exists(sub));
     }
 
     private static PageResponse<UserAccountVO> emptyPage(PageReq pageReq) {
