@@ -45,56 +45,73 @@ public class AssistantTurnStream {
                           Runnable unsuccessful) {
         long timeout = budget.toMillis();
         var emitter = new SseEmitter(timeout + 5_000);
-        var settled = new AtomicBoolean();
-        Runnable release = () -> {
-            if (settled.compareAndSet(false, true)) {
-                unsuccessful.run();
-            }
-        };
+        // Whoever sets this first ends the turn: it alone sends the last event, releases the attempt and completes.
+        var ended = new AtomicBoolean();
         // The turn runs on its own thread with the caller's user and language, so messages it builds
         // (publish checks, validation errors) read in the caller's language.
         Locale locale = LocaleContextHolder.getLocale();
         var worker = new FutureTask<Void>(() -> {
             RequestContext.setUser(user);
             LocaleContextHolder.setLocale(locale);
+            boolean finished = false;
+            boolean ending = false;
             try {
-                send(emitter, "ready", Map.of("attempt_id", attemptId));
-                var events = new Events(text -> send(emitter, "delta", Map.of("text", text)),
-                    text -> send(emitter, "reasoning", Map.of("text", text)),
-                    tool -> send(emitter, "tool", tool));
+                sendWhileRunning(emitter, ended, "ready", Map.of("attempt_id", attemptId));
+                var events = new Events(text -> sendWhileRunning(emitter, ended, "delta", Map.of("text", text)),
+                    text -> sendWhileRunning(emitter, ended, "reasoning", Map.of("text", text)),
+                    tool -> sendWhileRunning(emitter, ended, "tool", tool));
                 Object reply = turn.apply(events);
-                settled.set(true);
-                if (!Thread.currentThread().isInterrupted()) {
+                finished = true;
+                ending = ended.compareAndSet(false, true);
+                if (ending) {
                     send(emitter, "done", reply);
                 }
             } catch (CancellationException ignored) {
             } catch (DatiException e) {
-                sendFailure(emitter, e.getCode(), e.getArgs());
+                ending = ended.compareAndSet(false, true);
+                if (ending) {
+                    sendFailure(emitter, e.getCode(), e.getArgs());
+                }
             } catch (RuntimeException e) {
-                log.error("Assistant turn {} failed", attemptId, e);
-                sendFailure(emitter, ErrorCode.SM_ASSISTANT_LLM_FAILED);
+                ending = ended.compareAndSet(false, true);
+                if (ending) {
+                    log.error("Assistant turn {} failed", attemptId, e);
+                    sendFailure(emitter, ErrorCode.SM_ASSISTANT_LLM_FAILED);
+                }
             } finally {
                 RequestContext.clear();
                 LocaleContextHolder.resetLocaleContext();
                 Thread.interrupted();
-                try {
-                    release.run();
-                } finally {
-                    emitter.complete();
+                if (ending || ended.compareAndSet(false, true)) {
+                    try {
+                        if (!finished) {
+                            unsuccessful.run();
+                        }
+                    } finally {
+                        emitter.complete();
+                    }
                 }
             }
             return null;
         });
-        Runnable stop = () -> {
-            if (!settled.get()) {
+        Consumer<Runnable> end = notice -> {
+            if (ended.compareAndSet(false, true)) {
                 worker.cancel(true);
                 try {
-                    release.run();
+                    // The attempt is released before the client hears of the end, so it can retry at once.
+                    unsuccessful.run();
                 } finally {
-                    emitter.complete();
+                    try {
+                        notice.run();
+                    } catch (CancellationException ignored) {
+                        // The connection is already closed.
+                    } finally {
+                        emitter.complete();
+                    }
                 }
             }
         };
+        Runnable stop = () -> end.accept(() -> {});
         attempts.put(attemptId, stop);
         ScheduledFuture<?> heartbeat = timer.scheduleWithFixedDelay(() -> {
             try {
@@ -103,12 +120,15 @@ public class AssistantTurnStream {
                 stop.run();
             }
         }, 2, 2, TimeUnit.SECONDS);
-        ScheduledFuture<?> deadline = timer.schedule(() -> {
-            if (!settled.get()) {
-                log.warn("Assistant turn {} did not finish within {} ms and was stopped", attemptId, timeout);
+        ScheduledFuture<?> deadline = timer.schedule(() -> end.accept(() -> {
+            log.warn("Assistant turn {} did not finish within {} ms and was stopped", attemptId, timeout);
+            LocaleContextHolder.setLocale(locale);
+            try {
+                sendFailure(emitter, ErrorCode.SM_ASSISTANT_TIMEOUT);
+            } finally {
+                LocaleContextHolder.resetLocaleContext();
             }
-            stop.run();
-        }, timeout + FINISH_GRACE_MS, TimeUnit.MILLISECONDS);
+        }), timeout + FINISH_GRACE_MS, TimeUnit.MILLISECONDS);
         Runnable cancel = () -> {
             heartbeat.cancel(false);
             deadline.cancel(false);
@@ -132,6 +152,14 @@ public class AssistantTurnStream {
     private void sendFailure(SseEmitter emitter, ErrorCode code, Object... args) {
         var error = ErrorResponse.of(code, args);
         send(emitter, "failed", Map.of("message", error.getMessage(), "code", error.getCode(), "status", code.getStatus()));
+    }
+
+    /** Sends an event of a running turn; nothing follows once the turn has ended. */
+    private void sendWhileRunning(SseEmitter emitter, AtomicBoolean ended, String name, Object payload) {
+        if (ended.get()) {
+            throw new CancellationException("Assistant turn ended");
+        }
+        send(emitter, name, payload);
     }
 
     private void send(SseEmitter emitter, String name, Object payload) {

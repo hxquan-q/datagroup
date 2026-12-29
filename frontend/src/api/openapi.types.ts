@@ -3730,6 +3730,8 @@ export interface components {
             executed_sql?: string;
             results?: components["schemas"]["StatementResult"][];
             bindings?: unknown[] | null;
+            /** @enum {string|null} */
+            join_check?: "not_needed" | "verified" | "unverified" | null;
         };
         StatementResult: {
             type?: string;
@@ -3981,11 +3983,26 @@ export interface components {
             };
         };
         QueryResult: {
+            /** @enum {string} */
+            kind?: "metric" | "sql";
             columns?: string[];
             rows?: unknown[][];
             truncated?: boolean;
             row_filtered?: boolean;
-            evidence?: components["schemas"]["MetricEvidence"];
+            evidence?: components["schemas"]["MetricEvidence"] | null;
+            sql_evidence?: components["schemas"]["SqlEvidence"] | null;
+        };
+        SqlEvidence: {
+            sql?: string;
+            data_source_name?: string;
+            tables?: string[];
+            executed_at?: string;
+            /** Format: int32 */
+            row_limit?: number;
+            /** Format: int32 */
+            service_version?: number;
+            /** @enum {string} */
+            join_check?: "not_needed" | "verified" | "unverified";
         };
         ErrorResponse: {
             code?: string;
@@ -4999,8 +5016,10 @@ export interface components {
         };
         QueryReference: {
             id?: string;
+            /** @enum {string} */
+            kind?: "metric" | "sql";
             service_id?: string;
-            subject_id?: string;
+            subject_id?: string | null;
             arguments?: {
                 [key: string]: unknown;
             };
@@ -5020,6 +5039,7 @@ export interface components {
             output?: string;
             /** Format: int64 */
             duration_ms?: number;
+            error_code?: string | null;
         };
         Turn: {
             id?: string;

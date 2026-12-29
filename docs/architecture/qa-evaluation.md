@@ -92,6 +92,8 @@
 
 外部结果从 `structuredContent.execution.results` 按 `columns` 定位列，检查成功标识、行数与 `truncated`。错误从 `isError` 和 `_meta["datagroup/errorCode"]` 判定。内部问数从受控结果取版本、分组、过滤和数值。工具进度事件不能证明返回了哪些业务行。真实模型调用的候选和有效参数如客户端不可见，在隔离集成测试内观察真实服务的出入参，不为评测向普通用户公开调试数据。
 
+临时 SQL 另有 8 道固定题，见 `backend/app/src/test/resources/qa/ad-hoc-sql.json`，由 [AdHocSqlQaEvaluationTest](../../backend/app/src/test/java/com/dati/AdHocSqlQaEvaluationTest.java) 用脚本模型和 H2 合成数据经内部问数入口执行。题目覆盖单表、多的一方汇总、一对多重复、两张事实表经共享维度重复、未确认关联、敏感列，以及权限维度对普通用户和管理员的不同结果。每题核对准确数值或错误码、`sql_evidence` 和 `join_check`，并检查重跑与撤权后的历史。这 8 题不计入上述 36 题的分数，也不评价真实模型写 SQL 的能力。
+
 ## 4　评分及验收
 
 - **数值与集合**使用十进制比较，单题容差显式给出。金额比较到分，比例先统一为 0 到 1 的小数。按完整分组键比较集合，拒绝缺组、多组、重复组、空值冒充零和任意截断。仅排序题检查行序。错误码、无数据和合法零值分开。
@@ -119,7 +121,7 @@ E1、E2 先记录真实基线，评分器必须能识别注入的错误。已知
 ```bash
 mvn -pl backend/core -am -Dtest=ValidationCaseServiceTest,QueryMetricExecutorTest,AssistantChatServiceTest,AssistantChatControllerTest -Dsurefire.failIfNoSpecifiedTests=false test
 mvn -pl backend/app -am -Dtest=QaScoreTest,PublishedQaEvaluationTest,PublishedMcpAgentWorkflowTest,McpMetricInputRecoveryTest -Dsurefire.failIfNoSpecifiedTests=false test
-mvn -pl backend/app -am -Dtest=AssistantQaEvaluationTest,FrozenPermissionBindingTest,FrozenPermissionCatalogTest -Dsurefire.failIfNoSpecifiedTests=false test
+mvn -pl backend/app -am -Dtest=AssistantQaEvaluationTest,AdHocSqlQaEvaluationTest,FrozenPermissionBindingTest,FrozenPermissionCatalogTest -Dsurefire.failIfNoSpecifiedTests=false test
 ```
 
 要运行完整固定题集及带概念标签的目录，执行下面的命令。把 `qa.code` 设为待测提交标识，每次使用独立的 `qa.run`。两个入口的合成数据、结果和各阶段差异可从 `backend/app/target/qa/<运行标识>/` 下的 `results.jsonl`、`summary.md` 复核。

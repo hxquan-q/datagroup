@@ -1,0 +1,194 @@
+<script setup lang="ts">
+import { computed, nextTick, ref, useId, useTemplateRef } from "vue";
+import { ArrowDown, ArrowUp, ArrowUpDown } from "@lucide/vue";
+import { useI18n } from "vue-i18n";
+import type { AssistantCell } from "~/api/assistantChat";
+import { Button } from "~/components/ui/button";
+import {
+  cellText,
+  formatCell,
+  nextSort,
+  profileColumn,
+  type ResultSort,
+  type ResultTable,
+} from "./queryResultTable";
+
+interface Props {
+  result: ResultTable;
+  /** The rows of `result` in display order. */
+  rows: AssistantCell[][];
+}
+
+/** Results up to this many rows show completely. */
+const COMPACT_ROWS = 12;
+
+const props = defineProps<Props>();
+const sort = defineModel<ResultSort>("sort");
+const { t, locale } = useI18n();
+const regionId = useId();
+const expanded = ref(false);
+const toggle = useTemplateRef<{ $el: HTMLElement }>("toggle");
+const long = computed(() => props.rows.length > COMPACT_ROWS);
+const profiles = computed(() => props.result.columns.map((_, i) => profileColumn(props.result, i)));
+
+function ariaSort(column: number) {
+  if (sort.value?.column !== column) return "none";
+  return sort.value.direction === "asc" ? "ascending" : "descending";
+}
+
+function sortIcon(column: number) {
+  if (sort.value?.column !== column) return ArrowUpDown;
+  return sort.value.direction === "asc" ? ArrowUp : ArrowDown;
+}
+
+async function toggleRows() {
+  expanded.value = !expanded.value;
+  await nextTick();
+  toggle.value?.$el.scrollIntoView({ block: "nearest" });
+}
+</script>
+
+<template>
+  <div class="grid min-w-0 justify-items-start gap-1">
+    <div
+      :id="regionId"
+      class="result-table"
+      :class="{ 'is-limited': long && !expanded }"
+      tabindex="0"
+      role="region"
+      :aria-label="t('assistantChat.queryResult')"
+    >
+      <table>
+        <thead>
+          <tr>
+            <th
+              v-for="(column, i) in result.columns"
+              :key="i"
+              scope="col"
+              :aria-sort="ariaSort(i)"
+              :class="{ 'is-numeric': profiles[i].numeric }"
+            >
+              <button type="button" class="sort-button" @click="sort = nextSort(sort, i)">
+                <span>{{ column }}</span>
+                <component :is="sortIcon(i)" :size="12" class="sort-icon" aria-hidden="true" />
+              </button>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="(row, i) in rows" :key="i">
+            <td
+              v-for="(_, j) in result.columns"
+              :key="j"
+              :class="{ 'is-numeric': profiles[j].numeric, 'is-temporal': profiles[j].temporal }"
+              :title="cellText(row, j) || undefined"
+            >
+              <span
+                v-if="row[j] == null"
+                class="cell-blank"
+                role="img"
+                :aria-label="t('assistantChat.cellNull')"
+                :title="t('assistantChat.cellNull')"
+                >—</span
+              ><span v-else-if="row[j] === ''" class="cell-blank">{{
+                t("assistantChat.cellEmpty")
+              }}</span
+              ><template v-else>{{ formatCell(row, j, profiles[j], locale) }}</template>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <Button
+      v-if="long"
+      ref="toggle"
+      type="button"
+      variant="link"
+      size="sm"
+      :aria-expanded="expanded"
+      :aria-controls="regionId"
+      @click="toggleRows"
+    >
+      {{
+        expanded
+          ? t("assistantChat.collapseRows")
+          : t("assistantChat.expandRows", { count: rows.length })
+      }}
+    </Button>
+  </div>
+</template>
+
+<style scoped>
+.result-table {
+  width: 100%;
+  overflow: auto;
+}
+.result-table.is-limited {
+  max-height: min(360px, 60vh);
+}
+.result-table:focus-visible {
+  outline: 2px solid var(--ep-color-primary);
+}
+table {
+  width: 100%;
+  text-align: left;
+  font-size: var(--font-size-support);
+}
+th,
+td {
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--ep-border-color-lighter);
+  min-width: 72px;
+  max-width: 192px;
+  overflow-wrap: anywhere;
+}
+th {
+  padding: 0;
+  overflow-wrap: break-word;
+}
+.is-numeric {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+td.is-numeric,
+td.is-temporal {
+  max-width: none;
+  white-space: nowrap;
+}
+thead {
+  position: sticky;
+  top: 0;
+  background: var(--ep-fill-color-light);
+}
+.sort-button {
+  display: flex;
+  width: 100%;
+  min-height: 28px;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  font-weight: inherit;
+  text-align: inherit;
+  cursor: pointer;
+}
+.is-numeric .sort-button {
+  justify-content: flex-end;
+}
+.sort-button:hover {
+  color: var(--brand-link);
+}
+.sort-button:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+.sort-icon {
+  flex: none;
+  color: var(--ink-muted);
+}
+th:not([aria-sort="none"]) .sort-icon {
+  color: var(--brand-link);
+}
+.cell-blank {
+  color: var(--ink-muted);
+}
+</style>

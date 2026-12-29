@@ -106,6 +106,47 @@ class ExecuteSqlExecutorTest {
         verify(tableInfoDAO).findQueryGuardrailTables(TestFixtures.TEST_DATASOURCE_ID, true);
     }
 
+    private ToolExecutionContext relatedCtx(McpToolType type, Object args) {
+        var relation = new com.dati.mcp.domain.model.McpServiceSnapshot.TableRelationDraft("s", "items", "ds-1", "public",
+            "items", "order_id", "orders", "ds-1", "public", "orders", "id", "MANY_TO_ONE", null, 1);
+        return new ToolExecutionContext("svc-1", type, new ExecuteSqlConfig(), args, List.of(), List.of(), List.of(relation));
+    }
+
+    @Test
+    @DisplayName("a join that repeats values is rejected before the database is reached, alone and in a batch")
+    void repeatedValuesAreRejectedBeforeTheDatabase() {
+        when(dataSourceService.getDataSourceInternal("ds-1"))
+            .thenReturn(Optional.of(TestFixtures.createTestDataSource()));
+        String sql = "SELECT SUM(o.amount) FROM orders o JOIN items i ON i.order_id = o.id";
+        try (MockedStatic<HikariPoolManager> hpm = mockStatic(HikariPoolManager.class)) {
+            assertThatThrownBy(() -> executor.execute(relatedCtx(McpToolType.EXECUTE_SQL, new ExecuteSqlArgs("ds-1", sql, null))))
+                .isInstanceOfSatisfying(ToolExecuteException.class,
+                    e -> assertThat(e.getToolError()).isEqualTo(ToolError.JOIN_REPEATS_VALUES));
+            var batch = (com.dati.mcp.server.pojo.BatchExecution) new ExecuteQueryBatchExecutor(executor).execute(
+                relatedCtx(McpToolType.EXECUTE_QUERY_BATCH,
+                    new com.dati.mcp.domain.model.param.ExecuteQueryBatchArgs("ds-1", List.of(sql), null)));
+            assertThat(batch.steps()).singleElement().satisfies(step -> {
+                assertThat(step.success()).isFalse();
+                assertThat(step.error()).contains("SUM(o.amount)", "more than once");
+            });
+            hpm.verifyNoInteractions();
+        }
+    }
+
+    @Test
+    @DisplayName("the result carries the join check")
+    void resultCarriesTheJoinCheck() throws Exception {
+        when(dataSourceService.getDataSourceInternal("ds-1"))
+            .thenReturn(Optional.of(TestFixtures.createTestDataSource()));
+        Connection conn = mockConnectionWithPlan(mockSuccessfulStatement());
+        try (MockedStatic<HikariPoolManager> hpm = mockStatic(HikariPoolManager.class)) {
+            hpm.when(() -> HikariPoolManager.getQueryConnection(any(), any(JdbcConnector.class))).thenReturn(conn);
+            var execution = (SqlExecution) executor.execute(relatedCtx(McpToolType.EXECUTE_SQL, new ExecuteSqlArgs("ds-1",
+                "SELECT SUM(i.qty) FROM orders o JOIN items i ON i.order_id = o.id", null)));
+            assertThat(execution.joinCheck()).isEqualTo(com.dati.mcp.server.pojo.JoinCheck.verified);
+        }
+    }
+
     @Test
     @DisplayName("SQL policy still enforced before execution")
     void policyStillEnforced() {

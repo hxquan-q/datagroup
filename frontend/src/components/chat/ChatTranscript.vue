@@ -16,6 +16,8 @@ import {
 import { Loader } from "~/components/ai-elements/loader";
 import Message from "~/components/ai-elements/message/Message.vue";
 import MessageContent from "~/components/ai-elements/message/MessageContent.vue";
+import type { TurnFailure } from "~/components/assistant/assistantFailure";
+import { useAssistantToolLabel } from "~/components/assistant/assistantToolLabel";
 import { useStreamingReveal } from "~/composables/useStreamingReveal";
 import ChatProcess from "./ChatProcess.vue";
 import ChatTurn from "./ChatTurn.vue";
@@ -35,6 +37,8 @@ interface Props {
   draft: string;
   inFlight: string;
   notice: string;
+  /** Known failure causes by turn ID. */
+  failures?: Record<string, TurnFailure>;
   rerunning: Set<string>;
   rerunResults: Record<string, AssistantRerun>;
   contentClass?: string;
@@ -58,6 +62,7 @@ const emit = defineEmits<{
   preview: [artifact: ChatArtifact];
 }>();
 const { t } = useI18n();
+const toolLabel = useAssistantToolLabel();
 const empty = computed(() => !props.turns.length && !props.busy && !props.loading && !props.notice);
 const displayedTurns = computed(() => (props.fullPage && props.loading ? [] : props.turns));
 const ownViewport = computed(() => props.fullPage || Boolean(props.scrollId));
@@ -101,7 +106,8 @@ watch(
         :key="turn.id"
         :data-chat-turn-id="fullPage ? turn.id : undefined"
         :turn="turn"
-        :show-failure="!busy && !notice"
+        :show-failure="!busy || !!inFlight || index < displayedTurns.length - 1"
+        :failure="failures?.[turn.id]"
         :rerunning="rerunning"
         :rerun-results="rerunResults"
         :full-page="fullPage"
@@ -141,7 +147,7 @@ watch(
               @toggle="liveProcessOpen = $event"
             />
             <p v-else-if="activeTool" class="text-xs text-muted-foreground" role="status">
-              {{ t("assistantChat.callingTool", { tool: activeTool }) }}
+              {{ t("assistantChat.callingTool", { tool: toolLabel(activeTool) }) }}
             </p>
             <ChatRichResponse
               v-if="draft && fullPage"

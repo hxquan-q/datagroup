@@ -293,6 +293,51 @@ class AssistantConversationServiceTest {
     }
 
     @Test
+    void aSqlAnswerIsHiddenWhenAnySubjectItReadIsRevoked() {
+        when(permissions.canMcpService("service", Permission.VIEW)).thenReturn(true);
+        when(permissions.canSubject("s1", Permission.VIEW)).thenReturn(true);
+        when(permissions.canSubject("s2", Permission.VIEW)).thenReturn(true);
+        var conversation = service.create("alice", AssistantMode.chat);
+        var turn = service.start("alice", conversation.id(), "Total orders", false, null, null, TIMEOUT);
+        var evidence = new AssistantArtifacts.SqlEvidence("SELECT 1", "Shop", List.of("shop.orders"), "2026-12-29T00:00:00Z",
+            50, 1, com.dati.mcp.server.pojo.JoinCheck.not_needed);
+        var artifacts = new AssistantArtifacts(List.of(), List.of(new QueryResult(AssistantArtifacts.QueryKind.sql, List.of("n"),
+            List.of(List.of(17)), false, false, null, evidence)), List.of(new QueryReference("query",
+            AssistantArtifacts.QueryKind.sql, "service", "s1", Map.of("data_source_id", "ds", "sql", "SELECT 1"))));
+        service.finish("alice", turn, new ChatReply("Total 17", List.of(), true, artifacts, AssistantTrace.EMPTY, Set.of("s1", "s2")));
+        entityManager.flush();
+        entityManager.clear();
+
+        var open = service.read("alice", conversation.id()).turns().getFirst();
+        assertThat(open.reply()).isEqualTo("Total 17");
+        assertThat(open.artifacts()).isEqualTo(artifacts.forClient());
+        assertThat(service.queryReference("alice", conversation.id(), turn.turnId(), "query").arguments()).containsEntry("sql", "SELECT 1");
+        for (String revoked : List.of("s1", "s2")) {
+            when(permissions.canSubject(revoked, Permission.VIEW)).thenReturn(false);
+            var hidden = service.read("alice", conversation.id()).turns().getFirst();
+            assertThat(hidden.reply()).doesNotContain("17");
+            assertThat(hidden.artifacts().results()).isEmpty();
+            when(permissions.canSubject(revoked, Permission.VIEW)).thenReturn(true);
+        }
+        when(permissions.canMcpService("service", Permission.VIEW)).thenReturn(false);
+        assertThat(service.read("alice", conversation.id()).turns().getFirst().artifacts().results()).isEmpty();
+    }
+
+    @Test
+    void sqlOutsideEverySubjectIsReadableByAdministratorsOnly() {
+        when(permissions.canMcpService("service", Permission.VIEW)).thenReturn(true);
+        when(permissions.isAdmin(any())).thenReturn(true);
+        var conversation = service.create("alice", AssistantMode.chat);
+        var turn = service.start("alice", conversation.id(), "Total orders", false, null, null, TIMEOUT);
+        var artifacts = new AssistantArtifacts(List.of(), List.of(new QueryResult(List.of("n"), List.of(List.of(17)), false)),
+            List.of(new QueryReference("query", AssistantArtifacts.QueryKind.sql, "service", null, Map.of("sql", "SELECT 1"))));
+        service.finish("alice", turn, new ChatReply("Total 17", List.of(), true, artifacts, AssistantTrace.EMPTY));
+        assertThat(service.read("alice", conversation.id()).turns().getFirst().reply()).isEqualTo("Total 17");
+        when(permissions.isAdmin(any())).thenReturn(false);
+        assertThat(service.read("alice", conversation.id()).turns().getFirst().reply()).doesNotContain("17");
+    }
+
+    @Test
     void revokedContextHidesAnAnswerWithoutResultRows() {
         var session = service.create("alice", AssistantMode.chat).id();
         var context = new AssistantPageContext(null, "service", null, null, null);

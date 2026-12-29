@@ -118,7 +118,29 @@ XIAOAI 将平台内的 AI 能力明确划分为两个独立场景，共用同一
 
 ---
 
-## 4. 流式对话与协议适配
+## 4. 体验对话的只读 SQL
+
+体验对话选中已发布的 MCP 服务后，优先使用已发布指标。没有合适指标时可以执行临时只读 SQL，结果会标明不是经过认证的指标口径。
+
+- **启用条件**：行为配置允许 MCP 查询，且发布快照启用了 `execute_sql`（新建服务默认不启用）。满足后提供 `search_tables`、`get_table_schema`、`execute_sql` 三个工具，前两个不需要单独启用。三者都经 `PublishedToolDispatcher` 执行并写入同一审计记录，主题权限、行策略、时间窗、EXPLAIN 限制和截止时间照常生效。
+- **单轮限制**：每次只能提交一条语句；用到的表必须先在本轮由 `get_table_schema` 返回；指标与 SQL 的成功查询合计最多 3 次，SQL 失败最多 3 次。
+- **重复计算检查**（`JoinDuplicateCheck`）：按已确认的表关系检查 `SUM`、`AVG`、`COUNT(列)`。能证明数值被关联重复时，在访问数据库前返回 `JOIN_REPEATS_VALUES`；无法证明时照常执行，`join_check` 记为 `unverified`。外部 MCP 的 `execute_sql` 和 `execute_query_batch` 使用同一检查。
+- **权限维度**（`InAppSqlGuard`）：非管理员不能用 SQL 读取带权限维度的指标所用的事实表及其权限路径上的表，按完整快照判断，拒绝信息不含对象名称。权限路径无法解析时，拒绝该数据源上的全部 SQL。
+- **敏感列**（`InAppColumnPolicy`、`SqlColumnUse`）：查询、过滤、表达式、CTE 或通配符涉及敏感列时拒绝，列无法由元数据确认时也拒绝；两个元数据工具给敏感列加 `sensitive` 标记，不返回样例值。
+  - 电话、邮箱、证件号、银行卡、密钥一律禁止，优先于下面的名称规则，例如 `product_contact_phone`。
+  - 名称列拆词后每个词都要认识，且至少有一个业务对象词（产品、物料、组织、公司、工厂、车间、设备、地区等）才允许，例如 `product_name`、`org_name`、`产品名称`。含人员词或不认识的词就禁止，例如 `customer_name`、`product_manager_name`、`联系人`。
+  - `name`、`display_name`、`名称` 等看不出归属的列由所在表决定：`product.name` 允许，`customers.name` 禁止。未限定的列只要有一个可能的来源表禁止，就禁止。
+  - 别名、CTE 和子查询按来源列判断，改名不能绕过。
+
+权限维度和敏感列两项只约束应用内 SQL，不改变外部 MCP 和 `get_sample_data` 的行为。
+
+结果用 `kind` 区分 `metric` 和 `sql`，SQL 结果的 `sql_evidence` 保存提交的原始语句、数据源、表、执行时间、行数上限、服务版本和 `join_check`。重跑按当前权限重新执行全部检查，只免去读取表结构这一步。历史回答记录所用表涉及的全部可见主题，服务或任一主题的权限被收回后，回答会隐藏。
+
+---
+
+## 5. 流式对话与协议适配
 
 - **后端流式客户端**：`OpenAiAssistantChatLlmClient` 基于 SSE 解析增量文本、思考内容与 `tool_calls` 分片；对后续分片返回空 `id`/`name` 的兼容接口保留首个分片的元数据，避免工具调用丢失。
+- **失败原因**：轨迹中的每个工具和 `tool` 结束事件带 `error_code`，成功时为 `null`，失败时是 `ToolError` 或 `ErrorCode` 的枚举名。达到单轮查询次数或 SQL 失败次数上限时为 `QUERY_LIMIT_REACHED`，其他没有枚举名的失败为 `TOOL_FAILED`；不含错误消息、表名或模型输出。
+- **整轮超时**：`AssistantTurnStream` 在截止时间停止一轮时，先发送一个 `failed` 事件（状态 504，错误码 `SM062`）再关闭连接。用户取消或连接断开不发送该事件，每轮最多一个 `done` 或 `failed`。
 - **前端工作台与悬浮窗**：基于 Vercel AI SDK 与 `vue-stream-markdown` 实现流式渲染（Markdown、代码高亮、KaTeX 公式、Mermaid 图表、HTML/SVG 独立预览、查询结果表格与 ECharts 图表），支持中止生成、会话持久化与提案卡片一键确认。

@@ -74,9 +74,9 @@ class AssistantChatControllerTest {
             mock(AssistantProposalService.class), mock(AssistantTurnStream.class), queries, config());
         var user = mock(User.class);
         when(user.getName()).thenReturn("alice");
-        var arguments = Map.<String, Object>of("metric", "m1");
+        var reference = new QueryReference("query", "service", "s1", Map.of("metric", "m1"));
         when(conversations.queryReference("alice", "conversation", "turn", "query"))
-            .thenReturn(new QueryReference("query", "service", "s1", arguments));
+            .thenReturn(reference);
         Object response;
         RequestContext.setUser(user);
         try {
@@ -87,7 +87,7 @@ class AssistantChatControllerTest {
         assertThat(response).isInstanceOf(WebAsyncTask.class);
         var task = (WebAsyncTask<?>) response;
         assertThat(task.getTimeout()).isEqualTo(125_000L);
-        when(queries.query(eq("service"), eq(arguments), anyLong())).thenAnswer(call -> {
+        when(queries.rerun(eq(reference), anyLong())).thenAnswer(call -> {
             assertThat(RequestContext.getUser()).isSameAs(user);
             return List.of();
         });
@@ -217,7 +217,7 @@ class AssistantChatControllerTest {
             Consumer<ToolEvent> tool = call.getArgument(8);
             reasoning.accept("Analyzing");
             tool.accept(ToolEvent.start("safe-id", "list_subjects"));
-            tool.accept(ToolEvent.end(new Tool("safe-id", "list_subjects", null, AssistantTrace.Status.succeeded, "summary", 1)));
+            tool.accept(ToolEvent.end(new Tool("safe-id", "list_subjects", null, AssistantTrace.Status.succeeded, "summary", 1, null)));
             return reply;
         });
         when(conversations.finish("alice", live, reply)).thenReturn(new AssistantConversationService.TurnResult(null, true));

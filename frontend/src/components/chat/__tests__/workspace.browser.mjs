@@ -1,6 +1,6 @@
 // Start the frontend on loopback, then run: node --test src/components/chat/__tests__/workspace.browser.mjs
 import assert from "node:assert/strict";
-import { mkdir } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { after, before, test } from "node:test";
 import { chromium } from "playwright";
@@ -30,6 +30,7 @@ async function workspace(
     sessionList,
     serviceLink,
     readOnly = false,
+    answer = {},
   } = {},
 ) {
   const context = await browser.newContext({ viewport, colorScheme: dark ? "dark" : "light" });
@@ -111,6 +112,7 @@ async function workspace(
             status: "SUCCEEDED",
             proposals: [],
             artifacts: { sources: [], results: [], queries: [] },
+            ...answer,
           },
         };
         return route.fulfill({
@@ -644,6 +646,9 @@ test("question history shows the metric and release used for that answer", async
                     ["B", 80],
                   ],
                   truncated: false,
+                  row_filtered: false,
+                  kind: "metric",
+                  sql_evidence: null,
                   evidence: {
                     name: "Average order value",
                     code: "aov",
@@ -692,15 +697,34 @@ for (const locale of ["en", "zh"]) {
               proposals: [],
               artifacts: {
                 sources: [],
-                queries: [{ id: "q1", arguments: { metric: "yield" } }],
+                queries: [
+                  {
+                    id: "q1",
+                    kind: "metric",
+                    service_id: "sales",
+                    subject_id: "production",
+                    arguments: { metric: "yield" },
+                  },
+                ],
                 results: [
                   {
                     columns: ["line", "yield"],
                     rows: [["L1", 0.97]],
                     truncated: false,
                     row_filtered: true,
+                    kind: "metric",
+                    evidence: null,
+                    sql_evidence: null,
                   },
-                  { columns: ["line", "yield"], rows: [], truncated: false, row_filtered: true },
+                  {
+                    columns: ["line", "yield"],
+                    rows: [],
+                    truncated: false,
+                    row_filtered: true,
+                    kind: "metric",
+                    evidence: null,
+                    sql_evidence: null,
+                  },
                 ],
               },
             },
@@ -730,6 +754,200 @@ for (const locale of ["en", "zh"]) {
     assert.deepEqual(errors, []);
   });
 }
+
+const outputSql =
+  "SELECT l.name AS line, SUM(o.quantity) AS output FROM production_output o JOIN line_info l ON l.id = o.line_id GROUP BY l.name";
+function originAnswer(joinCheck) {
+  const table = {
+    columns: ["line", "output"],
+    rows: [
+      ["L1", 120],
+      ["L2", 95],
+    ],
+    truncated: false,
+    row_filtered: false,
+  };
+  const sqlResult = {
+    ...table,
+    kind: "sql",
+    evidence: null,
+    sql_evidence: {
+      sql: outputSql,
+      data_source_name: "MES production",
+      tables: ["production_output", "line_info"],
+      executed_at: "2026-01-02T03:04:05Z",
+      row_limit: 200,
+      service_version: 4,
+      join_check: joinCheck,
+    },
+  };
+  const reference = { service_id: "sales", subject_id: "production" };
+  return {
+    sqlResult,
+    turn: {
+      id: "origin",
+      message: "Compare output by line",
+      reply: "Metric.\n<!-- query_result:1 -->\nAd hoc.\n<!-- query_result:2 -->",
+      status: "SUCCEEDED",
+      proposals: [],
+      trace: {
+        reasoning: null,
+        tools: ["query_metric", "search_tables", "get_table_schema", "execute_sql"].map(
+          (name, index) => ({ id: `tool-${index}`, name, status: "succeeded", duration_ms: 20 }),
+        ),
+      },
+      artifacts: {
+        sources: [],
+        queries: [
+          { ...reference, id: "m1", kind: "metric", arguments: { metric: "output" } },
+          { ...reference, id: "s1", kind: "sql", arguments: {} },
+        ],
+        results: [
+          {
+            ...table,
+            kind: "metric",
+            sql_evidence: null,
+            evidence: { name: "Output", code: "output", dimensions: ["line"], filters: {} },
+          },
+          sqlResult,
+        ],
+      },
+    },
+  };
+}
+
+for (const { locale, dark, viewport } of [
+  { locale: "zh", dark: false, viewport: { width: 1366, height: 768 } },
+  { locale: "zh", dark: true, viewport: { width: 1366, height: 768 } },
+  { locale: "en", dark: false, viewport: { width: 390, height: 844 } },
+  { locale: "zh", dark: true, viewport: { width: 390, height: 844 } },
+]) {
+  const name = `${locale}-${dark ? "dark" : "light"}-${viewport.width}`;
+  test(`${name}: history and re-runs tell metric figures from ad hoc queries`, async (t) => {
+    const copy = (locale === "zh" ? zh : en).assistantChat;
+    const { turn, sqlResult } = originAnswer("unverified");
+    const { page, errors } = await workspace(t, viewport, {
+      locale,
+      dark,
+      sessionDetail: (conversation) => ({ conversation, turns: [turn] }),
+    });
+    await page.route("**/v1/assistant/sessions/qa-session/turns/origin/queries/s1", (route) =>
+      route.fulfill({ json: [sqlResult] }),
+    );
+    const results = page.locator(".query-result");
+    const [metric, sql] = [results.nth(0), results.nth(1)];
+    await metric.getByText(copy.governedMetric, { exact: true }).waitFor();
+    assert.equal(await metric.getByText(copy.adHocQuery, { exact: true }).count(), 0);
+    await sql.getByText(copy.adHocQuery, { exact: true }).waitFor();
+    assert.equal(await sql.getByText(copy.governedMetric, { exact: true }).count(), 0);
+    await sql.getByText(copy.adHocNotice, { exact: true }).waitFor();
+    await sql.getByText(copy.joinUnverified, { exact: true }).waitFor();
+    await sql.getByText("MES production").waitFor();
+    await sql.getByText("production_output, line_info").waitFor();
+    const time = sql.locator("time");
+    assert.equal(
+      await time.textContent(),
+      await page.evaluate(
+        (lang) =>
+          new Date("2026-01-02T03:04:05Z").toLocaleString(lang, {
+            year: "numeric",
+            month: "2-digit",
+            day: "2-digit",
+            hour: "2-digit",
+            minute: "2-digit",
+          }),
+        locale,
+      ),
+    );
+
+    for (const [result, file] of [
+      [metric, "metric-query"],
+      [sql, "ad-hoc-query"],
+    ]) {
+      for (const [button, pattern] of [
+        [copy.exportCsv, new RegExp(`^${file}-\\d.*\\.csv$`)],
+        [copy.exportChart, new RegExp(`^${file}-chart-\\d.*\\.png$`)],
+      ]) {
+        const download = page.waitForEvent("download");
+        await result.getByRole("button", { name: button }).click();
+        assert.match((await download).suggestedFilename(), pattern);
+      }
+    }
+
+    const toggle = sql.getByRole("button", { name: copy.viewSql });
+    assert.equal(await toggle.getAttribute("aria-expanded"), "false");
+    assert.equal(await sql.locator(".sql-viewer").count(), 0);
+    if (shots) {
+      await sql.scrollIntoViewIfNeeded();
+      await page.screenshot({ path: path.join(shots, `${name}-collapsed.png`) });
+    }
+    await toggle.focus();
+    await page.keyboard.press("Enter");
+    await sql.locator(".sql-viewer .cm-content").waitFor();
+    assert.equal(await toggle.getAttribute("aria-expanded"), "true");
+    await page.keyboard.press("Tab");
+    const copyButton = sql.getByRole("button", { name: copy.copySql });
+    assert.equal(await copyButton.evaluate((node) => node === document.activeElement), true);
+    await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+    await page.keyboard.press("Enter");
+    await sql.locator(".copy-button[data-copied]").waitFor();
+    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), outputSql);
+    if (shots) {
+      await toggle.scrollIntoViewIfNeeded();
+      await page.screenshot({ path: path.join(shots, `${name}-expanded.png`) });
+    }
+    await toggle.focus();
+    await page.keyboard.press("Space");
+    await sql.locator(".sql-viewer").waitFor({ state: "detached" });
+
+    await page.getByRole("button", { name: copy.rerunAdHocQuery, exact: true }).click();
+    const rerun = results.nth(2);
+    await rerun.getByText(copy.adHocQuery, { exact: true }).waitFor();
+    await rerun.getByText(copy.joinUnverified, { exact: true }).waitFor();
+    if (shots) {
+      await rerun.scrollIntoViewIfNeeded();
+      await page.screenshot({ path: path.join(shots, `${name}-rerun.png`) });
+    }
+    for (const result of await results.all()) {
+      assert.equal(await result.evaluate((node) => node.scrollWidth <= node.clientWidth), true);
+    }
+    assert.equal(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+      true,
+    );
+    assert.deepEqual(errors, []);
+  });
+}
+
+test("a live answer names its tools and tells metric figures from ad hoc queries", async (t) => {
+  const copy = en.assistantChat;
+  const { turn } = originAnswer("verified");
+  const { page, errors } = await workspace(
+    t,
+    { width: 1366, height: 768 },
+    { answer: { reply: turn.reply, trace: turn.trace, artifacts: turn.artifacts } },
+  );
+  const message = page.locator('textarea[name="message"]');
+  await message.fill(turn.message);
+  await message.press("Enter");
+  const results = page.locator(".query-result");
+  await results.nth(0).getByText(copy.governedMetric, { exact: true }).waitFor();
+  await results.nth(1).getByText(copy.adHocQuery, { exact: true }).waitFor();
+  assert.equal(await page.getByText(copy.joinUnverified, { exact: true }).count(), 0);
+  const label = page.getByText(copy.toolNames.execute_sql, { exact: true });
+  if (!(await label.isVisible())) {
+    await page.getByRole("button", { name: copy.process }).click();
+  }
+  for (const { name } of turn.trace.tools) {
+    await page.getByText(copy.toolNames[name], { exact: true }).waitFor();
+    assert.equal(await page.getByText(name, { exact: true }).count(), 0);
+  }
+  if (shots) {
+    await label.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: path.join(shots, "en-light-1366-live-tools.png") });
+  }
+  assert.deepEqual(errors, []);
+});
 
 function longConversation(conversation) {
   const fence = String.fromCharCode(96).repeat(3);
@@ -1027,3 +1245,351 @@ test("renaming a conversation validates, cancels and submits the trimmed title o
   ]);
   assert.deepEqual(titles, ["Monthly review"]);
 });
+
+const tableColumns = ["order_id", "line", "work_date", "output", "total_amount", "year", "note"];
+function tableTurn({ count = 20, truncated = true } = {}) {
+  const rows = Array.from({ length: count }, (_, index) => [
+    String(index + 1).padStart(5, "0"),
+    `Line ${index + 1}`,
+    `2026-${String(12 - (index % 12)).padStart(2, "0")}-01`,
+    ((index * 7) % count) * 1000,
+    index === 1 ? "9007199254740993.10" : `${(count - index) * 1234}.50`,
+    2026,
+    index < 4 ? ["a\tb", "", null, "=1+1"][index] : "ok",
+  ]);
+  return {
+    id: "table",
+    message: "Output by order",
+    reply: "Orders.\n<!-- query_result:1 -->",
+    status: "SUCCEEDED",
+    proposals: [],
+    artifacts: {
+      sources: [],
+      queries: [],
+      results: [
+        {
+          columns: tableColumns,
+          rows,
+          truncated,
+          row_filtered: false,
+          kind: "metric",
+          evidence: null,
+          sql_evidence: null,
+        },
+      ],
+    },
+  };
+}
+
+for (const { locale, dark, viewport } of [
+  { locale: "zh", dark: false, viewport: { width: 1366, height: 768 } },
+  { locale: "zh", dark: true, viewport: { width: 1366, height: 768 } },
+  { locale: "zh", dark: false, viewport: { width: 390, height: 844 } },
+  { locale: "en", dark: true, viewport: { width: 390, height: 844 } },
+]) {
+  const name = `${locale}-${dark ? "dark" : "light"}-${viewport.width}`;
+  test(`${name}: a result table sorts by keyboard, copies and exports what it shows`, async (t) => {
+    const copy = (locale === "zh" ? zh : en).assistantChat;
+    const { page, errors } = await workspace(t, viewport, {
+      locale,
+      dark,
+      sessionDetail: (conversation) => ({ conversation, turns: [tableTurn()] }),
+    });
+    const result = page.locator(".query-result");
+    const region = result.locator(".result-table");
+    const cells = (column) => region.locator(`tbody td:nth-child(${column})`).allTextContents();
+    const shot = async (suffix) => {
+      if (shots) await page.screenshot({ path: path.join(shots, `${name}-table-${suffix}.png`) });
+    };
+    await result.getByText(copy.truncated).waitFor();
+    await result.getByText(locale === "zh" ? "返回 20 行" : "20 rows returned").waitFor();
+    assert.equal((await cells(1))[0], "00001");
+    assert.equal((await cells(5))[1], "9,007,199,254,740,993.10");
+    assert.deepEqual([...new Set(await cells(6))], ["2026"]);
+    assert.deepEqual((await cells(7)).slice(1, 3), [copy.cellEmpty, "—"]);
+    assert.equal(
+      await region.locator("tbody tr:nth-child(2) td:nth-child(5)").getAttribute("title"),
+      "9007199254740993.10",
+    );
+    const align = (column) =>
+      region
+        .locator(`tbody tr:first-child td:nth-child(${column})`)
+        .evaluate((node) => getComputedStyle(node).textAlign);
+    assert.deepEqual([await align(1), await align(4)], ["left", "right"]);
+    await result.scrollIntoViewIfNeeded();
+    await shot("original");
+
+    const header = region.getByRole("columnheader", { name: "output" });
+    const sorting = header.getByRole("button");
+    const original = await cells(1);
+    await sorting.focus();
+    await page.keyboard.press("Enter");
+    assert.equal(await header.getAttribute("aria-sort"), "ascending");
+    assert.deepEqual((await cells(4)).slice(0, 3), ["0", "1,000", "2,000"]);
+    await page.keyboard.press("Space");
+    assert.equal(await header.getAttribute("aria-sort"), "descending");
+    assert.deepEqual((await cells(4)).slice(0, 2), ["19,000", "18,000"]);
+    assert.equal(await sorting.evaluate((node) => node === document.activeElement), true);
+    await shot("sorted");
+
+    await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+    await result.getByRole("button", { name: copy.copyTable, exact: true }).click();
+    await page.locator("[data-sonner-toast]").first().waitFor();
+    const copied = await page.evaluate(() => navigator.clipboard.readText());
+    const [heading, ...lines] = copied.split("\n");
+    assert.equal(heading, tableColumns.join("\t"));
+    assert.deepEqual(
+      lines.map((line) => line.split("\t")[0]),
+      await cells(1),
+    );
+    assert.equal(lines[0].split("\t")[3], "19000");
+    assert.ok(copied.includes('"a\tb"') && copied.includes("'=1+1"));
+    const download = page.waitForEvent("download");
+    await result.getByRole("button", { name: copy.exportCsv }).click();
+    const csv = await readFile(await (await download).path(), "utf8");
+    assert.deepEqual(
+      csv
+        .split("\r\n")
+        .slice(1)
+        .map((line) => line.split(",")[0]),
+      await cells(1),
+    );
+
+    await sorting.focus();
+    await page.keyboard.press("Enter");
+    assert.equal(await header.getAttribute("aria-sort"), "none");
+    assert.deepEqual(await cells(1), original);
+
+    const overflow = () =>
+      region.evaluate((node) => ({
+        x: node.scrollWidth - node.clientWidth,
+        y: node.scrollHeight - node.clientHeight,
+        height: node.clientHeight,
+      }));
+    const limited = await overflow();
+    assert.ok(limited.y > 0 && limited.height > 192, JSON.stringify(limited));
+    const top = (await region.boundingBox()).y;
+    await region.evaluate((node) => (node.scrollTop = 120));
+    assert.ok(Math.abs((await region.locator("thead").boundingBox()).y - top) <= 1);
+    const toggle = result.locator("button[aria-controls][aria-expanded]").last();
+    await toggle.focus();
+    await page.keyboard.press("Enter");
+    assert.equal(await toggle.getAttribute("aria-expanded"), "true");
+    assert.ok((await overflow()).y <= 1);
+    await shot("expanded");
+    await page.keyboard.press("Enter");
+    assert.equal(await toggle.getAttribute("aria-expanded"), "false");
+    assert.ok((await overflow()).y > 0);
+    if (viewport.width === 390) {
+      const date = region.locator("tbody tr:first-child td:nth-child(3)");
+      assert.ok((await date.boundingBox()).height < 40, "a date stays on one line");
+      assert.ok(limited.x > 0, "a wide table scrolls inside its own area");
+      await region.evaluate((node) => node.scrollTo(node.scrollWidth, 0));
+      await shot("scrolled");
+      await region.getByRole("columnheader", { name: "note" }).getByRole("button").click();
+      assert.equal((await cells(7))[19], "—");
+    }
+    assert.equal(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+      true,
+    );
+    assert.deepEqual(errors, []);
+  });
+}
+
+test("sorting the table leaves the chart alone and a short result needs no expansion", async (t) => {
+  const { turn } = originAnswer("verified");
+  const { page } = await workspace(
+    t,
+    { width: 1366, height: 768 },
+    { sessionDetail: (conversation) => ({ conversation, turns: [turn] }) },
+  );
+  const result = page.locator(".query-result").first();
+  const canvas = result.locator("canvas");
+  await canvas.waitFor();
+  const paint = () => canvas.evaluate((node) => node.toDataURL());
+  await page.waitForTimeout(500);
+  const before = await paint();
+  await result.getByRole("columnheader", { name: "output" }).getByRole("button").click();
+  assert.deepEqual(await result.locator("tbody td:first-child").allTextContents(), ["L2", "L1"]);
+  await page.waitForTimeout(300);
+  assert.equal(await paint(), before);
+  assert.equal(await result.locator("button[aria-expanded]").count(), 0);
+});
+
+const failedTurn = (id, message) => ({
+  id,
+  message,
+  reply: null,
+  status: "FAILED",
+  proposals: [],
+  artifacts: { sources: [], results: [], queries: [] },
+});
+const internals = "internal_schema.secret_table refused";
+const failures = [
+  ["timeout", (copy) => copy.failure.timeout, { status: 504, code: "SM011" }],
+  ["permission", (copy) => copy.failure.permission, { status: 403, code: "MS030" }],
+  ["model", (copy) => copy.failure.model, { status: 502, code: "SM011" }],
+  ["configuration", (copy) => copy.notConfigured, { status: 400, code: "SM012" }],
+  ["service", (copy) => copy.failure.service, { status: 409, code: "MS025" }],
+  ["network", (copy) => copy.failure.network, undefined],
+  ["unknown", (copy) => copy.turnFailed, { status: 500, code: "CM003" }],
+];
+const failChat = (page, turns) =>
+  page.route("**/v1/assistant/chat", (route) => {
+    const { message } = route.request().postDataJSON();
+    const failure = failures.find(([id]) => id === message)[2];
+    turns.push(failedTurn(message, message));
+    if (!failure) return route.abort("connectionreset");
+    return route.fulfill({
+      contentType: "text/event-stream",
+      body:
+        'event: ready\ndata: {"attempt_id":"a"}\n\nevent: failed\ndata: ' +
+        JSON.stringify({ ...failure, message: internals }) +
+        "\n\n",
+    });
+  });
+
+for (const { locale, dark, viewport } of [
+  { locale: "zh", dark: false, viewport: { width: 1366, height: 768 } },
+  { locale: "en", dark: true, viewport: { width: 390, height: 844 } },
+]) {
+  const name = `${locale}-${dark ? "dark" : "light"}-${viewport.width}`;
+  test(`${name}: each failed question keeps its own cause until the page reloads`, async (t) => {
+    const copy = (locale === "zh" ? zh : en).assistantChat;
+    const turns = [];
+    const { page, errors } = await workspace(t, viewport, {
+      locale,
+      dark,
+      sessionDetail: (conversation) => ({ conversation, turns }),
+    });
+    await failChat(page, turns);
+    const message = page.locator('textarea[name="message"]');
+    const notices = page.locator(".turn-failed-notice");
+    for (const [index, [id, text]] of failures.entries()) {
+      await message.fill(id);
+      await message.press("Enter");
+      await notices.nth(index).waitFor();
+      assert.equal((await notices.nth(index).textContent()).trim(), text(copy));
+    }
+    assert.deepEqual(
+      (await notices.allTextContents()).map((text) => text.trim()),
+      failures.map(([, text]) => text(copy)),
+    );
+    const log = await page.getByRole("log").textContent();
+    for (const hidden of ["SM0", "MS0", "CM0", "secret_table"]) assert.ok(!log.includes(hidden));
+    assert.equal(await page.getByRole("button", { name: copy.retryTurn }).count(), 7);
+    assert.equal(await page.getByRole("button", { name: copy.editTurn }).count(), 7);
+    if (shots) {
+      await page.screenshot({ path: path.join(shots, `${name}-failures.png`) });
+      await page.getByRole("log").evaluate((node) => (node.scrollTop = 0));
+      await page.screenshot({ path: path.join(shots, `${name}-failures-top.png`) });
+    }
+
+    await page.reload();
+    await notices.nth(6).waitFor();
+    assert.deepEqual(
+      [...new Set((await notices.allTextContents()).map((text) => text.trim()))],
+      [copy.turnFailed],
+    );
+    assert.deepEqual(errors, []);
+  });
+}
+
+test("the platform assistant explains a failure in the same words", async (t) => {
+  const turns = [];
+  const { page } = await workspace(
+    t,
+    { width: 1366, height: 768 },
+    { locale: "zh", sessionDetail: (conversation) => ({ conversation, turns }) },
+  );
+  await failChat(page, turns);
+  await page.goto(new URL("/mcp-services", origin).href);
+  await page.locator("#assistant-dock-trigger").click();
+  const dock = page.locator("#platform-assistant");
+  const message = dock.locator("textarea");
+  await message.fill("model");
+  await message.press("Enter");
+  const notice = dock.locator(".turn-failed-notice");
+  const read = dock.getByRole("button", { name: zh.assistantChat.readConversation });
+  await notice.or(read).first().waitFor();
+  if (await read.isVisible()) await read.click();
+  await notice.waitFor();
+  assert.equal((await notice.textContent()).trim(), zh.assistantChat.failure.model);
+  await dock.getByRole("button", { name: zh.assistantChat.retry }).waitFor();
+  if (shots) await page.screenshot({ path: path.join(shots, "zh-light-1366-dock-failure.png") });
+});
+
+for (const { locale, dark, viewport, completion } of [
+  {
+    locale: "zh",
+    dark: true,
+    viewport: { width: 1366, height: 768 },
+    completion: "rounds_exhausted",
+  },
+  { locale: "zh", dark: false, viewport: { width: 390, height: 844 }, completion: "timeout" },
+]) {
+  const name = `${locale}-${dark ? "dark" : "light"}-${viewport.width}`;
+  test(`${name}: an incomplete answer says so live and in history, and failed steps give a reason`, async (t) => {
+    const copy = zh.assistantChat;
+    const steps = [
+      ["execute_sql", "failed", "JOIN_REPEATS_VALUES"],
+      ["execute_sql", "succeeded", null],
+      ["query_metric", "failed", "MS_QUERY_PERMISSION_DENIED"],
+      ["get_table_schema", "failed", undefined],
+    ];
+    const answer = {
+      ...failedTurn("turn", "Compare output"),
+      reply: "Partial figures.",
+      status: "SUCCEEDED",
+      trace: {
+        reasoning: null,
+        completion,
+        tools: steps.map(([tool, status, error_code], index) => ({
+          id: `step-${index}`,
+          name: tool,
+          status,
+          error_code,
+          duration_ms: 20,
+          output: status === "failed" ? `{"error":"${internals}"}` : null,
+        })),
+      },
+    };
+    const turns = [];
+    const { page, errors } = await workspace(t, viewport, {
+      locale,
+      dark,
+      answer,
+      sessionDetail: (conversation) => ({ conversation, turns }),
+    });
+    const message = page.locator('textarea[name="message"]');
+    await message.fill(answer.message);
+    await message.press("Enter");
+    const check = async () => {
+      await page.getByText(copy.incomplete[completion], { exact: true }).waitFor();
+      assert.equal(await page.locator(".turn-failed-notice").count(), 0);
+      const joined = page.getByText(copy.toolFailure.joinRepeats);
+      if (!(await joined.isVisible())) {
+        await page.getByRole("button", { name: copy.process }).click();
+      }
+      await joined.waitFor();
+      assert.ok((await joined.textContent()).includes(copy.toolRecovered));
+      await page.getByText(copy.toolFailure.permission).waitFor();
+      await page.getByText(copy.toolFailure.general).waitFor();
+      const log = await page.getByRole("log").textContent();
+      for (const hidden of ["secret_table", "JOIN_REPEATS", "MS_QUERY"]) {
+        assert.ok(!log.includes(hidden));
+      }
+    };
+    await check();
+    turns.push(answer);
+    await page.reload();
+    await check();
+    if (shots) {
+      // Let the process block finish its opening animation.
+      await page.waitForTimeout(600);
+      await page.screenshot({ path: path.join(shots, `${name}-incomplete.png`) });
+    }
+    assert.deepEqual(errors, []);
+  });
+}

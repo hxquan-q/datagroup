@@ -33,6 +33,12 @@ public final class DataMasker {
         return RULES.stream().anyMatch(rule -> rule.pattern().matcher(columnName).matches());
     }
 
+    /** Whether a rule other than the name and contact rule matches the column. */
+    static boolean isSensitiveBesidesNames(String columnName) {
+        return RULES.stream().anyMatch(rule -> rule.type() != MaskType.PARTIAL
+            && rule.pattern().matcher(columnName).matches());
+    }
+
     /** Returns the masked value, or the original value when no rule matches or value is null. */
     public static Object mask(String columnName, Object value) {
         if (value == null || columnName == null) {

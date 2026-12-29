@@ -1,0 +1,161 @@
+import { createSSRApp, h } from "vue";
+import { renderToString } from "vue/server-renderer";
+import { createI18n } from "vue-i18n";
+import { describe, expect, it } from "vitest";
+import type { AssistantResult, AssistantSqlEvidence, AssistantTurn } from "~/api/assistantChat";
+import ChatTurn from "~/components/chat/ChatTurn.vue";
+import en from "~/locales/en";
+import zh from "~/locales/zh";
+import AssistantQueryResult from "../AssistantQueryResult.vue";
+
+const table = { columns: ["line"], rows: [["L1"]], truncated: false, row_filtered: false };
+const metricResult: AssistantResult = {
+  ...table,
+  kind: "metric",
+  evidence: { name: "Yield", code: "yield", dimensions: [], filters: {} },
+  sql_evidence: null,
+};
+const sqlResult = (join_check: AssistantSqlEvidence["join_check"]): AssistantResult => ({
+  ...table,
+  kind: "sql",
+  evidence: null,
+  sql_evidence: {
+    sql: "SELECT line FROM output",
+    data_source_name: "MES",
+    tables: ["output", "line_info"],
+    executed_at: "2026-01-02T03:04:05Z",
+    row_limit: 200,
+    service_version: 4,
+    join_check,
+  },
+});
+
+async function render(
+  component: unknown,
+  props: Record<string, unknown>,
+  locale: "zh" | "en" = "zh",
+) {
+  const app = createSSRApp({ render: () => h(component as never, props) });
+  app.use(createI18n({ legacy: false, locale, messages: { zh, en } }));
+  return (await renderToString(app)).replaceAll(/<!--.*?-->/g, "");
+}
+
+describe("query result origin", () => {
+  it.each([
+    ["zh", zh],
+    ["en", en],
+  ] as const)("labels metric and ad hoc results differently in %s", async (locale, messages) => {
+    const copy = messages.assistantChat;
+    const metric = await render(AssistantQueryResult, { result: metricResult }, locale);
+    expect(metric).toContain(copy.governedMetric);
+    expect(metric).toContain("Yield (yield)");
+    expect(metric).not.toContain(copy.adHocQuery);
+    expect(metric).not.toContain(copy.viewSql);
+
+    const sql = await render(AssistantQueryResult, { result: sqlResult("verified") }, locale);
+    expect(sql).toContain(copy.adHocQuery);
+    expect(sql).toContain(copy.adHocNotice);
+    expect(sql).not.toContain(copy.governedMetric);
+    expect(sql).toContain("MES");
+    expect(sql).toContain("output, line_info");
+    expect(sql).toContain('datetime="2026-01-02T03:04:05Z"');
+  });
+
+  it("keeps the SQL collapsed until the reader opens it", async () => {
+    const html = await render(AssistantQueryResult, { result: sqlResult("not_needed") });
+    expect(html).toMatch(/<button[^>]*aria-expanded="false"/);
+    expect(html).toContain(zh.assistantChat.viewSql);
+    expect(html).not.toContain("SELECT line FROM output");
+    expect(html).not.toContain("sql-viewer");
+  });
+
+  it("warns about joins only when they could not be checked", async () => {
+    const note = zh.assistantChat.joinUnverified;
+    expect(await render(AssistantQueryResult, { result: sqlResult("unverified") })).toContain(note);
+    for (const check of ["verified", "not_needed"] as const) {
+      expect(await render(AssistantQueryResult, { result: sqlResult(check) })).not.toContain(note);
+    }
+  });
+});
+
+it("re-runs an ad hoc query that has no metric name", async () => {
+  const turn: AssistantTurn = {
+    id: "turn",
+    message: "Output by line",
+    reply: null,
+    reply_id: null,
+    status: "SUCCEEDED",
+    feedback: null,
+    gap_reportable: false,
+    proposals: [],
+    artifacts: {
+      sources: [],
+      results: [],
+      queries: [
+        {
+          id: "m",
+          kind: "metric",
+          service_id: "s",
+          subject_id: "b",
+          arguments: { metric: "yield" },
+        },
+        { id: "q", kind: "sql", service_id: "s", subject_id: "b", arguments: {} },
+      ],
+    },
+  };
+  const html = await render(ChatTurn, {
+    turn,
+    showFailure: false,
+    rerunning: new Set<string>(),
+    rerunResults: { q: { results: [sqlResult("unverified")], denied: false } },
+  });
+  expect(html).toContain(zh.assistantChat.rerunQuery);
+  expect(html).toContain(zh.assistantChat.rerunAdHocQuery);
+  expect(html).toContain(zh.assistantChat.adHocNotice);
+  expect(html).toContain(zh.assistantChat.joinUnverified);
+});
+
+describe("result table", () => {
+  const rows = (count: number) => Array.from({ length: count }, (_, i) => [`L${i}`]);
+  const show = (patch: Partial<AssistantResult>, locale: "zh" | "en" = "en") =>
+    render(AssistantQueryResult, { result: { ...metricResult, ...patch } }, locale);
+
+  it.each([
+    ["zh", "返回 1 行"],
+    ["en", "1 row returned"],
+  ] as const)("always states the number of returned rows in %s", async (locale, text) => {
+    expect(await show({}, locale)).toContain(text);
+    expect(await show({ rows: [] }, "en")).toContain("0 rows returned");
+    expect(await show({ rows: rows(50) }, "en")).toContain("50 rows returned");
+  });
+
+  it("limits sorting, copying and export to the returned rows only when truncated", async () => {
+    expect(await show({ truncated: true })).toContain(en.assistantChat.truncated);
+    expect(await show({ truncated: true }, "zh")).toContain(zh.assistantChat.truncated);
+    expect(await show({})).not.toContain(en.assistantChat.truncated);
+  });
+
+  it("offers expansion only for long results", async () => {
+    expect(await show({ rows: rows(12) })).not.toContain("Show all");
+    expect(await show({ rows: rows(13) })).toContain("Show all 13 rows");
+  });
+
+  it("tells zero, empty text and null apart and keeps the raw value in the title", async () => {
+    const html = await show({
+      columns: ["amount", "note"],
+      rows: [
+        [0, ""],
+        [1234567, null],
+      ],
+    });
+    expect(html).toMatch(/<td[^>]*title="0"[^>]*>0<\/td>/);
+    expect(html).toMatch(/<td[^>]*title="1234567"[^>]*>1,234,567<\/td>/);
+    expect(html).toContain(`>${en.assistantChat.cellEmpty}<`);
+    expect(html).toContain(`aria-label="${en.assistantChat.cellNull}"`);
+  });
+
+  it("puts a sort button in every header", async () => {
+    const html = await show({ columns: ["a", "b"], rows: [[1, 2]] });
+    expect(html.match(/<th[^>]*aria-sort="none"[^>]*><button[^>]*type="button"/g)).toHaveLength(2);
+  });
+});

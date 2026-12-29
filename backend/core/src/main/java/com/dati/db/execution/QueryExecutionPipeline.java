@@ -7,6 +7,7 @@ import com.dati.db.HikariPoolManager;
 import com.dati.db.JdbcConnector;
 import com.dati.db.JdbcFailures;
 import com.dati.db.analysis.SqlAnalysisResult;
+import com.dati.db.analysis.SqlAnalyzer;
 import com.dati.db.rewrite.SqlPlaceholderCounter;
 import com.dati.mcp.domain.model.ToolError;
 import com.dati.mcp.domain.service.ExplainGuardrail;
@@ -68,7 +69,7 @@ public class QueryExecutionPipeline {
                                                      int rowLimit, int timeout, long scanLimit,
                                                      Consumer<SqlAnalysisResult> scope) {
         return execute(() -> source, sql, params, rowLimit, timeout, scanLimit,
-            ignored -> {}, (dataSource, analysis) -> scope.accept(analysis), false);
+            ignored -> {}, (dataSource, parsed) -> scope.accept(parsed.analysis()), false);
     }
 
     /**
@@ -78,13 +79,13 @@ public class QueryExecutionPipeline {
     public StatementResult.SelectResult executeSample(DataSource source, String sql, int rowLimit, int timeout,
                                                       Consumer<SqlAnalysisResult> scope) {
         return run(() -> source, sql, List.of(), rowLimit, timeout, 0,
-            ignored -> {}, (dataSource, analysis) -> scope.accept(analysis), false, false).getFirst();
+            ignored -> {}, (dataSource, parsed) -> scope.accept(parsed.analysis()), false, false).getFirst();
     }
 
     public List<StatementResult.SelectResult> execute(Supplier<DataSource> sourceLookup, String sql, List<?> params,
                                                      int rowLimit, int timeout, long scanLimit,
                                                      Consumer<SqlAnalysisResult> policy,
-                                                     BiConsumer<DataSource, SqlAnalysisResult> scope,
+                                                     BiConsumer<DataSource, SqlAnalyzer.ParsedSql> scope,
                                                      boolean freeSql) {
         return run(sourceLookup, sql, params, rowLimit, timeout, scanLimit, policy, scope, freeSql, true);
     }
@@ -92,13 +93,13 @@ public class QueryExecutionPipeline {
     private List<StatementResult.SelectResult> run(Supplier<DataSource> sourceLookup, String sql, List<?> params,
                                                    int rowLimit, int timeout, long scanLimit,
                                                    Consumer<SqlAnalysisResult> policy,
-                                                   BiConsumer<DataSource, SqlAnalysisResult> scope,
+                                                   BiConsumer<DataSource, SqlAnalyzer.ParsedSql> scope,
                                                    boolean freeSql, boolean enforceScanGuardrails) {
         var parsed = QueryAst.parse(sql);
         policy.accept(parsed.analysis());
         var source = sourceLookup.get();
         QueryAst.validateDefaultSchema(parsed, source.getDefaultSchema());
-        scope.accept(source, parsed.analysis());
+        scope.accept(source, parsed);
         if (parsed.statements().size() > 1 && !params.isEmpty()) {
             throw new ToolExecuteException(ToolError.SQL_POLICY_VIOLATION, "bind parameters require one statement");
         }

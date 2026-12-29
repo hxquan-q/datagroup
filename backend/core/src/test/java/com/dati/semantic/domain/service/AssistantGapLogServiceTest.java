@@ -457,7 +457,7 @@ class AssistantGapLogServiceTest {
         AssistantTrace trace = new AssistantTrace(
                 "secret reasoning should not be stored",
                 List.of(new AssistantTrace.Tool("tool-1", "run_query", "{\"sql\":\"select secret\"}",
-                        AssistantTrace.Status.succeeded, "raw tool output", 12)),
+                        AssistantTrace.Status.succeeded, "raw tool output", 12, null)),
                 AssistantTrace.Completion.timeout);
         return base.persisted(trace, new ReadScope(Set.of(SERVICE_ID), Set.of("sub-1")));
     }

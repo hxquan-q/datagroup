@@ -105,6 +105,7 @@ public enum ErrorCode {
     SM_VALIDATION_METRIC_CHANGED("SM059", 409, "Validation case {0}: the metric changed after its latest run"),
     SM_VALIDATION_BASELINE_CHANGED("SM060", 409, "Validation case {0}: the baseline metric changed after its latest run"),
     SM_VALIDATION_RELATIONS_CHANGED("SM061", 409, "Validation case {0}: table relations changed after its latest run"),
+    SM_ASSISTANT_TIMEOUT("SM062", 504, "The assistant reached the time limit for this turn and was stopped. Narrow the question and try again."),
 
     FIELD_REQUIRED("VAL002", 400, "Field {0} is required"),
 

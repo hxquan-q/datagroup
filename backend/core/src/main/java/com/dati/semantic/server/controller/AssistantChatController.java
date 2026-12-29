@@ -288,7 +288,7 @@ public class AssistantChatController {
             try {
                 var query = conversations.queryReference(userId, id, turnId, queryId);
                 return ResponseEntity.ok().header("Cache-Control", "no-store")
-                    .body(queries.query(query.serviceId(), query.arguments(), deadline));
+                    .body(queries.rerun(query, deadline));
             } finally {
                 RequestContext.clear();
             }

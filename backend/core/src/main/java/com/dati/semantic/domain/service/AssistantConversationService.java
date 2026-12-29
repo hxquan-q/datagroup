@@ -8,6 +8,7 @@ import com.dati.permission.domain.model.Permission;
 import com.dati.permission.domain.service.PermissionService;
 import com.dati.semantic.domain.model.AssistantArtifacts;
 import com.dati.semantic.domain.model.AssistantArtifacts.ReadScope;
+import com.dati.semantic.domain.model.AssistantArtifacts.QueryKind;
 import com.dati.semantic.domain.model.AssistantArtifacts.QueryReference;
 import com.dati.semantic.domain.model.AssistantMode;
 import com.dati.semantic.domain.model.AssistantPageContext;
@@ -578,7 +579,9 @@ public class AssistantConversationService {
         var artifacts = turn.answer().getArtifacts();
         if (artifacts != null && ((!artifacts.results().isEmpty() && artifacts.queries().isEmpty())
             || artifacts.sources().stream().anyMatch(source -> source.subjectId() == null)
-            || artifacts.queries().stream().anyMatch(query -> query.serviceId() == null || query.subjectId() == null))) {
+            || artifacts.queries().stream().anyMatch(query -> query.serviceId() == null || query.subjectId() == null
+                // SQL over tables outside every subject could only be run by an administrator.
+                && !(query.kind() == QueryKind.sql && permissions.isAdmin(RequestContext.getUser()))))) {
             return false;
         }
         return scope.serviceIds().stream().allMatch(id -> permissions.canMcpService(id, Permission.VIEW))

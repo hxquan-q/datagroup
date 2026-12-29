@@ -79,8 +79,8 @@ public class ParameterizedSqlExecutor implements ToolExecutor {
             () -> dataSourceService.getDataSourceInternal(dsId)
                 .orElseThrow(() -> new ToolExecuteException(ToolError.DATA_SOURCE_NOT_FOUND, dsId)),
             sql, bound, config.getMaxRows(), queryTimeout(config.getTimeout(), ctx.deadlineNanos()),
-            -1, new SqlPolicy()::validate, (source, analysis) -> scopeValidator.validate(ctx.scopeItems(), dsId,
-                analysis.referencedTables(), analysis.createdTables(), source.getDefaultSchema()), false));
+            -1, new SqlPolicy()::validate, (source, parsed) -> scopeValidator.validate(ctx.scopeItems(), dsId,
+                parsed.analysis().referencedTables(), parsed.analysis().createdTables(), source.getDefaultSchema()), false));
 
         return new SqlExecution(sql, results, prepared.bindings().stream()
             .map(ParamBinding::value).toList(), prepared.usedParameters());

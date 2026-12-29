@@ -213,13 +213,14 @@ public class AssistantGapLogService {
         }
         Integer version = null;
         for (QueryResult result : artifacts.results()) {
-            MetricEvidence evidence = result == null ? null : result.evidence();
-            if (evidence == null || evidence.serviceVersion() == null) {
+            Integer used = result == null ? null : result.evidence() != null ? result.evidence().serviceVersion()
+                : result.sqlEvidence() != null ? result.sqlEvidence().serviceVersion() : null;
+            if (used == null) {
                 continue;
             }
             if (version == null) {
-                version = evidence.serviceVersion();
-            } else if (!version.equals(evidence.serviceVersion())) {
+                version = used;
+            } else if (!version.equals(used)) {
                 return null;
             }
         }

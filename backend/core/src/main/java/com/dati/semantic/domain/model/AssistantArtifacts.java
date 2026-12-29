@@ -1,5 +1,8 @@
 package com.dati.semantic.domain.model;
 
+import com.dati.mcp.server.pojo.JoinCheck;
+import io.swagger.v3.oas.annotations.media.Schema;
+
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -63,18 +66,61 @@ public record AssistantArtifacts(List<Source> sources, List<QueryResult> results
     }
 
     public record Source(String kind, String id, String label, String subjectId) {}
-    /** @param rowFiltered true when the caller's data permissions narrowed the rows the query could read */
-    public record QueryResult(List<String> columns, List<List<Object>> rows, boolean truncated, boolean rowFiltered,
-                              MetricEvidence evidence) {
+    /** Where a result comes from: a published metric or an ad hoc SQL query. */
+    public enum QueryKind { metric, sql }
+
+    /**
+     * @param kind        stored results without a kind are metric results
+     * @param rowFiltered true when the caller's data permissions narrowed the rows the query could read
+     * @param evidence    present for metric results only
+     * @param sqlEvidence present for SQL results only
+     */
+    public record QueryResult(QueryKind kind, List<String> columns, List<List<Object>> rows, boolean truncated,
+                              boolean rowFiltered, @Schema(nullable = true) MetricEvidence evidence,
+                              @Schema(nullable = true) SqlEvidence sqlEvidence) {
+        public QueryResult {
+            kind = kind == null ? QueryKind.metric : kind;
+        }
+
+        public QueryResult(List<String> columns, List<List<Object>> rows, boolean truncated, boolean rowFiltered,
+                           MetricEvidence evidence) {
+            this(QueryKind.metric, columns, rows, truncated, rowFiltered, evidence, null);
+        }
+
         public QueryResult(List<String> columns, List<List<Object>> rows, boolean truncated) {
             this(columns, rows, truncated, false, null);
         }
     }
+
+    /**
+     * @param sql        the statement as submitted, without injected row-policy predicates
+     * @param executedAt ISO-8601 UTC time
+     * @param rowLimit   the most rows this result can hold
+     */
+    public record SqlEvidence(String sql, String dataSourceName, List<String> tables, String executedAt,
+                              Integer rowLimit, Integer serviceVersion, JoinCheck joinCheck) {}
     public record MetricEvidence(String name, String code, Integer revision, Integer serviceVersion,
                                  String timeZone, List<String> dimensions, Map<String, Object> filters) {}
-    public record QueryReference(String id, String serviceId, String subjectId, Map<String, Object> arguments) {
+
+    /**
+     * A query that can be run again.
+     *
+     * @param subjectId null for SQL that read tables outside every subject, which only administrators can do
+     */
+    public record QueryReference(String id, QueryKind kind, String serviceId, @Schema(nullable = true) String subjectId,
+                                 Map<String, Object> arguments) {
+        public QueryReference {
+            kind = kind == null ? QueryKind.metric : kind;
+            arguments = arguments == null ? Map.of() : arguments;
+        }
+
+        public QueryReference(String id, String serviceId, String subjectId, Map<String, Object> arguments) {
+            this(id, QueryKind.metric, serviceId, subjectId, arguments);
+        }
+
         private QueryReference forClient() {
-            return new QueryReference(id, serviceId, subjectId, Map.of("metric", arguments.get("metric")));
+            Object metric = kind == QueryKind.metric ? arguments.get("metric") : null;
+            return new QueryReference(id, kind, serviceId, subjectId, metric == null ? Map.of() : Map.of("metric", metric));
         }
     }
 }

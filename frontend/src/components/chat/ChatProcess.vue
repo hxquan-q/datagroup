@@ -4,6 +4,8 @@ import { useIntervalFn } from "@vueuse/core";
 import { Check, LoaderCircle, X } from "@lucide/vue";
 import { useI18n } from "vue-i18n";
 import type { AssistantToolEvent, AssistantTrace } from "~/api/assistantChat";
+import { toolFailureReason } from "~/components/assistant/assistantFailure";
+import { useAssistantToolLabel } from "~/components/assistant/assistantToolLabel";
 import {
   ChainOfThought,
   ChainOfThoughtContent,
@@ -20,6 +22,7 @@ interface Props {
 const props = withDefaults(defineProps<Props>(), { defaultOpen: undefined });
 const emit = defineEmits<{ toggle: [open: boolean] }>();
 const { t } = useI18n();
+const toolLabel = useAssistantToolLabel();
 const open = ref(props.defaultOpen ?? false);
 // Once the reader opens or closes the block, streaming updates leave it alone.
 let userOwned = props.defaultOpen !== undefined;
@@ -50,6 +53,30 @@ function onToggle(value: boolean) {
   userOwned = true;
   open.value = value;
   emit("toggle", value);
+}
+
+type Tool = Props["tools"][number];
+
+/** A failed step that a later call of the same tool made up for. */
+function recovered(tool: Tool, index: number) {
+  return (
+    tool.status === "failed" &&
+    props.tools
+      .slice(index + 1)
+      .some((next) => next.name === tool.name && next.status === "succeeded")
+  );
+}
+
+function describe(tool: Tool, index: number) {
+  return [
+    t(`assistantChat.toolStatus.${tool.status ?? "running"}`),
+    tool.status === "failed" &&
+      t(`assistantChat.toolFailure.${toolFailureReason(tool.error_code)}`),
+    recovered(tool, index) && t("assistantChat.toolRecovered"),
+    tool.duration_ms !== undefined && t("assistantChat.toolDuration", { ms: tool.duration_ms }),
+  ]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 function formatArguments(value: string) {
@@ -84,20 +111,11 @@ function formatArguments(value: string) {
         {{ t("assistantChat.reasoningProgress") }}
       </p>
       <ChainOfThoughtStep
-        v-for="tool in tools"
+        v-for="(tool, index) in tools"
         :key="tool.id"
-        :label="tool.name"
+        :label="toolLabel(tool.name)"
         :status="tool.status ? 'complete' : 'active'"
-        :description="
-          [
-            t(`assistantChat.toolStatus.${tool.status || 'running'}`),
-            tool.duration_ms === undefined
-              ? null
-              : t('assistantChat.toolDuration', { ms: tool.duration_ms }),
-          ]
-            .filter(Boolean)
-            .join(' · ')
-        "
+        :description="describe(tool, index)"
         class="motion-reduce:animate-none [&>div:last-child]:min-w-0"
       >
         <template #icon>
@@ -108,9 +126,14 @@ function formatArguments(value: string) {
             aria-hidden="true"
           />
           <Check v-else-if="tool.status === 'succeeded'" :size="16" aria-hidden="true" />
-          <X v-else :size="16" class="text-destructive" aria-hidden="true" />
+          <X
+            v-else
+            :size="16"
+            :class="{ 'text-destructive': !recovered(tool, index) }"
+            aria-hidden="true"
+          />
         </template>
-        <details v-if="tool.arguments || tool.output" class="text-sm">
+        <details v-if="tool.arguments || (tool.output && tool.status !== 'failed')" class="text-sm">
           <summary class="cursor-pointer">{{ t("assistantChat.toolDetails") }}</summary>
           <template v-if="tool.arguments">
             <p class="mt-2 text-xs">{{ t("assistantChat.toolArguments") }}</p>
@@ -118,7 +141,7 @@ function formatArguments(value: string) {
               class="max-h-44 overflow-auto whitespace-pre-wrap break-all rounded-md bg-muted p-2 text-xs"
               >{{ formatArguments(tool.arguments) }}</pre>
           </template>
-          <template v-if="tool.output">
+          <template v-if="tool.output && tool.status !== 'failed'">
             <p class="mt-2 text-xs">{{ t("assistantChat.toolResult") }}</p>
             <pre
               class="max-h-44 overflow-auto whitespace-pre-wrap break-all rounded-md bg-muted p-2 text-xs"

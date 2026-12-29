@@ -263,8 +263,9 @@ public class McpAuditTrail {
 
         private void captureGuardrail(ToolExecuteException failure) {
             switch (failure.getToolError()) {
-                case SQL_POLICY_VIOLATION -> blocked("BLOCKED_AST", failure.getMessage());
-                case SCOPE_VIOLATION, ROW_PERMISSION_DENIED -> blocked("BLOCKED_SCOPE", failure.getMessage());
+                case SQL_POLICY_VIOLATION, JOIN_REPEATS_VALUES -> blocked("BLOCKED_AST", failure.getMessage());
+                case SCOPE_VIOLATION, ROW_PERMISSION_DENIED, SENSITIVE_COLUMN, USER_RESTRICTED_DATA ->
+                    blocked("BLOCKED_SCOPE", failure.getMessage());
                 case SCAN_LIMIT_EXCEEDED -> blocked("BLOCKED_EXPLAIN", failure.getMessage());
                 default -> { }
             }

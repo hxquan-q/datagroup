@@ -5,12 +5,15 @@ import com.dati.base.exception.ErrorCode;
 import com.dati.base.pojo.BaseResourcePO;
 import com.dati.common.JsonUtils;
 import com.dati.mcp.domain.model.McpServiceSnapshot.MetricDraft;
+import com.dati.mcp.domain.model.ToolError;
+import com.dati.mcp.domain.service.InAppSqlGuard.SourceTable;
 import com.dati.mcp.domain.service.McpServiceInstructions;
 import com.dati.mcp.server.pojo.MetricInspection;
 import com.dati.semantic.domain.service.AssistantGovernedQuery.Publication;
 import com.dati.permission.domain.model.Permission;
 import com.dati.permission.domain.service.PermissionService;
 import com.dati.semantic.domain.model.AssistantArtifacts;
+import com.dati.semantic.domain.model.AssistantArtifacts.QueryKind;
 import com.dati.semantic.domain.model.AssistantArtifacts.QueryReference;
 import com.dati.semantic.domain.model.AssistantArtifacts.QueryResult;
 import com.dati.semantic.domain.model.AssistantArtifacts.Source;
@@ -53,6 +56,7 @@ import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * Conversational assistant. In {@link AssistantMode#chat} the model only reads the catalog and runs governed
@@ -72,12 +76,21 @@ public class AssistantChatService {
         + "tools are available. Answer briefly now using only the tool results above. If they do not cover the "
         + "whole question, give what they do support, say that the time limit allowed only a partial answer, and "
         + "do not invent numbers. Reply in the same language as the user's question.";
+    private static final String ACCESS_LOST = "{\"error\":\"" + ErrorCode.PERMISSION_DENIED.name() + "\"}";
+    private static final String QUERY_LIMIT_ERROR = "query limit reached";
+    private static final String SQL_LIMIT_ERROR = "SQL attempt limit reached";
+    private static final String QUERY_LIMIT = "{\"error\":\"" + QUERY_LIMIT_ERROR + "\"}";
+    private static final Set<String> ERROR_NAMES = Stream.concat(Stream.of(ToolError.values()), Stream.of(ErrorCode.values()))
+        .map(Enum::name).collect(Collectors.toUnmodifiableSet());
     private static final String ACCESS_CHANGED = "assistant.accessChanged";
     private static final String VERSION_CHANGED = "assistant.versionChanged";
     private static final String TOOL_SKIPPED = "{\"error\":\"not executed: turn time limit reached\"}";
     private static final String TIME_LIMIT_PARTIAL = "\n\n（已达到本轮时限，回答可能不完整。）";
     private static final String TIME_LIMIT_NO_ANSWER = "已达到本轮时限，模型没能在时限内给出回答。可以缩小问题范围后重试。";
     private static final int MAX_MODEL_QUERY_ROWS = 20;
+    /** Successful metric and SQL queries per turn. */
+    private static final int MAX_QUERIES = 3;
+    private static final int MAX_FAILED_SQL = 3;
     private static final int CATALOG_PAGE_SIZE = 100;
     private static final int MAX_CATALOG_RESULTS = 20;
     private static final Pattern CATALOG_TOKEN = Pattern.compile("[\\p{L}\\p{N}]+");
@@ -184,7 +197,8 @@ public class AssistantChatService {
             messages.add(Map.of("role", role, "content", msg.getOrDefault("content", "")));
         }
 
-        var schemas = toolSchemas(scope.canQuery(), mode == AssistantMode.platform);
+        boolean sqlTools = publication != null && scope.canQuery() && queries.sqlAvailable(publication);
+        var schemas = toolSchemas(scope.canQuery(), sqlTools, mode == AssistantMode.platform);
         Set<String> offered = schemas.stream()
             .map(schema -> String.valueOf(((Map<?, ?>) schema.get("function")).get("name")))
             .collect(Collectors.toUnmodifiableSet());
@@ -230,7 +244,7 @@ public class AssistantChatService {
                         : !publication.snapshotId().equals(current.snapshotId()) || !tools.revisionsMatch(current)
                         ? VERSION_CHANGED : null;
                     if (stopped != null) {
-                        trace.end(traceId, call.name(), TOOL_FAILED, TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started));
+                        trace.end(traceId, call.name(), stopped.equals(ACCESS_CHANGED) ? ACCESS_LOST : TOOL_FAILED, TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started));
                         String text = ResourceBundle.getBundle("ErrorCodeMessages", LocaleContextHolder.getLocale())
                             .getString(stopped);
                         deltas.accept(text);
@@ -334,6 +348,9 @@ public class AssistantChatService {
                 case "get_term_detail" -> termDetail(args.path("id").asText(""), tools);
                 case "inspect_metric" -> inspectMetric(args.path("metric").asText(""), tools);
                 case "query_metric" -> queryMetric(call.argumentsJson(), args.path("metric").asText(""), tools);
+                case "search_tables" -> searchTables(args, tools);
+                case "get_table_schema" -> tableSchema(args, tools);
+                case "execute_sql" -> executeSql(args, tools);
                 case "list_datasources" -> platformTools.listDatasources();
                 case "list_tables" -> platformTools.listTables(
                     args.path("subject_id").asText(null),
@@ -370,6 +387,8 @@ public class AssistantChatService {
                 case "propose_platform_action" -> platformTools.proposePlatformAction(args, proposals, tools::editService);
                 default -> "{\"error\": \"unknown tool\"}";
             };
+        } catch (AssistantGovernedQuery.ToolRefused e) {
+            return JsonUtils.toJson(Map.of("error", e.toolError().name(), "message", e.toolMessage()));
         } catch (DatiException e) {
             return JsonUtils.toJson(Map.of("error", e.getCode().name(), "message", e.getMessage()));
         } catch (CancellationException e) {
@@ -595,13 +614,20 @@ public class AssistantChatService {
             - 默认面向业务负责人与管理层（经理、CEO）作分析报告：先给一句话结论，再按「关键数字与对比 → 按组织/基地/车间拆解 → 异常原因、口径限制与建议」展开，不要只罗列事实。
             - 严格使用业务语言：默认不出现数据库物理表名、字段名、内部自增/关联 ID、原始枚举数字码或 SQL 片段；物料、工单、人员等对象统一用业务名称和业务编码/单号（例如物料名称与编码，不提物料 ID），状态值翻译为业务中文。组织必须使用真实业务名称，严禁输出 org=4、组织 4 等数字编号（查到组织 ID 时必须先通过组织维表或元数据翻译为全称）。仅当用户明确要求看 SQL、字段或做技术排查时，才提供技术细节。
             - 重视组织维度：涉及多组织（公司/基地/工厂/部门）数据时，默认标明统计覆盖的组织范围并按组织名称拆解；不同组织或品类的计量单位/口径不可混加时必须拆开呈现，不得静默合并汇总。若用户问题指向或归属特定组织，聚焦该组织并明确范围。
-            - 有 query_metric 结果时，在对应分析段落后单独一行写 <!-- query_result:1 --> 引用第 1 个受控查询结果；后续结果按工具返回顺序编号。占位符必须独占一行，没有查询结果时不要写占位符；不要粘贴大表或编造数据。
+            - 有 query_metric 或 execute_sql 结果时，在对应分析段落后单独一行写 <!-- query_result:1 --> 引用第 1 个查询结果；指标和 SQL 结果按工具返回顺序一起编号，失败的调用不占编号。占位符必须独占一行，没有查询结果时不要写占位符；不要粘贴大表或编造数据。
             - 适度使用 markdown：可以用清晰的小标题、列表和必要的精简表格，不要嵌套多级标题。
 
             规则：
             - 回答前必须先用工具查真实目录数据，不得编造 ID 或定义。
             - 有受控查询工具时，按 search_metrics → inspect_metric（看已发布定义与可用参数）
               → query_metric 的顺序执行；工具报告截断时要向用户说明。
+            - 已发布指标能覆盖问题时必须用指标。没有合适指标且提供了 execute_sql 时，按 search_tables → get_table_schema
+              → execute_sql 查询：每次只写一条只读 SELECT，关联只用工具返回的已确认关联键；一对多关联先在 CTE 中把多的一方汇总到
+              关联键再关联。
+            - 数字来自 execute_sql 时，用业务语言说明这是临时查询的结果，不是经过认证的指标口径；join_check 为 unverified 时，
+              说明关联关系未经确认、数字可能重复计算。
+            - SQL 被拒绝或报错后，先按错误信息修正原因再试，不要重复提交同一条 SQL。因权限或敏感字段被拒绝时，不得换写法、换表或
+              用别的工具绕过，直接告诉用户当前权限不支持。
             - 解释指标时用业务语言讲清计算方式（分子/分母）、统计粒度、时间归期和组织/数据范围，不堆砌原始 SQL 表达式或底层字段名。
             - 你不能修改任何平台配置（指标、术语、主题、数据源、MCP 服务等）。用户要求修改时，说明问数只读：
               请切换到其他页面，点击顶栏右侧的星形图标「平台助手」（或按 Ctrl+K），把要改的内容告诉它，
@@ -610,7 +636,7 @@ public class AssistantChatService {
             """;
     }
 
-    private List<Map<String, Object>> toolSchemas(boolean governedQuery, boolean platformMode) {
+    private List<Map<String, Object>> toolSchemas(boolean governedQuery, boolean sqlTools, boolean platformMode) {
         List<Map<String, Object>> tools = new ArrayList<>();
         tools.add(tool("list_subjects", "List subjects the current user can view",
             Map.of("type", "object", "properties", Map.of())));
@@ -646,6 +672,28 @@ public class AssistantChatService {
                     "limit", Map.of("type", "integer", "minimum", 1, "maximum", 1000)),
                     "required", List.of("metric"))));
         }
+        if (sqlTools) {
+            tools.add(tool("search_tables", "Find published tables by keyword when no published metric covers the question. "
+                    + "Returns data source IDs, columns and confirmed relations.",
+                Map.of("type", "object", "properties", Map.of("keywords", Map.of("type", "array",
+                    "items", Map.of("type", "string"))), "required", List.of("keywords"))));
+            tools.add(tool("get_table_schema", "Read columns, sample values and confirmed join keys of tables from one data source. "
+                    + "Required in this turn for every table used in execute_sql. Columns marked sensitive cannot be used in SQL.",
+                Map.of("type", "object", "properties", Map.of(
+                    "data_source_id", Map.of("type", "string"),
+                    "tables", Map.of("type", "array", "items", Map.of("type", "object", "properties", Map.of(
+                        "schema", Map.of("type", "string"), "table", Map.of("type", "string")),
+                        "required", List.of("table")))),
+                    "required", List.of("data_source_id", "tables"))));
+            tools.add(tool("execute_sql", "Run one read-only SELECT over tables described by get_table_schema in this turn. "
+                    + "The result is an ad hoc figure, not a certified metric. Join only on confirmed keys, pre-aggregate the "
+                    + "many side of a one-to-many join in a CTE, select columns by name, qualify them with table aliases, "
+                    + "and do not name aliases phone or email. Names of business objects such as products and "
+                    + "organizations are readable; names and contact details of people are not.",
+                Map.of("type", "object", "properties", Map.of(
+                    "data_source_id", Map.of("type", "string"), "sql", Map.of("type", "string")),
+                    "required", List.of("data_source_id", "sql"))));
+        }
         if (platformMode) {
             tools.addAll(platformTools.toolSchemas());
         }
@@ -674,7 +722,7 @@ public class AssistantChatService {
 
     private String queryMetric(String json, String id, TurnTools tools) {
         if (!tools.inspected.containsKey(id)) return "{\"error\":\"inspect the metric first\"}";
-        if (tools.queryCount >= 3) return "{\"error\":\"query limit reached\"}";
+        if (tools.queryCount >= MAX_QUERIES) return QUERY_LIMIT;
         var run = queries.run(publication(tools), JsonUtils.toMap(json), tools.deadline);
         tools.queryCount++;
         tools.results.addAll(run.results());
@@ -682,6 +730,54 @@ public class AssistantChatService {
             tools.queries.add(new QueryReference(UUID.randomUUID().toString(), tools.scope.serviceId(), tools.inspected.get(id).subjectId(), run.replayArguments()));
         }
         return JsonUtils.toJson(Map.of("results", run.results().stream().map(this::modelQueryResult).toList()));
+    }
+
+    private String searchTables(JsonNode args, TurnTools tools) {
+        List<String> keywords = new ArrayList<>();
+        args.path("keywords").forEach(keyword -> keywords.add(keyword.asText("")));
+        return tableCatalog(queries.searchTables(publication(tools), keywords, tools.deadline), tools);
+    }
+
+    private String tableSchema(JsonNode args, TurnTools tools) {
+        List<Map<String, Object>> tables = new ArrayList<>();
+        for (var table : args.path("tables")) {
+            Map<String, Object> item = new LinkedHashMap<>();
+            if (!table.path("schema").asText("").isBlank()) item.put("schema", table.path("schema").asText());
+            item.put("table", table.path("table").asText(""));
+            tables.add(item);
+        }
+        return tableCatalog(queries.describeTables(publication(tools), args.path("data_source_id").asText(""), tables,
+            tools.deadline), tools);
+    }
+
+    private static String tableCatalog(AssistantGovernedQuery.TableCatalog catalog, TurnTools tools) {
+        catalog.subjects().forEach(tools::referenceSubject);
+        tools.described.addAll(catalog.described());
+        return JsonUtils.toJson(catalog.view());
+    }
+
+    private String executeSql(JsonNode args, TurnTools tools) {
+        if (tools.queryCount >= MAX_QUERIES) return QUERY_LIMIT;
+        if (tools.failedSql >= MAX_FAILED_SQL) {
+            return "{\"error\":\"" + SQL_LIMIT_ERROR + "\",\"message\":\"Do not try more SQL in this turn. "
+                + "Answer from the results you have and say what could not be queried.\"}";
+        }
+        AssistantGovernedQuery.SqlRun run;
+        try {
+            run = queries.runSql(publication(tools), args.path("data_source_id").asText(""), args.path("sql").asText(""),
+                Set.copyOf(tools.described), tools.deadline);
+        } catch (RuntimeException e) {
+            tools.failedSql++;
+            throw e;
+        }
+        tools.queryCount++;
+        run.subjects().forEach(tools::referenceSubject);
+        tools.results.add(run.result());
+        tools.queries.add(new QueryReference(UUID.randomUUID().toString(), QueryKind.sql, tools.scope.serviceId(),
+            run.subjectId(), run.replayArguments()));
+        Map<String, Object> view = new LinkedHashMap<>(modelQueryResult(run.result()));
+        view.put("join_check", run.result().sqlEvidence().joinCheck());
+        return JsonUtils.toJson(Map.of("results", List.of(view)));
     }
 
     private Map<String, Object> modelQueryResult(QueryResult result) {
@@ -722,9 +818,18 @@ public class AssistantChatService {
             boolean failed = result.has("error");
             var tool = new Tool(id, toolName(name), null,
                 failed ? AssistantTrace.Status.failed : AssistantTrace.Status.succeeded,
-                failed ? TOOL_FAILED : previewOutput(result), elapsed);
+                failed ? TOOL_FAILED : previewOutput(result), elapsed,
+                failed ? errorCode(result.path("error").asText("")) : null);
             completed.add(tool);
             onTool.accept(ToolEvent.end(tool));
+        }
+
+        /** Reduces an error to a known name, so no message or model text can reach the trace. */
+        private static String errorCode(String error) {
+            if (QUERY_LIMIT_ERROR.equals(error) || SQL_LIMIT_ERROR.equals(error)) {
+                return "QUERY_LIMIT_REACHED";
+            }
+            return ERROR_NAMES.contains(error) ? error : "TOOL_FAILED";
         }
 
         AssistantTrace snapshot() {
@@ -769,7 +874,9 @@ public class AssistantChatService {
         Publication active;
         final List<QueryResult> results = new ArrayList<>();
         final List<QueryReference> queries = new ArrayList<>();
+        final Set<SourceTable> described = new HashSet<>();
         int queryCount;
+        int failedSql;
 
         TurnTools(AssistantToolScope.Scope scope, Publication active, AssistantMode mode, long deadline) {
             this.scope = scope;

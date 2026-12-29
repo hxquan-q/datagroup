@@ -201,6 +201,7 @@ const {
   transcriptRevision,
   trace,
   draft,
+  failures,
   inFlight,
   input,
   notice,
@@ -723,6 +724,7 @@ async function submitFeedbackDialog(submission: ChatFeedbackSubmission) {
           :draft="draft"
           :in-flight="inFlight"
           :notice="runningConversation ? 'busyElsewhere' : notice"
+          :failures="failures"
           :turns-locked="!!runningConversation"
           :rerunning="rerunning"
           :rerun-results="rerunResults"

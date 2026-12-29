@@ -207,6 +207,7 @@ const {
   conversations,
   current,
   draft,
+  failures,
   inFlight,
   input,
   loading,
@@ -730,6 +731,7 @@ function openSettings() {
               :draft="draft"
               :in-flight="inFlight"
               :notice="notice"
+              :failures="failures"
               :rerunning="rerunning"
               :rerun-results="rerunResults"
               :queries-disabled="capabilities?.mcp_enabled !== true"

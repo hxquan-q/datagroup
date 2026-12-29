@@ -8,6 +8,7 @@ import com.dati.mcp.domain.model.McpServiceStatus;
 import com.dati.mcp.domain.model.McpToolType;
 import com.dati.mcp.domain.model.ToolError;
 import com.dati.mcp.domain.model.param.QueryMetricArgs;
+import com.dati.mcp.domain.service.InAppSqlGuard;
 import com.dati.mcp.domain.service.McpActiveSnapshotCache;
 import com.dati.mcp.domain.service.PublishedToolDispatcher;
 import com.dati.mcp.domain.service.ToolExecuteException;
@@ -16,6 +17,14 @@ import com.dati.mcp.repository.po.McpServicePO;
 import com.dati.mcp.server.pojo.MetricExecution;
 import com.dati.mcp.server.pojo.SqlExecution;
 import com.dati.mcp.server.pojo.StatementResult;
+import com.dati.mcp.server.pojo.JoinCheck;
+import com.dati.mcp.server.pojo.SearchHit;
+import com.dati.mcp.server.pojo.TableMetadata;
+import com.dati.datasource.domain.model.ColumnDef;
+import com.dati.datasource.domain.model.DataSourceDef;
+import com.dati.datasource.domain.model.TableDef;
+import com.dati.semantic.domain.model.AssistantArtifacts.QueryKind;
+import com.dati.semantic.domain.model.AssistantArtifacts.QueryReference;
 import com.dati.mcp.server.resolver.SnapshotToolResolver.ResolvedTool;
 import com.dati.permission.domain.model.Permission;
 import com.dati.permission.domain.service.PermissionService;
@@ -27,6 +36,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -34,6 +44,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -43,8 +54,9 @@ class AssistantGovernedQueryTest {
     private final McpActiveSnapshotCache snapshots = mock(McpActiveSnapshotCache.class);
     private final PublishedToolDispatcher tools = mock(PublishedToolDispatcher.class);
     private final PermissionService permissions = mock(PermissionService.class);
+    private final InAppSqlGuard guard = mock(InAppSqlGuard.class);
     private final AssistantGovernedQuery query = new AssistantGovernedQuery(services, snapshots, tools, permissions,
-        new com.dati.mcp.audit.McpAuditTrail(null, new com.dati.mcp.audit.LogSpool("target/test-spool"), 30));
+        new com.dati.mcp.audit.McpAuditTrail(null, new com.dati.mcp.audit.LogSpool("target/test-spool"), 30), guard);
 
     @Test
     void anUnpublishedServiceReportsTheMissingSnapshot() {
@@ -206,6 +218,121 @@ class AssistantGovernedQueryTest {
     private static com.dati.mcp.domain.model.McpServiceSnapshot.MetricDraft metric(String id) {
         return new com.dati.mcp.domain.model.McpServiceSnapshot.MetricDraft(id, id, "ds", id, "Yield", null,
             List.of(), null, null, null, "UTC", List.of(), List.of(), null, null, null, "SELECT 1", List.of(), 10, 10, 1);
+    }
+
+    private ResolvedTool stubTool(SnapshotContent content, McpToolType type) {
+        var tool = new ResolvedTool(type, type.getDefaultConfig(), type.getToolName());
+        when(tools.resolve(content, type.getToolName())).thenReturn(Optional.of(tool));
+        return tool;
+    }
+
+    @Test
+    void publishingExecuteSqlOpensTheMetadataToolsItNeeds() {
+        var content = stubActiveSnapshot();
+        var active = query.active("service");
+        assertThat(query.sqlAvailable(active)).isFalse();
+        assertThatThrownBy(() -> query.searchTables(active, List.of("orders"), null))
+            .isInstanceOfSatisfying(DatiException.class, e -> assertThat(e.getCode()).isEqualTo(ErrorCode.MS_TOOL_DISABLED));
+        stubTool(content, McpToolType.EXECUTE_SQL);
+        assertThat(query.sqlAvailable(active)).isTrue();
+        when(tools.execute(eq("service"), eq(content), any(), any(), any()))
+            .thenReturn(new SearchHit(List.of("orders"), List.of(), List.of()));
+        assertThat(query.searchTables(active, List.of("orders"), null).view()).containsKey("tables");
+    }
+
+    @Test
+    void aStoredSqlQueryRerunsThroughTheGuardWithoutTheSchemaStep() {
+        var content = stubActiveSnapshot();
+        var tool = stubTool(content, McpToolType.EXECUTE_SQL);
+        when(guard.inspect(eq("service"), eq(content), any(), eq("ds"), eq("SELECT 1"), eq(null))).thenReturn(
+            new InAppSqlGuard.Inspection("Shop", List.of("shop.orders"), Set.of("s2", "s1"), true, Map.of(), Map.of(), false));
+        when(guard.rowLimit(1000)).thenReturn(500);
+        when(tools.execute(eq("service"), eq(content), eq(tool), any(), eq(9L), any())).thenReturn(new SqlExecution("SELECT 1",
+            List.of(StatementResult.select(List.of("n"), List.of(List.of(1)), false)), null, Map.of(), JoinCheck.verified));
+        var reference = new QueryReference("q", QueryKind.sql, "service", "s1", Map.of("data_source_id", "ds", "sql", "SELECT 1"));
+
+        var result = query.rerun(reference, 9L).getFirst();
+
+        assertThat(result.kind()).isEqualTo(QueryKind.sql);
+        assertThat(result.evidence()).isNull();
+        assertThat(result.sqlEvidence().sql()).isEqualTo("SELECT 1");
+        assertThat(result.sqlEvidence().rowLimit()).isEqualTo(50);
+        assertThat(result.sqlEvidence().serviceVersion()).isEqualTo(12);
+        assertThat(result.sqlEvidence().joinCheck()).isEqualTo(JoinCheck.verified);
+        var run = query.runSql(query.active("service"), "ds", "SELECT 1", null, 9L);
+        assertThat(run.subjects()).containsExactlyInAnyOrder("s1", "s2");
+        assertThat(run.subjectId()).isEqualTo("s1");
+    }
+
+    @Test
+    void sqlRefusedByTheGuardNeverReachesTheTool() {
+        var content = stubActiveSnapshot();
+        stubTool(content, McpToolType.EXECUTE_SQL);
+        when(guard.inspect(any(), any(), any(), any(), any(), any()))
+            .thenThrow(new ToolExecuteException(ToolError.USER_RESTRICTED_DATA));
+        var reference = new QueryReference("q", QueryKind.sql, "service", "s1", Map.of("data_source_id", "ds", "sql", "SELECT 1"));
+        assertThatThrownBy(() -> query.rerun(reference, 9L)).isInstanceOfSatisfying(AssistantGovernedQuery.ToolRefused.class, e -> {
+            assertThat(e.toolError()).isEqualTo(ToolError.USER_RESTRICTED_DATA);
+            assertThat(e.getStatus()).isEqualTo(403);
+        });
+        verify(tools, never()).execute(any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void metadataToolsNeverReturnSensitiveSampleValues() {
+        var content = stubActiveSnapshot();
+        var columns = List.of(new ColumnDef("phone", "VARCHAR", null, List.of(), List.of("13800000000")),
+            new ColumnDef("region", "VARCHAR", null, List.of(), List.of("North")));
+        var table = new TableDef("customers", "shop", null, List.of(), columns);
+        var search = stubTool(content, McpToolType.SEARCH_METADATA);
+        var schema = stubTool(content, McpToolType.GET_TABLE_INFO);
+        when(tools.execute(eq("service"), eq(content), eq(search), any(), any()))
+            .thenReturn(new SearchHit(List.of("c"), List.of(new DataSourceDef("ds", "Shop", "H2", "shop", null, List.of(table))), List.of()));
+        when(tools.execute(eq("service"), eq(content), eq(schema), any(), any()))
+            .thenReturn(new TableMetadata(List.of(table)));
+        when(guard.restrictedTables("service", content)).thenReturn(item -> false);
+        when(guard.withoutProtectedSamples(eq("customers"), any(), eq(false))).thenReturn(List.of(
+            new ColumnDef("phone", "VARCHAR", null, List.of(), List.of()), columns.get(1)));
+
+        var found = query.searchTables(query.active("service"), List.of("c"), null);
+        var described = query.describeTables(query.active("service"), "ds", List.of(Map.of("table", "customers")), null);
+
+        assertThat(JsonUtils.toJson(found.view())).contains("customers").doesNotContain("13800000000");
+        assertThat(found.described()).isEmpty();
+        assertThat(JsonUtils.toJson(described.view())).contains("North", "\"sensitive\":true").doesNotContain("13800000000");
+        assertThat(described.described()).containsExactly(new InAppSqlGuard.SourceTable("ds", "shop", "customers"));
+    }
+
+    @Test
+    void theSensitiveFlagOfANameFollowsItsTable() {
+        var content = stubActiveSnapshot();
+        var columns = List.of(new ColumnDef("name", "VARCHAR", null, List.of(), List.of()),
+            new ColumnDef("org_name", "VARCHAR", null, List.of(), List.of()));
+        var tables = List.of(new TableDef("product", "shop", null, List.of(), columns),
+            new TableDef("customers", "shop", null, List.of(), columns));
+        stubTool(content, McpToolType.SEARCH_METADATA);
+        when(tools.execute(eq("service"), eq(content), any(), any(), any())).thenReturn(
+            new SearchHit(List.of("c"), List.of(new DataSourceDef("ds", "Shop", "H2", "shop", null, tables)), List.of()));
+
+        var view = JsonUtils.parseJson(JsonUtils.toJson(
+            query.searchTables(query.active("service"), List.of("c"), null).view())).path("tables");
+
+        assertThat(view.get(0).path("columns").toString()).doesNotContain("sensitive");
+        assertThat(view.get(1).path("columns").get(0).path("sensitive").asBoolean()).isTrue();
+        assertThat(view.get(1).path("columns").get(1).has("sensitive")).isFalse();
+    }
+
+    @Test
+    void databaseErrorsKeepTheirNameWithoutConnectionDetails() {
+        var content = stubActiveSnapshot();
+        var tool = stubTool(content, McpToolType.QUERY_METRIC);
+        when(tools.execute(eq("service"), eq(content), eq(tool), any(), any())).thenThrow(new ToolExecuteException(
+            ToolError.SQL_EXECUTION_ERROR, "SELECT command denied to user 'reader'@'10.0.0.8' at jdbc:mysql://db.internal/shop"));
+        assertThatThrownBy(() -> query.query("service", Map.of("metric", "m1")))
+            .isInstanceOfSatisfying(AssistantGovernedQuery.ToolRefused.class, e -> {
+                assertThat(e.toolError()).isEqualTo(ToolError.SQL_EXECUTION_ERROR);
+                assertThat(e.toolMessage()).contains("command denied").doesNotContain("reader", "10.0.0.8", "db.internal");
+            });
     }
 
     @Test

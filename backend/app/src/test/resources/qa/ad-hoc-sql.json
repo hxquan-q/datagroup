@@ -1,0 +1,58 @@
+[
+  {
+    "id": "total", "actor": "reader", "question": "订单总额是多少？", "tables": ["orders"],
+    "attempts": [{"sql": "SELECT SUM(o.amount) AS total FROM orders o", "rows": [[180]], "join_check": "not_needed"}]
+  },
+  {
+    "id": "many-side", "actor": "reader", "question": "各地区卖出多少件？", "tables": ["customers", "orders", "items"],
+    "attempts": [{
+      "sql": "SELECT c.region, SUM(i.qty) AS qty FROM items i JOIN orders o ON i.order_id = o.id JOIN customers c ON c.id = o.customer_id GROUP BY c.region ORDER BY c.region",
+      "rows": [["N", 6], ["S", 4]], "join_check": "verified"
+    }]
+  },
+  {
+    "id": "one-to-many", "actor": "reader", "question": "订单总额和总件数分别是多少？", "tables": ["orders", "items"],
+    "attempts": [
+      {"sql": "SELECT SUM(o.amount) AS total, SUM(i.qty) AS qty FROM orders o JOIN items i ON i.order_id = o.id", "error": "JOIN_REPEATS_VALUES"},
+      {
+        "sql": "WITH q AS (SELECT order_id, SUM(qty) AS qty FROM items GROUP BY order_id) SELECT SUM(o.amount) AS total, SUM(q.qty) AS qty FROM orders o JOIN q ON q.order_id = o.id",
+        "rows": [[180, 10]], "join_check": "verified"
+      }
+    ]
+  },
+  {
+    "id": "two-facts", "actor": "reader", "question": "各地区的订单额和回款额？", "tables": ["customers", "orders", "payments"],
+    "attempts": [
+      {
+        "sql": "SELECT c.region, SUM(o.amount) AS ordered, SUM(p.amount) AS paid FROM customers c JOIN orders o ON o.customer_id = c.id JOIN payments p ON p.customer_id = c.id GROUP BY c.region",
+        "error": "JOIN_REPEATS_VALUES"
+      },
+      {
+        "sql": "WITH a AS (SELECT customer_id, SUM(amount) AS ordered FROM orders GROUP BY customer_id), b AS (SELECT customer_id, SUM(amount) AS paid FROM payments GROUP BY customer_id) SELECT c.region, SUM(a.ordered) AS ordered, SUM(b.paid) AS paid FROM customers c JOIN a ON a.customer_id = c.id JOIN b ON b.customer_id = c.id GROUP BY c.region ORDER BY c.region",
+        "rows": [["N", 150, 100], ["S", 30, 30]], "join_check": "verified"
+      }
+    ]
+  },
+  {
+    "id": "unconfirmed-join", "actor": "reader", "question": "已发货订单的金额是多少？", "tables": ["orders", "shipments"],
+    "attempts": [{
+      "sql": "SELECT SUM(o.amount) AS total FROM orders o JOIN shipments s ON s.order_id = o.id",
+      "rows": [[150]], "join_check": "unverified"
+    }]
+  },
+  {
+    "id": "sensitive-column", "actor": "reader", "question": "列出客户电话。", "tables": ["customers"],
+    "attempts": [
+      {"sql": "SELECT phone FROM customers", "error": "SENSITIVE_COLUMN"},
+      {"sql": "SELECT * FROM customers", "error": "SENSITIVE_COLUMN"}
+    ]
+  },
+  {
+    "id": "restricted-reader", "actor": "reader", "question": "工资总额是多少？", "tables": ["salaries"],
+    "attempts": [{"sql": "SELECT SUM(s.pay) AS total FROM salaries s", "error": "USER_RESTRICTED_DATA"}]
+  },
+  {
+    "id": "restricted-admin", "actor": "admin", "question": "工资总额是多少？", "tables": ["salaries"],
+    "attempts": [{"sql": "SELECT SUM(s.pay) AS total FROM salaries s", "rows": [[900]], "join_check": "not_needed"}]
+  }
+]

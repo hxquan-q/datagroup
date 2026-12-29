@@ -1,4 +1,4 @@
-import { computed, onUnmounted, ref } from "vue";
+import { computed, onUnmounted, reactive, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { confirm } from "./confirm";
 import {
@@ -20,6 +20,17 @@ import {
   type AssistantTurn,
 } from "~/api/assistantChat";
 import { normalizeError, notifyError } from "~/api/http";
+import { turnFailure, type TurnFailure } from "~/components/assistant/assistantFailure";
+
+/**
+ * Failure causes by turn ID for as long as the page is open; the server does not store them.
+ * `replyId` is the answer the turn had when the attempt failed, so a newer answer retires the cause.
+ */
+const failureCauses = reactive(new Map<string, { cause: TurnFailure; replyId: string | null }>());
+
+function rememberFailure(turn: AssistantTurn, cause: TurnFailure) {
+  failureCauses.set(turn.id, { cause, replyId: turn.reply_id ?? null });
+}
 
 interface Options {
   context: () => AssistantContext | undefined;
@@ -54,7 +65,18 @@ export function useAssistantChat(options: Options) {
   const inFlight = ref("");
   const busy = ref(false);
   const loading = ref(false);
-  const notice = ref("");
+  /** A failure that no shown turn can carry. */
+  const notice = ref<TurnFailure | "">("");
+  const failures = computed(() => {
+    const shown: Record<string, TurnFailure> = {};
+    for (const { id, status, reply_id } of turns.value) {
+      const failure = failureCauses.get(id);
+      if (failure && status !== "RUNNING" && failure.replyId === (reply_id ?? null)) {
+        shown[id] = failure.cause;
+      }
+    }
+    return shown;
+  });
   const proposalBusy = ref(new Set<string>());
   const conflicts = ref(new Set<string>());
   const rerunning = ref(new Set<string>());
@@ -144,6 +166,7 @@ export function useAssistantChat(options: Options) {
     const target = turnId === undefined ? -1 : turns.value.findIndex((turn) => turn.id === turnId);
     if (turnId !== undefined && target < 0) return;
     const previousCount = turns.value.length;
+    const previousTurn = target >= 0 ? turns.value[target] : retry ? turns.value.at(-1) : undefined;
     const context = !retry && turnId === undefined ? options.context() : undefined;
     const modelOptions = options.modelOptions?.();
     const controller = new AbortController();
@@ -162,6 +185,7 @@ export function useAssistantChat(options: Options) {
     let readyDeadline: ReturnType<typeof setTimeout> | undefined;
     let stopDeadline: ReturnType<typeof setTimeout> | undefined;
     let canceling: Promise<void> | undefined;
+    let started = false;
     try {
       if (!id) {
         const created = await createAssistantConversation(options.mode, controller.signal);
@@ -197,6 +221,7 @@ export function useAssistantChat(options: Options) {
         },
         {
           onReady: (attemptId) => {
+            started = true;
             clearTimeout(readyDeadline);
             clearTimeout(stopDeadline);
             stopCurrent = () => {
@@ -229,14 +254,12 @@ export function useAssistantChat(options: Options) {
           : turns.value.filter((turn) => turn.id !== result.turn.id)),
         result.turn,
       ];
-      if (!result.llm_configured) notice.value = "notConfigured";
+      if (result.llm_configured) failureCauses.delete(result.turn.id);
+      else rememberFailure(result.turn, "notConfigured");
     } catch (error) {
       await canceling;
-      notice.value = stopped
-        ? "stopped"
-        : options.traceEnabled && normalizeError(error).status === 409
-          ? "busyElsewhere"
-          : "turnFailed";
+      const cause = stopped ? "stopped" : turnFailure(error, started);
+      let failedId = previousTurn?.id;
       if (id) {
         try {
           const detail = await readAssistantConversation(id);
@@ -248,12 +271,27 @@ export function useAssistantChat(options: Options) {
             }
             return turn;
           });
-          if (!retry && target < 0 && detail.turns[previousCount]?.message !== message)
-            restoreInput(message);
+          if (!retry && target < 0) {
+            const asked = detail.turns[previousCount];
+            if (asked?.message === message) failedId = asked.id;
+            else restoreInput(message);
+          }
         } catch {
           if (!retry && target < 0) restoreInput(message);
         }
       } else if (!retry && target < 0) restoreInput(message);
+      const turn = turns.value.find((item) => item.id === failedId);
+      const answered =
+        turn?.status === "SUCCEEDED" &&
+        (!previousTurn?.reply || turn.reply_id !== previousTurn.reply_id);
+      // The server reports a failure just before it settles the turn, so the reload can still read RUNNING.
+      if (turn?.status === "RUNNING" && !stopped && normalizeError(error).kind === "http") {
+        if (cause !== "busyElsewhere") turn.status = "FAILED";
+      }
+      if (answered) failureCauses.delete(turn.id);
+      else if (!turn || cause === "busyElsewhere") notice.value = cause;
+      else if (turn.status === "RUNNING") notice.value = stopped ? cause : "busyElsewhere";
+      else rememberFailure(turn, cause);
     } finally {
       clearTimeout(readyDeadline);
       clearTimeout(stopDeadline);
@@ -347,6 +385,7 @@ export function useAssistantChat(options: Options) {
     visibleTurns,
     decide,
     editConversation,
+    failures,
     newChat,
     resume,
     rerun,

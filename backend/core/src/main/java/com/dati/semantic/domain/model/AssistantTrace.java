@@ -17,19 +17,21 @@ public record AssistantTrace(@Schema(nullable = true) String reasoning, List<Too
      */
     public enum Completion { rounds_exhausted, timeout }
 
+    /** @param errorCode name of the error a failed call ended with, never its message; null for a successful call */
     public record Tool(String id, String name, @Schema(nullable = true) String arguments, Status status, String output,
-                       long durationMs) {}
+                       long durationMs, @Schema(nullable = true) String errorCode) {}
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record ToolEvent(String id, String name, Phase phase, String arguments, Status status,
-                            String output, Long durationMs) {
+                            String output, Long durationMs,
+                            @JsonInclude(JsonInclude.Include.ALWAYS) String errorCode) {
         public static ToolEvent start(String id, String name) {
-            return new ToolEvent(id, name, Phase.start, null, null, null, null);
+            return new ToolEvent(id, name, Phase.start, null, null, null, null, null);
         }
 
         public static ToolEvent end(Tool tool) {
             return new ToolEvent(tool.id(), tool.name(), Phase.end, tool.arguments(), tool.status(),
-                tool.output(), tool.durationMs());
+                tool.output(), tool.durationMs(), tool.errorCode());
         }
     }
 }

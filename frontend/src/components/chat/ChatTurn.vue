@@ -23,6 +23,7 @@ import Message from "~/components/ai-elements/message/Message.vue";
 import MessageAction from "~/components/ai-elements/message/MessageAction.vue";
 import MessageActions from "~/components/ai-elements/message/MessageActions.vue";
 import MessageContent from "~/components/ai-elements/message/MessageContent.vue";
+import type { TurnFailure } from "~/components/assistant/assistantFailure";
 import { assistantSourcePath } from "~/components/assistant/assistantRoute";
 import ChatProcess from "./ChatProcess.vue";
 import ChatReportAnswer from "./ChatReportAnswer.vue";
@@ -38,6 +39,8 @@ const AssistantQueryResult = defineAsyncComponent(
 interface Props {
   turn: AssistantTurn;
   showFailure: boolean;
+  /** Why the latest attempt failed; undefined when unknown or not failed. */
+  failure?: TurnFailure;
   rerunning: Set<string>;
   rerunResults: Record<string, AssistantRerun>;
   fullPage?: boolean;
@@ -49,7 +52,7 @@ interface Props {
   processOpen?: boolean;
   queriesDisabled?: boolean;
 }
-withDefaults(defineProps<Props>(), { processOpen: undefined });
+withDefaults(defineProps<Props>(), { processOpen: undefined, failure: undefined });
 const emit = defineEmits<{
   rerun: [turnId: string, queryId: string];
   copy: [];
@@ -92,8 +95,20 @@ const { t } = useI18n();
         <MessageResponse v-else-if="turn.reply" :content="turn.reply" />
       </MessageContent>
     </Message>
-    <p v-if="turn.status === 'FAILED' && showFailure" class="turn-failed-notice" role="status">
-      {{ t("assistantChat.turnFailed") }}
+    <p
+      v-if="turn.reply && turn.trace?.completion"
+      class="text-xs text-muted-foreground"
+      role="note"
+    >
+      {{ t(`assistantChat.incomplete.${turn.trace.completion}`) }}
+    </p>
+    <p
+      v-if="showFailure && (failure || turn.status === 'FAILED')"
+      class="turn-failed-notice"
+      role="status"
+    >
+      {{ t(`assistantChat.${failure ?? "turnFailed"}`) }}
+      <template v-if="turn.reply">{{ t("assistantChat.previousAnswerKept") }}</template>
     </p>
     <div
       v-if="turn.artifacts.sources.length"
@@ -130,7 +145,7 @@ const { t } = useI18n();
           class="animate-spin motion-reduce:animate-none"
           aria-hidden="true"
         />
-        {{ t("assistantChat.rerunQuery") }}
+        {{ t(query.kind === "sql" ? "assistantChat.rerunAdHocQuery" : "assistantChat.rerunQuery") }}
       </Button>
       <AssistantQueryResult
         v-for="(result, i) in rerunResults[query.id]?.results"

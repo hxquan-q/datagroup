@@ -1,5 +1,6 @@
 import { ApiError, del, get, http, post, put } from "./http";
 import { streamEvents } from "./sse";
+import { parseExactJson } from "~/utils/decimal";
 
 export type AssistantBehaviorScope = "chat" | "platform";
 export type AssistantContext = {
@@ -22,23 +23,45 @@ export type AssistantSource = {
   subject_id: string;
 };
 export type AssistantCell = string | number | boolean | null;
+export type AssistantMetricEvidence = {
+  name: string;
+  code: string;
+  revision?: number;
+  service_version?: number;
+  time_zone?: string;
+  dimensions: string[];
+  filters: Record<string, AssistantCell | AssistantCell[]>;
+};
+export type AssistantSqlEvidence = {
+  sql: string;
+  data_source_name: string;
+  tables: string[];
+  /** ISO-8601 UTC. */
+  executed_at: string;
+  row_limit: number;
+  service_version: number;
+  /** Whether the joins match published table relations; `verified` says nothing about the answer. */
+  join_check: "not_needed" | "verified" | "unverified";
+};
 export type AssistantResult = {
   columns: string[];
   rows: AssistantCell[][];
   truncated: boolean;
   /** True when the caller's data permissions narrowed the rows the query could read. */
   row_filtered: boolean;
-  evidence?: {
-    name: string;
-    code: string;
-    revision?: number;
-    service_version?: number;
-    time_zone?: string;
-    dimensions: string[];
-    filters: Record<string, AssistantCell | AssistantCell[]>;
-  } | null;
-};
-export type AssistantQueryReference = { id: string; arguments: { metric: string } };
+} & (
+  | { kind: "metric"; evidence?: AssistantMetricEvidence | null; sql_evidence: null }
+  | { kind: "sql"; evidence: null; sql_evidence: AssistantSqlEvidence }
+);
+/** `subject_id` is null for SQL over tables outside every subject, which only administrators can run. */
+export type AssistantQueryReference = {
+  id: string;
+  service_id: string;
+  subject_id: string | null;
+} & (
+  | { kind: "metric"; arguments: { metric: string } }
+  | { kind: "sql"; arguments: Record<string, never> }
+);
 /** A re-run saved query: its results, or `denied` when the caller's data permissions refused it. */
 export type AssistantRerun = { results: AssistantResult[]; denied: boolean };
 export type AssistantSecret = "api_key" | "database_password";
@@ -107,14 +130,22 @@ type AssistantTool = {
   status: AssistantToolStatus;
   output?: string | null;
   duration_ms: number;
+  /** Backend error name of a failed call; absent on turns saved before it was recorded. */
+  error_code?: string | null;
 };
-export type AssistantTrace = { reasoning: string | null; tools: AssistantTool[] };
+export type AssistantTrace = {
+  reasoning: string | null;
+  tools: AssistantTool[];
+  /** Why the answer was cut short; null for a complete answer. */
+  completion?: "timeout" | "rounds_exhausted" | null;
+};
 export type AssistantToolEvent =
   | (Pick<AssistantTool, "id" | "name" | "arguments"> & {
       phase: "start";
       status?: never;
       output?: never;
       duration_ms?: never;
+      error_code?: never;
     })
   | (AssistantTool & { phase: "end" });
 
@@ -232,12 +263,20 @@ export const cancelAssistantTurn = (id: string, attemptId?: string) =>
     `${conversationUrl(id)}/active-turn`,
     attemptId === undefined ? undefined : { attempt_id: attemptId },
   );
+/** Reads a JSON body with exact numbers; other bodies, such as a proxy's error page, stay text. */
+function parseResponse(data: unknown) {
+  if (typeof data !== "string" || !data) return data;
+  try {
+    return parseExactJson<unknown>(data);
+  } catch {
+    return data;
+  }
+}
 export const rerunAssistantQuery = (conversationId: string, turnId: string, queryId: string) =>
-  post<AssistantResult[]>(
+  http.post<unknown, AssistantResult[]>(
     `${conversationUrl(conversationId)}/turns/${encodeURIComponent(turnId)}/queries/${encodeURIComponent(queryId)}`,
     undefined,
-    undefined,
-    CLIENT_TIMEOUT,
+    { timeout: CLIENT_TIMEOUT, transformResponse: parseResponse },
   );
 export const decideAssistantProposal = (
   id: string,
@@ -277,7 +316,7 @@ export async function streamAssistantTurn(
         if (tool.phase === "start") onTool?.(tool.name);
         handlers?.onToolEvent?.(tool);
       }
-      if (event.name === "done") return JSON.parse(event.data) as TurnResult;
+      if (event.name === "done") return parseExactJson<TurnResult>(event.data);
       if (event.name === "failed") {
         const { message, status, code } = JSON.parse(event.data) as {
           message: string;
@@ -290,7 +329,7 @@ export async function streamAssistantTurn(
         });
       }
     }
-    throw new Error("Assistant stream ended without a result");
+    throw new ApiError("network", 0, "Assistant stream ended without a result");
   } finally {
     clearTimeout(timer);
   }

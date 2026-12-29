@@ -1,25 +1,53 @@
 <script setup lang="ts">
 import { Button } from "~/components/ui/button";
-import { computed, useTemplateRef } from "vue";
+import { computed, defineAsyncComponent, ref, useTemplateRef, watch } from "vue";
 import type { EChartsOption } from "echarts";
-import { Download, ImageDown } from "@lucide/vue";
+import { ChevronDown, Copy, Download, ImageDown } from "@lucide/vue";
 import { useI18n } from "vue-i18n";
+import { toast } from "vue-sonner";
 import type { AssistantResult } from "~/api/assistantChat";
 import { recommendQueryChart } from "~/components/chat/rich/queryResultChart";
 import BaseChart from "~/components/common/BaseChart.vue";
-import { downloadDataUrl, downloadQueryResultCsv } from "~/components/assistant/queryResultExport";
+import CopyButton from "~/components/common/CopyButton.vue";
+import StatusBadge from "~/components/common/StatusBadge.vue";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "~/components/ui/collapsible";
+import {
+  downloadQueryResultChart,
+  downloadQueryResultCsv,
+  queryResultToTsv,
+} from "~/components/assistant/queryResultExport";
+import { sortRows, type ResultSort } from "~/components/assistant/queryResultTable";
+import { formatDateTime } from "~/composables/datetime";
+import { copyToClipboard } from "~/utils/clipboard";
+import AssistantResultTable from "./AssistantResultTable.vue";
 
-const { t } = useI18n();
+const SqlViewer = defineAsyncComponent(() => import("~/components/common/editors/SqlViewer.vue"));
+
+const { t, locale } = useI18n();
 const props = defineProps<{ result: AssistantResult; question?: string }>();
+const sqlEvidence = computed(() =>
+  props.result.kind === "sql" ? props.result.sql_evidence : undefined,
+);
+const sqlOpen = ref(false);
+const sort = ref<ResultSort>();
+watch(
+  () => props.result,
+  () => (sort.value = undefined),
+);
+const rows = computed(() => sortRows(props.result, sort.value, locale.value));
+
+async function copyTable() {
+  const copied = await copyToClipboard(
+    queryResultToTsv({ columns: props.result.columns, rows: rows.value }),
+  );
+  if (copied) toast.success(t("common.copySuccess"));
+  else toast.error(t("common.copyFailed"));
+}
 const chart = computed(() => recommendQueryChart(props.result, props.question));
 const chartComponent = useTemplateRef<{ pngDataUrl?: () => string | undefined }>("chart");
 function downloadChartPng() {
   const dataUrl = chartComponent.value?.pngDataUrl?.();
-  if (!dataUrl) return;
-  downloadDataUrl(
-    dataUrl,
-    `governed-query-chart-${new Date().toISOString().replaceAll(/[:.]/g, "-")}.png`,
-  );
+  if (dataUrl) downloadQueryResultChart(props.result, dataUrl);
 }
 const variant = computed(() => {
   if (!chart.value) return "bar";
@@ -34,7 +62,11 @@ const caption = computed(() => {
       : current.type === "pie"
         ? `${current.measure} · ${current.dimension}`
         : current.type === "bar" && current.transposed
-          ? t("assistantChat.metricComparison")
+          ? t(
+              sqlEvidence.value
+                ? "assistantChat.valueComparison"
+                : "assistantChat.metricComparison",
+            )
           : `${current.series.map((series) => series.measure).join(" / ")} · ${current.dimension}`;
   if (current.type === "bar" && current.transposed) return summary;
   const count =
@@ -135,16 +167,32 @@ const option = computed<EChartsOption>(() => {
 
 <template>
   <section class="query-result">
-    <header class="flex items-center justify-between gap-2">
-      <h3>{{ t("assistantChat.queryResult") }}</h3>
+    <header class="flex flex-wrap items-center justify-between gap-x-2">
       <div class="inline-flex items-center gap-2.5">
+        <h3>{{ t("assistantChat.queryResult") }}</h3>
+        <StatusBadge :tone="result.kind === 'sql' ? 'neutral' : 'success'">{{
+          t(result.kind === "sql" ? "assistantChat.adHocQuery" : "assistantChat.governedMetric")
+        }}</StatusBadge>
+      </div>
+      <div class="inline-flex flex-wrap items-center gap-2.5">
+        <Button v-if="result.rows.length" type="button" variant="link" size="sm" @click="copyTable">
+          <span class="inline-flex items-center gap-1">
+            <Copy :size="15" :stroke-width="1.75" aria-hidden="true" />
+            <span>{{ t("assistantChat.copyTable") }}</span>
+          </span>
+        </Button>
         <Button v-if="chart" type="button" variant="link" size="sm" @click="downloadChartPng">
           <span class="inline-flex items-center gap-1">
             <ImageDown :size="15" :stroke-width="1.75" aria-hidden="true" />
             <span>{{ t("assistantChat.exportChart") }}</span>
           </span>
         </Button>
-        <Button type="button" variant="link" size="sm" @click="downloadQueryResultCsv(result)">
+        <Button
+          type="button"
+          variant="link"
+          size="sm"
+          @click="downloadQueryResultCsv({ ...result, rows })"
+        >
           <span class="inline-flex items-center gap-1">
             <Download :size="15" :stroke-width="1.75" aria-hidden="true" />
             <span>{{ t("assistantChat.exportCsv") }}</span>
@@ -172,6 +220,44 @@ const option = computed<EChartsOption>(() => {
       >
       <span v-if="result.evidence.time_zone">{{ result.evidence.time_zone }}</span>
     </div>
+    <template v-if="sqlEvidence">
+      <p>{{ t("assistantChat.adHocNotice") }}</p>
+      <p v-if="sqlEvidence.join_check === 'unverified'" class="join-note">
+        {{ t("assistantChat.joinUnverified") }}
+      </p>
+      <div class="flex flex-wrap gap-x-3 gap-y-1 break-all text-xs text-[var(--ink-secondary)]">
+        <span>{{ t("assistantChat.sqlDataSource") }} · {{ sqlEvidence.data_source_name }}</span>
+        <span v-if="sqlEvidence.tables.length"
+          >{{ t("assistantChat.sqlTables") }} · {{ sqlEvidence.tables.join(", ") }}</span
+        >
+        <span
+          >{{ t("assistantChat.sqlExecutedAt") }} ·
+          <time :datetime="sqlEvidence.executed_at">{{
+            formatDateTime(sqlEvidence.executed_at)
+          }}</time></span
+        >
+      </div>
+      <Collapsible v-model:open="sqlOpen" class="min-w-0">
+        <div class="flex items-center gap-2">
+          <CollapsibleTrigger as-child>
+            <Button type="button" variant="link" size="sm">
+              {{ t("assistantChat.viewSql") }}
+              <ChevronDown
+                :size="15"
+                :stroke-width="1.75"
+                class="motion-safe:transition-transform"
+                :class="{ 'rotate-180': sqlOpen }"
+                aria-hidden="true"
+              />
+            </Button>
+          </CollapsibleTrigger>
+          <CopyButton v-if="sqlOpen" :text="sqlEvidence.sql" :label="t('assistantChat.copySql')" />
+        </div>
+        <CollapsibleContent>
+          <SqlViewer :value="sqlEvidence.sql" label="SQL" class="mt-1" />
+        </CollapsibleContent>
+      </Collapsible>
+    </template>
     <p v-if="!result.rows.length">
       {{
         t(
@@ -193,27 +279,12 @@ const option = computed<EChartsOption>(() => {
           aria-hidden="true"
         />
       </figure>
-      <div
-        class="result-table"
-        tabindex="0"
-        role="region"
-        :aria-label="t('assistantChat.queryResult')"
-      >
-        <table>
-          <thead>
-            <tr>
-              <th v-for="(column, i) in result.columns" :key="i" scope="col">{{ column }}</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="(row, i) in result.rows" :key="i">
-              <td v-for="(_, j) in result.columns" :key="j">{{ row[j] ?? "—" }}</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-      <p v-if="result.truncated">{{ t("assistantChat.truncated") }}</p>
+      <AssistantResultTable v-model:sort="sort" :result="result" :rows="rows" />
     </template>
+    <p>
+      {{ t("assistantChat.returnedRows", { count: result.rows.length }, result.rows.length) }}
+      <template v-if="result.truncated">{{ t("assistantChat.truncated") }}</template>
+    </p>
   </section>
 </template>
 
@@ -236,29 +307,7 @@ figcaption {
   font-size: var(--font-size-support);
   color: var(--ep-text-color-secondary);
 }
-.result-table {
-  overflow: auto;
-  max-height: 192px;
-}
-.result-table:focus-visible {
-  outline: 2px solid var(--ep-color-primary);
-}
-table {
-  width: 100%;
-  text-align: left;
-  font-size: var(--font-size-support);
-}
-th,
-td {
-  padding: 4px 8px;
-  border-bottom: 1px solid var(--ep-border-color-lighter);
-  min-width: 72px;
-  max-width: 192px;
-  overflow-wrap: anywhere;
-}
-thead {
-  position: sticky;
-  top: 0;
-  background: var(--ep-fill-color-light);
+.query-result .join-note {
+  color: var(--status-warning);
 }
 </style>

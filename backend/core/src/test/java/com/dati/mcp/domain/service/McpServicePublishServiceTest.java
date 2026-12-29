@@ -269,7 +269,8 @@ class McpServicePublishServiceTest {
             ontology, publishGate, event -> snapshots.onSnapshotPublished((SnapshotPublishedEvent) event), persistence,
             subjectDAO, dataSourceDAO, tableRelationDAO, conceptDAO, conceptRelationDAO, userService);
         var audit = new com.dati.mcp.audit.McpAuditTrail(null, new com.dati.mcp.audit.LogSpool("target/test-spool"), 30);
-        var assistant = new AssistantGovernedQuery(mcpServiceDAO, snapshots, dispatcher, permissionService, audit);
+        var assistant = new AssistantGovernedQuery(mcpServiceDAO, snapshots, dispatcher, permissionService, audit,
+            mock(InAppSqlGuard.class));
         var toolDefinitions = new ToolDefinitionConverter(new McpParameterSchemaGenerator(),
             new QueryExecutionPipeline(500, 2 * 1024 * 1024, 15, 500_000, null, null));
         var instructions = new McpServiceInstructions(mock(DataSourceService.class));

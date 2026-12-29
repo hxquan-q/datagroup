@@ -9,6 +9,7 @@ import com.dati.mcp.domain.model.McpDataScopeType;
 import com.dati.mcp.domain.model.McpServiceSnapshot;
 import com.dati.mcp.domain.model.McpServiceStatus;
 import com.dati.mcp.domain.model.McpToolType;
+import com.dati.mcp.domain.service.InAppSqlGuard;
 import com.dati.mcp.domain.service.McpActiveSnapshotCache;
 import com.dati.mcp.domain.service.PublishedToolDispatcher;
 import com.dati.mcp.repository.dao.McpServiceDAO;
@@ -139,6 +140,7 @@ class AssistantChatServiceTest {
     private final McpServiceDAO services = mock(McpServiceDAO.class);
     private final McpActiveSnapshotCache snapshots = mock(McpActiveSnapshotCache.class);
     private final PublishedToolDispatcher dispatcher = mock(PublishedToolDispatcher.class);
+    private final InAppSqlGuard guard = mock(InAppSqlGuard.class);
     private final AssistantPageContext selected = new AssistantPageContext(null, "service", null, null, null);
 
     @Test
@@ -200,7 +202,7 @@ class AssistantChatServiceTest {
         var resolver = new AssistantToolScope(permissionService, subjectDAO, mock(SubjectTableDAO.class),
             mock(TableInfoDAO.class), bindings);
         var governed = new AssistantGovernedQuery(services, snapshots, dispatcher, permissionService,
-            new com.dati.mcp.audit.McpAuditTrail(null, new com.dati.mcp.audit.LogSpool("target/test-spool"), 30));
+            new com.dati.mcp.audit.McpAuditTrail(null, new com.dati.mcp.audit.LogSpool("target/test-spool"), 30), guard);
         service = new AssistantChatService(llmClient, subjectDAO, metricDAO, termDAO,
             permissionService, resolver, governed, platformTools);
     }
