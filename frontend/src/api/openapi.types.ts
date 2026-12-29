@@ -4,6 +4,22 @@
  */
 
 export interface paths {
+    "/personal/{code}/mcp": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["handlePersonal"];
+        put?: never;
+        post: operations["handlePersonal_1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/validation-cases/{id}": {
         parameters: {
             query?: never;
@@ -1951,6 +1967,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/mcp-services/{id}/personal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getPersonalMcpAccess"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/mcp-services/{id}/invocation-logs": {
         parameters: {
             query?: never;
@@ -2267,6 +2299,22 @@ export interface paths {
         put?: never;
         post?: never;
         delete: operations["removeTableFromSubject"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/mcp-services/{id}/personal/connections/{connectionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["revokePersonalMcpConnection"];
         options?: never;
         head?: never;
         patch?: never;
@@ -3037,15 +3085,20 @@ export interface components {
             reason?: string | null;
         };
         JsonNode: {
-            /** @enum {string} */
-            node_type?: "ARRAY" | "BINARY" | "BOOLEAN" | "MISSING" | "NULL" | "NUMBER" | "OBJECT" | "POJO" | "STRING";
+            array?: boolean;
+            empty?: boolean;
+            null?: boolean;
+            float?: boolean;
+            container?: boolean;
             string?: boolean;
             integral_number?: boolean;
+            /** @enum {string} */
+            node_type?: "ARRAY" | "BINARY" | "BOOLEAN" | "MISSING" | "NULL" | "NUMBER" | "OBJECT" | "POJO" | "STRING";
             missing_node?: boolean;
             value_node?: boolean;
-            container?: boolean;
             object?: boolean;
             pojo?: boolean;
+            number?: boolean;
             floating_point_number?: boolean;
             short?: boolean;
             int?: boolean;
@@ -3057,11 +3110,6 @@ export interface components {
             textual?: boolean;
             boolean?: boolean;
             binary?: boolean;
-            array?: boolean;
-            empty?: boolean;
-            null?: boolean;
-            float?: boolean;
-            number?: boolean;
             embedded_value?: boolean;
         };
         SemanticPackage: {
@@ -4595,6 +4643,28 @@ export interface components {
             warnings?: components["schemas"]["SubjectPublishIssue"][];
             draft_version?: string;
         };
+        ConnectionInfo: {
+            id?: string;
+            client_name?: string;
+            /** Format: date-time */
+            created_at?: string;
+        };
+        PersonalAccess: {
+            id?: string;
+            name?: string;
+            code?: string;
+            /** @enum {string} */
+            status?: "DRAFT" | "PUBLISHED" | "DISABLED";
+            topics?: components["schemas"]["QueryableTopic"][];
+            endpoint_url?: string;
+            connections?: components["schemas"]["ConnectionInfo"][];
+        };
+        QueryableTopic: {
+            id?: string;
+            name?: string;
+            data_source_name?: string;
+            grant_sources?: ("USER" | "GROUP" | "ALL_USERS" | "ADMIN")[];
+        };
         McpInvocationLogVO: {
             id?: string;
             service_id?: string;
@@ -5005,6 +5075,58 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    handlePersonal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": string;
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": Record<string, never>;
+                };
+            };
+        };
+    };
+    handlePersonal_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": string;
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": Record<string, never>;
+                };
+            };
+        };
+    };
     get: {
         parameters: {
             query?: never;
@@ -9321,6 +9443,28 @@ export interface operations {
             };
         };
     };
+    getPersonalMcpAccess: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PersonalAccess"];
+                };
+            };
+        };
+    };
     listInvocationLogs: {
         parameters: {
             query: {
@@ -9791,6 +9935,27 @@ export interface operations {
                 content: {
                     "*/*": components["schemas"]["IdResponse"];
                 };
+            };
+        };
+    };
+    revokePersonalMcpConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                connectionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

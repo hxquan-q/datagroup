@@ -173,6 +173,13 @@ declare module 'vue-router/auto-routes' {
       { id: ParamValue<false> },
       | never
     >,
+    '/mcp-services/[id].personal': RouteRecordInfo<
+      '/mcp-services/[id].personal',
+      '/mcp-services/:id/personal',
+      { id: ParamValue<true> },
+      { id: ParamValue<false> },
+      | never
+    >,
     '/mcp-services/[id].prompts.[promptId]': RouteRecordInfo<
       '/mcp-services/[id].prompts.[promptId]',
       '/mcp-services/:id/prompts/:promptId',
@@ -578,6 +585,14 @@ declare module 'vue-router/auto-routes' {
         | never
       pathParamNames:
         | never
+    }
+    'src/pages/mcp-services/[id].personal.vue': {
+      routes:
+        | '/mcp-services/[id].personal'
+      views:
+        | never
+      pathParamNames:
+        | 'id'
     }
     'src/pages/mcp-services/[id].prompts.[promptId].vue': {
       routes:

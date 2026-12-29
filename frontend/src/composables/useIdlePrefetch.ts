@@ -2,8 +2,8 @@ import { onScopeDispose, watch } from "vue";
 import { useRouter } from "vue-router";
 import { useAuthStore } from "~/stores/auth";
 
-export const DEFAULT_PREFETCH_PATHS = ["/subjects"] as const;
-export const ADMIN_PREFETCH_PATHS = ["/datasources", "/mcp-services"] as const;
+export const DEFAULT_PREFETCH_PATHS = ["/subjects", "/mcp-services"] as const;
+export const ADMIN_PREFETCH_PATHS = ["/datasources"] as const;
 
 interface RouteRecordLike {
   components?: Record<string, unknown> | null;

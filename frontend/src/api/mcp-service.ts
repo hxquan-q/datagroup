@@ -11,6 +11,29 @@ export interface McpServiceVO extends BaseResourceVO {
   active_version_id?: string | null;
 }
 
+export type McpPersonalGrantSource = "USER" | "GROUP" | "ALL_USERS" | "ADMIN";
+
+export interface McpPersonalConnection {
+  id: string;
+  client_name: string;
+  created_at: string;
+}
+
+export interface McpPersonalService {
+  id: string;
+  name: string;
+  code: string;
+  status: string;
+  topics: {
+    id: string;
+    name: string;
+    data_source_name: string;
+    grant_sources: McpPersonalGrantSource[];
+  }[];
+  endpoint_url: string | null;
+  connections: McpPersonalConnection[];
+}
+
 export type McpChangeObjectType =
   | "BASIC_INFO"
   | "DATA_SCOPE"
@@ -102,6 +125,20 @@ export function updateMcpService(
 
 export function getMcpService(id: string, signal?: AbortSignal): Promise<McpServiceVO> {
   return get<McpServiceVO>(`/v1/mcp-services/${encodeURIComponent(id)}`, undefined, signal);
+}
+
+export function getMcpPersonalService(id: string, signal?: AbortSignal): Promise<McpPersonalService> {
+  return get<McpPersonalService>(
+    `/v1/mcp-services/${encodeURIComponent(id)}/personal`,
+    undefined,
+    signal,
+  );
+}
+
+export function revokeMcpPersonalConnection(id: string, connectionId: string): Promise<void> {
+  return del<void>(
+    `/v1/mcp-services/${encodeURIComponent(id)}/personal/connections/${encodeURIComponent(connectionId)}`,
+  );
 }
 
 export function listMcpServices(

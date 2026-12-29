@@ -2,15 +2,25 @@ package com.dati.mcp.server.endpoint;
 
 import com.dati.TestFixtures;
 import com.dati.auth.authentication.User;
+import com.dati.auth.domain.model.UserRole;
 import com.dati.auth.domain.service.AuthenticationService;
 import com.dati.base.EncryptionUtils;
 import com.dati.base.RequestContext;
+import com.dati.common.JsonUtils;
+import com.dati.mcp.domain.model.McpDataScopeType;
+import com.dati.mcp.domain.model.McpServiceSnapshot;
 import com.dati.mcp.domain.model.McpServiceStatus;
 import com.dati.mcp.domain.service.McpActiveSnapshotCache;
+import com.dati.mcp.domain.service.McpPersonalAuthorization;
 import com.dati.mcp.domain.service.McpUsageCollector;
+import com.dati.mcp.domain.service.PublishedToolDispatcher;
+import com.dati.mcp.domain.service.ToolParameterBinder;
 import com.dati.mcp.repository.dao.McpServiceDAO;
 import com.dati.mcp.repository.dao.McpServiceSnapshotDAO;
 import com.dati.mcp.repository.po.McpServicePO;
+import com.dati.mcp.server.resolver.SnapshotToolResolver;
+import com.dati.permission.domain.model.Permission;
+import com.dati.permission.domain.service.PermissionService;
 import io.modelcontextprotocol.json.McpJsonDefaults;
 import io.modelcontextprotocol.spec.McpSchema;
 import org.junit.jupiter.api.BeforeEach;
@@ -29,6 +39,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
+import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -37,6 +48,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -50,7 +62,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(McpEndpointController.class)
-@Import({McpEndpointService.class, McpActiveSnapshotCache.class, McpClientRegistry.class})
+@Import({McpEndpointService.class, McpActiveSnapshotCache.class, McpClientRegistry.class,
+    PublishedToolDispatcher.class, SnapshotToolResolver.class, ToolParameterBinder.class})
 @ActiveProfiles("test")
 @AutoConfigureMockMvc(addFilters = false)
 @TestPropertySource(properties = {
@@ -62,6 +75,8 @@ class McpEndpointControllerTest {
 
     private static final String TOOLS_LIST = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}";
     private static final String SERVICE_AUTH = "Bearer " + TestFixtures.TEST_MCP_SERVICE_KEY;
+    private static final String PERSONAL_PATH = "/personal/test-mcp-service/mcp";
+    private static final String PERSONAL_AUTH = "Bearer test-personal-token";
 
     @Autowired
     private MockMvc mockMvc;
@@ -82,6 +97,12 @@ class McpEndpointControllerTest {
 
     @MockitoBean
     private McpUsageCollector usageCollector;
+
+    @MockitoBean
+    private McpPersonalAuthorization personalAuthorization;
+
+    @MockitoBean
+    private PermissionService permissions;
 
     private McpServicePO service;
 
@@ -105,6 +126,130 @@ class McpEndpointControllerTest {
             .header("MCP-Protocol-Version", "2025-11-25")
             .contentType(MediaType.APPLICATION_JSON)
             .content(TOOLS_LIST);
+    }
+
+    private static MockHttpServletRequestBuilder personalToolsList() {
+        return post(PERSONAL_PATH)
+            .header("MCP-Protocol-Version", "2025-11-25")
+            .contentType(MediaType.APPLICATION_JSON)
+            .content(TOOLS_LIST);
+    }
+
+    private User allowPersonalUser() {
+        var user = new User();
+        user.setId("user-1");
+        when(personalAuthorization.authenticate("test-personal-token", service.getId()))
+            .thenReturn(Optional.of(user));
+        return user;
+    }
+
+    private void publishSubjectSnapshot(User user) {
+        var content = TestFixtures.createTestSnapshotContent();
+        content.setDataScopes(List.of(new McpServiceSnapshot.DataScopeDraft(service.getId(),
+            McpDataScopeType.SUBJECT, "subject-1")));
+        var snapshot = TestFixtures.createTestSnapshotPO();
+        snapshot.setSnapshotContent(JsonUtils.toJson(content));
+        when(snapshotDAO.findById("snapshot-001")).thenReturn(Optional.of(snapshot));
+        when(permissions.canSubject("subject-1", Permission.VIEW)).thenAnswer(invocation -> {
+            assertThat(RequestContext.getUser()).isSameAs(user);
+            assertThat(RequestContext.isPersonalMcpCall()).isTrue();
+            assertThat(RequestContext.isServiceKeyCall()).isFalse();
+            return true;
+        });
+    }
+
+    @Test
+    void personalRoutesChallengeBeforeRevealingServiceState() throws Exception {
+        service.setStatus(McpServiceStatus.DISABLED);
+        when(personalAuthorization.publicOrigin()).thenReturn(Optional.of("https://mcp.example.test"));
+        String challenge = "Bearer resource_metadata=\"https://mcp.example.test"
+            + "/.well-known/oauth-protected-resource/personal/test-mcp-service/mcp\"";
+
+        mockMvc.perform(post(PERSONAL_PATH).content("malformed body"))
+            .andExpect(status().isUnauthorized())
+            .andExpect(header().string("WWW-Authenticate", challenge));
+        mockMvc.perform(get(PERSONAL_PATH).header("Authorization", SERVICE_AUTH))
+            .andExpect(status().isUnauthorized())
+            .andExpect(header().string("WWW-Authenticate", challenge));
+        mockMvc.perform(get("/personal/unknown/mcp").header("Authorization", PERSONAL_AUTH))
+            .andExpect(status().isUnauthorized())
+            .andExpect(jsonPath("$.error.message").value("Missing or invalid personal access token"));
+        var other = TestFixtures.createTestMcpServicePO();
+        other.setId("other-service");
+        when(mcpServiceDAO.findByCode("other-service")).thenReturn(Optional.of(other));
+        mockMvc.perform(get("/personal/other-service/mcp").header("Authorization", PERSONAL_AUTH))
+            .andExpect(status().isUnauthorized())
+            .andExpect(jsonPath("$.error.message").value("Missing or invalid personal access token"));
+        verify(personalAuthorization).authenticate("test-personal-token", "other-service");
+        mockMvc.perform(toolsList("test-mcp-service").header("Authorization", PERSONAL_AUTH))
+            .andExpect(status().isUnauthorized())
+            .andExpect(header().string("WWW-Authenticate", "Bearer"));
+        verifyNoInteractions(snapshotDAO, permissions);
+    }
+
+    @Test
+    void personalChallengeUsesBareBearerWithoutPublicOrigin() throws Exception {
+        mockMvc.perform(get(PERSONAL_PATH))
+            .andExpect(status().isUnauthorized())
+            .andExpect(header().string("WWW-Authenticate", "Bearer"));
+    }
+
+    @Test
+    void personalRoutesApplyPublishedServiceRestrictionsAndClearCaller() throws Exception {
+        User user = allowPersonalUser();
+        publishSubjectSnapshot(user);
+        service.setStatus(McpServiceStatus.DISABLED);
+        mockMvc.perform(get(PERSONAL_PATH).header("Authorization", PERSONAL_AUTH))
+            .andExpect(status().isServiceUnavailable());
+        service.setStatus(McpServiceStatus.PUBLISHED);
+        service.setIpAllowlist("192.0.2.0/24");
+        mockMvc.perform(from(personalToolsList(), "203.0.113.1").header("Authorization", PERSONAL_AUTH))
+            .andExpect(status().isForbidden());
+        mockMvc.perform(from(get(PERSONAL_PATH), "192.0.2.50").header("Authorization", PERSONAL_AUTH)
+                .header("Origin", "https://untrusted.example.test"))
+            .andExpect(status().isForbidden());
+        mockMvc.perform(from(post(PERSONAL_PATH), "192.0.2.50").header("Authorization", PERSONAL_AUTH)
+                .header("MCP-Protocol-Version", "2024-11-05").content(TOOLS_LIST))
+            .andExpect(status().isBadRequest());
+        mockMvc.perform(from(get(PERSONAL_PATH), "192.0.2.50").header("Authorization", PERSONAL_AUTH))
+            .andExpect(status().isMethodNotAllowed())
+            .andExpect(header().string("Allow", "POST"));
+        when(protocolHandler.handle(any(), any(), any(), any())).thenAnswer(invocation -> {
+            assertThat(RequestContext.getUser()).isSameAs(user);
+            assertThat(RequestContext.isPersonalMcpCall()).isTrue();
+            throw new IllegalStateException("dispatch failed");
+        });
+        mockMvc.perform(from(personalToolsList(), "192.0.2.50").header("Authorization", PERSONAL_AUTH))
+            .andExpect(status().isBadRequest());
+        assertThat(RequestContext.getUser()).isNull();
+        assertThat(RequestContext.isPersonalMcpCall()).isFalse();
+        verify(snapshotDAO).findById("snapshot-001");
+    }
+
+    @Test
+    void personalAccessRechecksSubjectPermissionAgainstTheActiveSnapshot() throws Exception {
+        publishSubjectSnapshot(allowPersonalUser());
+        when(protocolHandler.handle(any(), any(), any(), any())).thenReturn(
+            McpSchema.JSONRPCResponse.result(1, java.util.Map.of("tools", List.of())));
+        mockMvc.perform(personalToolsList().header("Authorization", PERSONAL_AUTH))
+            .andExpect(status().isOk());
+
+        doReturn(false).when(permissions).canSubject("subject-1", Permission.VIEW);
+        mockMvc.perform(personalToolsList().header("Authorization", PERSONAL_AUTH))
+            .andExpect(status().isForbidden())
+            .andExpect(header().doesNotExist("WWW-Authenticate"));
+        verify(protocolHandler).handle(eq(service), any(), any(), any());
+        assertThat(RequestContext.getUser()).isNull();
+    }
+
+    @Test
+    void personalAdminCannotEnterADataSourceOnlyService() throws Exception {
+        allowPersonalUser().setRole(UserRole.ADMIN);
+
+        mockMvc.perform(personalToolsList().header("Authorization", PERSONAL_AUTH))
+            .andExpect(status().isForbidden());
+
+        verify(protocolHandler, never()).handle(any(), any(), any(), any());
     }
 
     private static MockHttpServletRequestBuilder from(MockHttpServletRequestBuilder request, String remoteAddress) {

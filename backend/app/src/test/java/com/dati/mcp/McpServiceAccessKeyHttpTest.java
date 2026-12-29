@@ -106,6 +106,10 @@ class McpServiceAccessKeyHttpTest {
         write(strangerApiKey, put(access(id) + "/policy"), Map.of("ip_allowlist", List.of()))
             .andExpect(status().isForbidden());
 
+        String personal = "/v1/mcp-services/" + id + "/personal";
+        http.perform(get(personal).header(HttpHeaders.AUTHORIZATION, strangerApiKey))
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("PM001"));
+
         // A queryable subject in the active snapshot keeps the service in the stranger's list; its detail
         // and access settings stay administrator only.
         jdbc.update("""
@@ -122,6 +126,14 @@ class McpServiceAccessKeyHttpTest {
             }
         }
         assertThat(listed).isTrue();
+        http.perform(get(personal).header(HttpHeaders.AUTHORIZATION, strangerApiKey))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.id").value(id))
+            .andExpect(jsonPath("$.topics.length()").value(1))
+            .andExpect(jsonPath("$.topics[0].id").value(SUBJECT))
+            .andExpect(jsonPath("$.topics[0].grant_sources[0]").value("USER"))
+            .andExpect(jsonPath("$.connections").isEmpty())
+            .andExpect(jsonPath("$.access_key").doesNotExist());
         http.perform(get("/v1/mcp-services/" + id).header(HttpHeaders.AUTHORIZATION, strangerApiKey))
             .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("PM001"));
         http.perform(get(access(id)).header(HttpHeaders.AUTHORIZATION, strangerApiKey))
@@ -164,6 +176,9 @@ class McpServiceAccessKeyHttpTest {
         JsonNode cleared = json(write(ownerApiKey, put(access(id) + "/policy"), Map.of("ip_allowlist", List.of())));
         assertThat(cleared.path("ip_allowlist").isEmpty()).isTrue();
         assertThat(cleared.path("call_timeout_seconds").isNull()).isTrue();
+        jdbc.update("delete from resource_acl where id = 'access-key-subject-viewer'");
+        http.perform(get(personal).header(HttpHeaders.AUTHORIZATION, strangerApiKey))
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("PM001"));
         mcp(CODE, "Bearer " + rotatedKey).andExpect(status().isOk());
     }
 

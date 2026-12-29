@@ -87,13 +87,15 @@ can(userId, SUBJECT, subjectId, VIEW)
 
 `AuthInterceptor` 对 `/v1/**` 先认证，再检查 `@OpenToUsers`：接口没有该注解时，非管理员返回 403 `PM001`；有该注解时普通用户可调用。未登录返回 401 `AUTH009`，携带无效凭证返回 401 `AUTH002`，须改密的账号只能访问 `GET /v1/auth/me` 与 `PUT /v1/auth/password`，其余返回 403 `AUTH010`。登录接口 `POST /v1/auth/login` 公开，不经过认证。
 
-普通用户可调用的接口共 35 个（含 `PUT /v1/auth/password`）：
+普通用户可调用的接口共 37 个（含 `PUT /v1/auth/password`）：
 
 ```text
 登录后可读取（5）
 GET /v1/auth/me                          GET /v1/system/config
 GET /v1/assistant/capabilities           GET /v1/subjects（只返回可问主题）
 GET /v1/mcp-services（只返回含可问主题的已发布服务）
+GET /v1/mcp-services/{id}/personal（返回当前用户可查询的主题、个人接入地址和连接）
+DELETE /v1/mcp-services/{id}/personal/connections/{connectionId}（撤销本人连接）
 
 本人操作（14）
 PUT /v1/auth/password
@@ -191,7 +193,7 @@ GET /v1/data-sources/{datasourceId}/tables/{tableId}/columns/{columnId}/values
 
 `PublishedToolDispatcher.visibleScopes` 和 `McpToolTestService` 共用同一套过滤规则：
 
-- 带服务密钥标记的调用或管理员：不受限，按服务数据范围执行。
+- 带服务密钥标记的调用和站内管理员按服务数据范围执行。个人 MCP 按服务已发布的主题范围执行，并检查当前用户授权。
 - 普通用户：只保留可问主题，整库范围全部去掉；指标的权限维度按调用人判断。
 - 既不是服务密钥又没有用户身份：拒绝（`PERMISSION_DENIED`）。
 
@@ -204,7 +206,7 @@ GET /v1/data-sources/{datasourceId}/tables/{tableId}/columns/{columnId}/values
 ## 前端
 
 - 前端以 `GET /v1/auth/me` 返回的 `role` 作为角色唯一来源，不再调用逐资源权限探测接口；删除 `GET /v1/assistant/admin/access` 与 `GET /v1/system/network-access/access`。
-- 路由守卫在已登录但用户信息尚未返回时等待 `/v1/auth/me` 再判断角色；无权访问管理页时回到首页。普通用户的侧栏保持固定，数据源、MCP 服务、人员与权限三项置灰且不可聚焦，业务主题与设置可进入。
+- 路由守卫在已登录但用户信息尚未返回时等待 `/v1/auth/me` 再判断角色；无权访问管理页时回到首页。普通用户的侧栏保持固定，数据源、人员与权限置灰且不可聚焦，业务主题、MCP 服务与设置可进入。
 - 普通用户打开主题页时只请求可问主题的只读内容，不发送写操作或管理接口请求；管理员的「成员与权限」页列出已获授权的用户、用户组和全员（含授权人与授权时间），支持搜索、从用户和用户组中多选添加、移除，并提供按用户查询能否问数及来源的面板；主题未包含在任何已发布服务中时，页面提示员工暂时无法通过服务问数。
 - 页面操作步骤见用户指南；接口规则以本文和 [authentication.md](authentication.md) 为准。
 

@@ -22,7 +22,6 @@ describe("workspace navigation", () => {
     const entries = workspaceNavigation.flatMap((group) => [...group.entries]);
     expect(entries.filter((entry) => entry.admin).map((entry) => entry.key)).toEqual([
       "dataSources",
-      "mcpServices",
       "people",
     ]);
     expect(entries.map((entry) => entry.key)).toEqual([

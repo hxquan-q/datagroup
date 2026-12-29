@@ -48,6 +48,12 @@ public class McpServiceInstructions {
         "After delivering your answer or clarification, call report_query_session once with the user's question, "
             + "your answer summary, outcome, and any missing business terms/codes/metrics you noticed.";
 
+    public String personal(Collection<String> tools) {
+        String queryRules = "Use the published query tools for the signed-in caller's authorized subjects.";
+        return tools.contains(McpToolType.REPORT_QUERY_SESSION.getToolName())
+            ? queryRules + "\n" + SESSION_REPORT_STEP : queryRules;
+    }
+
     private static final ZoneId UTC = ZoneId.of("UTC");
 
     private final DataSourceService dataSources;

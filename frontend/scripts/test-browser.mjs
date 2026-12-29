@@ -19,6 +19,7 @@ const layout = [
   "src/components/subject/__tests__/subjectDirectory.browser.mjs",
   "src/components/subject/__tests__/subjectWorkspace.browser.mjs",
   "src/components/mcp-service/__tests__/mcpDirectory.browser.mjs",
+  "src/components/mcp-service/__tests__/mcpPersonal.browser.mjs",
   "src/components/mcp-service/__tests__/mcpConfigurationLayout.browser.mjs",
 ];
 

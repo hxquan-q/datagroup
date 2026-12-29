@@ -111,7 +111,7 @@ describe("createIdlePrefetch", () => {
     }
   });
 
-  it("prefetches only the shared subject directory for a non-administrator", () => {
+  it("prefetches shared directories for a non-administrator", () => {
     const harness = createHarness(true, false);
 
     harness.controller.setLoggedIn(true);
@@ -119,7 +119,7 @@ describe("createIdlePrefetch", () => {
 
     expect(harness.loaders.get("/subjects")).toHaveBeenCalledTimes(1);
     expect(harness.loaders.get("/datasources")).not.toHaveBeenCalled();
-    expect(harness.loaders.get("/mcp-services")).not.toHaveBeenCalled();
+    expect(harness.loaders.get("/mcp-services")).toHaveBeenCalledTimes(1);
   });
 
   it("waits for the account before prefetching administrator routes", () => {
@@ -140,7 +140,7 @@ describe("createIdlePrefetch", () => {
     }
   });
 
-  it("prefetches only the shared subject directory when a deferred account is a regular user", () => {
+  it("prefetches shared directories when a deferred account is a regular user", () => {
     const harness = createHarness(true, null);
 
     harness.controller.setLoggedIn(true);
@@ -154,7 +154,7 @@ describe("createIdlePrefetch", () => {
     harness.runIdleTask();
     expect(harness.loaders.get("/subjects")).toHaveBeenCalledTimes(1);
     expect(harness.loaders.get("/datasources")).not.toHaveBeenCalled();
-    expect(harness.loaders.get("/mcp-services")).not.toHaveBeenCalled();
+    expect(harness.loaders.get("/mcp-services")).toHaveBeenCalledTimes(1);
   });
 
   it("schedules at most one idle task per login session", () => {

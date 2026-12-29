@@ -67,6 +67,15 @@ class McpAuditTrailTest {
     }
 
     @Test
+    void personalOAuthPrincipal() {
+        var user = new User();
+        user.setId("u-1");
+        RequestContext.markPersonalMcpCall(user);
+
+        assertThat(principal()).containsExactly("PERSONAL_OAUTH", "u-1");
+    }
+
+    @Test
     @DisplayName("records the resolved client address and the connection peer address")
     void recordsClientAndPeerAddresses() {
         RequestContext.setClientCall(new RequestContext.ClientCall(

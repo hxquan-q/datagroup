@@ -55,6 +55,7 @@ export const clients = [
 ] as const;
 
 type Service = Pick<McpServiceVO, "code" | "status" | "endpoint_path">;
+const serviceCodePattern = /^[a-z0-9]([a-z0-9_-]{0,62}[a-z0-9])?$/;
 export type Client = (typeof clients)[number]["key"];
 export type ReadyConnection = { state: "ready"; url: string; code: string; remoteHttp?: true };
 export type Connection =
@@ -93,7 +94,7 @@ export function resolveConnection(service: Service | null, externalOrigin = ""):
   if (
     service?.status !== "PUBLISHED" ||
     typeof service.code !== "string" ||
-    !/^[a-z0-9]([a-z0-9_-]{0,62}[a-z0-9])?$/.test(service.code)
+    !serviceCodePattern.test(service.code)
   ) {
     return { state: "unavailable" };
   }
@@ -149,6 +150,41 @@ const shellEnvHeader = (env: string) => `"Authorization: Bearer $${env}"`;
 const workbuddyKeyPlaceholder = "Bearer <SERVICE_KEY>";
 const json = (value: unknown) => JSON.stringify(value, null, 2);
 
+function cursorInstallLink(
+  code: string,
+  server: { url: string; auth?: { CLIENT_ID: string }; headers?: Record<string, string> },
+) {
+  const config = encodeURIComponent(btoa(JSON.stringify(server)));
+  return `cursor://anysphere.cursor-deeplink/mcp/install?name=${code}&config=${config}`;
+}
+
+export function personalClientSetup(code: string, endpoint: string | null) {
+  const transport = endpoint && trustedTransport(endpoint);
+  if (!transport || transport.protocol !== "https:" || !serviceCodePattern.test(code)) return;
+
+  const url = transport.href;
+  const server = { url, auth: { CLIENT_ID: `xiaoai-cursor-${code}` } };
+  return {
+    url,
+    codex: {
+      config: [
+        `[mcp_servers.${code}]`,
+        `url = ${JSON.stringify(url)}`,
+        "",
+        `[mcp_servers.${code}.oauth]`,
+        `client_id = "xiaoai-codex-${code}"`,
+        "callback_port = 43127",
+        'callback_url = "http://127.0.0.1:43127/callback"',
+      ].join("\n"),
+      loginCommand: `codex mcp login ${code}`,
+    },
+    cursor: {
+      config: json({ mcpServers: { [code]: server } }),
+      installLink: cursorInstallLink(code, server),
+    },
+  };
+}
+
 /**
  * Builds the client setup for a ready connection. Without `key` every credential is a reference
  * to the service's environment variable, except WorkBuddy, which receives a placeholder.
@@ -175,9 +211,8 @@ export function clientSetup(connection: Connection, client: Client, key?: string
       };
     case "cursor": {
       const server = { url, headers: { Authorization: bearer(editorEnv) } };
-      const config = encodeURIComponent(btoa(JSON.stringify(server)));
       return {
-        installLink: `cursor://anysphere.cursor-deeplink/mcp/install?name=${code}&config=${config}`,
+        installLink: cursorInstallLink(code, server),
         config: json({ mcpServers: { [code]: server } }),
       };
     }

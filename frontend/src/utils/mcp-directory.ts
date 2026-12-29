@@ -39,3 +39,5 @@ export function mcpDirectoryLocation(
 ): RouteLocationRaw {
   return { path, query: mcpDirectoryQuery(readMcpDirectoryQuery(query)) };
 }
+
+export const mcpPersonalPath = (id: string) => `/mcp-services/${encodeURIComponent(id)}/personal`;

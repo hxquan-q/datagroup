@@ -111,6 +111,7 @@ declare module 'vue' {
     McpDraftToolFilterBar: typeof import('./components/mcp-service/McpDraftToolFilterBar.vue')['default']
     McpDraftToolNoMatches: typeof import('./components/mcp-service/McpDraftToolNoMatches.vue')['default']
     McpOverviewGuide: typeof import('./components/mcp-service/McpOverviewGuide.vue')['default']
+    McpPersonalConnect: typeof import('./components/mcp-service/McpPersonalConnect.vue')['default']
     McpPublishedVerification: typeof import('./components/mcp-service/McpPublishedVerification.vue')['default']
     McpReleaseChanges: typeof import('./components/mcp-service/McpReleaseChanges.vue')['default']
     McpReleaseHistory: typeof import('./components/mcp-service/McpReleaseHistory.vue')['default']

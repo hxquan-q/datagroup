@@ -12,6 +12,7 @@ import com.dati.mcp.domain.model.ToolError;
 import com.dati.mcp.domain.service.McpServiceInstructions;
 import com.dati.mcp.domain.service.PublishedMetricResolver;
 import com.dati.mcp.domain.service.PublishedToolDispatcher;
+import com.dati.mcp.domain.service.PublishedToolDispatcher.VisibleScopes;
 import com.dati.mcp.domain.service.SnapshotCacheScope;
 import com.dati.mcp.domain.service.SystemVariableResolver;
 import com.dati.mcp.domain.service.ToolExecuteException;
@@ -40,6 +41,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
 
 /**
  * JSON-RPC method dispatch for the MCP endpoint. Stateless: every request is
@@ -80,13 +82,22 @@ public class McpProtocolHandler {
     public McpSchema.JSONRPCResponse handle(McpServicePO service,
                                             McpServiceSnapshot.SnapshotContent content,
                                             McpSchema.JSONRPCRequest request) {
+        return handle(service, content, request, () -> dispatcher.visibleScopes(service.getId(), content));
+    }
+
+    McpSchema.JSONRPCResponse handle(McpServicePO service, McpServiceSnapshot.SnapshotContent content,
+                                     McpSchema.JSONRPCRequest request, Supplier<VisibleScopes> scopes) {
+        if (RequestContext.isPersonalMcpCall() && (McpSchema.METHOD_PROMPT_LIST.equals(request.method())
+            || McpSchema.METHOD_PROMPT_GET.equals(request.method()))) {
+            return McpSchema.JSONRPCResponse.error(request.id(), methodNotImplemented(request.method()));
+        }
         try {
             return switch (request.method()) {
                 case McpSchema.METHOD_INITIALIZE -> handleInitialize(service, content, request);
                 case McpSchema.METHOD_PING -> McpSchema.JSONRPCResponse.result(request.id(), Map.of());
                 case McpSchema.METHOD_TOOLS_LIST -> handleToolsList(service, content, request);
                 case McpSchema.METHOD_TOOLS_CALL -> handleToolsCall(service.getId(), service.getActiveVersionNumber(),
-                    content, request, service.getCallTimeoutSeconds());
+                    content, request, service.getCallTimeoutSeconds(), scopes);
                 case McpSchema.METHOD_PROMPT_LIST -> handlePromptsList(content, request);
                 case McpSchema.METHOD_PROMPT_GET -> handlePromptsGet(content, request);
                 default -> McpSchema.JSONRPCResponse.error(request.id(), methodNotImplemented(request.method()));
@@ -131,28 +142,29 @@ public class McpProtocolHandler {
                                                        McpServiceSnapshot.SnapshotContent content,
                                                        McpSchema.JSONRPCRequest request) {
         var capabilities = McpSchema.ServerCapabilities.builder();
-        List<McpSchema.Tool> tools = toolDefinitionConverter.convert(content);
+        boolean personal = RequestContext.isPersonalMcpCall();
+        List<McpSchema.Tool> tools = toolDefinitionConverter.convert(dispatcher.protocolToolCatalog(content));
         if (!tools.isEmpty()) {
             capabilities.tools(false);
         }
-        if (hasEnabledPrompts(content)) {
+        if (!personal && hasEnabledPrompts(content)) {
             capabilities.prompts(false);
         }
         // Name and description as published with the active version: the service row may hold unpublished draft edits
         var info = content.getServiceInfo();
         var serverInfoBuilder = McpSchema.Implementation.builder(info.getName(),
             "v" + (service.getActiveVersionNumber() == null ? 0 : service.getActiveVersionNumber()));
-        if (info.getDescription() != null && !info.getDescription().isBlank()) {
+        if (!personal && info.getDescription() != null && !info.getDescription().isBlank()) {
             serverInfoBuilder.description(info.getDescription());
         }
         var serverInfo = serverInfoBuilder.build();
-        McpSchema.InitializeResult result = McpSchema.InitializeResult.builder(
+        var result = McpSchema.InitializeResult.builder(
                 PROTOCOL_VERSION, capabilities.build(), serverInfo)
-            .meta(publishedMeta(service.getActiveVersionNumber(), content))
-            .instructions(instructions.build(info.getName(), info.getDescription(), content,
-                tools.stream().map(McpSchema.Tool::name).toList(), RequestContext.getUser()))
-            .build();
-        return McpSchema.JSONRPCResponse.result(request.id(), result);
+            .meta(publishedMeta(service.getActiveVersionNumber(), content));
+        List<String> toolNames = tools.stream().map(McpSchema.Tool::name).toList();
+        result.instructions(personal ? instructions.personal(toolNames)
+            : instructions.build(info.getName(), info.getDescription(), content, toolNames, RequestContext.getUser()));
+        return McpSchema.JSONRPCResponse.result(request.id(), result.build());
     }
 
     private Map<String, Object> publishedMeta(Integer version, McpServiceSnapshot.SnapshotContent content) {
@@ -167,19 +179,20 @@ public class McpProtocolHandler {
     private McpSchema.JSONRPCResponse handleToolsList(McpServicePO service, McpServiceSnapshot.SnapshotContent content,
                                                       McpSchema.JSONRPCRequest request) {
         return McpSchema.JSONRPCResponse.result(request.id(),
-            McpSchema.ListToolsResult.builder(toolDefinitionConverter.convert(content))
+            McpSchema.ListToolsResult.builder(toolDefinitionConverter.convert(dispatcher.protocolToolCatalog(content)))
                 .meta(publishedMeta(service.getActiveVersionNumber(), content)).build());
     }
 
     private McpSchema.JSONRPCResponse handleToolsCall(String serviceId,
                                                       Integer versionNumber,
                                                       McpServiceSnapshot.SnapshotContent content,
-                                                      McpSchema.JSONRPCRequest request, Integer callTimeoutSeconds) {
+                                                      McpSchema.JSONRPCRequest request, Integer callTimeoutSeconds,
+                                                      Supplier<VisibleScopes> scopes) {
         var subjects = SnapshotCacheScope.subjects(content);
         try (var call = audit.begin(serviceId, versionNumber, "MCP_HTTP",
                 subjects.size() == 1 ? subjects.iterator().next() : null, null)) {
             try {
-                return executeToolCall(serviceId, versionNumber, content, request, callTimeoutSeconds, call);
+                return executeToolCall(serviceId, versionNumber, content, request, callTimeoutSeconds, call, scopes);
             } catch (RuntimeException e) {
                 call.failure(e);
                 throw e;
@@ -189,7 +202,7 @@ public class McpProtocolHandler {
 
     private McpSchema.JSONRPCResponse executeToolCall(String serviceId, Integer versionNumber,
             McpServiceSnapshot.SnapshotContent content, McpSchema.JSONRPCRequest request, Integer callTimeoutSeconds,
-            McpAuditTrail.Call call) {
+            McpAuditTrail.Call call, Supplier<VisibleScopes> scopes) {
         McpSchema.CallToolRequest callReq = parseParams(request, McpSchema.CallToolRequest.class);
         String name = callReq == null ? null : callReq.name();
         call.tool(name);
@@ -200,7 +213,8 @@ public class McpProtocolHandler {
                 new McpSchema.JSONRPCResponse.JSONRPCError(McpSchema.ErrorCodes.INVALID_PARAMS, message, null));
         }
         call.arguments(callReq.arguments());
-        var tool = dispatcher.resolve(content, name).filter(resolved -> !resolved.toolType().isGovernanceOnly()).orElse(null);
+        var tool = dispatcher.resolve(dispatcher.protocolToolCatalog(content), name)
+            .filter(resolved -> !resolved.toolType().isGovernanceOnly()).orElse(null);
         if (tool == null) {
             String message = "Unknown tool: " + name;
             call.failure("TOOL_NOT_FOUND", message);
@@ -208,7 +222,7 @@ public class McpProtocolHandler {
                 new McpSchema.JSONRPCResponse.JSONRPCError(McpSchema.ErrorCodes.INVALID_PARAMS, message, null));
         }
         Map<String, Object> arguments = callReq.arguments() == null ? Map.of() : callReq.arguments();
-        var visible = dispatcher.visibleScopes(serviceId, content);
+        var visible = scopes.get();
         var user = RequestContext.getUser();
         String source = null;
         if ((tool.toolType() == McpToolType.EXECUTE_SQL || tool.toolType() == McpToolType.EXECUTE_QUERY_BATCH)
@@ -223,7 +237,7 @@ public class McpProtocolHandler {
             source = config.getDataSourceId();
         } else if (tool.toolType() == McpToolType.QUERY_METRIC && arguments.get("metric") instanceof String reference
             && content.getMetrics() != null) {
-            var metric = PublishedMetricResolver.resolve(content.getMetrics(), reference);
+            var metric = PublishedMetricResolver.resolve(visible.metrics(content), reference);
             source = metric.dataSourceId();
             if (metric.timeZone() != null && !metric.timeZone().isBlank()) {
                 try {
@@ -241,6 +255,9 @@ public class McpProtocolHandler {
         String permissionScope = user == null ? "service-key" :
             JsonUtils.toJson(Arrays.asList(user.getName(), user.getDisplayName(), unrestricted, rowGrants,
                 visible.subjects()));
+        if (RequestContext.isPersonalMcpCall()) {
+            permissionScope = "personal-oauth:" + user.getRole() + ":" + permissionScope;
+        }
         var scope = new ToolResultCache.Scope(serviceId, versionNumber, user == null ? null : user.getId(),
             permissionScope, SnapshotCacheScope.subjects(content),
             source == null ? SnapshotCacheScope.datasources(content) : Set.of(source));

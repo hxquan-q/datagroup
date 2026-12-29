@@ -4,13 +4,18 @@ import com.dati.auth.authentication.User;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Objects;
 
 public class RequestContext {
 
     private static final ThreadLocal<Map<String, Object>> context = new ThreadLocal<>();
 
-    private static final String SERVICE_KEY_CALL = "serviceKeyCall";
+    private static final String MCP_AUTHENTICATION = "mcpAuthentication";
     private static final String CLIENT_CALL = "clientCall";
+
+    private enum McpAuthentication {
+        SERVICE_KEY, PERSONAL_OAUTH
+    }
 
     public static Map<String, Object> getContext() {
         if (context.get() == null) {
@@ -39,12 +44,21 @@ public class RequestContext {
      * refuse to run instead of evaluating without one.
      */
     public static void markServiceKeyCall() {
-        getContext().put(SERVICE_KEY_CALL, Boolean.TRUE);
+        getContext().put(MCP_AUTHENTICATION, McpAuthentication.SERVICE_KEY);
     }
 
     /** Whether the current thread serves an MCP call authenticated by a service key. */
     public static boolean isServiceKeyCall() {
-        return Boolean.TRUE.equals(getContext().get(SERVICE_KEY_CALL));
+        return getContext().get(MCP_AUTHENTICATION) == McpAuthentication.SERVICE_KEY;
+    }
+
+    public static void markPersonalMcpCall(User user) {
+        setUser(Objects.requireNonNull(user));
+        getContext().put(MCP_AUTHENTICATION, McpAuthentication.PERSONAL_OAUTH);
+    }
+
+    public static boolean isPersonalMcpCall() {
+        return getContext().get(MCP_AUTHENTICATION) == McpAuthentication.PERSONAL_OAUTH;
     }
 
     /**

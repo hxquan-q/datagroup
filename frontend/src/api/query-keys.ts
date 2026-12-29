@@ -27,7 +27,12 @@ export const tableInfoKeys = {
 
 export const mcpDirectoryKeys = {
   all: ["mcp-directory"] as const,
-  list: (filters: McpDirectoryQuery) => [...mcpDirectoryKeys.all, filters] as const,
+  list: (filters: McpDirectoryQuery, role: "admin" | "personal") =>
+    [...mcpDirectoryKeys.all, filters, role] as const,
+};
+
+export const mcpPersonalKeys = {
+  detail: (serviceId: string) => ["mcp-personal", serviceId] as const,
 };
 
 export const mcpUsageKeys = {

@@ -1,8 +1,3 @@
-<route lang="yaml">
-meta:
-  admin: true
-</route>
-
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import { useLocalStorage } from "@vueuse/core";
@@ -23,6 +18,7 @@ import McpServiceCardGrid from "~/components/mcp-service/McpServiceCardGrid.vue"
 import McpServiceTable from "~/components/mcp-service/McpServiceTable.vue";
 import {
   mcpDirectoryQuery,
+  mcpPersonalPath,
   readMcpDirectoryOptions,
   type McpDirectoryQuery,
 } from "~/utils/mcp-directory";
@@ -55,20 +51,21 @@ const {
   clearSearch,
   serverPagination,
 } = useSectionCatalog();
-const filters = computed(() => ({ ...catalog.value, ...readMcpDirectoryOptions(route.query) }));
+const filters = computed<McpDirectoryQuery>(() => ({
+  ...catalog.value,
+  ...(canManage.value ? readMcpDirectoryOptions(route.query) : { status: "", manage: false }),
+}));
 const filtered = computed(() => Boolean(filters.value.q || filters.value.status));
+const showCards = computed(() => canManage.value && viewMode.value === "cards");
 
-const statusOptions = computed<{ label: string; value: McpDirectoryQuery["status"] }[]>(() => {
-  const options: { label: string; value: McpDirectoryQuery["status"] }[] = [
+const statusOptions = computed<{ label: string; value: McpDirectoryQuery["status"] }[]>(
+  () => [
     { label: t("mcpService.status.all"), value: "" },
     { label: t("mcpService.status.draft"), value: "DRAFT" },
     { label: t("mcpService.status.published"), value: "PUBLISHED" },
     { label: t("mcpService.status.disabled"), value: "DISABLED" },
-  ];
-  return canManage.value
-    ? options
-    : options.filter((option) => option.value === "" || option.value === "PUBLISHED");
-});
+  ],
+);
 const statusLabel = computed(
   () => statusOptions.value.find((option) => option.value === filters.value.status)?.label,
 );
@@ -82,20 +79,32 @@ function openQuery(next: McpDirectoryQuery) {
 }
 
 const { data, isFetching, isPending, isError, refetch } = useQuery({
-  queryKey: computed(() => mcpDirectoryKeys.list(filters.value)),
-  queryFn: ({ queryKey: [, { page, size, q, status }], signal }) =>
-    listMcpServices(page, size, q || undefined, status || undefined, signal),
+  queryKey: computed(() =>
+    mcpDirectoryKeys.list(filters.value, canManage.value ? "admin" : "personal"),
+  ),
+  queryFn: ({ queryKey: [, { page, size, q, status }, role], signal }) =>
+    listMcpServices(
+      page,
+      size,
+      q || undefined,
+      role === "personal" ? "PUBLISHED" : status || undefined,
+      signal,
+    ),
   staleTime: 0,
+  refetchOnWindowFocus: () => !canManage.value,
   meta: { inlineError: true },
 });
 
-const services = computed(() => data.value?.data ?? []);
+const services = computed(() => {
+  const rows = data.value?.data ?? [];
+  return canManage.value ? rows : rows.filter((row) => row.status === "PUBLISHED");
+});
 const { total, correctingPage, changePage, changeSize } = serverPagination(
   data,
   isFetching,
   isError,
 );
-const stale = computed(() => isError.value && services.value.length > 0);
+const stale = computed(() => canManage.value && isError.value && services.value.length > 0);
 // The manage toggle reveals row actions while the current list is fresh; it never filters rows.
 const manageable = computed(
   () => canManage.value && filters.value.manage && !isFetching.value && !isError.value,
@@ -115,13 +124,20 @@ function changeStatus(value: unknown) {
 
 function detailPath(id: string) {
   return {
-    path: "/mcp-services/" + encodeURIComponent(id),
+    path: canManage.value ? "/mcp-services/" + encodeURIComponent(id) : mcpPersonalPath(id),
     query: mcpDirectoryQuery(filters.value),
   };
 }
 
+function personalConnectionPath(id: string) {
+  return {
+    path: mcpPersonalPath(id),
+    query: { ...mcpDirectoryQuery(filters.value), tab: "connect" },
+  };
+}
+
 function refresh() {
-  void queryClient.invalidateQueries({ queryKey: mcpUsageKeys.all });
+  if (canManage.value) void queryClient.invalidateQueries({ queryKey: mcpUsageKeys.all });
   void refetch();
 }
 
@@ -167,7 +183,7 @@ function handleDialogSuccess(id: string) {
         ]"
         :title="t('mcpService.title')"
       >
-        <template #actions>
+        <template v-if="canManage" #actions>
           <Button type="button" @click="dialogVisible = true">
             <Plus :size="16" :stroke-width="1.75" aria-hidden="true" />
             {{ t("mcpService.createButton") }}
@@ -183,10 +199,10 @@ function handleDialogSuccess(id: string) {
       :page="filters.page"
       :page-size="filters.size"
       :pagination-disabled="isFetching"
-      :frameless="viewMode === 'cards'"
+      :frameless="showCards"
       :skeleton="isPending || correctingPage"
       :skeleton-label="t('mcpService.directory.loading')"
-      :skeleton-variant="viewMode === 'cards' ? 'cards' : 'table'"
+      :skeleton-variant="showCards ? 'cards' : 'table'"
       @page-change="changePage"
       @page-size-change="changeSize"
     >
@@ -195,12 +211,13 @@ function handleDialogSuccess(id: string) {
           v-model="searchKeyword"
           catalog
           class="mcp-directory-toolbar"
-          :placeholder="t('mcpService.searchPlaceholder')"
+          :placeholder="t(canManage ? 'mcpService.searchPlaceholder' : 'mcpService.personal.search')"
           @search="submitSearch(refetch)"
           @clear="clearSearch()"
         >
           <template #actions>
             <div
+              v-if="canManage"
               class="directory-filters"
               role="group"
               :aria-label="t('mcpService.directory.filtersLabel')"
@@ -232,7 +249,6 @@ function handleDialogSuccess(id: string) {
                 </DropdownMenuContent>
               </DropdownMenu>
               <Button
-                v-if="canManage"
                 type="button"
                 variant="outline"
                 class="directory-filter"
@@ -245,7 +261,7 @@ function handleDialogSuccess(id: string) {
               </Button>
             </div>
             <div class="directory-view">
-              <ViewModeToggle v-model="viewMode" />
+              <ViewModeToggle v-if="canManage" v-model="viewMode" />
               <Button
                 type="button"
                 variant="outline"
@@ -282,9 +298,23 @@ function handleDialogSuccess(id: string) {
       <CollectionFeedback
         v-else-if="!services.length"
         :kind="filtered ? 'filtered' : 'empty'"
-        :title="t(filtered ? 'mcpService.emptySearchResult' : 'mcpService.emptyList')"
+        :title="
+          t(
+            filtered
+              ? 'mcpService.emptySearchResult'
+              : canManage
+                ? 'mcpService.emptyList'
+                : 'mcpService.personal.emptyDirectory',
+          )
+        "
         :description="
-          t(filtered ? 'mcpService.directory.filteredHint' : 'mcpService.directory.emptyHint')
+          t(
+            filtered
+              ? 'mcpService.directory.filteredHint'
+              : canManage
+                ? 'mcpService.directory.emptyHint'
+                : 'mcpService.personal.emptyDirectoryHint',
+          )
         "
       >
         <Button v-if="filtered" type="button" variant="outline" @click="clearFilters">
@@ -308,7 +338,7 @@ function handleDialogSuccess(id: string) {
           </Button>
         </div>
         <McpServiceCardGrid
-          v-if="viewMode === 'cards'"
+          v-if="showCards"
           :services="services"
           :to="detailPath"
           :manageable="manageable"
@@ -318,13 +348,14 @@ function handleDialogSuccess(id: string) {
           v-else
           :data="services"
           :to="detailPath"
+          :personal-connection-to="canManage ? undefined : personalConnectionPath"
           :manageable="manageable"
           @delete="remove"
         />
       </template>
     </DataTableShell>
 
-    <McpServiceDialog v-model="dialogVisible" @success="handleDialogSuccess" />
+    <McpServiceDialog v-if="canManage" v-model="dialogVisible" @success="handleDialogSuccess" />
   </ListPageShell>
 </template>
 

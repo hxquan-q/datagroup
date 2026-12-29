@@ -1,7 +1,7 @@
 export interface NavigationEntry {
   path: string;
   key: "askData" | "overview" | "dataSources" | "subjects" | "mcpServices" | "people" | "settings";
-  /** Destinations only administrators may open; regular users see them disabled. */
+  /** Destinations visible only to administrators. */
   admin?: true;
 }
 
@@ -23,7 +23,7 @@ export const workspaceNavigation: ReadonlyArray<{
       { path: "/subjects", key: "subjects" },
     ],
   },
-  { key: "delivery", entries: [{ path: "/mcp-services", key: "mcpServices", admin: true }] },
+  { key: "delivery", entries: [{ path: "/mcp-services", key: "mcpServices" }] },
   { key: "manage", entries: [{ path: "/people", key: "people", admin: true }] },
 ];
 

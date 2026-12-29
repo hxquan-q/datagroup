@@ -15,6 +15,7 @@ import { getMcpListColumns } from "~/utils/mcp-list-columns";
 defineProps<{
   data: McpServiceVO[];
   to: (id: string) => RouteLocationRaw;
+  personalConnectionTo?: (id: string) => RouteLocationRaw;
   manageable: boolean;
 }>();
 
@@ -42,12 +43,12 @@ const columns = computed(() => getMcpListColumns(width.value));
           />
           <div class="mcp-mobile-meta">
             <McpDirectoryStatus :status="service.status" />
-            <span v-if="service.tool_count != null">{{
+            <span v-if="!personalConnectionTo && service.tool_count != null">{{
               t("mcpService.directory.toolTotal", { count: service.tool_count })
             }}</span>
           </div>
           <div
-            v-if="service.status === 'PUBLISHED' && service.endpoint_path"
+            v-if="!personalConnectionTo && service.status === 'PUBLISHED' && service.endpoint_path"
             class="mcp-mobile-path"
           >
             <ListCellText :value="service.endpoint_path" mono />
@@ -57,8 +58,15 @@ const columns = computed(() => getMcpListColumns(width.value));
             />
           </div>
         </div>
+        <RouterLink
+          v-if="personalConnectionTo"
+          class="surface-link"
+          :to="personalConnectionTo(service.id)"
+        >
+          {{ t("mcpService.tab.connect") }}
+        </RouterLink>
         <McpDirectoryActions
-          v-if="manageable"
+          v-else-if="manageable"
           :name="service.name"
           @delete="emit('delete', service)"
         />
@@ -81,6 +89,7 @@ const columns = computed(() => getMcpListColumns(width.value));
         </template>
       </el-table-column>
       <el-table-column
+        v-if="!personalConnectionTo"
         :label="t('mcpService.directory.endpoint')"
         :min-width="columns.showMetadata ? 360 : 220"
       >
@@ -99,7 +108,7 @@ const columns = computed(() => getMcpListColumns(width.value));
         </template>
       </el-table-column>
       <el-table-column
-        v-if="columns.showToolCount"
+        v-if="!personalConnectionTo && columns.showToolCount"
         :label="t('mcpService.directory.configuredTools')"
         width="124"
         align="right"
@@ -108,22 +117,37 @@ const columns = computed(() => getMcpListColumns(width.value));
           <span class="tabular-nums">{{ row.tool_count ?? "—" }}</span>
         </template>
       </el-table-column>
-      <el-table-column v-if="columns.showMetadata" :label="t('common.createdBy')" width="96">
+      <el-table-column
+        v-if="!personalConnectionTo && columns.showMetadata"
+        :label="t('common.createdBy')"
+        width="96"
+      >
         <template #default="{ row }"><ListCellText :value="row.created_user_name" /></template>
       </el-table-column>
-      <el-table-column v-if="columns.showMetadata" :label="t('common.updatedAt')" width="156">
+      <el-table-column
+        v-if="!personalConnectionTo && columns.showMetadata"
+        :label="t('common.updatedAt')"
+        width="156"
+      >
         <template #default="{ row }">{{ formatDateTime(row.updated_at) }}</template>
       </el-table-column>
       <!-- @vue-generic {McpServiceVO} -->
       <el-table-column
         class-name="console-action-column"
         :label="t('common.actions')"
-        :width="64"
+        :width="personalConnectionTo ? 144 : 64"
         fixed="right"
         align="right"
       >
         <template #default="{ row }">
-          <McpDirectoryActions v-if="manageable" :name="row.name" @delete="emit('delete', row)" />
+          <RouterLink
+            v-if="personalConnectionTo"
+            class="surface-link"
+            :to="personalConnectionTo(row.id)"
+          >
+            {{ t("mcpService.tab.connect") }}
+          </RouterLink>
+          <McpDirectoryActions v-else-if="manageable" :name="row.name" @delete="emit('delete', row)" />
           <McpTableRowActions v-else :id="row.id" :name="row.name" />
         </template>
       </el-table-column>

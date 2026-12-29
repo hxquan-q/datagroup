@@ -82,6 +82,8 @@ class EndpointAccessContractTest {
         routeKey("GET", "/v1/assistant/capabilities"),
         routeKey("GET", "/v1/subjects"),
         routeKey("GET", "/v1/mcp-services"),
+        routeKey("GET", "/v1/mcp-services/{id}/personal"),
+        routeKey("DELETE", "/v1/mcp-services/{id}/personal/connections/{connectionId}"),
         routeKey("GET", "/v1/auth/api-keys"),
         routeKey("POST", "/v1/auth/api-keys"),
         routeKey("DELETE", "/v1/auth/api-keys/{id}"),
@@ -166,7 +168,7 @@ class EndpointAccessContractTest {
     @Test
     @DisplayName("Open endpoints and @OpenToUsers annotations are exactly the same list")
     void openEndpointsMatchTheContractList() {
-        assertThat(EXPECTED_OPEN).hasSize(35);
+        assertThat(EXPECTED_OPEN).hasSize(37);
         List<Route> routes = v1Routes();
 
         Set<String> annotated = routes.stream().filter(Route::open).map(Route::key)

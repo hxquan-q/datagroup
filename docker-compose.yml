@@ -47,6 +47,7 @@ services:
       # Root key for stored credentials; existing deployments copy the current JWT_SECRET value here.
       - DATI_ENCRYPTION_KEY=${DATI_ENCRYPTION_KEY:?DATI_ENCRYPTION_KEY must be set in .env}
       - MCP_ENDPOINT_BASE_URL=${MCP_ENDPOINT_BASE_URL:-}
+      - DATI_MCP_PERSONAL_PUBLIC_ORIGIN=${DATI_MCP_PERSONAL_PUBLIC_ORIGIN:-}
       - MCP_ALLOWED_ORIGINS=${MCP_ALLOWED_ORIGINS:-}
       # Addresses or CIDRs of reverse proxies whose X-Forwarded-For is honored (comma-separated).
       - DATI_TRUSTED_PROXIES=${DATI_TRUSTED_PROXIES:-}

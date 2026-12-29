@@ -278,7 +278,7 @@ class McpServicePublishServiceTest {
             new PromptDefinitionConverter(new HandlebarsStyleParser(), new TextRenderer(), new SystemVariableResolver()),
             new ToolResultCache(), mock(UserDataGrantDAO.class), audit, instructions);
         var endpoint = new McpEndpointService(mcpServiceDAO, snapshots, protocol, null,
-            new McpClientRegistry(), "");
+            new McpClientRegistry(), mock(McpPersonalAuthorization.class), dispatcher, "");
         var llm = mock(LlmChatClient.class);
         when(llm.configured()).thenReturn(true);
         var factory = mock(PlaygroundLlmClientFactory.class);

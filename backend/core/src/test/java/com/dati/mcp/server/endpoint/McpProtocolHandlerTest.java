@@ -625,6 +625,93 @@ class McpProtocolHandlerTest {
     }
 
     @Test
+    void personalDiscoveryAndCallsUseOnlyEnabledQueryAndReportTools() {
+        content.setPrebuiltTools(List.of(
+            TestFixtures.createTestPrebuiltToolDraft(McpToolType.SEARCH_SEMANTICS, true,
+                McpToolType.SEARCH_SEMANTICS.getDefaultConfig()),
+            TestFixtures.createTestPrebuiltToolDraft(McpToolType.INSPECT_METRIC, true,
+                McpToolType.INSPECT_METRIC.getDefaultConfig()),
+            TestFixtures.createTestPrebuiltToolDraft(McpToolType.QUERY_METRIC, false,
+                McpToolType.QUERY_METRIC.getDefaultConfig()),
+            TestFixtures.createTestPrebuiltToolDraft(McpToolType.REPORT_QUERY_SESSION, true,
+                McpToolType.REPORT_QUERY_SESSION.getDefaultConfig()),
+            TestFixtures.createTestPrebuiltToolDraft(McpToolType.EXECUTE_SQL, true,
+                McpToolType.EXECUTE_SQL.getDefaultConfig())));
+        content.setCustomTools(List.of(TestFixtures.createTestCustomToolDraft(
+            "query_metric", McpToolType.PARAMETERIZED_SQL, true, TestFixtures.createTestParamSqlConfig())));
+        RequestContext.markPersonalMcpCall(caller("reader", UserRole.USER));
+
+        var init = (McpSchema.InitializeResult) handler.handle(service, content,
+            new McpSchema.JSONRPCRequest("initialize", 1, Map.of())).result();
+        assertNotNull(init.capabilities().tools());
+        assertNull(init.capabilities().prompts());
+        assertTrue(init.instructions().contains("report_query_session"));
+        assertNull(init.serverInfo().description());
+        var tools = (McpSchema.ListToolsResult) handler.handle(service, content,
+            new McpSchema.JSONRPCRequest("tools/list", 2, Map.of())).result();
+        assertEquals(List.of("search_semantics", "inspect_metric", "report_query_session"), tools.tools().stream().map(McpSchema.Tool::name).toList());
+
+        for (String name : List.of("execute_sql", "query_metric")) {
+            var call = handler.handle(service, content, new McpSchema.JSONRPCRequest("tools/call", 3,
+                Map.of("name", name, "arguments", Map.of())));
+            assertEquals(McpSchema.ErrorCodes.INVALID_PARAMS, call.error().code());
+        }
+        for (String method : List.of("prompts/list", "prompts/get", "resources/list", "resources/read")) {
+            var response = handler.handle(service, content, new McpSchema.JSONRPCRequest(method, 4, Map.of()));
+            assertEquals(McpSchema.ErrorCodes.METHOD_NOT_FOUND, response.error().code());
+        }
+    }
+
+    @Test
+    void personalAdminUsesOnlyVisibleSubjectsWithASeparateCache() {
+        var scoped = contentWithTwoSubjectMetrics();
+        scoped.setPrebuiltTools(List.of(TestFixtures.createTestPrebuiltToolDraft(
+            McpToolType.SEARCH_SEMANTICS, true, McpToolType.SEARCH_SEMANTICS.getDefaultConfig())));
+        var request = new McpSchema.JSONRPCRequest("tools/call", 5,
+            Map.of("name", "search_semantics", "arguments", Map.of("keywords", List.of("M1", "M2"))));
+
+        RequestContext.markServiceKeyCall();
+        var serviceKeyResult = (McpSchema.CallToolResult) handler.handle(service, scoped, request).result();
+        assertTrue(serviceKeyResult.structuredContent().toString().contains("m-subject-2"));
+
+        RequestContext.clear();
+        var admin = caller("admin", UserRole.ADMIN);
+        RequestContext.setUser(admin);
+        when(permissions.isAdmin(admin)).thenReturn(true);
+        var signedInResult = (McpSchema.CallToolResult) handler.handle(service, scoped, request).result();
+        assertTrue(signedInResult.structuredContent().toString().contains("m-subject-2"));
+
+        RequestContext.markPersonalMcpCall(admin);
+        when(permissions.canSubject("subject-1", Permission.VIEW)).thenReturn(true);
+        when(permissions.canSubject("subject-2", Permission.VIEW)).thenReturn(false);
+        var personalResult = (McpSchema.CallToolResult) handler.handle(service, scoped, request).result();
+        assertFalse(personalResult.isError());
+        assertTrue(personalResult.structuredContent().toString().contains("m-subject-1"));
+        assertFalse(personalResult.structuredContent().toString().contains("m-subject-2"));
+    }
+
+    @Test
+    void personalMetricErrorsSuggestMetricsOnlyFromVisibleSubjects() {
+        var scoped = contentWithTwoSubjectMetrics();
+        scoped.setPrebuiltTools(List.of(TestFixtures.createTestPrebuiltToolDraft(
+            McpToolType.QUERY_METRIC, true, McpToolType.QUERY_METRIC.getDefaultConfig())));
+        RequestContext.markPersonalMcpCall(caller("reader", UserRole.USER));
+        when(permissions.canSubject("subject-1", Permission.VIEW)).thenReturn(true);
+
+        var tools = (McpSchema.ListToolsResult) handler.handle(service, scoped,
+            new McpSchema.JSONRPCRequest("tools/list", 1, Map.of())).result();
+        assertEquals(List.of("query_metric"), tools.tools().stream().map(McpSchema.Tool::name).toList());
+        var call = (McpSchema.CallToolResult) handler.handle(service, scoped,
+            new McpSchema.JSONRPCRequest("tools/call", 2,
+                Map.of("name", "query_metric", "arguments", Map.of("metric", "unknown")))).result();
+        assertTrue(call.isError());
+        assertEquals("PARAM_INVALID", call.meta().get("datagroup/errorCode"));
+        String message = ((McpSchema.TextContent) call.content().getFirst()).text();
+        assertTrue(message.contains("m1 (M1)"), message);
+        assertFalse(message.contains("m2 (M2)"), message);
+    }
+
+    @Test
     @DisplayName("prompts/list returns enabled prompts from snapshot")
     void promptsListReturnsPrompts() {
         McpSchema.JSONRPCRequest req = new McpSchema.JSONRPCRequest("prompts/list", 8, Map.of());

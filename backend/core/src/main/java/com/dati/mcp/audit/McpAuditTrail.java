@@ -216,6 +216,9 @@ public class McpAuditTrail {
             } else if (user == null) {
                 principalType = "UNAUTHENTICATED";
                 principalId = null;
+            } else if (RequestContext.isPersonalMcpCall()) {
+                principalType = "PERSONAL_OAUTH";
+                principalId = user.getId();
             } else if (user.getApiKeyId() == null) {
                 principalType = "USER_JWT";
                 principalId = user.getId();

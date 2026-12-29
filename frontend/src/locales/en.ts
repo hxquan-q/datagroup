@@ -1942,6 +1942,47 @@ export default {
   },
 
   mcpService: {
+    personal: {
+      search: "Search by service name or code",
+      emptyDirectory: "No MCP services available",
+      emptyDirectoryHint: "Ask an administrator for access to a topic in a published service.",
+      sections: "Personal service details",
+      topics: "Queryable topics",
+      topicName: "Topic",
+      dataSource: "Data source",
+      grantSource: "Access granted through",
+      grantSources: {
+        USER: "Direct grant",
+        GROUP: "User group",
+        ALL_USERS: "All users",
+        ADMIN: "Administrator",
+      },
+      unavailable: "This service is no longer available",
+      unavailableHint: "The service may be disabled, or you may have lost access to its topics.",
+      endpoint: "Personal endpoint",
+      endpointHint:
+        "Authorize with your XiaoAI account. The client can only query topics you have access to.",
+      httpsUnavailable: "Personal HTTPS access is unavailable",
+      httpsUnavailableHint: "Ask an administrator to configure an HTTPS endpoint for this service.",
+      copyEndpoint: "Copy personal endpoint",
+      clientConfig: "Client configuration",
+      codexConfigHint:
+        "Merge the configuration into the existing file, then run this command in a terminal.",
+      codexAuthorize: "In the browser opened by Codex, sign in to XiaoAI and approve access.",
+      cursorAuthorize:
+        "Confirm the installation in Cursor or merge the configuration into the existing file. In Settings → Tools & MCP, find this service and select Connect. Sign in to XiaoAI and approve access in the browser.",
+      openCursor: "Add to Cursor",
+      connections: "Authorized clients",
+      refreshConnections: "Refresh authorized clients",
+      noConnections:
+        "No clients are authorized. Refresh the list after approving access in the browser.",
+      clientName: "Client",
+      authorizedAt: "Authorized at",
+      revoke: "Revoke access",
+      revokeTitle: "Revoke access for {client}?",
+      revokeHint: "This connection must be authorized again before it can query data.",
+      revoked: "Client access revoked.",
+    },
     configuration: {
       removeScope: "Remove {name} from the service scope",
       codeHint:
@@ -2547,6 +2588,7 @@ export default {
       principals: {
         SERVICE_KEY: "Service key",
         USER_JWT: "Console sign-in",
+        PERSONAL_OAUTH: "Personal MCP authorization",
         API_KEY: "API key",
         UNAUTHENTICATED: "Unauthenticated",
       },
