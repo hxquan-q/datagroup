@@ -1,12 +1,14 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onMounted, ref, useTemplateRef, watch } from "vue";
 import { confirm } from "~/composables/confirm";
+import { useQueryState } from "~/composables/useWorkspaceRoute";
 import { useI18n } from "vue-i18n";
-import { CircleAlert, Trash2, Pencil, Menu, Plus, Database } from "@lucide/vue";
+import { CircleAlert, Pencil, Plus } from "@lucide/vue";
 import type { DataScopeAccessMode, DataScopeItem } from "~/api/mcp-service";
 import { getDataScope, saveDataScope } from "~/api/mcp-service";
 import { notifyError } from "~/api/http";
 import { allowedSchemasOf, isSchemaScopeMode } from "~/utils/data-scope";
+import ListToolbar from "~/components/common/ListToolbar.vue";
 import { Empty, EmptyDescription } from "~/components/ui/empty";
 import { Alert, AlertDescription, AlertTitle } from "~/components/ui/alert";
 import { Button } from "~/components/ui/button";
@@ -19,13 +21,40 @@ const props = defineProps<{
 
 const emit = defineEmits<{ (e: "refresh"): void }>();
 
-type ScopeType = DataScopeItem["scope_type"];
-
 const scopeRead = ref<"loading" | "ready" | "failed">("loading");
 const loading = computed(() => scopeRead.value === "loading");
 const saving = ref(false);
 const canEdit = computed(() => scopeRead.value === "ready" && !saving.value);
 const items = ref<DataScopeItem[]>([]);
+const toolbar = useTemplateRef<InstanceType<typeof ListToolbar>>("toolbar");
+const { q: keyword } = useQueryState("scope", { q: "" });
+const groups = computed(() => {
+  const query = keyword.value.trim().toLowerCase();
+  const rows = items.value
+    .map((item, index) => ({
+      item,
+      index,
+      name: item.reference_name || item.reference_id,
+      schemas: allowedSchemasOf(item),
+    }))
+    .filter(
+      ({ name, schemas }) =>
+        !query ||
+        name.toLowerCase().includes(query) ||
+        schemas.some((schema) => schema.toLowerCase().includes(query)),
+    );
+  return [
+    { title: t("common.subject"), rows: rows.filter(({ item }) => item.scope_type === "SUBJECT") },
+    {
+      title: t("common.dataSource"),
+      rows: rows.filter(({ item }) => item.scope_type === "DATA_SOURCE"),
+    },
+  ].filter((group) => group.rows.length);
+});
+
+function focusSearch() {
+  toolbar.value?.$el.querySelector("input").focus();
+}
 
 const addDialogVisible = ref(false);
 
@@ -108,7 +137,7 @@ const handleAccessConfirm = async (payload: {
   const saved = await persistItems(nextItems);
   if (saved) {
     accessDialogVisible.value = false;
-    accessDialogIndex.value = null;
+    if (!groups.value.length) await nextTick(focusSearch);
   }
 };
 
@@ -120,13 +149,9 @@ const handleRemove = async (index: number) => {
   });
   if (!accepted) return;
 
-  await persistItems(items.value.filter((_, i) => i !== index));
+  const saved = await persistItems(items.value.filter((_, i) => i !== index));
+  if (saved && !groups.value.length) focusSearch();
 };
-
-const scopeTypeLabel = (type: ScopeType) =>
-  type === "DATA_SOURCE" ? t("common.dataSource") : t("common.subject");
-
-const accessSchemas = (item: DataScopeItem) => allowedSchemasOf(item);
 
 watch(accessDialogVisible, (open) => {
   if (!open) accessDialogIndex.value = null;
@@ -138,18 +163,27 @@ onMounted(() => {
 </script>
 
 <template>
-  <WorkSurface
-    v-loading="loading"
-    fill-available
-    density="compact"
-    :title="t('mcpService.tab.dataScope')"
-  >
-    <template #actions>
-      <Button type="button" variant="outline" :disabled="!canEdit" @click="addDialogVisible = true"
-        ><Plus aria-hidden="true" />
-        {{ t("mcpService.dataScope.addScope") }}
-      </Button>
-    </template>
+  <WorkSurface v-loading="loading" fill-available density="compact">
+    <ListToolbar
+      ref="toolbar"
+      v-model="keyword"
+      catalog
+      :placeholder="t('mcpService.dataScope.searchScope')"
+      @clear="focusSearch"
+    >
+      <template #actions>
+        <Button
+          type="button"
+          variant="outline"
+          class="max-md:min-h-10"
+          :disabled="!canEdit"
+          @click="addDialogVisible = true"
+        >
+          <Plus :stroke-width="1.75" aria-hidden="true" />
+          {{ t("mcpService.dataScope.addScope") }}
+        </Button>
+      </template>
+    </ListToolbar>
 
     <Alert v-if="scopeRead === 'failed'">
       <CircleAlert aria-hidden="true" />
@@ -163,83 +197,73 @@ onMounted(() => {
     </Alert>
 
     <Empty
-      v-else-if="scopeRead === 'ready' && items.length === 0"
-      class="items-start px-0 py-2 text-left md:px-0 md:py-2"
+      v-else-if="scopeRead === 'ready' && !groups.length"
+      class="flex-none items-start px-0 py-2 text-left md:px-0 md:py-2"
     >
-      <EmptyDescription>{{ t("mcpService.dataScope.empty") }}</EmptyDescription>
+      <EmptyDescription role="status">
+        {{ t(items.length ? "mcpService.dataScope.noResults" : "mcpService.dataScope.empty") }}
+      </EmptyDescription>
     </Empty>
 
-    <ul
-      v-else-if="scopeRead === 'ready'"
-      class="m-0 list-none divide-y divide-(--stroke-default) p-0"
-    >
-      <li
-        v-for="(item, index) in items"
-        :key="item.id || `${item.scope_type}-${item.reference_id}-${index}`"
-        class="scope-entry"
-      >
-        <div class="flex min-w-0 flex-1 items-start gap-3">
-          <span class="scope-icon">
-            <Database v-if="item.scope_type === 'DATA_SOURCE'" :size="16" aria-hidden="true" />
-            <Menu v-else :size="16" aria-hidden="true" />
-          </span>
-          <div class="flex min-w-0 flex-col gap-1.5">
-            <div class="flex min-w-0 items-center gap-2">
-              <router-link
-                class="scope-name truncate hover:underline"
-                :title="item.reference_name"
-                :to="
-                  item.scope_type === 'SUBJECT'
-                    ? `/subjects/${item.reference_id}`
-                    : `/datasources/${item.reference_id}/tables`
-                "
-              >
-                {{ item.reference_name }}
-              </router-link>
-              <StatusBadge variant="tag">{{ scopeTypeLabel(item.scope_type) }}</StatusBadge>
-            </div>
-            <div
+    <template v-else-if="scopeRead === 'ready'">
+      <PageSection v-for="group in groups" :key="group.title" :title="group.title">
+        <ul class="m-0 list-none divide-y divide-(--stroke-default) p-0">
+          <li
+            v-for="{ item, index, name, schemas } in group.rows"
+            :key="item.id || item.reference_id"
+            class="grid min-h-11 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 py-1 hover:bg-(--surface-subtle)"
+            :class="{
+              'md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)_auto]': item.scope_type === 'DATA_SOURCE',
+            }"
+          >
+            <ListIdentityCell
+              :label="name"
+              :to="
+                item.scope_type === 'SUBJECT'
+                  ? `/subjects/${item.reference_id}`
+                  : `/datasources/${item.reference_id}/tables`
+              "
+              wrap-label-on-mobile
+            />
+            <Button
               v-if="item.scope_type === 'DATA_SOURCE'"
-              class="flex min-w-0 flex-wrap items-center gap-1.5 text-xs text-[var(--ep-text-color-secondary)]"
+              type="button"
+              variant="link"
+              class="min-w-0 max-w-full justify-self-start max-md:col-span-full max-md:row-start-2 max-md:min-h-11 max-md:flex-wrap max-md:justify-start"
+              :disabled="!canEdit"
+              :title="t('mcpService.dataScope.clickToConfig')"
+              @click="openAccessDialog(index)"
             >
-              <span>{{ t("mcpService.dataScope.accessMode") }}：</span>
-              <button
-                type="button"
-                class="scope-access-pill group"
-                :class="{ 'schema-scope': isSchemaScopeMode(item) }"
-                :title="t('mcpService.dataScope.clickToConfig')"
-                @click="openAccessDialog(index)"
-              >
-                <span class="pill-text">{{
+              <span class="sr-only">{{ name }}</span>
+              <span class="inline-flex shrink-0 items-center gap-1.5">
+                {{
                   isSchemaScopeMode(item)
                     ? t("mcpService.dataScope.modeSchemaScope")
                     : t("mcpService.dataScope.modeImported")
-                }}</span>
-                <span
-                  v-if="isSchemaScopeMode(item) && accessSchemas(item).length > 0"
-                  class="schema-badge"
-                >
-                  {{ accessSchemas(item).join(", ") }}
-                </span>
-                <Pencil class="pill-icon" :size="16" aria-hidden="true" />
-              </button>
-            </div>
-          </div>
-        </div>
-
-        <div class="scope-actions">
-          <Button
-            type="button"
-            variant="link-destructive"
-            class="scope-remove"
-            :disabled="saving"
-            @click="handleRemove(index)"
-            ><Trash2 aria-hidden="true" />
-            {{ t("common.delete") }}
-          </Button>
-        </div>
-      </li>
-    </ul>
+                }}
+                <Pencil :stroke-width="1.75" aria-hidden="true" />
+              </span>
+              <ListCellText
+                v-if="schemas.length"
+                :value="schemas.join(', ')"
+                class="text-left text-text-secondary max-md:basis-full"
+                mono
+                wrap-on-mobile
+              />
+            </Button>
+            <Button
+              type="button"
+              variant="link-destructive"
+              class="max-md:min-h-11"
+              :disabled="!canEdit"
+              @click="handleRemove(index)"
+            >
+              {{ t("common.delete") }}<span class="sr-only">{{ name }}</span>
+            </Button>
+          </li>
+        </ul>
+      </PageSection>
+    </template>
 
     <ScopePicker v-model="addDialogVisible" :existing-items="items" @confirm="handleConfirmAdd" />
 
@@ -251,117 +275,3 @@ onMounted(() => {
     />
   </WorkSurface>
 </template>
-
-<style scoped>
-.scope-entry {
-  display: grid;
-  min-width: 0;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 8px 12px;
-  margin-inline: 0;
-  padding: 12px 8px;
-  border-radius: var(--radius-control);
-  transition: background-color var(--xiaoai-motion);
-}
-
-.scope-entry:hover {
-  background: var(--surface-subtle);
-}
-
-.scope-icon {
-  display: inline-flex;
-  width: 30px;
-  height: 30px;
-  flex: 0 0 auto;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid var(--stroke-default);
-  border-radius: var(--radius-control);
-  background: var(--surface-subtle);
-  color: var(--brand-link);
-}
-
-.scope-name {
-  color: var(--ink-primary);
-  font-weight: 600;
-}
-
-.scope-actions {
-  align-self: center;
-}
-
-@media (width < 768px) {
-  .scope-remove,
-  .scope-access-pill {
-    min-height: 44px;
-  }
-}
-
-.scope-access-pill {
-  display: inline-flex;
-  max-width: 100%;
-  flex-wrap: wrap;
-  text-align: start;
-  align-items: center;
-  gap: 6px;
-  padding: 2px 8px;
-  border-radius: var(--radius-control);
-  border: 1px solid var(--stroke-default);
-  background-color: var(--surface-default);
-  color: var(--ink-primary);
-  font-size: var(--font-size-support);
-  line-height: 20px;
-  cursor: pointer;
-  transition:
-    border-color var(--xiaoai-motion),
-    background-color var(--xiaoai-motion),
-    color var(--xiaoai-motion);
-}
-
-.scope-access-pill:hover {
-  border-color: var(--selection-border);
-  background-color: var(--brand-soft);
-  color: var(--brand-link);
-}
-
-.scope-access-pill.schema-scope {
-  border-color: var(--selection-border);
-  background-color: var(--brand-soft);
-  color: var(--brand-link);
-}
-
-.scope-access-pill.schema-scope:hover {
-  border-color: var(--brand-primary);
-  background-color: var(--brand-soft);
-}
-
-.pill-text {
-  font-weight: 500;
-}
-
-.pill-icon {
-  font-size: var(--font-size-support);
-  color: var(--ep-text-color-placeholder);
-  transition: color 0.2s;
-}
-
-.scope-access-pill:hover .pill-icon {
-  color: var(--brand-link);
-}
-
-.schema-badge {
-  padding: 0 4px;
-  border-radius: var(--radius-control);
-  background-color: var(--ep-bg-color);
-  border: 1px solid var(--ep-color-primary-light-7);
-  color: var(--brand-link);
-  font-family: var(--font-mono);
-  font-size: var(--font-size-support);
-  min-width: 0;
-  max-width: min(100%, 240px);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-</style>

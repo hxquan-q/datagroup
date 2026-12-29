@@ -1,4 +1,3 @@
-// Browser fixture for the service editor's real settings route. No mutations or outside requests.
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { chromium } from "playwright";
@@ -21,6 +20,19 @@ const knownScope = {
   scope_type: "SUBJECT",
   reference_id: "line-inspection",
   reference_name: "Existing line inspection subject",
+};
+const source = {
+  id: "inventory-scope",
+  scope_type: "DATA_SOURCE",
+  reference_id: "inventory",
+  reference_name: "Inventory reporting",
+  access_mode: "SCHEMA_SCOPE",
+  allowed_schemas: ["warehouse", "Parts_QA"],
+};
+const shipping = {
+  scope_type: "SUBJECT",
+  reference_id: "shipping",
+  reference_name: "Shipping orders",
 };
 const successfulScope = (items) => ({ json: { items, resolved_data_sources: [] } });
 let browser;
@@ -100,8 +112,8 @@ async function setup(t, width, responses) {
     retry,
     reads,
     go: () => page.goto(new URL(serviceRoute + "/scope", origin).href),
-    checkReadOnly() {
-      assert.deepEqual(writes, [], "only synthetic GETs; the test must not change scope");
+    checkRequests() {
+      assert.deepEqual(writes, [], "unexpected mutation");
       assert.deepEqual(outside, []);
       assert.deepEqual(errors, []);
     },
@@ -139,7 +151,7 @@ for (const width of [1440, 390]) {
     assert.equal(await f.empty.isVisible(), false);
     assert.equal(await f.add.isEnabled(), true);
     assert.equal(f.reads.length, 2);
-    f.checkReadOnly();
+    f.checkRequests();
   });
 }
 
@@ -151,5 +163,89 @@ test("only a confirmed empty response offers initial scope configuration", async
   assert.equal(await f.error.isVisible(), false);
   assert.equal(await f.retry.isVisible(), false);
   assert.equal(f.reads.length, 1);
-  f.checkReadOnly();
+  f.checkRequests();
+});
+
+test("scope search distinguishes no matches from no configuration and clears by keyboard", async (t) => {
+  const f = await setup(t, 390, [successfulScope([knownScope, source, shipping])]);
+  const { page } = f;
+  await f.go();
+  await page.getByRole("link", { name: shipping.reference_name }).waitFor();
+  const search = page.getByRole("searchbox", { name: "Search by name or schema" });
+  await search.fill("not configured");
+  await page.getByText("No matching results", { exact: true }).waitFor();
+  assert.equal(await f.empty.isVisible(), false);
+  assert.equal(await page.getByRole("heading", { name: "Subject", exact: true }).count(), 0);
+  await page.getByRole("button", { name: "Clear search" }).press("Enter");
+  assert.equal(await search.inputValue(), "");
+  assert.ok(await search.evaluate((element) => document.activeElement === element));
+  await page.getByRole("heading", { name: "Subject", exact: true }).waitFor();
+  await page.getByRole("heading", { name: "Data Source", exact: true }).waitFor();
+  assert.equal(await page.getByText("Subject", { exact: true }).count(), 1);
+  for (const item of [knownScope, source, shipping]) {
+    assert.ok(await page.getByRole("link", { name: item.reference_name }).isVisible());
+  }
+  assert.equal(f.reads.length, 1);
+  f.checkRequests();
+});
+
+test("filtered edits and removals preserve hidden entries in the full replacement", async (t) => {
+  const writes = [];
+  const stored = () => successfulScope(writes.at(-1).items);
+  const f = await setup(t, 1366, [successfulScope([knownScope, source, shipping]), stored, stored]);
+  const { page } = f;
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.route(origin.origin + api + "/data-scope", (route) => {
+    if (route.request().method() !== "PUT") return route.fallback();
+    writes.push(route.request().postDataJSON());
+    return route.fulfill({ json: { id: serviceId } });
+  });
+  await page.route(origin.origin + "/v1/data-sources/inventory/schemas", (route) =>
+    route.fulfill({ json: source.allowed_schemas }),
+  );
+  await page.route(origin.origin + "/v1/data-sources?*", (route) =>
+    route.fulfill({
+      json: { data: [{ id: "inventory", name: source.reference_name }], total: 1 },
+    }),
+  );
+  await f.go();
+  const search = page.getByRole("searchbox", { name: "Search by name or schema" });
+  await search.fill("  parts_qa  ");
+  const edit = page.getByRole("button", { name: /Authorize by Schema/ });
+  await edit.waitFor();
+  assert.equal(await page.getByRole("link", { name: knownScope.reference_name }).count(), 0);
+  await edit.press("Enter");
+  const dialog = page.getByRole("dialog");
+  await dialog.getByText("Data source imported tables", { exact: true }).click();
+  await dialog.getByRole("button", { name: "Confirm", exact: true }).click();
+  await page.getByText("No matching results", { exact: true }).waitFor();
+  await page.locator('input[type="search"]:focus').waitFor();
+  const edited = { ...source, access_mode: "IMPORTED_TABLES", allowed_schemas: [] };
+  assert.deepEqual(writes, [{ items: [knownScope, edited, shipping] }]);
+
+  await search.fill("SHIPping");
+  await page.getByRole("link", { name: shipping.reference_name }).waitFor();
+  await f.add.click();
+  const existing = dialog.getByRole("checkbox", { name: source.reference_name });
+  await existing.waitFor();
+  assert.ok(await existing.isDisabled());
+  await page.keyboard.press("Escape");
+  const remove = page.getByRole("button", { name: /Delete/ });
+  await remove.click();
+  const confirm = page.getByRole("alertdialog");
+  await confirm.getByRole("button", { name: "Cancel" }).click();
+  assert.equal(writes.length, 1);
+  await remove.press("Enter");
+  await confirm.getByRole("button", { name: "Confirm" }).click();
+  await page.getByText("No matching results", { exact: true }).waitFor();
+  await page.locator('input[type="search"]:focus').waitFor();
+  assert.deepEqual(writes, [
+    { items: [knownScope, edited, shipping] },
+    { items: [knownScope, edited] },
+  ]);
+  await page.getByRole("button", { name: "Clear search" }).click();
+  await page.getByRole("link", { name: knownScope.reference_name }).waitFor();
+  await page.getByRole("button", { name: /Data source imported tables/ }).waitFor();
+  assert.equal(await page.getByRole("link", { name: shipping.reference_name }).count(), 0);
+  f.checkRequests();
 });

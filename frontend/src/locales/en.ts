@@ -2848,6 +2848,7 @@ export default {
         "Try again before changing the scope. The existing configuration is unconfirmed.",
       retryRead: "Retry loading data scope",
       deleteConfirm: "Are you sure you want to remove this item?",
+      searchScope: "Search by name or schema",
       searchDataSource: "Search data sources...",
       searchSubject: "Search subjects...",
       alreadyAdded: "Added",

@@ -2709,6 +2709,7 @@ export default {
       readFailedHint: "当前配置尚未确认，请重新加载后再修改范围。",
       retryRead: "重新加载数据范围",
       deleteConfirm: "确定要移除该项吗？",
+      searchScope: "搜索对象名或 Schema",
       searchDataSource: "搜索数据源...",
       searchSubject: "搜索主题...",
       alreadyAdded: "已添加",
