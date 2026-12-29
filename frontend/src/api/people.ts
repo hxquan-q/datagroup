@@ -58,6 +58,27 @@ export interface UserListQuery {
   group_id?: string;
   org?: string;
   dept?: string;
+  unassigned_org?: boolean;
+  unassigned_dept?: boolean;
+}
+
+export interface UserDepartmentCountVO {
+  org?: string | null;
+  dept?: string | null;
+  user_count: number;
+}
+
+export interface BatchGrantSubjectsRequest {
+  resource_type: "SUBJECT";
+  principal_type: PrincipalType;
+  principal_id: string;
+  grant_subject_ids: string[];
+  revoke_subject_ids: string[];
+}
+
+export interface BatchGrantSubjectsResponse {
+  granted: number;
+  revoked: number;
 }
 
 export interface CreateUserRequest {
@@ -222,6 +243,10 @@ export function listUsers(
   return get<PageResponse<UserAccountVO>>("/v1/users", query, signal);
 }
 
+export function listDepartmentTree(signal?: AbortSignal): Promise<UserDepartmentCountVO[]> {
+  return get<UserDepartmentCountVO[]>("/v1/users/department-tree", undefined, signal);
+}
+
 export function createUser(body: CreateUserRequest, signal?: AbortSignal): Promise<IdResponse> {
   return post<IdResponse, CreateUserRequest>("/v1/users", body, signal);
 }
@@ -358,6 +383,17 @@ export function grantAcl(
   return post<IdResponse, GrantRequest>(
     `/v1/acls/${resourceType}/${encodeURIComponent(resourceId)}`,
     data,
+    signal,
+  );
+}
+
+export function batchGrantSubjects(
+  body: BatchGrantSubjectsRequest,
+  signal?: AbortSignal,
+): Promise<BatchGrantSubjectsResponse> {
+  return post<BatchGrantSubjectsResponse, BatchGrantSubjectsRequest>(
+    "/v1/acls/batch",
+    body,
     signal,
   );
 }

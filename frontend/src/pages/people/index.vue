@@ -5,35 +5,32 @@ meta:
 
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
+import { useElementSize } from "@vueuse/core";
 import { useI18n } from "vue-i18n";
 import { useRoute, useRouter } from "vue-router";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/vue-query";
 import { CircleAlert, Upload } from "@lucide/vue";
-import { allPages } from "~/api/http";
-import { listUsers, type UserListQuery } from "~/api/people";
+import { listDepartmentTree, listUsers, type UserListQuery } from "~/api/people";
 import { peopleKeys } from "~/api/query-keys";
 import CollectionFeedback from "~/components/common/CollectionFeedback.vue";
 import DataTableShell from "~/components/common/DataTableShell.vue";
 import ListToolbar from "~/components/common/ListToolbar.vue";
-import PeopleDirectory from "~/components/people/PeopleDirectory.vue";
 import WorkSurface from "~/components/common/WorkSurface.vue";
+import WorkspaceColumns from "~/components/common/WorkspaceColumns.vue";
+import DepartmentTreePanel from "~/components/people/DepartmentTreePanel.vue";
+import {
+  departmentFilterFromQuery,
+  departmentFilterParams,
+  departmentFilterQuery,
+  type DepartmentFilter,
+} from "~/components/people/departmentTree";
 import ImportUsersDialog from "~/components/people/ImportUsersDialog.vue";
 import UserDetailPanel from "~/components/people/UserDetailPanel.vue";
 import UserTable from "~/components/people/UserTable.vue";
 import { Button } from "~/components/ui/button";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "~/components/ui/select";
 import { Skeleton } from "~/components/ui/skeleton";
 import { useSectionCatalog } from "~/composables/useSectionCatalog";
 import { useAuthStore } from "~/stores/auth";
-import { singleQueryValue } from "~/utils/catalog-query";
-
-const ALL_DEPTS = "__all_departments__";
 
 const { t } = useI18n();
 const route = useRoute();
@@ -42,15 +39,20 @@ const queryClient = useQueryClient();
 const auth = useAuthStore();
 const { filters, keyword, submitSearch, clearSearch, serverPagination } = useSectionCatalog();
 
-const dept = computed(() => singleQueryValue(route.query.dept));
-const selectedDept = computed(() => dept.value || ALL_DEPTS);
+const columnsRef = ref<{ $el?: HTMLElement } | null>(null);
+const { width: columnsWidth } = useElementSize(() => columnsRef.value?.$el ?? null);
+const viewportLabel = computed(() =>
+  columnsWidth.value >= 1024 ? t("people.users.tableLabel") : undefined,
+);
+
+const selectedFilter = computed(() => departmentFilterFromQuery(route.query));
 const currentUserId = computed(() => auth.user?.id);
 
 const userQuery = computed<UserListQuery>(() => ({
   page: filters.value.page,
   size: filters.value.size,
   keyword: filters.value.q || undefined,
-  dept: dept.value || undefined,
+  ...departmentFilterParams(selectedFilter.value),
 }));
 
 const {
@@ -67,20 +69,19 @@ const {
   meta: { inlineError: true },
 });
 
-const { data: departmentsData, isError: departmentsFailed } = useQuery({
-  queryKey: peopleKeys.departments(),
-  queryFn: async ({ signal }) => {
-    const rows = await allPages((page) => listUsers({ page, size: 100 }, signal));
-    return [
-      ...new Set(
-        rows.map((user) => user.dept?.trim()).filter((value): value is string => Boolean(value)),
-      ),
-    ].sort((left, right) => left.localeCompare(right));
-  },
+const {
+  data: departmentData,
+  isPending: deptTreePending,
+  isError: deptTreeFailed,
+  refetch: refetchDeptTree,
+} = useQuery({
+  queryKey: peopleKeys.departmentTree(),
+  queryFn: ({ signal }) => listDepartmentTree(signal),
   staleTime: 60_000,
   meta: { inlineError: true },
 });
 
+const departmentRows = computed(() => departmentData.value ?? []);
 const users = computed(() => usersData.value?.data ?? []);
 const { total, correctingPage, changePage, changeSize } = serverPagination(
   usersData,
@@ -88,12 +89,6 @@ const { total, correctingPage, changePage, changeSize } = serverPagination(
   usersFailed,
 );
 const stale = computed(() => usersFailed.value && users.value.length > 0);
-
-const departmentOptions = computed(() => {
-  const options = departmentsData.value ?? [];
-  return dept.value && !options.includes(dept.value) ? [...options, dept.value] : options;
-});
-const departmentsMissing = computed(() => departmentsFailed.value && !departmentsData.value);
 
 const selectedId = ref<string | null>(null);
 watch(
@@ -113,18 +108,25 @@ const selectedUser = computed(
   () => users.value.find((user) => user.id === selectedId.value) ?? null,
 );
 
-const hasFilters = computed(() => Boolean(filters.value.q || dept.value));
+const hasFilters = computed(() => Boolean(filters.value.q) || selectedFilter.value.kind !== "all");
 
-function changeDept(value: unknown) {
-  const next = value === ALL_DEPTS || value == null ? "" : String(value);
-  if (next === dept.value) return;
+function selectDepartment(next: DepartmentFilter) {
   void router.push({
     path: route.path,
-    query: { ...route.query, dept: next || undefined, page: undefined },
+    query: {
+      ...route.query,
+      org: undefined,
+      dept: undefined,
+      unassigned_org: undefined,
+      unassigned_dept: undefined,
+      ...departmentFilterQuery(next),
+      page: undefined,
+    },
   });
 }
 
 function resetFilters() {
+  keyword.value = "";
   void router.push({ path: route.path });
 }
 
@@ -136,7 +138,22 @@ function imported() {
 </script>
 
 <template>
-  <PeopleDirectory v-slot="{ viewportLabel }" :label="t('people.users.tableLabel')">
+  <WorkspaceColumns
+    ref="columnsRef"
+    :columns="['220px', 'minmax(0, 1fr)', 'minmax(280px, 320px)']"
+    :collapse="1024"
+    gap="16"
+    fill-available
+  >
+    <DepartmentTreePanel
+      :rows="departmentRows"
+      :selected="selectedFilter"
+      :loading="deptTreePending"
+      :failed="deptTreeFailed"
+      @update:selected="selectDepartment"
+      @retry="refetchDeptTree()"
+    />
+
     <DataTableShell
       catalog
       class="people-list-panel"
@@ -160,25 +177,6 @@ function imported() {
           @search="submitSearch(refetchUsers)"
           @clear="clearSearch"
         >
-          <Select :model-value="selectedDept" @update:model-value="changeDept">
-            <SelectTrigger :aria-label="t('people.users.deptFilter')" class="users-dept-filter">
-              <SelectValue :placeholder="t('people.users.allDepts')" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem :value="ALL_DEPTS">{{ t("people.users.allDepts") }}</SelectItem>
-              <SelectItem v-for="item in departmentOptions" :key="item" :value="item">
-                {{ item }}
-              </SelectItem>
-            </SelectContent>
-          </Select>
-          <span
-            v-if="departmentsMissing"
-            class="users-dept-failed"
-            role="status"
-            :title="t('people.users.deptOptionsFailed')"
-          >
-            {{ t("people.users.deptOptionsFailed") }}
-          </span>
           <template #actions>
             <Button type="button" variant="outline" size="sm" @click="importOpen = true">
               <Upload :size="16" :stroke-width="1.75" aria-hidden="true" />
@@ -252,27 +250,18 @@ function imported() {
         :description="t('people.detail.noSelectionDescription')"
       />
     </WorkSurface>
-  </PeopleDirectory>
+  </WorkspaceColumns>
 
   <ImportUsersDialog v-model="importOpen" @imported="imported" />
 </template>
 
 <style scoped>
-.users-dept-filter {
-  width: 112px;
-  flex: none;
+[data-section-bounded-content] .people-list-panel,
+[data-section-bounded-content] .people-detail {
+  min-block-size: 0;
 }
 
-.users-dept-failed {
-  flex: none;
-  color: var(--status-warning);
-  font-size: var(--font-size-support);
-  white-space: nowrap;
-}
-
-@media (width < 768px) {
-  .users-dept-filter {
-    height: 40px;
-  }
+[data-section-bounded-content] .people-detail {
+  overflow: auto;
 }
 </style>

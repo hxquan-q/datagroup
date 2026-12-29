@@ -74,8 +74,8 @@ const groupsText = computed(
 );
 
 const facts = computed<InfoListItem[]>(() => [
-  { key: "dept", label: t("people.fields.dept"), value: props.user.dept || null },
   { key: "org", label: t("people.fields.org"), value: props.user.org || null },
+  { key: "dept", label: t("people.fields.dept"), value: props.user.dept || null },
   { key: "role", label: t("people.fields.role"), value: roleLabel(props.user.role, translate) },
   {
     key: "status",

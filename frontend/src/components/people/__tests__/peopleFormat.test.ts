@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  computeGrantDiff,
   describeSubjectSources,
   displayGroupName,
   displayPersonName,
+  filterGrantSubjects,
   loginResultTone,
   loginSourceAddress,
   selfProtection,
@@ -70,5 +72,63 @@ describe("people formatting", () => {
     expect(loginResultTone("SUCCESS")).toBe("success");
     expect(loginResultTone("LOCKED")).toBe("danger");
     expect(loginResultTone("DISABLED")).toBe("neutral");
+  });
+
+  it("computes only additions for grants added to an unchanged baseline", () => {
+    expect(computeGrantDiff(["s1"], ["s1", "s2", "s3"])).toEqual({
+      grantIds: ["s2", "s3"],
+      revokeIds: [],
+    });
+  });
+
+  it("computes only revocations when selected subjects are removed", () => {
+    expect(computeGrantDiff(["s1", "s2", "s3"], ["s2"])).toEqual({
+      grantIds: [],
+      revokeIds: ["s1", "s3"],
+    });
+  });
+
+  it("computes mixed additions and revocations from disjoint id sets", () => {
+    expect(computeGrantDiff(["s1", "s2"], ["s2", "s3"])).toEqual({
+      grantIds: ["s3"],
+      revokeIds: ["s1"],
+    });
+  });
+
+  it("returns an empty diff when selection is unchanged or reordered", () => {
+    expect(computeGrantDiff(["s1", "s2"], ["s2", "s1"])).toEqual({
+      grantIds: [],
+      revokeIds: [],
+    });
+    expect(computeGrantDiff([], [])).toEqual({ grantIds: [], revokeIds: [] });
+  });
+
+  it("deduplicates repeated ids in baseline and selection", () => {
+    expect(computeGrantDiff(["s1", "s1", "s2"], ["s2", "s2", "s3", "s3"])).toEqual({
+      grantIds: ["s3"],
+      revokeIds: ["s1"],
+    });
+  });
+
+  it("filters grant candidates by saved grants and matches name or datasource search", () => {
+    const subjects = [
+      { id: "s1", name: "Alpha", datasource_name: "ERP-East" },
+      { id: "s2", name: "Beta", datasource_name: "WMS-South" },
+      { id: "s3", name: "Gamma" },
+    ];
+    expect(filterGrantSubjects(subjects, ["s1"], "all", "").map((s) => s.id)).toEqual([
+      "s1",
+      "s2",
+      "s3",
+    ]);
+    expect(filterGrantSubjects(subjects, ["s1"], "granted", "").map((s) => s.id)).toEqual(["s1"]);
+    expect(filterGrantSubjects(subjects, ["s1"], "available", "").map((s) => s.id)).toEqual([
+      "s2",
+      "s3",
+    ]);
+    expect(filterGrantSubjects(subjects, [], "available", " wms ").map((s) => s.id)).toEqual([
+      "s2",
+    ]);
+    expect(filterGrantSubjects(subjects, ["s2"], "available", "beta").map((s) => s.id)).toEqual([]);
   });
 });

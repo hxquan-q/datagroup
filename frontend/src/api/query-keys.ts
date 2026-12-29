@@ -160,7 +160,7 @@ export const peopleKeys = {
   all: ["people"] as const,
   users: () => [...peopleKeys.all, "users"] as const,
   userList: (query: UserListQuery) => [...peopleKeys.users(), "list", query] as const,
-  departments: () => [...peopleKeys.users(), "departments"] as const,
+  departmentTree: () => [...peopleKeys.users(), "department-tree"] as const,
   userSubjects: (userId: string) => [...peopleKeys.users(), "subjects", userId] as const,
   groups: () => [...peopleKeys.all, "groups"] as const,
   groupList: (keyword: string) => [...peopleKeys.groups(), "list", keyword] as const,

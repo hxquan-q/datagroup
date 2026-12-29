@@ -10,10 +10,55 @@ import {
 export type StatusTone = "success" | "warning" | "danger" | "primary" | "neutral";
 type Translate = (key: string, params?: Record<string, unknown>) => string;
 
-/** A user group with the subjects it has been granted, as shown in the group list. */
+/** A user group row in the left group directory; its grants load in the detail panel only. */
 export interface UserGroupListItem {
   group: UserGroupVO;
-  subjects: string[];
+}
+
+/** Incremental subject diff between the saved grants and the dialog selection, deduplicated. */
+export function computeGrantDiff(
+  baseline: readonly string[],
+  selected: readonly string[],
+): { grantIds: string[]; revokeIds: string[] } {
+  const baselineSet = new Set(baseline);
+  const selectedSet = new Set(selected);
+  const grantIds: string[] = [];
+  const seenGrant = new Set<string>();
+  for (const id of selected) {
+    if (!baselineSet.has(id) && !seenGrant.has(id)) {
+      seenGrant.add(id);
+      grantIds.push(id);
+    }
+  }
+  const revokeIds: string[] = [];
+  const seenRevoke = new Set<string>();
+  for (const id of baseline) {
+    if (!selectedSet.has(id) && !seenRevoke.has(id)) {
+      seenRevoke.add(id);
+      revokeIds.push(id);
+    }
+  }
+  return { grantIds, revokeIds };
+}
+
+export type GrantFilterMode = "all" | "available" | "granted";
+
+/** Filters subjects by saved grant status and search term; unsaved selections stay in place. */
+export function filterGrantSubjects<
+  T extends { id: string; name: string; datasource_name?: string | null },
+>(subjects: readonly T[], grantedIds: readonly string[], mode: string, search: string): T[] {
+  const grantedSet = new Set(grantedIds);
+  const term = search.trim().toLowerCase();
+  return subjects.filter((subject) => {
+    const granted = grantedSet.has(subject.id);
+    if (mode === "granted" && !granted) return false;
+    if (mode === "available" && granted) return false;
+    if (!term) return true;
+    return (
+      subject.name.toLowerCase().includes(term) ||
+      (subject.datasource_name ?? "").toLowerCase().includes(term)
+    );
+  });
 }
 
 export const USER_ROLE_OPTIONS: UserRole[] = ["USER", "ADMIN"];

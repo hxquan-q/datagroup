@@ -8,8 +8,9 @@ import { z } from "zod";
 import { toast } from "vue-sonner";
 import { LoaderCircle } from "@lucide/vue";
 import { notifyError } from "~/api/http";
-import { createUser, listUserGroups, type UserRole } from "~/api/people";
+import { createUser, listDepartmentTree, listUserGroups, type UserRole } from "~/api/people";
 import { peopleKeys } from "~/api/query-keys";
+import SearchSelect from "~/components/common/SearchSelect.vue";
 import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
 import {
@@ -38,6 +39,7 @@ import {
   SelectValue,
 } from "~/components/ui/select";
 import { toTypedSchema } from "~/lib/form-schema";
+import { collectDepartmentOptions } from "./departmentTree";
 import { createDialogModel } from "./dialogModel";
 import { PASSWORD_MIN_CHARACTERS, PASSWORD_MAX_UTF8_BYTES, passwordIssue } from "./passwordPolicy";
 import { USER_ROLE_OPTIONS } from "./peopleFormat";
@@ -71,6 +73,18 @@ const {
 const assignableGroups = computed(() =>
   (groupsData.value ?? []).filter((group) => !group.built_in),
 );
+
+const { data: departmentData, isPending: departmentPending } = useQuery({
+  queryKey: peopleKeys.departmentTree(),
+  queryFn: ({ signal }) => listDepartmentTree(signal),
+  enabled: computed(() => props.modelValue),
+  staleTime: 60_000,
+  meta: { inlineError: true },
+});
+
+const departmentOptions = computed(() => collectDepartmentOptions(departmentData.value ?? []));
+const orgOptions = computed(() => departmentOptions.value.orgs);
+const deptOptions = computed(() => departmentOptions.value.depts);
 
 function passwordMessage(value: string) {
   const issue = passwordIssue(value);
@@ -191,13 +205,21 @@ function toggleGroup(
 
 <template>
   <Dialog v-model:open="visible">
-    <DialogContent class="max-h-[92dvh] w-[min(34rem,94vw)] gap-5 overflow-y-auto p-5 sm:p-6">
-      <DialogHeader class="gap-1.5 pr-6">
+    <DialogContent
+      class="flex max-h-[90dvh] w-[min(34rem,94vw)] flex-col gap-4 overflow-hidden p-5 sm:p-6"
+    >
+      <DialogHeader class="shrink-0 gap-1.5 pr-6">
         <DialogTitle>{{ t("people.create.title") }}</DialogTitle>
         <DialogDescription>{{ t("people.create.description") }}</DialogDescription>
       </DialogHeader>
 
-      <form :id="formId" ref="form" novalidate class="grid gap-4" @submit.prevent="submit">
+      <form
+        :id="formId"
+        ref="form"
+        novalidate
+        class="grid min-h-0 flex-1 content-start gap-4 overflow-y-auto pr-1"
+        @submit.prevent="submit"
+      >
         <FormField v-slot="{ componentField }" name="display_name">
           <FormItem>
             <FormLabel>{{ t("people.fields.name") }}</FormLabel>
@@ -245,27 +267,47 @@ function toggleGroup(
           </FormItem>
         </FormField>
 
-        <div class="grid gap-4 sm:grid-cols-2">
-          <FormField v-slot="{ componentField }" name="dept">
-            <FormItem>
-              <FormLabel>{{ t("people.fields.dept") }}</FormLabel>
-              <FormControl>
-                <Input v-bind="componentField" autocomplete="off" :disabled="isSubmitting" />
-              </FormControl>
-              <FormMessage />
-            </FormItem>
-          </FormField>
+        <FormField v-slot="{ value, setValue }" name="org">
+          <FormItem>
+            <FormLabel>{{ t("people.fields.org") }}</FormLabel>
+            <FormControl>
+              <SearchSelect
+                :model-value="typeof value === 'string' ? value : ''"
+                :options="orgOptions"
+                :placeholder="t('people.create.orgPlaceholder')"
+                :aria-label="t('people.fields.org')"
+                :loading="departmentPending"
+                :disabled="isSubmitting"
+                allow-create
+                clearable
+                @update:model-value="setValue"
+              />
+            </FormControl>
+            <FormDescription>{{ t("people.create.orgHint") }}</FormDescription>
+            <FormMessage />
+          </FormItem>
+        </FormField>
 
-          <FormField v-slot="{ componentField }" name="org">
-            <FormItem>
-              <FormLabel>{{ t("people.fields.org") }}</FormLabel>
-              <FormControl>
-                <Input v-bind="componentField" autocomplete="off" :disabled="isSubmitting" />
-              </FormControl>
-              <FormMessage />
-            </FormItem>
-          </FormField>
-        </div>
+        <FormField v-slot="{ value, setValue }" name="dept">
+          <FormItem>
+            <FormLabel>{{ t("people.fields.dept") }}</FormLabel>
+            <FormControl>
+              <SearchSelect
+                :model-value="typeof value === 'string' ? value : ''"
+                :options="deptOptions"
+                :placeholder="t('people.create.deptPlaceholder')"
+                :aria-label="t('people.fields.dept')"
+                :loading="departmentPending"
+                :disabled="isSubmitting"
+                allow-create
+                clearable
+                @update:model-value="setValue"
+              />
+            </FormControl>
+            <FormDescription>{{ t("people.create.deptHint") }}</FormDescription>
+            <FormMessage />
+          </FormItem>
+        </FormField>
 
         <FormField v-slot="{ value, setValue }" name="role">
           <FormItem>
@@ -325,7 +367,7 @@ function toggleGroup(
         </FormField>
       </form>
 
-      <DialogFooter class="gap-2 pt-1">
+      <DialogFooter class="shrink-0 gap-2 border-t border-[var(--stroke-default)] pt-3">
         <Button type="button" variant="outline" :disabled="isSubmitting" @click="close">
           {{ t("common.cancel") }}
         </Button>

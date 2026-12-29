@@ -444,7 +444,7 @@ export default {
       help: "Help",
     },
     side: {
-      drawerDescription: "Go to Ask Data, the workbench, data assets, MCP services or settings.",
+      drawerDescription: "Go to an available navigation page or settings.",
       groups: {
         start: "Workspace",
         data: "Data assets",
@@ -457,6 +457,7 @@ export default {
       openNavigation: "Open navigation",
       mcpServices: "MCP Services",
       subjects: "Data Subjects",
+      askableSubjects: "Askable subjects",
       dataSources: "Data Sources",
       people: "People & Permissions",
       settings: "Settings",
@@ -854,6 +855,7 @@ export default {
   subject: {
     // Page Titles
     title: "Data Subjects",
+    regularTitle: "Askable subjects",
     createTitle: "Create Subject",
     editTitle: "Edit Subject",
 
@@ -897,6 +899,7 @@ export default {
     // List Page
     createButton: "New Subject",
     searchPlaceholder: "Search name, alias or ID…",
+    regularSearchPlaceholder: "Search subject name or description…",
     directory: {
       linkedTables: "Linked tables",
       tableCount: "{count} linked table | {count} linked tables",
@@ -914,6 +917,8 @@ export default {
       stale: "Refresh failed. Showing the last results for this search.",
       emptyHint:
         "Create a subject from a data source to organize linked tables and business terms.",
+      regularEmptyHint:
+        "Ask your administrator to grant subject access. Granted subjects appear here.",
       filteredHint: "Try another name, alias or ID prefix.",
       retry: "Retry",
       deleteTitle: "Delete subject?",
@@ -952,6 +957,7 @@ export default {
       removeNamed: "Remove link to {name}",
     },
     noSubject: "No subjects yet",
+    regularNoSubject: "No askable subjects yet",
     noTables: "No linked tables",
     noTerms: "No terms yet",
     removeTableConfirm:
@@ -3346,8 +3352,19 @@ export default {
       emptyList: "No people yet",
       emptyHint: "Create a person or import people from Excel.",
       emptyFiltered: "No people match the filters",
-      emptyFilteredHint: "Adjust the search keyword or department and try again.",
+      emptyFilteredHint: "Adjust the search keyword or department filters and try again.",
       clearFilters: "Clear filters",
+    },
+    deptTree: {
+      title: "Organization & departments",
+      label: "Filter people by organization and department",
+      searchPlaceholder: "Search organization or department",
+      allPeople: "All people",
+      unassignedOrg: "Unassigned organization",
+      unassignedDept: "Unassigned department",
+      loadFailed: "Unable to load organizations and departments",
+      empty: "No organizations or departments yet",
+      nodePeopleCount: "{count} people",
     },
     detail: {
       loading: "Loading person details…",
@@ -3385,6 +3402,12 @@ export default {
       groupsLoading: "Loading user groups…",
       groupsFailed: "Unable to load user groups",
       groupsHint: "Optional. The person receives the subject grants of the selected groups.",
+      orgHint:
+        "Top-level organization, such as a business unit or subsidiary; also used by row-level permissions.",
+      deptHint:
+        "Department within the organization, such as Quality or Warehouse; also used by row-level permissions.",
+      orgPlaceholder: "Select or enter an organization",
+      deptPlaceholder: "Select or enter a department",
       noGroups: "No user groups yet",
       success: "Person created",
     },
@@ -3420,7 +3443,7 @@ export default {
       builtIn: "Built-in",
       allUsersHint: "Everyone is a built-in group that contains every account.",
       builtInMembersHint: "Includes all accounts; members cannot be added or removed.",
-      addMembersAction: "Add",
+      addMembersAction: "Add members",
       addMembersTitle: "Add members to {name}",
       addMembersDescription:
         "Only active accounts are listed. Selected accounts join the group at once.",
@@ -3439,17 +3462,30 @@ export default {
       noSubjects: "No askable subjects",
       subjectsLoading: "Loading askable subjects…",
       subjectsFailed: "Unable to load askable subjects",
-      grantAction: "Grant",
+      grantAction: "Grant subjects",
+      grantSaveAction: "Save grants",
       grantTitle: "Grant subjects to {name}",
       grantDescription:
-        "Members can ask about granted subjects. Grants to Everyone apply to every account.",
+        "Select subjects and save to update this group's askable subjects in one batch. Grants to Everyone apply to every account.",
       grantSubjectLabel: "Subject",
-      grantSelectPlaceholder: "Select a subject to grant",
+      grantDialogLabel: "Subject grants",
+      grantSearchPlaceholder: "Search subject or data source",
+      grantFilterAll: "All",
+      grantFilterAvailable: "Not granted",
+      grantFilterGranted: "Granted",
+      grantSelectFiltered: "Select filtered",
+      grantClearFiltered: "Unselect filtered",
+      grantedTag: "Granted",
+      grantSelectedCount: "{count} selected",
+      grantChangesSummary: "Grant {grant}, revoke {revoke}",
+      grantLimitExceeded: "Up to {max} changes per save",
       grantLoading: "Loading subjects…",
       grantFailed: "Unable to load subjects",
-      grantEmpty: "No subjects are available to grant",
-      grantAllGranted: "This group already has every subject granted",
-      grantedNotice: "Granted subject “{name}”",
+      grantEmpty: "No subjects yet",
+      grantEmptyAvailable: "No subjects left to grant",
+      grantEmptyGranted: "No subjects granted yet",
+      grantNoMatch: "No matching subjects",
+      grantUpdatedNotice: "Subject grants saved",
       revokeAction: "Revoke",
       revokeConfirmTitle: "Revoke the subject “{name}” from {group}?",
       revokeConfirmDescription:

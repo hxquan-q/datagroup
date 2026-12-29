@@ -227,122 +227,127 @@ function grantsChanged() {
       </div>
     </header>
 
-    <PageSection compact-heading :title="membersTitle">
-      <template v-if="!group.built_in" #actions>
-        <Button
-          type="button"
-          variant="link"
-          size="sm"
-          :disabled="membersPending || membersFailed"
-          @click="addOpen = true"
-        >
-          {{ t("people.groups.addMembersAction") }}
-        </Button>
-      </template>
+    <div class="group-detail-grid grid gap-6 md:grid-cols-2">
+      <PageSection>
+        <div class="group-section-head">
+          <h3 class="group-section-title">{{ membersTitle }}</h3>
+          <Button
+            v-if="!group.built_in"
+            type="button"
+            variant="outline"
+            size="sm"
+            :disabled="membersPending || membersFailed"
+            @click="addOpen = true"
+          >
+            {{ t("people.groups.addMembersAction") }}
+          </Button>
+        </div>
 
-      <p v-if="group.built_in" class="people-empty-line">
-        {{ t("people.groups.builtInMembersHint") }}
-      </p>
-      <div
-        v-else-if="membersPending"
-        class="grid gap-2"
-        role="status"
-        :aria-label="t('people.groups.membersLoading')"
-      >
-        <Skeleton class="h-4 w-2/3 motion-reduce:animate-none" aria-hidden="true" />
-        <Skeleton class="h-4 w-1/2 motion-reduce:animate-none" aria-hidden="true" />
-      </div>
-      <div v-else-if="membersFailed" class="people-inline-failed" role="alert">
-        <span>{{ t("people.groups.membersFailed") }}</span>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          :disabled="membersFetching"
-          @click="refetchMembers()"
+        <p v-if="group.built_in" class="people-empty-line">
+          {{ t("people.groups.builtInMembersHint") }}
+        </p>
+        <div
+          v-else-if="membersPending"
+          class="grid gap-2"
+          role="status"
+          :aria-label="t('people.groups.membersLoading')"
         >
-          {{ t("common.refresh") }}
-        </Button>
-      </div>
-      <p v-else-if="!members.length" class="people-empty-line">
-        {{ t("people.groups.membersEmpty") }}
-      </p>
-      <ul v-else class="member-list">
-        <li v-for="member in members" :key="member.id">
-          <span class="member-identity">
-            <span class="member-avatar" aria-hidden="true">{{ initialOf(member) }}</span>
-            <span class="member-copy">
-              <span class="member-name" :title="displayPersonName(member)">{{
-                displayPersonName(member)
-              }}</span>
-              <span class="member-login">{{ member.name }}</span>
+          <Skeleton class="h-4 w-2/3 motion-reduce:animate-none" aria-hidden="true" />
+          <Skeleton class="h-4 w-1/2 motion-reduce:animate-none" aria-hidden="true" />
+        </div>
+        <div v-else-if="membersFailed" class="people-inline-failed" role="alert">
+          <span>{{ t("people.groups.membersFailed") }}</span>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            :disabled="membersFetching"
+            @click="refetchMembers()"
+          >
+            {{ t("common.refresh") }}
+          </Button>
+        </div>
+        <p v-else-if="!members.length" class="people-empty-line">
+          {{ t("people.groups.membersEmpty") }}
+        </p>
+        <ul v-else class="member-list">
+          <li v-for="member in members" :key="member.id">
+            <span class="member-identity">
+              <span class="member-avatar" aria-hidden="true">{{ initialOf(member) }}</span>
+              <span class="member-copy">
+                <span class="member-name" :title="displayPersonName(member)">{{
+                  displayPersonName(member)
+                }}</span>
+                <span class="member-login">{{ member.name }}</span>
+              </span>
             </span>
-          </span>
+            <Button
+              type="button"
+              variant="link-destructive"
+              size="sm"
+              :disabled="removingId === member.id"
+              @click="removeMember(member)"
+            >
+              {{ t("people.groups.removeMemberAction") }}
+            </Button>
+          </li>
+        </ul>
+      </PageSection>
+
+      <PageSection>
+        <div class="group-section-head">
+          <h3 class="group-section-title">{{ t("people.detail.subjects") }}</h3>
           <Button
             type="button"
-            variant="link-destructive"
+            variant="outline"
             size="sm"
-            :disabled="removingId === member.id"
-            @click="removeMember(member)"
+            :disabled="aclsPending || aclsFetching || aclsFailed"
+            @click="grantOpen = true"
           >
-            {{ t("people.groups.removeMemberAction") }}
+            {{ t("people.groups.grantAction") }}
           </Button>
-        </li>
-      </ul>
-    </PageSection>
+        </div>
 
-    <PageSection compact-heading :title="t('people.detail.subjects')">
-      <template #actions>
-        <Button
-          type="button"
-          variant="link"
-          size="sm"
-          :disabled="aclsPending || aclsFailed"
-          @click="grantOpen = true"
+        <div
+          v-if="aclsPending"
+          class="grid gap-2"
+          role="status"
+          :aria-label="t('people.groups.subjectsLoading')"
         >
-          {{ t("people.groups.grantAction") }}
-        </Button>
-      </template>
-
-      <div
-        v-if="aclsPending"
-        class="grid gap-2"
-        role="status"
-        :aria-label="t('people.groups.subjectsLoading')"
-      >
-        <Skeleton class="h-4 w-2/3 motion-reduce:animate-none" aria-hidden="true" />
-        <Skeleton class="h-4 w-1/2 motion-reduce:animate-none" aria-hidden="true" />
-      </div>
-      <div v-else-if="aclsFailed" class="people-inline-failed" role="alert">
-        <span>{{ t("people.groups.subjectsFailed") }}</span>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          :disabled="aclsFetching"
-          @click="refetchAcls()"
-        >
-          {{ t("common.refresh") }}
-        </Button>
-      </div>
-      <p v-else-if="!acls.length" class="people-empty-line">
-        {{ t("people.groups.noSubjects") }}
-      </p>
-      <ul v-else class="subject-list">
-        <li v-for="acl in acls" :key="acl.id">
-          <span class="subject-name" :title="aclSubjectName(acl)">{{ aclSubjectName(acl) }}</span>
+          <Skeleton class="h-4 w-2/3 motion-reduce:animate-none" aria-hidden="true" />
+          <Skeleton class="h-4 w-1/2 motion-reduce:animate-none" aria-hidden="true" />
+        </div>
+        <div v-else-if="aclsFailed" class="people-inline-failed" role="alert">
+          <span>{{ t("people.groups.subjectsFailed") }}</span>
           <Button
             type="button"
-            variant="link-destructive"
+            variant="outline"
             size="sm"
-            :disabled="revokingId === acl.id"
-            @click="revokeSubject(acl)"
+            :disabled="aclsFetching"
+            @click="refetchAcls()"
           >
-            {{ t("people.groups.revokeAction") }}
+            {{ t("common.refresh") }}
           </Button>
-        </li>
-      </ul>
-    </PageSection>
+        </div>
+        <p v-else-if="!acls.length" class="people-empty-line">
+          {{ t("people.groups.noSubjects") }}
+        </p>
+        <ul v-else class="subject-list">
+          <li v-for="acl in acls" :key="acl.id">
+            <span class="subject-name" :title="aclSubjectName(acl)">{{ aclSubjectName(acl) }}</span>
+            <Button
+              type="button"
+              variant="link-destructive"
+              size="sm"
+              :disabled="revokingId === acl.id"
+              @click="revokeSubject(acl)"
+            >
+              {{ t("people.groups.revokeAction") }}
+            </Button>
+          </li>
+        </ul>
+      </PageSection>
+    </div>
 
     <AddGroupMembersDialog
       v-model="addOpen"
@@ -366,11 +371,49 @@ function grantsChanged() {
   min-block-size: 100%;
 }
 
+[data-section-bounded-content] .people-detail {
+  min-block-size: 0;
+  overflow: auto;
+}
+
 .people-detail-head {
   display: flex;
+  flex: none;
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
+}
+
+.group-detail-grid {
+  min-width: 0;
+}
+
+.group-section-head {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  margin-block-end: 12px;
+}
+
+.group-section-title {
+  margin: 0;
+  color: var(--ink-heading);
+  font-size: var(--font-size-body);
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.group-detail-grid > :deep(.page-section + .page-section) {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+
+@media (width >= 768px) {
+  .group-detail-grid {
+    align-items: start;
+  }
 }
 
 .group-heading {
@@ -434,7 +477,7 @@ function grantsChanged() {
 .member-list li,
 .subject-list li {
   display: flex;
-  min-height: 44px;
+  min-height: 40px;
   align-items: center;
   justify-content: space-between;
   gap: 12px;

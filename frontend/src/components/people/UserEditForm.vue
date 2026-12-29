@@ -1,12 +1,15 @@
 <script setup lang="ts">
 import { computed, nextTick, useTemplateRef } from "vue";
 import { useI18n } from "vue-i18n";
+import { useQuery } from "@tanstack/vue-query";
 import { useForm } from "vee-validate";
 import { z } from "zod";
 import { toast } from "vue-sonner";
 import { LoaderCircle } from "@lucide/vue";
 import { notifyError } from "~/api/http";
-import { updateUser, type UserAccountVO, type UserRole } from "~/api/people";
+import { listDepartmentTree, updateUser, type UserAccountVO, type UserRole } from "~/api/people";
+import { peopleKeys } from "~/api/query-keys";
+import SearchSelect from "~/components/common/SearchSelect.vue";
 import { Button } from "~/components/ui/button";
 import {
   FormControl,
@@ -25,6 +28,7 @@ import {
   SelectValue,
 } from "~/components/ui/select";
 import { toTypedSchema } from "~/lib/form-schema";
+import { collectDepartmentOptions } from "./departmentTree";
 import { USER_ROLE_OPTIONS } from "./peopleFormat";
 
 interface Props {
@@ -40,6 +44,17 @@ const emit = defineEmits<{
 
 const { t } = useI18n();
 const form = useTemplateRef<HTMLFormElement>("form");
+
+const { data: departmentData, isPending: departmentPending } = useQuery({
+  queryKey: peopleKeys.departmentTree(),
+  queryFn: ({ signal }) => listDepartmentTree(signal),
+  staleTime: 60_000,
+  meta: { inlineError: true },
+});
+
+const departmentOptions = computed(() => collectDepartmentOptions(departmentData.value ?? []));
+const orgOptions = computed(() => departmentOptions.value.orgs);
+const deptOptions = computed(() => departmentOptions.value.depts);
 
 function requiredText(labelKey: string, max: number) {
   return z.string().superRefine((value, context) => {
@@ -128,22 +143,44 @@ const submit = handleSubmit(
       <span class="font-mono text-xs">{{ user.name }}</span>
     </div>
 
-    <FormField v-slot="{ componentField }" name="dept">
+    <FormField v-slot="{ value, setValue }" name="org">
       <FormItem>
-        <FormLabel>{{ t("people.fields.dept") }}</FormLabel>
+        <FormLabel>{{ t("people.fields.org") }}</FormLabel>
         <FormControl>
-          <Input v-bind="componentField" autocomplete="off" :disabled="isSubmitting" />
+          <SearchSelect
+            :model-value="typeof value === 'string' ? value : ''"
+            :options="orgOptions"
+            :placeholder="t('people.create.orgPlaceholder')"
+            :aria-label="t('people.fields.org')"
+            :loading="departmentPending"
+            :disabled="isSubmitting"
+            allow-create
+            clearable
+            @update:model-value="setValue"
+          />
         </FormControl>
+        <FormDescription>{{ t("people.create.orgHint") }}</FormDescription>
         <FormMessage />
       </FormItem>
     </FormField>
 
-    <FormField v-slot="{ componentField }" name="org">
+    <FormField v-slot="{ value, setValue }" name="dept">
       <FormItem>
-        <FormLabel>{{ t("people.fields.org") }}</FormLabel>
+        <FormLabel>{{ t("people.fields.dept") }}</FormLabel>
         <FormControl>
-          <Input v-bind="componentField" autocomplete="off" :disabled="isSubmitting" />
+          <SearchSelect
+            :model-value="typeof value === 'string' ? value : ''"
+            :options="deptOptions"
+            :placeholder="t('people.create.deptPlaceholder')"
+            :aria-label="t('people.fields.dept')"
+            :loading="departmentPending"
+            :disabled="isSubmitting"
+            allow-create
+            clearable
+            @update:model-value="setValue"
+          />
         </FormControl>
+        <FormDescription>{{ t("people.create.deptHint") }}</FormDescription>
         <FormMessage />
       </FormItem>
     </FormField>

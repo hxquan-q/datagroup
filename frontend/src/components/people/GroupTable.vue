@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import PeopleTable from "./PeopleTable.vue";
 import { useI18n } from "vue-i18n";
-import AliasOverflowCell from "~/components/common/AliasOverflowCell.vue";
 import StatusBadge from "~/components/common/StatusBadge.vue";
 import { displayGroupName, type UserGroupListItem } from "./peopleFormat";
 
@@ -19,7 +18,6 @@ const { t } = useI18n();
     <template #columns>
       <th scope="col" class="col-name">{{ t("people.groups.name") }}</th>
       <th scope="col" class="col-members">{{ t("people.groups.members") }}</th>
-      <th scope="col" class="col-subjects">{{ t("people.detail.subjects") }}</th>
     </template>
     <tr
       v-for="item in items"
@@ -51,18 +49,6 @@ const { t } = useI18n();
       <td class="col-members">
         <span class="cell-num">{{ item.group.member_count }}</span>
       </td>
-      <td class="col-subjects">
-        <AliasOverflowCell
-          v-if="item.subjects.length"
-          :aliases="item.subjects"
-          :owner-name="displayGroupName(item.group, t)"
-          :detail-title="t('people.detail.subjects')"
-          :max-visible="2"
-        />
-        <span v-else class="group-no-subjects">
-          {{ t("people.groups.noSubjects") }}
-        </span>
-      </td>
     </tr>
     <template #cards>
       <li v-for="item in items" :key="item.group.id">
@@ -83,11 +69,6 @@ const { t } = useI18n();
           <span class="group-card-meta">
             {{ t("people.groups.memberCount", { count: item.group.member_count }) }}
           </span>
-          <span class="group-card-meta">
-            {{ t("people.detail.subjects") }}：{{
-              item.subjects.length ? item.subjects.join("、") : t("people.groups.noSubjects")
-            }}
-          </span>
         </button>
       </li>
     </template>
@@ -96,11 +77,7 @@ const { t } = useI18n();
 
 <style scoped>
 .col-members {
-  width: max(84px, 16cqi);
-}
-
-.col-subjects {
-  width: 42%;
+  width: 28%;
 }
 
 .group-cell {
@@ -157,11 +134,6 @@ const { t } = useI18n();
   font-variant-numeric: tabular-nums;
 }
 
-.group-no-subjects {
-  color: var(--ink-secondary);
-  font-size: var(--font-size-support);
-}
-
 li + li {
   border-block-start: 1px solid var(--stroke-default);
 }
@@ -195,11 +167,5 @@ li + li {
   color: var(--ink-secondary);
   font-size: var(--font-size-support);
   line-height: 1.5;
-}
-
-@container (width < 500px) {
-  .col-subjects {
-    width: 128px;
-  }
 }
 </style>
