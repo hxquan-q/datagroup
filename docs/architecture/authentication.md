@@ -199,7 +199,8 @@ dati:
 | PUT | `/v1/auth/password` | 本人改密，返回新令牌 | 已登录（含须改密账号） |
 | GET/POST | `/v1/auth/api-keys` | 列出自己的 API Key（仅掩码）/ 创建 | 已登录 |
 | DELETE | `/v1/auth/api-keys/{id}` | 删除自己的 API Key | 已登录 |
-| GET | `/v1/users` | 账号分页列表，筛选 `keyword`、`role`、`status`、`group_id`、`org`、`dept` | 管理员 |
+| GET | `/v1/users` | 账号分页列表，筛选 `keyword`、`role`、`status`、`group_id`、`org`、`dept`，以及 `unassigned_org`、`unassigned_dept`（为 `true` 时分别筛选未填写对应属性的账号，可与 `org` / `dept` 组合） | 管理员 |
+| GET | `/v1/users/department-tree` | 返回全部账号按 `(org, dept)` 去重分桶的计数列表 `[{ org, dept, user_count }]`（未填写为 `null`，每个账号只属于一个桶，合计等于账号总数） | 管理员 |
 | POST / PUT | `/v1/users`、`/v1/users/{id}` | 新建账号；修改姓名、角色、组织、部门、用户组（请求体没有登录名） | 管理员 |
 | PUT | `/v1/users/{id}/status`、`/v1/users/{id}/password` | 停用/启用；重置密码 | 管理员 |
 | GET | `/v1/users/search?keyword=` | 按登录名或姓名搜索**启用**账号（最小字段） | 管理员 |
@@ -208,6 +209,7 @@ dati:
 | PUT/DELETE | `/v1/user-groups/{id}` | 改名/改说明；删除组同时删除成员与授权 | 管理员 |
 | GET/POST/DELETE | `/v1/user-groups/{id}/members[/{userId}]` | 成员列表、批量添加、移除 | 管理员 |
 | POST/DELETE | `/v1/acls/{type}/{resourceId}[/{principalType}/{principalId}]` | 主题授权 / 撤销（只接受 `SUBJECT`） | 管理员 |
+| POST | `/v1/acls/batch` | 同一事务批量新增与收回某主体的主题授权（请求体与返回字段见 [permission.md](permission.md#接口)） | 管理员 |
 | GET | `/v1/acls/{type}/{resourceId}`、`/v1/acls?principal_type=&principal_id=` | 主题的授权列表 / 某个主体的授权列表 | 管理员 |
 | GET | `/v1/users/{userId}/subjects` | 该用户可问的主题及来源 | 管理员 |
 | GET | `/v1/login-logs` | 登录日志分页查询 | 管理员 |

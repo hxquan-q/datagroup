@@ -82,7 +82,7 @@ before(async () => {
 });
 after(() => browser?.close());
 
-async function fixture(t, { emptyConcepts = false } = {}) {
+async function fixture(t, { emptyConcepts = false, emptySubjects = false } = {}) {
   const context = await browser.newContext({
     viewport: { width: 1366, height: 768 },
     reducedMotion: "reduce",
@@ -124,7 +124,7 @@ async function fixture(t, { emptyConcepts = false } = {}) {
     if (url.pathname === "/v1/auth/me")
       return json({ id: "employee", name: "employee", display_name: "员工", role: "USER" });
     if (url.pathname === "/v1/system/config") return json({});
-    if (url.pathname === "/v1/subjects") return json(pageOf([subject]));
+    if (url.pathname === "/v1/subjects") return json(pageOf(emptySubjects ? [] : [subject]));
     if (url.pathname === "/v1/subjects/quality") return json(subject);
     if (url.pathname === "/v1/subjects/secret")
       return json({ code: "PM001", message: "forbidden" }, 403);
@@ -184,6 +184,37 @@ test("a regular user reads the five shared subject sections without write contro
 
   await f.open("/subjects/quality");
   await page.getByRole("heading", { name: subject.name }).waitFor();
+  const sidebar = page.locator(".app-sidebar");
+  assert.equal(await sidebar.locator('a[href="/datasources"]').count(), 0);
+  assert.equal(await sidebar.locator('a[href="/mcp-services"]').count(), 1);
+  assert.equal(await sidebar.locator('a[href="/people"]').count(), 0);
+  assert.equal(await sidebar.locator(".is-disabled, [aria-disabled='true']").count(), 0);
+  assert.equal(
+    await sidebar
+      .getByRole("link", { name: labels.layout.side.askableSubjects, exact: true })
+      .count(),
+    1,
+  );
+  assert.equal(
+    await sidebar.getByRole("link", { name: labels.layout.side.subjects, exact: true }).count(),
+    0,
+  );
+  const startLink = page
+    .getByRole("link", { name: labels.workbench.member.start, exact: true })
+    .first();
+  await startLink.waitFor();
+  assert.equal(new URL(await startLink.getAttribute("href"), origin).pathname, "/chat");
+  const headerTrail = page
+    .getByRole("navigation", { name: labels.common.breadcrumbs })
+    .filter({ visible: true })
+    .first();
+  const breadcrumbRoot = headerTrail.getByRole("link", {
+    name: labels.subject.regularTitle,
+    exact: true,
+  });
+  await breadcrumbRoot.waitFor();
+  assert.equal(new URL(await breadcrumbRoot.getAttribute("href"), origin).pathname, "/subjects");
+  assert.equal(await headerTrail.getByText(labels.subject.title, { exact: true }).count(), 0);
   const nav = page.getByRole("navigation", { name: labels.subjectWorkspace.sectionsLabel });
   assert.deepEqual(
     await nav
@@ -319,6 +350,45 @@ test("a regular user reads the five shared subject sections without write contro
     await page.getByRole("button", { name: labels.assistantChat.platformTitle }).count(),
     0,
     "the assistant dock entry is hidden for regular users",
+  );
+  assert.deepEqual(f.forbidden, [], JSON.stringify(f.responses));
+  assert.ok(
+    f.responses.every((entry) => entry.status < 400),
+    JSON.stringify(f.responses),
+  );
+  assert.deepEqual(f.errors, []);
+});
+
+test("a regular user's subject directory shows askable subject copy and contact-admin empty state", async (t) => {
+  const f = await fixture(t, { emptySubjects: true });
+  const { page } = f;
+
+  await f.open("/subjects");
+  await page.getByRole("heading", { level: 1, name: labels.subject.regularTitle }).waitFor();
+  await page.getByText(labels.subject.regularNoSubject, { exact: true }).first().waitFor();
+  await page.getByText(labels.subject.directory.regularEmptyHint, { exact: true }).waitFor();
+  assert.equal(
+    await page.getByRole("heading", { level: 1, name: labels.subject.title }).count(),
+    0,
+  );
+  assert.equal(await page.getByText(labels.subject.noSubject, { exact: true }).count(), 0);
+  assert.equal(
+    await page.getByText(labels.subject.directory.emptyHint, { exact: true }).count(),
+    0,
+  );
+  assert.equal(await page.getByRole("button", { name: labels.subject.createButton }).count(), 0);
+  assert.equal(await page.getByPlaceholder(labels.subject.regularSearchPlaceholder).count(), 1);
+  assert.equal(
+    await page
+      .locator(".app-sidebar")
+      .getByRole("link", { name: labels.layout.side.askableSubjects, exact: true })
+      .count(),
+    1,
+  );
+
+  assert.deepEqual(
+    f.responses.filter((entry) => entry.method !== "GET"),
+    [],
   );
   assert.deepEqual(f.forbidden, [], JSON.stringify(f.responses));
   assert.ok(

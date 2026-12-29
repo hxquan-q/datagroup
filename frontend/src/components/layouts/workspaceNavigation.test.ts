@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { activeWorkspaceEntry, workspaceCurrent, workspaceNavigation } from "./workspaceNavigation";
+import {
+  activeWorkspaceEntry,
+  visibleWorkspaceNavigation,
+  workspaceCurrent,
+  workspaceEntryLabelKey,
+  workspaceNavigation,
+} from "./workspaceNavigation";
 
 describe("workspace navigation", () => {
   it("distinguishes page and descendant semantics", () => {
@@ -32,5 +38,51 @@ describe("workspace navigation", () => {
       "mcpServices",
       "people",
     ]);
+  });
+
+  it("keeps the full group tree with captions for administrators", () => {
+    const groups = visibleWorkspaceNavigation(true);
+    expect(groups.map((group) => group.key)).toEqual(["start", "data", "delivery", "manage"]);
+    expect(groups.map((group) => group.labelKey)).toEqual([
+      "layout.side.groups.start",
+      "layout.side.groups.data",
+      "layout.side.groups.delivery",
+      "layout.side.groups.manage",
+    ]);
+    expect(groups.map((group) => group.entries.map((entry) => entry.key))).toEqual([
+      ["askData", "overview"],
+      ["dataSources", "subjects"],
+      ["mcpServices"],
+      ["people"],
+    ]);
+  });
+
+  it("gives regular users one uncaptioned group without admin entries", () => {
+    const groups = visibleWorkspaceNavigation(false);
+    expect(groups).toHaveLength(1);
+    expect(groups[0].key).toBe("regular");
+    expect(groups[0].labelKey).toBeNull();
+    expect(groups[0].entries.map((entry) => entry.key)).toEqual([
+      "askData",
+      "overview",
+      "subjects",
+      "mcpServices",
+    ]);
+    expect(groups[0].entries.map((entry) => entry.path)).toEqual([
+      "/chat",
+      "/",
+      "/subjects",
+      "/mcp-services",
+    ]);
+    expect(groups[0].entries.every((entry) => !entry.admin)).toBe(true);
+  });
+
+  it("labels the subject directory by role and keeps other entry labels unchanged", () => {
+    expect(workspaceEntryLabelKey({ key: "subjects" }, false)).toBe("layout.side.askableSubjects");
+    expect(workspaceEntryLabelKey({ key: "subjects" }, true)).toBe("layout.side.subjects");
+    for (const key of ["askData", "overview", "dataSources", "mcpServices", "people", "settings"]) {
+      expect(workspaceEntryLabelKey({ key }, false)).toBe(`layout.side.${key}`);
+      expect(workspaceEntryLabelKey({ key }, true)).toBe(`layout.side.${key}`);
+    }
   });
 });

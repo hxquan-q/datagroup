@@ -27,7 +27,7 @@
 
 **ACL 表（`resource_acl`）**：四元组唯一约束 `(resource_type, resource_id, principal_type, principal_id)`，同一主体对同一主题只有一条授权记录；重复授权幂等覆盖，权限固定为 `VIEW`，同时刷新授权人和授权时间。
 
-**用户属性**：组织（`org`）和部门（`dept`）保存为预置的用户属性，账号接口的 `org` / `dept` 字段与后端用户属性接口（`/v1/user-attribute-defs`、`/v1/users/{userId}/attributes`）读写同一份数据；这两个属性定义不能删除，前端「人员与权限」页没有用户属性入口。
+**用户属性**：组织（`org`，一级组织）和部门（`dept`，二级部门）保存为预置的用户属性，账号接口的 `org` / `dept` 字段与后端用户属性接口（`/v1/user-attribute-defs`、`/v1/users/{userId}/attributes`）读写同一份数据；这两个属性定义不能删除，仍作为 `_attr` 行级策略的属性来源。「人员与权限」页没有单独的用户属性定义入口，但左侧「组织与部门」树按 `org` / `dept` 分级筛选账号，账号新建与编辑表单也可选择已有值或输入新名称。
 
 ## 核心组件
 
@@ -38,7 +38,7 @@
 | `PermissionChecker` | 单项授权判定 SPI。主题、表和 MCP 服务的单项检查通过 `can` 判断用户对具体主题的 `VIEW` 权限 | `permission/domain/service/` |
 | `DataGrantService` | 管理指标权限维度的数据授权，新增或删除授权后清除指标结果缓存 | `permission/domain/service/` |
 | `AclPermissionChecker` | 默认实现：用户个体行 → 用户所在组行（`ALL_USERS` 加真实用户组），`anyMatch(covers)` | `permission/domain/service/` |
-| `AclService` | 主题授权管理：grant / revoke / list / 按主体查询 / 按用户列可问主题；只接受 `SUBJECT`，均要求管理员 | `permission/domain/service/` |
+| `AclService` | 主题授权管理：grant / revoke / 批量授权与收回（`batchGrants`）/ list / 按主体查询 / 按用户列可问主题；只接受 `SUBJECT`，均要求管理员 | `permission/domain/service/` |
 | `UserGroupService` | 组成员解析（身份侧）：`groupIdsOf(userId)` 返回 `{ALL_USERS}` 加该用户所在组，每次查库 | `auth/domain/service/` |
 | `UserGroupAdminService` | 用户组与成员的增删改查；内置「全员」组不能改名、删除或增减成员 | `auth/domain/service/` |
 | `UserAccountService` | 账号列表、新建、修改、停用启用、重置密码与本人改密 | `ext/auth-local/.../domain/service/` |
@@ -145,6 +145,7 @@ GET /v1/data-sources/{datasourceId}/tables/{tableId}/columns/{columnId}/values
 | DELETE | `/v1/acls/{type}/{resourceId}/{principalType}/{principalId}` | 管理员 | 撤销授权；不存在时幂等返回；返回资源 id |
 | GET | `/v1/acls/{type}/{resourceId}` | 管理员 | 某主题的授权列表：`principal_type`、`principal_id`、`principal_name`、`login_name`、`member_count`、`permission`、`created_by`、`created_by_name`、`created_at`。资源不存在返回 404 |
 | GET | `/v1/acls?principal_type=&principal_id=` | 管理员 | 某个用户、用户组或 `ALL_USERS` 被授予的主题列表 |
+| POST | `/v1/acls/batch` | 管理员 | 批量调整授权主体的主题授权；请求体 `{ resource_type: "SUBJECT", principal_type, principal_id, grant_subject_ids, revoke_subject_ids }`，同一事务原子提交，先校验主体与全部主题存在再写入（任一无效整批回滚），已存在的授权与已撤销的项自动跳过，返回 `{ granted, revoked }` 实际变更条数；`grant_subject_ids` 与 `revoke_subject_ids` 有交集、列表超过 500 项或含空白项时返回 400 `CM001`，主体不存在返回 400 `CM001`，主题不存在返回 404 `SM001` |
 | GET | `/v1/users/{userId}/subjects` | 管理员 | 该用户可问的主题及每个主题的来源（`sources[].principal_type` 只有 `USER` 与 `GROUP`；全员为 `GROUP` 加 `principal_id=ALL_USERS`） |
 | GET | `/v1/subjects/{id}/published-services` | 管理员 | 线上快照包含该主题的**已发布**服务；停用和未发布服务不返回，主题不存在返回 404 |
 | GET/POST | `/v1/user-groups` | 管理员 | 列表（内置「全员」排在最前，`built_in=true`，`member_count` 为全部账号数）与新建 |
@@ -156,7 +157,8 @@ GET /v1/data-sources/{datasourceId}/tables/{tableId}/columns/{columnId}/values
 
 - 授权只接受 `SUBJECT`。给 `DATA_SOURCE` 或 `MCP_SERVICE` 授权返回 400 `CM001`（`INVALID_PARAMETER`）；旧的 `DATA_SOURCE`、`MCP_SERVICE` 授权行保留在表里，不参与任何判断。
 - `USER` 主体必须对应真实账号；`GROUP` 主体必须是 `ALL_USERS` 或存在的用户组，否则 400 `CM001`。
-- 给用户组授权后，组内成员下一次请求即可问该主题；移出组后下一次请求即失去权限。给 `ALL_USERS` 授权即全员公开，可在「全员」组里逐条收回。
+- 给用户组授权后，组内成员下一次请求即可问该主题；移出组后下一次请求即失去权限。给 `ALL_USERS` 授权即全员公开；在「全员」组里既可点「授权主题」批量新增或收回并在「保存授权」时一次提交，也可在可问主题列表逐行点「收回」。
+- `POST /v1/acls/batch` 在单个事务内提交：任一主体或主题 ID 校验失败时整批回滚，不写入部分结果；只有实际新增或实际收回的授权逐条写入管理操作审计，因已存在或已撤销而跳过的项不产生审计记录，没有实际变更时返回 `{ granted: 0, revoked: 0 }`。
 - 内置「全员」组不能改名、删除或增减成员，修改它的成员或组信息返回 400 `CM001`；新建用户组不能命名为 `ALL_USERS`（不区分大小写）。
 - 创建者和旧的 `EDIT` 授权不再享有管理权；旧 `EDIT` 行按 `covers(VIEW)` 视为可问数。
 - 授予主题后不需要另外授服务权限；主题没有放进任何已发布服务时，员工仍然问不了，`GET /v1/subjects/{id}/published-services` 返回空列表。
@@ -206,7 +208,9 @@ GET /v1/data-sources/{datasourceId}/tables/{tableId}/columns/{columnId}/values
 ## 前端
 
 - 前端以 `GET /v1/auth/me` 返回的 `role` 作为角色唯一来源，不再调用逐资源权限探测接口；删除 `GET /v1/assistant/admin/access` 与 `GET /v1/system/network-access/access`。
-- 路由守卫在已登录但用户信息尚未返回时等待 `/v1/auth/me` 再判断角色；无权访问管理页时回到首页。普通用户的侧栏保持固定，数据源、人员与权限置灰且不可聚焦，业务主题、MCP 服务与设置可进入。
+- 路由守卫在已登录但用户信息尚未返回时等待 `/v1/auth/me` 再判断角色；普通用户直接访问带 `meta.admin` 的管理页地址时守卫跳回首页 `/`（员工工作台）。普通用户的侧栏保持固定，不渲染任何分组标题（「工作区」「数据资产」「服务交付」「管理」均不出现）、不渲染灰置项，也不渲染数据源、人员与权限等 `admin` 入口：主导航为「问数」（`/chat`）、「工作台」（`/`）、「可问主题」（`/subjects`）和「MCP 服务」（`/mcp-services`，普通用户在此查看含可问主题的已发布服务并管理个人 MCP 接入），底部为「设置」（只有「我的账号」和「API 密钥」两个页签）。
+- 普通用户访问 `/subjects` 时页面标题与顶栏面包屑显示「可问主题」，只列出已获授权的主题；尚未开通主题时显示「暂无可问主题」和「管理员为你开通主题权限后，可在这里查看并进入主题。」，搜索无结果显示「没有符合搜索条件的结果」并可清除搜索；不渲染「创建主题」按钮与新建/编辑弹窗。主题详情面包屑上级为「可问主题」，页头主操作为「开始问数」（链接到 `/chat`），仅保留概览、表、指标、术语、概念五个只读页签。管理员的 `/subjects` 与主题详情仍显示「主题管理」「业务主题」与授权管理操作。
+- 用户组详情的「授权主题」弹窗内为复选列表（不用下拉框），可直接勾选或取消勾选主题，支持按主题名称或数据源名称搜索、「全部 / 未授权 / 已授权」筛选（按当前已保存的授权状态筛选，未保存的勾选保留在列表中）、「全选当前结果 / 取消当前结果勾选」；同名主题同时显示所属数据源名称以便区分。弹窗底部显示已选数量和变更摘要（新增、收回条数，单次任一侧变更超过 500 个主题时提示并禁止保存），点「保存授权」调用 `POST /v1/acls/batch` 一次提交，在授权基线刷新完成前不可重开弹窗；普通用户组与内置「全员」组共用这一交互，行内「收回」仍保留。
 - 普通用户打开主题页时只请求可问主题的只读内容，不发送写操作或管理接口请求；管理员的「成员与权限」页列出已获授权的用户、用户组和全员（含授权人与授权时间），支持搜索、从用户和用户组中多选添加、移除，并提供按用户查询能否问数及来源的面板；主题未包含在任何已发布服务中时，页面提示员工暂时无法通过服务问数。
 - 页面操作步骤见用户指南；接口规则以本文和 [authentication.md](authentication.md) 为准。
 

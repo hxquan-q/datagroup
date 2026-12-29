@@ -59,6 +59,23 @@ const { total, correctingPage, changePage, changeSize } = serverPagination(
   isError,
 );
 const stale = computed(() => isError.value && subjects.value.length > 0);
+const pageTitle = computed(() =>
+  canManage.value ? t("subject.title") : t("subject.regularTitle"),
+);
+const emptyTitle = computed(() =>
+  filters.value.q
+    ? t("common.noSearchResults")
+    : canManage.value
+      ? t("subject.noSubject")
+      : t("subject.regularNoSubject"),
+);
+const emptyDescription = computed(() =>
+  filters.value.q
+    ? t("subject.directory.filteredHint")
+    : canManage.value
+      ? t("subject.directory.emptyHint")
+      : t("subject.directory.regularEmptyHint"),
+);
 
 function subjectPath(subject: SubjectVO) {
   return {
@@ -127,8 +144,12 @@ function saved() {
   <ListPageShell fill-available>
     <template #heading>
       <DetailPageShell
-        :breadcrumbs="[{ label: t('layout.side.groups.data') }, { label: t('subject.title') }]"
-        :title="t('subject.title')"
+        :breadcrumbs="
+          canManage
+            ? [{ label: t('layout.side.groups.data') }, { label: t('subject.title') }]
+            : [{ label: t('subject.regularTitle') }]
+        "
+        :title="pageTitle"
       >
         <template #actions>
           <Button v-if="canManage" type="button" @click="openEditor()">
@@ -140,7 +161,7 @@ function saved() {
     </template>
     <DataTableShell
       catalog
-      :viewport-label="t('subject.title')"
+      :viewport-label="pageTitle"
       :viewport-key="route.fullPath"
       :total="total"
       :page="filters.page"
@@ -159,7 +180,9 @@ function saved() {
         <ListToolbar
           v-model="searchKeyword"
           catalog
-          :placeholder="t('subject.searchPlaceholder')"
+          :placeholder="
+            canManage ? t('subject.searchPlaceholder') : t('subject.regularSearchPlaceholder')
+          "
           @search="submitSearch(refetch)"
           @clear="clearSearch()"
         >
@@ -195,10 +218,8 @@ function saved() {
       <CollectionFeedback
         v-else-if="!subjects.length"
         :kind="filters.q ? 'filtered' : 'empty'"
-        :title="t(filters.q ? 'common.noSearchResults' : 'subject.noSubject')"
-        :description="
-          t(filters.q ? 'subject.directory.filteredHint' : 'subject.directory.emptyHint')
-        "
+        :title="emptyTitle"
+        :description="emptyDescription"
       >
         <Button v-if="filters.q" type="button" variant="outline" @click="clearSearch()">
           {{ t("common.clearSearch") }}
@@ -242,7 +263,12 @@ function saved() {
       </template>
     </DataTableShell>
 
-    <SubjectDialog v-model="dialogVisible" :subject="currentSubject" @success="saved" />
+    <SubjectDialog
+      v-if="canManage"
+      v-model="dialogVisible"
+      :subject="currentSubject"
+      @success="saved"
+    />
   </ListPageShell>
 </template>
 

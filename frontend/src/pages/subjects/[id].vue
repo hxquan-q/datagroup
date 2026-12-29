@@ -5,7 +5,7 @@ meta:
 
 <script setup lang="ts">
 import { computed, nextTick, ref } from "vue";
-import { LoaderCircle } from "@lucide/vue";
+import { LoaderCircle, MessageSquareText } from "@lucide/vue";
 import { useEventBus } from "@vueuse/core";
 import { useQueryClient } from "@tanstack/vue-query";
 import { useRoute } from "vue-router";
@@ -90,7 +90,10 @@ const sections = computed<SectionNavItem[]>(() => {
 
 const listLocation = computed(() => workspaceListLocation("/subjects", route.query));
 const breadcrumbs = computed(() => [
-  { label: t("subject.title"), to: listLocation.value },
+  {
+    label: auth.isAdmin ? t("subject.title") : t("subject.regularTitle"),
+    to: listLocation.value,
+  },
   { label: subject.value?.name ?? t("subjectWorkspace.detail.title") },
 ]);
 const workspace = ref<InstanceType<typeof WorkspaceShell>>();
@@ -151,8 +154,12 @@ async function runValidations() {
         :title="subject?.name ?? t('subjectWorkspace.detail.title')"
         focusable-title
       >
-        <template v-if="subject && validationEditable && segment !== 'validation'" #actions>
+        <template
+          v-if="subject && ((validationEditable && segment !== 'validation') || !auth.isAdmin)"
+          #actions
+        >
           <Button
+            v-if="validationEditable && segment !== 'validation'"
             type="button"
             :variant="validationVariant"
             :disabled="running || !validationSummary?.enabled"
@@ -160,6 +167,12 @@ async function runValidations() {
           >
             <LoaderCircle v-if="running" class="motion-safe:animate-spin" aria-hidden="true" />
             {{ t("subjectWorkspace.runValidation") }}
+          </Button>
+          <Button v-else-if="subject && !auth.isAdmin" as-child>
+            <RouterLink :to="{ path: '/chat' }">
+              <MessageSquareText :size="16" :stroke-width="1.75" aria-hidden="true" />
+              {{ t("workbench.member.start") }}
+            </RouterLink>
           </Button>
         </template>
       </DetailPageShell>

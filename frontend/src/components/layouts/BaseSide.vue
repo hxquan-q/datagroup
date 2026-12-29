@@ -13,7 +13,12 @@ import { useI18n } from "vue-i18n";
 import { useRoute } from "vue-router";
 import { Separator } from "~/components/ui/separator";
 import { useAuthStore } from "~/stores/auth";
-import { settingsNavigation, workspaceCurrent, workspaceNavigation } from "./workspaceNavigation";
+import {
+  settingsNavigation,
+  visibleWorkspaceNavigation,
+  workspaceCurrent,
+  workspaceEntryLabelKey,
+} from "./workspaceNavigation";
 
 withDefaults(defineProps<{ drawer?: boolean }>(), { drawer: false });
 const emit = defineEmits<{ navigate: [] }>();
@@ -30,10 +35,11 @@ const icons = {
   settings: Settings,
 };
 
+const isAdmin = computed(() => auth.isAdmin);
 const groups = computed(() =>
-  workspaceNavigation.map(({ key, entries }) => ({
+  visibleWorkspaceNavigation(isAdmin.value).map(({ key, labelKey, entries }) => ({
     key,
-    label: t(`layout.side.groups.${key}`),
+    label: labelKey ? t(labelKey) : "",
     items: entries.map((item) => ({
       ...item,
       // An active Ask Data link retains its current conversation and unsent input.
@@ -41,8 +47,7 @@ const groups = computed(() =>
         item.path === "/chat" && workspaceCurrent(route.path, item.path)
           ? route.fullPath
           : item.path,
-      label: t(`layout.side.${item.key}`),
-      disabled: Boolean(item.admin) && Boolean(auth.user) && !auth.isAdmin,
+      label: t(workspaceEntryLabelKey(item, isAdmin.value)),
     })),
   })),
 );
@@ -67,29 +72,13 @@ const current = (path: string) => workspaceCurrent(route.path, path);
           v-for="group in groups"
           :key="group.key"
           class="sidebar-group"
-          role="group"
-          :aria-label="group.label"
+          :role="group.label ? 'group' : undefined"
+          :aria-label="group.label || undefined"
         >
-          <p class="sidebar-caption" aria-hidden="true">{{ group.label }}</p>
+          <p v-if="group.label" class="sidebar-caption" aria-hidden="true">{{ group.label }}</p>
           <ul class="sidebar-links">
             <li v-for="item in group.items" :key="item.path">
-              <span
-                v-if="item.disabled"
-                class="sidebar-link is-disabled"
-                aria-disabled="true"
-                :aria-label="item.label"
-                :title="item.label"
-              >
-                <component
-                  :is="icons[item.key]"
-                  :size="16"
-                  :stroke-width="1.75"
-                  aria-hidden="true"
-                />
-                <span class="sidebar-label">{{ item.label }}</span>
-              </span>
               <RouterLink
-                v-else
                 :to="item.to"
                 class="sidebar-link"
                 :data-current="current(item.path)"
@@ -196,13 +185,6 @@ const current = (path: string) => workspaceCurrent(route.path, path);
 .sidebar-link:hover {
   background: var(--nav-hover);
   color: var(--ink-primary);
-}
-.sidebar-link.is-disabled,
-.sidebar-link.is-disabled:hover {
-  background: none;
-  color: var(--ink-secondary);
-  cursor: not-allowed;
-  opacity: 0.42;
 }
 .sidebar-link[data-current] {
   background: var(--brand-soft);

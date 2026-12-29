@@ -56,6 +56,8 @@ async function fixture(
     lang = "en",
     username = "Manufacturing Team · Quality Engineering",
     authenticated = true,
+    role = "ADMIN",
+    subjects = [subject],
   } = {},
 ) {
   const context = await browser.newContext({
@@ -80,7 +82,7 @@ async function fixture(
     const json = (data) => route.fulfill({ json: data });
     switch (url.pathname) {
       case "/v1/auth/me":
-        return json({ id: "fixture", name: username, display_name: username, role: "ADMIN" });
+        return json({ id: "fixture", name: username, display_name: username, role });
       case "/v1/system/config":
         return json({});
       case "/v1/dashboard/overview":
@@ -105,7 +107,7 @@ async function fixture(
       case "/v1/data-sources/factory":
         return json(source);
       case "/v1/subjects":
-        return json(result([subject]));
+        return json(result(subjects));
       case "/v1/subjects/quality":
         return json(subject);
       case "/v1/subjects/quality/publish-check":
@@ -142,6 +144,86 @@ async function fixture(
   };
   return { page, context, go, errors, i18n: lang === "zh" ? zh : en };
 }
+
+test("regular users see only shared sidebar entries and an askable subject directory", async (t) => {
+  const { page, go, errors, i18n } = await fixture(
+    t,
+    { width: 1440, height: 900 },
+    { lang: "zh", role: "USER", subjects: [], username: "黄鑫泉" },
+  );
+  await go("/");
+  await page.getByRole("heading", { level: 1, name: i18n.workbench.title }).waitFor();
+  if (beforeChange) return;
+
+  const sidebar = page.locator(".app-sidebar");
+  const nav = sidebar.getByRole("navigation", { name: i18n.layout.side.workspace });
+  const links = sidebar.locator(".sidebar-links a.sidebar-link");
+  const hrefs = await links.evaluateAll((nodes) =>
+    nodes.map((node) => new URL(node.getAttribute("href"), window.location.origin).pathname),
+  );
+  assert.deepEqual(hrefs.sort(), ["/", "/chat", "/mcp-services", "/subjects"]);
+  assert.deepEqual(
+    (await links.allTextContents()).map((text) => text.trim()),
+    [
+      i18n.layout.side.askData,
+      i18n.layout.side.overview,
+      i18n.layout.side.askableSubjects,
+      i18n.layout.side.mcpServices,
+    ],
+  );
+  assert.equal(
+    await sidebar.locator(".sidebar-footer a.sidebar-link[href='/settings']").count(),
+    1,
+  );
+  assert.equal(await nav.getByRole("link", { name: i18n.layout.side.dataSources }).count(), 0);
+  assert.equal(await nav.getByRole("link", { name: i18n.layout.side.mcpServices }).count(), 1);
+  assert.equal(await nav.getByRole("link", { name: i18n.layout.side.people }).count(), 0);
+  assert.equal(await nav.getByRole("link", { name: i18n.layout.side.askableSubjects }).count(), 1);
+  assert.equal(
+    await nav.getByRole("link", { name: i18n.layout.side.subjects, exact: true }).count(),
+    0,
+  );
+  assert.equal(await sidebar.locator(".is-disabled, [aria-disabled='true']").count(), 0);
+  assert.equal(await sidebar.locator(".sidebar-caption").count(), 0);
+  const sidebarText = await sidebar.innerText();
+  for (const label of [
+    i18n.layout.side.groups.start,
+    i18n.layout.side.groups.data,
+    i18n.layout.side.groups.delivery,
+    i18n.layout.side.groups.manage,
+  ]) {
+    assert.ok(!sidebarText.includes(label), `sidebar should not show caption ${label}`);
+  }
+
+  await go("/subjects");
+  await page.getByRole("heading", { level: 1, name: i18n.subject.regularTitle }).waitFor();
+  await page.getByText(i18n.subject.regularNoSubject, { exact: true }).first().waitFor();
+  await page.getByText(i18n.subject.directory.regularEmptyHint, { exact: true }).waitFor();
+  await page
+    .locator("#workspace-title")
+    .getByText(i18n.subject.regularTitle, { exact: true })
+    .waitFor();
+  assert.equal(
+    (await page.locator("#workspace-title").innerText()).trim(),
+    i18n.subject.regularTitle,
+  );
+  assert.equal(await page.getByRole("heading", { level: 1, name: i18n.subject.title }).count(), 0);
+  assert.equal(await page.getByRole("button", { name: i18n.subject.createButton }).count(), 0);
+  assert.equal(await page.getByPlaceholder(i18n.subject.regularSearchPlaceholder).count(), 1);
+  assert.equal(await page.locator('main a[href="/datasources"]').count(), 0);
+  const mainText = await page.locator("main").innerText();
+  assert.ok(!mainText.includes(i18n.layout.side.groups.data));
+  assert.ok(!mainText.includes(i18n.subject.directory.emptyHint));
+
+  for (const adminPath of ["/people", "/datasources"]) {
+    await go(adminPath);
+    await page.waitForURL((url) => url.pathname === "/");
+    await page.getByRole("heading", { level: 1, name: i18n.workbench.title }).waitFor();
+  }
+  await go("/mcp-services");
+  assert.equal(new URL(page.url()).pathname, "/mcp-services");
+  assert.deepEqual(errors, []);
+});
 
 async function capture(page, name) {
   if (!shots) return;

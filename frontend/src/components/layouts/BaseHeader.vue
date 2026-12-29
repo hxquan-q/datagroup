@@ -20,7 +20,7 @@ import { isDark, toggleDark } from "~/composables/dark";
 import { workspaceBreadcrumbs } from "~/composables/workspaceBreadcrumbs";
 import { type AppLang, setI18nLanguage } from "~/plugins/i18n";
 import { useAuthStore } from "~/stores/auth";
-import { activeWorkspaceEntry } from "./workspaceNavigation";
+import { activeWorkspaceEntry, workspaceEntryLabelKey } from "./workspaceNavigation";
 
 defineProps<{
   mobileNavigation: boolean;
@@ -61,7 +61,9 @@ function setLanguage(value: AppLang) {
 
     <div id="workspace-title" class="header-context" :inert="contentPaused || undefined">
       <WorkspaceBreadcrumbs v-if="breadcrumbs?.length" :items="breadcrumbs" />
-      <span v-else-if="active" class="header-location">{{ t(`layout.side.${active.key}`) }}</span>
+      <span v-else-if="active" class="header-location">{{
+        t(workspaceEntryLabelKey(active, auth.isAdmin))
+      }}</span>
     </div>
 
     <div class="header-actions" role="group" :aria-label="t('layout.header.toolbar')">
