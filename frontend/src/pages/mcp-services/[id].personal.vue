@@ -47,6 +47,19 @@ const sections = computed<SectionNavItem[]>(() => {
   ];
 });
 
+/** Label keys for the grant source values returned by the personal access API. */
+const GRANT_SOURCE_LABEL_KEYS: Record<string, string> = {
+  USER: "mcpService.personal.grantSources.USER",
+  GROUP: "mcpService.personal.grantSources.GROUP",
+  ALL_USERS: "mcpService.personal.grantSources.ALL_USERS",
+  ADMIN: "mcpService.personal.grantSources.ADMIN",
+};
+
+function grantSourceLabel(source: string): string {
+  const key = GRANT_SOURCE_LABEL_KEYS[source];
+  return key ? t(key) : source;
+}
+
 const { data, error, isPending, isFetching, refetch } = useQuery({
   queryKey: computed(() => mcpPersonalKeys.detail(serviceId.value)),
   queryFn: ({ queryKey: [, id], signal }) => getMcpPersonalService(id, signal),
@@ -219,7 +232,7 @@ async function revoke(connection: McpPersonalConnection) {
           <template #default="{ row }">
             <span v-for="(source, index) in row.grant_sources" :key="source" class="inline-block">
               <span v-if="index" aria-hidden="true" class="mx-2 text-[var(--ink-muted)]">·</span>
-              <span>{{ t("mcpService.personal.grantSources." + source) }}</span>
+              <span>{{ grantSourceLabel(source) }}</span>
             </span>
           </template>
         </el-table-column>

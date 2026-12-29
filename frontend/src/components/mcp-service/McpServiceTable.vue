@@ -147,7 +147,11 @@ const columns = computed(() => getMcpListColumns(width.value));
           >
             {{ t("mcpService.tab.connect") }}
           </RouterLink>
-          <McpDirectoryActions v-else-if="manageable" :name="row.name" @delete="emit('delete', row)" />
+          <McpDirectoryActions
+            v-else-if="manageable"
+            :name="row.name"
+            @delete="emit('delete', row)"
+          />
           <McpTableRowActions v-else :id="row.id" :name="row.name" />
         </template>
       </el-table-column>

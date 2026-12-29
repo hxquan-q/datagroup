@@ -58,14 +58,12 @@ const filters = computed<McpDirectoryQuery>(() => ({
 const filtered = computed(() => Boolean(filters.value.q || filters.value.status));
 const showCards = computed(() => canManage.value && viewMode.value === "cards");
 
-const statusOptions = computed<{ label: string; value: McpDirectoryQuery["status"] }[]>(
-  () => [
-    { label: t("mcpService.status.all"), value: "" },
-    { label: t("mcpService.status.draft"), value: "DRAFT" },
-    { label: t("mcpService.status.published"), value: "PUBLISHED" },
-    { label: t("mcpService.status.disabled"), value: "DISABLED" },
-  ],
-);
+const statusOptions = computed<{ label: string; value: McpDirectoryQuery["status"] }[]>(() => [
+  { label: t("mcpService.status.all"), value: "" },
+  { label: t("mcpService.status.draft"), value: "DRAFT" },
+  { label: t("mcpService.status.published"), value: "PUBLISHED" },
+  { label: t("mcpService.status.disabled"), value: "DISABLED" },
+]);
 const statusLabel = computed(
   () => statusOptions.value.find((option) => option.value === filters.value.status)?.label,
 );
@@ -211,7 +209,9 @@ function handleDialogSuccess(id: string) {
           v-model="searchKeyword"
           catalog
           class="mcp-directory-toolbar"
-          :placeholder="t(canManage ? 'mcpService.searchPlaceholder' : 'mcpService.personal.search')"
+          :placeholder="
+            t(canManage ? 'mcpService.searchPlaceholder' : 'mcpService.personal.search')
+          "
           @search="submitSearch(refetch)"
           @clear="clearSearch()"
         >

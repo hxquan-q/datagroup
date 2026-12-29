@@ -127,7 +127,10 @@ export function getMcpService(id: string, signal?: AbortSignal): Promise<McpServ
   return get<McpServiceVO>(`/v1/mcp-services/${encodeURIComponent(id)}`, undefined, signal);
 }
 
-export function getMcpPersonalService(id: string, signal?: AbortSignal): Promise<McpPersonalService> {
+export function getMcpPersonalService(
+  id: string,
+  signal?: AbortSignal,
+): Promise<McpPersonalService> {
   return get<McpPersonalService>(
     `/v1/mcp-services/${encodeURIComponent(id)}/personal`,
     undefined,
