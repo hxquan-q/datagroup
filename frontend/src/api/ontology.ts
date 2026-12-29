@@ -93,15 +93,19 @@ export interface OntologyTemplateInfo {
 export interface OntologyTemplateTableOption {
   table_id: string;
   name: string;
-  schema?: string;
+  schema?: string | null;
 }
 
 export interface OntologyTemplateRelationOption {
   id: string;
   name: string;
-  fact_table_name?: string;
-  dimension_table_name?: string;
+  fact_table_id: string;
+  fact_schema?: string | null;
+  fact_table_name: string;
   fact_column: string;
+  dimension_table_id: string;
+  dimension_schema?: string | null;
+  dimension_table_name: string;
   dimension_column: string;
 }
 

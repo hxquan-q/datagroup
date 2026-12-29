@@ -110,7 +110,8 @@ class OntologyTemplateServiceTest {
                 join("nominal-join", "nominal", "id", "pass", "old_order_id")), List.of(existing));
         var passColumns = List.of(column("pass", "F_id"), column("pass", "FBarcode"));
         when(columns.findByTableIdIn(any())).thenReturn(List.of(passColumns.get(0), passColumns.get(1),
-            column("custom", "local_id"), column("custom", "order_number"))).thenReturn(passColumns);
+            column("custom", "local_id"), column("custom", "order_number"),
+            column("custom", "id"), column("pass", "order_id"))).thenReturn(passColumns);
 
         var preview = service.preview("subject", "mes_manufacturing");
         assertThat(preview.concepts().getFirst().tableId()).isEqualTo("custom");
@@ -120,7 +121,27 @@ class OntologyTemplateServiceTest {
         assertThat(preview.concepts().getFirst().candidates()).extracting(OntologyTemplateService.TableOption::tableId)
             .containsExactly("custom");
         assertThat(preview.relations().getFirst().tableRelationId()).isEqualTo("custom-join");
-        assertThat(service.preview("subject", "mes_manufacturing").relations().getFirst().status()).isEqualTo("BLOCKED");
+        var stale = service.preview("subject", "mes_manufacturing");
+        assertThat(stale.concepts().getFirst().candidates()).isEmpty();
+        assertThat(stale.relations().getFirst().status()).isEqualTo("BLOCKED");
+        assertThat(stale.relations().getFirst().candidates()).isEmpty();
+    }
+
+    @Test
+    void previewDoesNotRemapAnUnlistedExistingConceptToTheTemplateTable() {
+        stubSubject(List.of(table("nominal", "t_mo"), table("pass", "t_mes_passstaion")),
+            List.of(join("nominal-join", "nominal", "F_id", "pass", "order_id")),
+            List.of(mappedConcept("work_order", "removed")));
+        when(columns.findByTableIdIn(any())).thenReturn(List.of(
+            column("nominal", "F_id"), column("nominal", "FCode"),
+            column("pass", "F_id"), column("pass", "FBarcode"), column("pass", "order_id")));
+
+        var preview = service.preview("subject", "mes_manufacturing");
+        var order = preview.concepts().getFirst();
+        assertThat(order.status()).isEqualTo("EXISTING");
+        assertThat(order.tableId()).isNull();
+        assertThat(order.candidates()).isEmpty();
+        assertThat(preview.relations().getFirst().candidates()).isEmpty();
     }
 
     @Test
@@ -138,16 +159,74 @@ class OntologyTemplateServiceTest {
     }
 
     @Test
+    void previewKeepsJoinsForMappableTablesAcrossSchemasBeforeEitherTableIsSelected() {
+        var archived = table("archived", "t_mo");
+        archived.setSchema("archive");
+        var scan = table("scan", "t_mes_passstaion");
+        scan.setSchema(null);
+        var missing = table("incomplete", "t_mo");
+        missing.setSchema("staging");
+        stubSubject(List.of(archived, table("live", "t_mo"), missing, scan, table("pass", "t_mes_passstaion")),
+            List.of(join("reverse", "pass", "FMoID", "archived", "F_id"),
+                join("forward", "live", "F_id", "scan", "FMoID"),
+                join("missing-display", "incomplete", "F_id", "pass", "FMoID"),
+                join("missing-key", "pass", "deleted", "live", "F_id"),
+                join("outside", "other", "F_id", "pass", "FMoID"),
+                join("wrong-pair", "live", "F_id", "archived", "F_id")), List.of());
+        when(columns.findByTableIdIn(any())).thenReturn(List.of(
+            column("archived", "F_id"), column("archived", "FCode"),
+            column("live", "F_id"), column("live", "FCode"), column("incomplete", "F_id"),
+            column("pass", "F_id"), column("pass", "FBarcode"), column("pass", "FMoID"),
+            column("scan", "F_id"), column("scan", "FBarcode"), column("scan", "FMoID")));
+
+        var preview = service.preview("subject", "mes_manufacturing");
+        var relation = preview.relations().getFirst();
+        assertThat(relation.tableRelationId()).isNull();
+        assertThat(relation.candidates()).containsExactly(
+            new OntologyTemplateService.RelationOption("reverse", "reverse",
+                "pass", "dbo", "t_mes_passstaion", "FMoID", "archived", "archive", "t_mo", "F_id"),
+            new OntologyTemplateService.RelationOption("forward", "forward",
+                "live", "dbo", "t_mo", "F_id", "scan", null, "t_mes_passstaion", "FMoID"));
+        assertThat(preview.concepts().getFirst().candidates()).extracting(OntologyTemplateService.TableOption::tableId)
+            .containsExactly("archived", "live");
+    }
+
+    @Test
+    void previewKeepsOnlyTheStoredJoinForAnExistingRelation() {
+        var order = mappedConcept("work_order", "t1");
+        var pass = mappedConcept("pass_station", "t2");
+        var existing = new ConceptRelationPO();
+        existing.setFromConceptId(order.getId());
+        existing.setToConceptId(pass.getId());
+        existing.setTableRelationId("stored");
+        stubSubject(List.of(table("t1", "orders"), table("t2", "passes")),
+            List.of(join("other", "t1", "F_id", "t2", "order_id"),
+                join("stored", "t2", "order_id", "t1", "F_id")), List.of(order, pass));
+        when(columns.findByTableIdIn(any())).thenReturn(List.of(
+            column("t1", "F_id"), column("t2", "F_id"), column("t2", "order_id")));
+        existing.setName(service.preview("subject", "mes_manufacturing").relations().getFirst().name());
+        when(conceptRelations.findBySubjectId("subject")).thenReturn(List.of(existing));
+
+        var relation = service.preview("subject", "mes_manufacturing").relations().getFirst();
+        assertThat(relation.status()).isEqualTo("EXISTING");
+        assertThat(relation.tableRelationId()).isEqualTo("stored");
+        assertThat(relation.candidates()).extracting(OntologyTemplateService.RelationOption::id)
+            .containsExactly("stored");
+    }
+
+    @Test
     void previewOffersTableRelationCandidates() {
         stubSubject(List.of(table("t1", "t_mo"), table("t2", "t_mes_passstaion")),
             List.of(join("j1", "t1", "F_id", "t2", "FMoID"), join("j2", "t2", "FMoID", "t1", "F_id")),
             List.of());
         when(columns.findByTableIdIn(any())).thenReturn(List.of(
-            column("t1", "F_id"), column("t1", "FCode"), column("t2", "F_id"), column("t2", "FBarcode")));
+            column("t1", "F_id"), column("t1", "FCode"), column("t2", "F_id"), column("t2", "FBarcode"),
+            column("t2", "FMoID")));
 
         var preview = service.preview("subject", "mes_manufacturing");
         var relation = preview.relations().get(0);
         assertThat(relation.status()).isEqualTo("AMBIGUOUS_TABLE_RELATION");
+        assertThat(relation.tableRelationId()).isNull();
         assertThat(relation.candidates()).hasSize(2);
     }
 
@@ -210,6 +289,17 @@ class OntologyTemplateServiceTest {
         when(tableRelations.findBySubjectId("subject")).thenReturn(joins);
         when(concepts.findBySubjectId("subject")).thenReturn(conceptList);
         when(conceptRelations.findBySubjectId("subject")).thenReturn(List.of());
+    }
+
+    private static ConceptPO mappedConcept(String code, String tableId) {
+        var concept = new ConceptPO();
+        concept.setCode(code);
+        concept.setId("id-" + code);
+        var mapping = new SubjectTablePO();
+        mapping.setTableId(tableId);
+        concept.setSubjectTable(mapping);
+        concept.setPrimaryKeyColumn("F_id");
+        return concept;
     }
 
     private static TableInfoPO table(String id, String name) {

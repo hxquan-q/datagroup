@@ -22,11 +22,12 @@ import type { StatusTone } from "~/components/common/StatusBadge.vue";
 import Empty from "~/components/ui/empty/Empty.vue";
 import EmptyDescription from "~/components/ui/empty/EmptyDescription.vue";
 import EmptyHeader from "~/components/ui/empty/EmptyHeader.vue";
+import { qualifiedTableName } from "~/utils/table-name";
 
 defineOptions({ inheritAttrs: false });
 const props = defineProps<{ subjectId: string; open: boolean }>();
 const emit = defineEmits<{ "update:open": [value: boolean]; imported: [] }>();
-const { t, te } = useI18n();
+const { t } = useI18n();
 const client = useQueryClient();
 
 const templates = ref<OntologyTemplateInfo[]>([]);
@@ -56,8 +57,12 @@ const statusTones: Record<string, StatusTone> = {
   BLOCKED: "neutral",
 };
 const statusTone = (status: string): StatusTone => statusTones[status] ?? "neutral";
-const cardinalityLabel = (value: string) =>
-  te(`ontology.cardinalities.${value}`) ? t(`ontology.cardinalities.${value}`) : value;
+const cardinalities = {
+  ONE_TO_ONE: "1:1",
+  ONE_TO_MANY: "1:N",
+  MANY_TO_ONE: "N:1",
+  MANY_TO_MANY: "N:M",
+};
 
 watch(
   () => props.open,
@@ -84,7 +89,7 @@ async function loadPreview() {
     preview.value = await previewOntologyTemplate(props.subjectId, selectedKey.value);
     conceptTables.value = Object.fromEntries(
       preview.value.concepts
-        .filter((item) => item.table_id)
+        .filter((item) => item.table_id && item.candidates.length)
         .map((item) => [item.code, item.table_id as string]),
     );
     relationJoins.value = Object.fromEntries(
@@ -99,15 +104,68 @@ async function loadPreview() {
   }
 }
 
-const importableConcepts = computed(() =>
-  (preview.value?.concepts ?? []).filter(
-    (item) => item.status !== "EXISTING" && conceptTables.value[item.code],
-  ),
+function clearRelatedJoins(code: string) {
+  for (const item of preview.value?.relations ?? []) {
+    if (item.from_code === code || item.to_code === code)
+      delete relationJoins.value[relationKey(item)];
+  }
+}
+
+const conceptRows = computed(() =>
+  (preview.value?.concepts ?? []).map((item) => {
+    let status = item.status;
+    if (status !== "EXISTING" && conceptTables.value[item.code]) status = "READY";
+    else if (status === "READY") status = "";
+    const options = item.candidates.map((table) => ({
+      value: table.table_id,
+      label: qualifiedTableName(table),
+    }));
+    return { ...item, status, options };
+  }),
 );
-const importableRelations = computed(() =>
-  (preview.value?.relations ?? []).filter(
-    (item) => item.status !== "EXISTING" && relationJoins.value[relationKey(item)],
-  ),
+
+const relationRows = computed(() =>
+  (preview.value?.relations ?? []).map((item) => {
+    const key = relationKey(item);
+    const from = conceptTables.value[item.from_code];
+    const to = conceptTables.value[item.to_code];
+    const options = item.candidates
+      .filter(
+        (join) =>
+          (join.fact_table_id === from && join.dimension_table_id === to) ||
+          (join.fact_table_id === to && join.dimension_table_id === from),
+      )
+      .map((join) => {
+        const fact = qualifiedTableName({ schema: join.fact_schema, name: join.fact_table_name });
+        const dimension = qualifiedTableName({
+          schema: join.dimension_schema,
+          name: join.dimension_table_name,
+        });
+        return {
+          value: join.id,
+          label: join.name,
+          description: `${fact}.${join.fact_column} → ${dimension}.${join.dimension_column}`,
+        };
+      });
+    const choice = relationJoins.value[key];
+    const selected =
+      choice === undefined && options.length === 1
+        ? options[0]
+        : options.find((option) => option.value === choice);
+    let status = item.status;
+    if (status !== "EXISTING") {
+      if (!from || !to) status = "BLOCKED";
+      else if (!options.length) status = "MISSING_TABLE_RELATION";
+      else if (selected) status = "READY";
+      else status = options.length > 1 ? "AMBIGUOUS_TABLE_RELATION" : "";
+    }
+    return { ...item, key, status, options, selected };
+  }),
+);
+
+const importCount = computed(
+  () =>
+    [...conceptRows.value, ...relationRows.value].filter((item) => item.status === "READY").length,
 );
 
 async function submit() {
@@ -115,15 +173,15 @@ async function submit() {
   importing.value = true;
   try {
     result.value = await importOntologyTemplate(props.subjectId, preview.value.key, {
-      concepts: (preview.value.concepts ?? []).map((item) => ({
+      concepts: preview.value.concepts.map((item) => ({
         code: item.code,
         table_id: conceptTables.value[item.code] || null,
       })),
-      relations: (preview.value.relations ?? []).map((item) => ({
+      relations: relationRows.value.map((item) => ({
         from_code: item.from_code,
         to_code: item.to_code,
         name: item.name,
-        table_relation_id: relationJoins.value[relationKey(item)] || null,
+        table_relation_id: item.selected?.value ?? null,
       })),
     });
     await Promise.all(
@@ -166,13 +224,9 @@ function close() {
                 <span class="min-w-0 font-medium">{{ item.name }}</span>
               </div>
               <p class="mt-2 text-[var(--ink-secondary)]">{{ item.description }}</p>
-              <p class="mt-2 text-xs text-[var(--ep-text-color-secondary)]">
-                {{
-                  t("ontology.template.counts", {
-                    concepts: item.concept_count,
-                    relations: item.relation_count,
-                  })
-                }}
+              <p class="mt-2 flex gap-4 text-xs text-[var(--ink-secondary)]">
+                <span>{{ t("ontology.template.concepts") }} {{ item.concept_count }}</span>
+                <span>{{ t("ontology.template.relations") }} {{ item.relation_count }}</span>
               </p>
             </button>
             <Empty v-if="!loadingTemplates && !templates.length" class="py-6">
@@ -184,81 +238,98 @@ function close() {
         </template>
 
         <template v-else-if="step === 'preview' && preview">
-          <p class="mb-3 text-[var(--ink-secondary)]">{{ preview.description }}</p>
+          <p class="mb-3 text-[var(--ink-secondary)]">{{ preview.name }}</p>
           <PageSection :level="3" :title="t('ontology.template.concepts')">
-            <div class="grid gap-3">
+            <div class="divide-y divide-border">
               <div
-                v-for="item in preview.concepts"
+                v-for="item in conceptRows"
                 :key="item.code"
-                class="rounded-panel border border-[var(--stroke-default)] p-3"
+                role="group"
+                :aria-label="item.name"
+                class="py-3 first:pt-0 last:pb-0"
               >
                 <div class="flex flex-wrap items-center justify-between gap-2">
-                  <div class="min-w-0">
+                  <div class="flex min-w-0 flex-wrap items-baseline gap-x-2 wrap-anywhere">
                     <span class="font-medium">{{ item.name }}</span>
-                    <span class="ml-2 font-mono text-xs text-[var(--ep-text-color-secondary)]">{{
+                    <span class="font-mono text-xs text-[var(--ink-secondary)]">{{
                       item.code
                     }}</span>
                   </div>
-                  <StatusBadge :tone="statusTone(item.status)">
+                  <StatusBadge v-if="item.status" :tone="statusTone(item.status)">
                     {{ t(`ontology.template.status.${item.status}`) }}
                   </StatusBadge>
                 </div>
-                <p class="mt-1 text-xs text-[var(--ink-secondary)]">
-                  {{ item.table_name }} · {{ item.primary_key_column
-                  }}<template v-if="item.display_column"> · {{ item.display_column }}</template>
+                <p
+                  class="mt-1 flex flex-wrap gap-x-4 text-xs wrap-anywhere text-[var(--ink-secondary)]"
+                >
+                  <span v-if="item.status === 'EXISTING' && !item.options.length">
+                    {{ item.table_id ? t("ontology.missingColumn") : t("ontology.unlistedTable") }}
+                  </span>
+                  <span v-else-if="!conceptTables[item.code]">
+                    {{ t("ontology.mappedTable") }} <code>{{ item.table_name }}</code>
+                  </span>
+                  <span
+                    >{{ t("ontology.primaryKey") }} <code>{{ item.primary_key_column }}</code></span
+                  >
+                  <span v-if="item.display_column">
+                    {{ t("ontology.displayColumn") }} <code>{{ item.display_column }}</code>
+                  </span>
                 </p>
                 <SearchSelect
+                  v-if="item.options.length"
                   v-model="conceptTables[item.code]"
                   class="mt-2 w-full"
                   clearable
+                  :aria-label="item.name + ' ' + t('ontology.mappedTable')"
                   :placeholder="t('ontology.template.selectTable')"
                   :disabled="item.status === 'EXISTING'"
-                  :options="
-                    item.candidates.map((candidate) => ({
-                      value: candidate.table_id,
-                      label: candidate.schema
-                        ? `${candidate.schema}.${candidate.name}`
-                        : candidate.name,
-                    }))
-                  "
+                  :options="item.options"
+                  @change="clearRelatedJoins(item.code)"
                 />
               </div>
             </div>
           </PageSection>
 
           <PageSection :level="3" :title="t('ontology.template.relations')">
-            <div class="grid gap-3">
+            <div class="divide-y divide-border">
               <div
-                v-for="item in preview.relations"
-                :key="relationKey(item)"
-                class="rounded-panel border border-[var(--stroke-default)] p-3"
+                v-for="item in relationRows"
+                :key="item.key"
+                role="group"
+                :aria-label="item.name"
+                class="py-3 first:pt-0 last:pb-0"
               >
                 <div class="flex flex-wrap items-center justify-between gap-2">
-                  <div class="min-w-0">
+                  <div class="flex min-w-0 flex-wrap items-baseline gap-x-2 wrap-anywhere">
                     <span class="font-medium">{{ item.name }}</span>
-                    <span class="ml-2 text-xs text-[var(--ep-text-color-secondary)]">
-                      {{ item.from_code }} → {{ item.to_code }} ·
-                      {{ cardinalityLabel(item.cardinality) }}
+                    <span class="font-mono text-xs text-[var(--ink-secondary)]">
+                      {{ item.from_code }} → {{ item.to_code }}
                     </span>
+                    <span class="text-xs text-[var(--ink-secondary)]">{{
+                      cardinalities[item.cardinality]
+                    }}</span>
                   </div>
-                  <StatusBadge :tone="statusTone(item.status)">
+                  <StatusBadge v-if="item.status" :tone="statusTone(item.status)">
                     {{ t(`ontology.template.status.${item.status}`) }}
                   </StatusBadge>
                 </div>
                 <SearchSelect
-                  v-model="relationJoins[relationKey(item)]"
+                  v-if="item.options.length"
+                  :model-value="item.selected?.value ?? ''"
                   class="mt-2 w-full"
                   clearable
+                  :aria-label="item.name + ' ' + t('ontology.physicalRelation')"
                   :placeholder="t('ontology.template.selectRelation')"
                   :disabled="item.status === 'EXISTING'"
-                  :options="
-                    item.candidates.map((candidate) => ({
-                      value: candidate.id,
-                      label: candidate.name,
-                      description: `${candidate.fact_table_name}.${candidate.fact_column} → ${candidate.dimension_table_name}.${candidate.dimension_column}`,
-                    }))
-                  "
+                  :options="item.options"
+                  @update:model-value="relationJoins[item.key] = $event"
                 />
+                <p
+                  v-if="item.selected"
+                  class="mt-1 font-mono text-xs wrap-anywhere text-[var(--ink-secondary)]"
+                >
+                  {{ item.selected.description }}
+                </p>
               </div>
             </div>
           </PageSection>
@@ -271,12 +342,11 @@ function close() {
               :key="`${item.kind}-${item.code}`"
               class="flex items-center justify-between gap-2 rounded-panel border border-[var(--stroke-default)] px-3 py-2"
             >
-              <span
-                class="min-w-0 truncate"
-                :title="`${item.kind === 'CONCEPT' ? t('ontology.concept') : t('ontology.relation')} · ${item.name}`"
-              >
-                {{ item.kind === "CONCEPT" ? t("ontology.concept") : t("ontology.relation") }} ·
-                {{ item.name }}
+              <span class="flex min-w-0 items-baseline gap-2">
+                <span class="shrink-0 text-xs text-[var(--ink-secondary)]">
+                  {{ item.kind === "CONCEPT" ? t("ontology.concept") : t("ontology.relation") }}
+                </span>
+                <span class="truncate" :title="item.name">{{ item.name }}</span>
               </span>
               <StatusBadge
                 :tone="
@@ -323,17 +393,13 @@ function close() {
             t("ontology.template.back")
           }}</Button>
           <span />
-          <Button type="button" :disabled="importing" @click="submit"
+          <Button type="button" :disabled="importing || !importCount" @click="submit"
             ><LoaderCircle
               v-if="importing"
               class="animate-spin motion-reduce:animate-none"
               aria-hidden="true"
             />
-            {{
-              t("ontology.template.import", {
-                count: importableConcepts.length + importableRelations.length,
-              })
-            }}
+            {{ t("ontology.template.import", { count: importCount }) }}
           </Button>
         </template>
         <template v-else>
