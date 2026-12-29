@@ -1350,7 +1350,7 @@ test("term relations name the schema and link to the table and field; failed fie
     "/datasources/factory/tables?table=sales-orders&column=order_id",
   );
   await row
-    .getByRole("button", { name: `+1 ${en.subject.linkedEntities} · ${term.name}`, exact: true })
+    .getByRole("button", { name: `+1 ${en.subject.linkedEntities} ${term.name}`, exact: true })
     .click();
   const tableLink = page.getByRole("link", { name: "archive.orders", exact: true });
   await tableLink.waitFor();

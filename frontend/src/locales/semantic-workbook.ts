@@ -34,7 +34,7 @@ export const semanticWorkbookZh = {
       summaryLine:
         "共 {total} 项：可写入 {writable} 项（新增 {created}、更新 {updated}）；跳过 {skipped} 项、冲突 {conflicts} 项不可写入。",
       writable: "可写入",
-      writableMeta: "新增 {created} · 更新 {updated}",
+      writableMeta: "新增 {created} 项，更新 {updated} 项",
       conflicts: "冲突",
       skipped: "跳过",
       unchanged: "不变",
@@ -185,7 +185,7 @@ export const semanticWorkbookEn = {
       summaryLine:
         "{total} entries: {writable} writable ({created} to create, {updated} to update); {skipped} skipped and {conflicts} conflicts will not be written.",
       writable: "Writable",
-      writableMeta: "{created} create · {updated} update",
+      writableMeta: "{created} to create, {updated} to update",
       conflicts: "Conflicts",
       skipped: "Skipped",
       unchanged: "Unchanged",

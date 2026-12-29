@@ -274,11 +274,11 @@ if (!baseline) {
       exact: true,
     });
     await dim.waitFor();
-    await setOption(editor, locale.relation.dimensionColumn, /^id · bigint$/);
+    await setOption(editor, locale.relation.dimensionColumn, /^id bigint$/);
     await setOption(editor, locale.relation.factTable, "archive.orders_archive");
     await setOption(editor, locale.relation.factTable, "production.orders");
     await openOptions(editor, locale.relation.factColumn);
-    const field = page.getByRole("option", { name: "customer_id · bigint", exact: true });
+    const field = page.getByRole("option", { name: "customer_id bigint", exact: true });
     await field.waitFor();
     await page.waitForTimeout(850);
     assert.equal(await page.getByRole("option", { name: /archive_key/ }).count(), 0);
@@ -349,9 +349,9 @@ if (!baseline) {
     await f.create().click();
     const editor = f.dialog();
     await setOption(editor, locale.relation.factTable, "production.orders");
-    await setOption(editor, locale.relation.factColumn, "customer_id · bigint");
+    await setOption(editor, locale.relation.factColumn, "customer_id bigint");
     await setOption(editor, locale.relation.dimensionTable, "reference.customers");
-    await setOption(editor, locale.relation.dimensionColumn, "id · bigint");
+    await setOption(editor, locale.relation.dimensionColumn, "id bigint");
     const save = editor.getByRole("button", { name: locale.common.save, exact: true });
     const rect = await save.boundingBox();
     assert.ok(rect.y >= 0 && rect.y + rect.height <= 844);
@@ -423,13 +423,15 @@ test("graph legend hides one edge kind and a column search keeps only edges on t
   await stats(4).waitFor();
 
   await node("customers").locator(".table-node-header").click();
-  await canvas.getByRole("button", { name: /^reference\.customers ×$/ }).waitFor();
+  await canvas
+    .getByRole("button", { name: `reference.customers ${locale.common.clear}`, exact: true })
+    .waitFor();
   const confirmed = kind("confirmed", 2);
   await confirmed.press("Enter");
   assert.equal(await confirmed.getAttribute("aria-pressed"), "false");
   assert.equal(await kind("physical", 1).getAttribute("aria-pressed"), "true");
   await canvas
-    .getByRole("button", { name: /^reference\.customers ×$/ })
+    .getByRole("button", { name: `reference.customers ${locale.common.clear}`, exact: true })
     .waitFor({ state: "detached" });
   await page.waitForFunction(
     () => document.querySelectorAll(".relation-canvas .vue-flow__edge").length === 1,
@@ -479,7 +481,10 @@ for (const mobile of [false, true]) {
     await search.fill("");
     await stats(4).waitFor();
     await order.waitFor();
-    const focus = canvas.getByRole("button", { name: /^production\.orders ×$/ });
+    const focus = canvas.getByRole("button", {
+      name: `production.orders ${locale.common.clear}`,
+      exact: true,
+    });
     const column = order.locator(".table-column-row", { hasText: "customer_id" });
     await order.locator(".table-node-header").click();
     await focus.waitFor();

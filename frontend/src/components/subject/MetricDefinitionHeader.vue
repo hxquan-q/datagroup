@@ -100,7 +100,6 @@ async function removeMetric() {
     <div class="definition-summary">
       <div class="definition-title">
         <h2 id="metric-definition-title" :title="metric.name">{{ metric.name }}</h2>
-        <StatusBadge variant="tag">{{ t(`subjectWorkspace.metrics.kinds.${kind}`) }}</StatusBadge>
       </div>
       <p class="definition-meta">
         <span class="inline-flex min-w-0 items-center gap-1">
@@ -110,6 +109,7 @@ async function removeMetric() {
             :label="t('common.copyNamed', { name: t('metric.code') })"
           />
         </span>
+        <span>{{ t(`subjectWorkspace.metrics.kinds.${kind}`) }}</span>
         <span v-for="item in meta" :key="item">{{ item }}</span>
       </p>
     </div>
@@ -207,15 +207,6 @@ async function removeMetric() {
   overflow-wrap: anywhere;
   color: var(--ink-secondary);
   font-size: var(--font-size-support);
-}
-
-.definition-meta code {
-  padding: 1px 6px;
-  border: 1px solid var(--stroke-default);
-  border-radius: var(--radius-control);
-  background: var(--surface-subtle);
-  color: var(--ink-primary);
-  font-family: var(--font-mono);
 }
 
 .definition-actions {

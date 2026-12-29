@@ -80,7 +80,12 @@ const facts = computed<InfoListItem[]>(() => {
     {
       key: "file",
       label: t("semanticPackage.file.file"),
-      value: `${props.file.name} · ${formatSize(props.file.size)}`,
+      value: props.file.name,
+    },
+    {
+      key: "size",
+      label: t("semanticPackage.file.size"),
+      value: formatSize(props.file.size),
     },
     { key: "source", label: t("semanticPackage.file.source"), value: source.name },
     {

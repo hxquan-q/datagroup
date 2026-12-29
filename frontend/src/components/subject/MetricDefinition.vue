@@ -36,7 +36,6 @@ const expressions = computed<{ key: string; label?: string; code: string }[]>(()
 const mapping = computed<InfoListItem[]>(() => {
   const { fact_schema, fact_table_name, time_field, time_zone, grain } = props.metric;
   const factTable = [fact_schema, fact_table_name].filter(Boolean).join(".");
-  const timeField = time_field ? [time_field, time_zone].filter(Boolean).join(" · ") : "";
   return [
     {
       key: "factTable",
@@ -47,9 +46,12 @@ const mapping = computed<InfoListItem[]>(() => {
     {
       key: "timeField",
       label: t("metric.timeField"),
-      value: timeField || null,
-      mono: Boolean(timeField),
+      value: time_field,
+      mono: true,
     },
+    ...(time_field && time_zone
+      ? [{ key: "timeZone", label: t("metric.timeZone"), value: time_zone, mono: true }]
+      : []),
     { key: "grain", label: t("metric.grain"), value: grain },
   ];
 });
@@ -114,16 +116,7 @@ const missingLabels = computed(() => {
       </div>
       <div v-if="metric.aliases?.length" class="min-w-0">
         <PageSection :level="3" compact-heading :title="t('common.aliases')">
-          <div class="chip-row">
-            <StatusBadge
-              v-for="alias in metric.aliases"
-              :key="alias"
-              variant="tag"
-              class="semantic-alias-tag"
-            >
-              {{ alias }}
-            </StatusBadge>
-          </div>
+          <p class="definition-text">{{ metric.aliases.join(t("common.listSeparator")) }}</p>
         </PageSection>
       </div>
     </div>
@@ -203,16 +196,11 @@ const missingLabels = computed(() => {
 }
 
 @container (width >= 34rem) {
-  .definition-columns:has(.dimension-list):has(.chip-row) {
+  .definition-columns:has(> :nth-child(2)) {
     grid-template-columns: minmax(0, 2fr) minmax(11rem, 1fr);
   }
 }
 
-.chip-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
 .dimension-list {
   border-block-start: 1px solid var(--stroke-default);
 }

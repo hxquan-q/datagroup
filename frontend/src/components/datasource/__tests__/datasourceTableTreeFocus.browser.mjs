@@ -94,7 +94,7 @@ test("keyboard retains the selected schema table when it is still in the filtere
   const { page, columnReads } = await workbench(t);
   const tree = await enterFilteredTree(page, "invoice");
   assert.deepEqual(await activeRow(tree), {
-    title: "invoice · East branch details",
+    title: "invoice\nEast branch details",
     selected: "true",
   });
   await tree.press("Enter");
@@ -222,7 +222,7 @@ test("the displayed schema-qualified name selects the unique result among two id
   const leaves = tree.locator('[role="treeitem"][aria-level="2"]');
   assert.equal(await leaves.count(), 1);
   assert.deepEqual(await activeRow(tree), {
-    title: "invoice · West branch details",
+    title: "invoice\nWest branch details",
     selected: "true",
   });
   assert.deepEqual(columnReads, ["west"]);

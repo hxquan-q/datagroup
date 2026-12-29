@@ -5,7 +5,12 @@ import { Background, BaseEdge, Controls, Handle, MarkerType, Position, VueFlow }
 import type { Edge, Node } from "@xyflow/vue";
 import "@xyflow/vue/dist/style.css";
 import type { Concept, ConceptRelation } from "~/api/ontology";
-import { conceptEdgeHandles, conceptEdgeLanes, conceptNeighborhood } from "./conceptGraphLogic";
+import {
+  cardinalitySymbols,
+  conceptEdgeHandles,
+  conceptEdgeLanes,
+  conceptNeighborhood,
+} from "./conceptGraphLogic";
 import { nodeWidth, useRelationGraphLayout } from "./relationGraphLayout";
 
 /** Rendered height of a concept node: name and code lines plus padding. */
@@ -14,7 +19,6 @@ const nodeHeight = 64;
 const props = defineProps<{ concepts: Concept[]; relations: ConceptRelation[]; focus: string }>();
 const emit = defineEmits<{ focus: [id: string] }>();
 const { t } = useI18n();
-const symbols = { ONE_TO_ONE: "1:1", ONE_TO_MANY: "1:N", MANY_TO_ONE: "N:1", MANY_TO_MANY: "N:M" };
 const neighborhood = computed(() =>
   props.focus ? conceptNeighborhood(props.focus, props.relations) : null,
 );
@@ -44,7 +48,7 @@ const edges = computed<Edge[]>(() =>
       Boolean(props.focus),
     ),
     type: lanes.value.get(relation.id) ? "parallel" : "default",
-    label: symbols[relation.cardinality],
+    label: cardinalitySymbols[relation.cardinality],
     markerEnd: MarkerType.ArrowClosed,
     style: { stroke: "var(--brand-primary)" },
     labelStyle: { fill: "var(--ink-primary)", fontWeight: 600 },

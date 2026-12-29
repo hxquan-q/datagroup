@@ -263,14 +263,12 @@ The component writes one static `@container` query per width, because a query co
 
 For a **bounded master/detail workbench** (subject metrics and concepts), use `MasterDetailWorkspace` instead of the natural-height grid. Its list and detail headers, filters, tabs, and action footers do not scroll. Only its two named body regions do; the shared `SectionWorkspace` delegates vertical ownership and does not become a third scrollbar. At narrow content widths show either the list or the selected detail, and retain the data flow, return route, and focus. Do not use this pattern for ordinary single-content pages.
 
-### 6.7 Semantic chips and overflow
+### 6.7 只读信息与溢出
 
-- Alias chips use `.semantic-alias-tag`: neutral gray fill, neutral border, non-monospace text.
-- Linked-entity chips use `.semantic-entity-tag`: pale blue fill, blue text, monospace only for technical entity references.
-- Table cells use `.semantic-chip-row` with fixed column proportions. Chips truncate instead of stretching columns or rows.
-- Show a small representative set (normally three aliases or one linked entity), then collapse count overflow into a keyboard-accessible `+N` control. When there is no count overflow, keep a compact detail control so clipped text remains keyboard/touch accessible.
-- Overflow/detail controls open a detail card that exposes every item and the supported edit/remove/add actions. Never hide information behind a bare count.
-- Prefer the shared `AliasOverflowCell` for alias columns; use feature-specific detail cards only when the cell needs custom entity actions.
+- 对象名称、类型、时间和数量各显示一次。标题表达当前任务，分组标题说明共同状态，行内只补充该项特有的值和操作。用字段、对齐和间距组织信息。保留技术标识中的句点和有含义的状态点。
+- 别名和同义词按界面语言列成普通文本。关联实体使用文字链接，表名和字段名用等宽字体。多值编辑器保留能逐项移除的选项。
+- 列宽固定时复用 `AliasOverflowCell`。优先显示完整的前几项，剩余项目通过键盘可达的 `+N` 展开。仅有一项且文字被截断时仍提供详情入口。
+- 详情展示所有值，按权限保留编辑、移除和新增操作。关闭浮层后焦点回到触发按钮。需要自定义关联操作时使用业务组件。
 
 ### 6.8 Tree-and-table workbench
 

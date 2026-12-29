@@ -246,11 +246,11 @@ function valueErrorMessage(error: unknown) {
           <p v-else-if="!values.length" class="py-2 text-xs text-[var(--ink-secondary)]">
             {{ t("subject.tableColumns.valuesEmpty") }}
           </p>
-          <ul v-else class="flex flex-wrap gap-2 py-1">
+          <ul v-else class="flex flex-wrap gap-x-4 gap-y-1 py-1 text-sm">
             <li v-for="value in values as ColumnValueVO[]" :key="value.id">
-              <StatusBadge variant="tag" :title="value.synonyms.join(', ')">{{
+              <span class="wrap-anywhere" :title="value.synonyms.join(t('common.listSeparator'))">{{
                 value.value
-              }}</StatusBadge>
+              }}</span>
             </li>
           </ul>
         </div>

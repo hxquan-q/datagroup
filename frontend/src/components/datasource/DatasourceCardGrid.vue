@@ -17,14 +17,6 @@ const emit = defineEmits<{
   export: [datasource: DatasourceVO];
 }>();
 const { t } = useI18n();
-
-function metaText(datasource: DatasourceVO): string {
-  const parts = [datasource.type];
-  if (datasource.default_schema) {
-    parts.push(datasource.default_schema);
-  }
-  return parts.join(" · ");
-}
 </script>
 
 <template>
@@ -61,7 +53,15 @@ function metaText(datasource: DatasourceVO): string {
         <span class="card-summary font-mono" :title="datasource.jdbc_url">{{
           datasource.jdbc_url
         }}</span>
-        <span class="card-meta" :title="metaText(datasource)">{{ metaText(datasource) }}</span>
+        <span class="card-meta">
+          {{ datasource.type }}
+          <span
+            v-if="datasource.default_schema"
+            class="ms-3 font-mono"
+            :title="datasource.default_schema"
+            >{{ datasource.default_schema }}</span
+          >
+        </span>
       </p>
     </ResourceCard>
   </ResourceCardGrid>

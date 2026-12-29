@@ -105,11 +105,15 @@ function pickTable(row: MetricDimension, value: string) {
 function columnOptions(row: MetricDimension) {
   const options = (columnQuery(row)?.data ?? []).map(({ name, column_type }) => ({
     value: name,
-    label: column_type ? name + " · " + column_type : name,
+    label: name,
+    description: column_type,
   }));
   const saved = row.column?.trim();
   if (saved && !options.some((option) => option.value === saved)) {
-    options.unshift({ value: saved, label: t("metric.editor.mappingUnlisted", { name: saved }) });
+    return [
+      { value: saved, label: t("metric.editor.mappingUnlisted", { name: saved }) },
+      ...options,
+    ];
   }
   return options;
 }

@@ -121,11 +121,12 @@ function optionsFor(side: RelationSide) {
   const saved = initialField(side);
   return [
     ...(saved && !current.some(({ name }) => name === saved)
-      ? [{ name: saved, label: t("relation.editor.savedField", { name: saved }) }]
+      ? [{ value: saved, label: t("relation.editor.savedField", { name: saved }) }]
       : []),
     ...current.map(({ name, column_type }) => ({
-      name,
-      label: column_type ? name + " · " + column_type : name,
+      value: name,
+      label: name,
+      description: column_type,
     })),
   ];
 }
@@ -307,9 +308,7 @@ async function save() {
                       : 'relation.editor.pickTableFirst',
                   )
                 "
-                :options="
-                  optionsFor(side).map((option) => ({ value: option.name, label: option.label }))
-                "
+                :options="optionsFor(side)"
                 @update:model-value="pickColumn(side, $event)"
               />
               <div :id="`${id}-${side}-hint`" class="endpoint-status" tabindex="-1">

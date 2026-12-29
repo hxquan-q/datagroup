@@ -213,7 +213,7 @@ const releaseText = (entry: SubjectService) => {
                 <span :class="{ 'is-blocking': entry.blocking }">{{ entry.label }}</span>
               </div>
               <span v-if="entry.values.length" class="case-values">
-                {{ entry.values.join(" · ") }}
+                <span v-for="value in entry.values" :key="value">{{ value }}</span>
               </span>
               <span v-if="entry.message" class="case-message" :title="entry.message">
                 {{ entry.message }}
@@ -297,6 +297,9 @@ const releaseText = (entry: SubjectService) => {
 }
 
 .case-values {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
   font-variant-numeric: tabular-nums;
 }
 

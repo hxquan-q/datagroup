@@ -341,7 +341,7 @@ defineExpose({ outsideFilter, clearSearch, openMatch });
               class="tree-name"
               :title="
                 row.table.description
-                  ? `${row.table.name} · ${row.table.description}`
+                  ? `${row.table.name}\n${row.table.description}`
                   : row.table.name
               "
               >{{ row.table.name }}</span

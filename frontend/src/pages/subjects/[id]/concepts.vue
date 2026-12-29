@@ -488,15 +488,8 @@ async function remove(kind: "concept" | "relation", id: string) {
                   </span>
                 </template>
                 <template #synonyms>
-                  <span v-if="active.synonyms.length" class="flex min-w-0 flex-wrap gap-2 py-0.5">
-                    <StatusBadge
-                      v-for="synonym in active.synonyms"
-                      :key="synonym"
-                      variant="tag"
-                      class="semantic-alias-tag max-w-full"
-                      :title="synonym"
-                      >{{ synonym }}</StatusBadge
-                    >
+                  <span v-if="active.synonyms.length" class="min-w-0 wrap-anywhere">
+                    {{ active.synonyms.join(t("common.listSeparator")) }}
                   </span>
                   <span v-else class="text-[var(--ink-secondary)]">{{ t("ontology.none") }}</span>
                 </template>
@@ -523,9 +516,9 @@ async function remove(kind: "concept" | "relation", id: string) {
                   <div class="min-w-0 space-y-1">
                     <div class="flex flex-wrap items-center gap-2">
                       <strong class="entity-text">{{ item.name }}</strong>
-                      <StatusBadge variant="tag">{{
+                      <span class="text-xs text-[var(--ink-secondary)]">{{
                         t(`ontology.cardinalities.${item.cardinality}`)
-                      }}</StatusBadge>
+                      }}</span>
                     </div>
                     <div class="flex flex-wrap items-center gap-2">
                       <button

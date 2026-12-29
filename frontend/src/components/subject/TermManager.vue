@@ -8,7 +8,7 @@ import { maxCatalogPage } from "~/utils/catalog-query";
 import { useQuery, useQueryClient } from "@tanstack/vue-query";
 import type { FormInstance, FormRules } from "element-plus";
 import { toast } from "vue-sonner";
-import { Link2, LoaderCircle, Plus } from "@lucide/vue";
+import { LoaderCircle, Plus } from "@lucide/vue";
 import { PopoverClose } from "reka-ui";
 import ListToolbar from "~/components/common/ListToolbar.vue";
 import SegmentedTabs from "~/components/common/SegmentedTabs.vue";
@@ -673,14 +673,12 @@ const handleRemoveRelation = async (termId: string, relation: TermRelationVO) =>
         <el-table-column :label="t('subject.linkedEntities')" width="160">
           <template #default="{ row }">
             <template v-if="getTermRelations(row).length > 0">
-              <div class="semantic-chip-row">
-                <StatusBadge
+              <div class="flex min-w-0 items-center gap-1">
+                <span
                   v-for="rel in getTermDisplayRelations(row)"
                   :key="rel.id"
-                  variant="tag"
-                  class="semantic-entity-tag"
+                  class="flex min-w-0 font-mono text-xs"
                 >
-                  <Link2 class="semantic-entity-link-icon" :size="12" aria-hidden="true" />
                   <RouterLink
                     v-if="getRelationLink(rel)"
                     class="relation-link truncate"
@@ -691,7 +689,7 @@ const handleRemoveRelation = async (termId: string, relation: TermRelationVO) =>
                   <span v-else class="truncate" :title="getRelationDisplayText(rel)">{{
                     getRelationDisplayText(rel)
                   }}</span>
-                </StatusBadge>
+                </span>
 
                 <Popover>
                   <PopoverTrigger as-child>
@@ -701,23 +699,19 @@ const handleRemoveRelation = async (termId: string, relation: TermRelationVO) =>
                           ? `+${getTermRelations(row).length - 1}`
                           : t("common.detail")
                       }}
-                      <span class="sr-only"
-                        >{{ t("subject.linkedEntities") }} · {{ row.name }}</span
-                      >
+                      <span class="sr-only">{{ t("subject.linkedEntities") }} {{ row.name }}</span>
                     </Button>
                   </PopoverTrigger>
                   <PopoverContent
                     side="bottom"
                     class="w-[min(340px,calc(100vw-2rem))]"
-                    :aria-label="`${t('subject.linkedEntities')} · ${row.name}`"
+                    :aria-label="`${t('subject.linkedEntities')} ${row.name}`"
                   >
                     <div class="chip-detail-card">
                       <div class="chip-detail-header">
                         <div>
                           <div class="chip-detail-title">{{ t("subject.linkedEntities") }}</div>
-                          <div class="chip-detail-meta">
-                            {{ row.name }} · {{ getTermRelations(row).length }}
-                          </div>
+                          <div class="chip-detail-meta">{{ row.name }}</div>
                         </div>
                         <PopoverClose v-if="editable" as-child>
                           <Button
@@ -737,13 +731,13 @@ const handleRemoveRelation = async (termId: string, relation: TermRelationVO) =>
                           class="flex items-center justify-between gap-2 py-1"
                         >
                           <div class="flex items-center gap-1.5 min-w-0">
-                            <StatusBadge variant="tag">
+                            <span class="shrink-0 text-xs text-[var(--ink-secondary)]">
                               {{
                                 rel.entity_type === "TABLE"
                                   ? t("subject.tableLevel")
                                   : t("subject.fieldLevel")
                               }}
-                            </StatusBadge>
+                            </span>
                             <RouterLink
                               v-if="getRelationLink(rel)"
                               class="relation-link truncate text-xs"

@@ -17,6 +17,7 @@ const first = {
   subject_id: "quality",
   code: "first_pass_yield",
   name: "First pass yield",
+  aliases: ["FPY", "First time yield"],
   description: "Good units divided by total units.",
   fact_schema: "mfg",
   fact_table_name: "units",
@@ -250,6 +251,13 @@ test("desktop: a metric's actual dimension mappings and scoped publish evidence 
   const labels = locale.subjectWorkspace.metrics;
   await page.getByRole("heading", { name: first.name }).waitFor();
   await page.getByText("mfg.line.code", { exact: true }).waitFor();
+  const mapping = page.locator(".metric-definition-body");
+  await mapping.getByText(locale.metric.timeZone, { exact: true }).waitFor();
+  await mapping.getByText(first.time_zone, { exact: true }).waitFor();
+  await mapping.getByText(first.time_field, { exact: true }).waitFor();
+  await mapping
+    .getByText(first.aliases.join(locale.common.listSeparator), { exact: true })
+    .waitFor();
   await page.getByText(labels.unmappedDimension).waitFor();
   assert.ok(await page.getByRole("button", { name: labels.moreActions }).isVisible());
   await page.getByRole("button", { name: locale.metric.joinPlan }).click();

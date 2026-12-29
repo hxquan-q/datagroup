@@ -266,16 +266,16 @@ export default {
     deleteRelationConfirm:
       "Delete this concept relation? The underlying table relation will be kept.",
     cardinalities: {
-      ONE_TO_ONE: "1:1 · One to one",
-      ONE_TO_MANY: "1:N · One to many",
-      MANY_TO_ONE: "N:1 · Many to one",
-      MANY_TO_MANY: "N:M · Many to many",
+      ONE_TO_ONE: "One to one",
+      ONE_TO_MANY: "One to many",
+      MANY_TO_ONE: "Many to one",
+      MANY_TO_MANY: "Many to many",
     },
     concept: "Concept",
     relation: "Concept relation",
     template: {
       title: "Import ontology template",
-      counts: "{concepts} concepts · {relations} relations",
+      counts: "{concepts} concepts, {relations} relations",
       empty: "No templates available.",
       concepts: "Concepts",
       relations: "Concept relations",
@@ -369,6 +369,7 @@ export default {
     dataSource: "Data Source",
     subject: "Subject",
     aliases: "Aliases",
+    listSeparator: ", ",
 
     // Common Messages
     saveSuccess: "Saved successfully",
@@ -531,6 +532,7 @@ export default {
       choose: "Choose file",
       reading: "Reading the file…",
       file: "File",
+      size: "File size",
       source: "Source data source",
       type: "Database type",
       exportedAt: "Exported at",
@@ -673,7 +675,7 @@ export default {
     metrics: {
       loadingCatalog: "Loading metrics",
       loadingDetail: "Loading metric definition",
-      resultCount: "{count} metrics",
+      resultCount: "{count} metric | {count} metrics",
       retry: "Retry",
       clearFilter: "Clear search",
       catalogFailed: "The metric catalog could not load.",
@@ -1864,7 +1866,7 @@ export default {
     outsideFilter: "The current table is outside the search results",
     singleMatch: "One matching table found",
     openMatch: "Open matching table",
-    treeSummary: "Tables {tables} · Schemas {schemas}",
+    treeSummary: "{tables} tables in {schemas} schemas",
     treeMatches: "{count} matching tables",
     noMatch: "No matches",
     selectTable: "Select a table",

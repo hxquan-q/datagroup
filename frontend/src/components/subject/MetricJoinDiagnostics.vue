@@ -3,6 +3,7 @@ import { ChevronDown } from "@lucide/vue";
 import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 import type { MetricJoinPath, MetricJoinPlan } from "~/api/metric";
+import { cardinalitySymbols } from "./conceptGraphLogic";
 import { Button } from "~/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "~/components/ui/collapsible";
 
@@ -101,12 +102,14 @@ function column(schema: string | undefined, table: string, key: string) {
                   {{ t("metric.joinFailedStep", { index: group.failedStep }) }}
                 </StatusBadge>
                 <span v-if="step.relation_name">{{ step.relation_name }}</span>
-                <StatusBadge v-if="step.cardinality" variant="tag">{{
-                  cardinalityLabel(step.cardinality)
-                }}</StatusBadge>
+                <span
+                  v-if="step.cardinality"
+                  :title="cardinalityLabel(step.cardinality)"
+                  class="text-xs text-[var(--ink-secondary)]"
+                  >{{ cardinalitySymbols[step.cardinality] ?? step.cardinality }}</span
+                >
               </div>
-              <code
-                class="rounded border border-[var(--stroke-default)] bg-[var(--surface-subtle)] px-2 py-1 font-mono text-xs text-[var(--ink-primary)]"
+              <code class="wrap-anywhere text-xs text-[var(--ink-secondary)]"
                 >{{ column(step.fact_schema, step.fact_table, step.fact_column) }} →
                 {{
                   column(step.dimension_schema, step.dimension_table, step.dimension_column)

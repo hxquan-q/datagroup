@@ -18,16 +18,13 @@ function clear() {
 </script>
 
 <template>
-  <div class="flex min-w-0 flex-wrap items-start justify-between gap-2">
-    <div>
-      <h2 data-pane-focus tabindex="-1" class="catalog-title">
-        {{ t("subjectWorkspace.metrics.listLabel") }}
-      </h2>
-      <p v-if="!failed && !pending" class="catalog-count" aria-live="polite">
-        {{ t("subjectWorkspace.metrics.resultCount", { count: total }) }}
-      </p>
-    </div>
-  </div>
+  <h2 data-pane-focus tabindex="-1" class="catalog-title" aria-live="polite">
+    {{
+      failed || pending
+        ? t("subjectWorkspace.metrics.listLabel")
+        : t("subjectWorkspace.metrics.resultCount", { count: total }, total)
+    }}
+  </h2>
   <form class="catalog-search" role="search" @submit.prevent="emit('search', keyword)">
     <label :for="searchId" class="sr-only">{{ t("metric.searchPlaceholder") }}</label>
     <Input
@@ -60,12 +57,6 @@ function clear() {
   font-size: var(--font-size-section);
   font-weight: 600;
   line-height: 1.35;
-}
-
-.catalog-count {
-  margin: 2px 0 0;
-  color: var(--ink-secondary);
-  font-size: var(--font-size-support);
 }
 
 .catalog-search {

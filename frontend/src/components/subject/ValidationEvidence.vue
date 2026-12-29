@@ -102,10 +102,13 @@ const metricLink = computed(() =>
       :description="t('validation.evidenceView.outputHelp')"
     >
       <div v-if="preview" class="quality-result">
-        <p v-if="preview.rowCount !== undefined" class="quality-result-summary">
+        <p
+          v-if="preview.rowCount !== undefined"
+          class="quality-result-summary flex flex-wrap gap-x-3"
+        >
           {{ t("validation.evidenceView.returned", { count: preview.rowCount }) }}
           <span v-if="preview.truncated" class="text-muted-foreground">
-            · {{ t("validation.evidenceView.truncated") }}
+            {{ t("validation.evidenceView.truncated") }}
           </span>
         </p>
         <p v-if="preview.redacted" class="quality-evidence-note">

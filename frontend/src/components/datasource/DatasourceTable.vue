@@ -47,7 +47,7 @@ function typeLabel(type: string): string {
           </template>
         </ListIdentityCell>
         <p class="source-meta">
-          <StatusBadge variant="tag">{{ typeLabel(item.type) }}</StatusBadge>
+          <span>{{ typeLabel(item.type) }}</span>
           <span v-if="item.table_count !== undefined">{{
             t("datasource.catalog.tableCount", { count: item.table_count })
           }}</span>
@@ -80,9 +80,7 @@ function typeLabel(type: string): string {
       >
     </el-table-column>
     <el-table-column :label="t('common.type')" width="120">
-      <template #default="{ row }"
-        ><StatusBadge variant="tag">{{ typeLabel(row.type) }}</StatusBadge></template
-      >
+      <template #default="{ row }">{{ typeLabel(row.type) }}</template>
     </el-table-column>
     <el-table-column :label="t('datasource.catalog.importedTables')" width="116" align="right">
       <template #default="{ row }"

@@ -3,6 +3,13 @@ import type { TableInfoVO } from "~/api/subject";
 import type { TableRelationVO } from "~/api/table-relation";
 import { qualifiedTableNameById } from "~/utils/table-name";
 
+export const cardinalitySymbols: Record<string, string> = {
+  ONE_TO_ONE: "1:1",
+  ONE_TO_MANY: "1:N",
+  MANY_TO_ONE: "N:1",
+  MANY_TO_MANY: "N:M",
+};
+
 export function matchingTableRelations(
   concepts: readonly Concept[],
   tableRelations: readonly TableRelationVO[],

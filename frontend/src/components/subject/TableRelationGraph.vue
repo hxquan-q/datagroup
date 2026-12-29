@@ -169,14 +169,19 @@ function confirmBatch() {
           >
             {{ visibleNodeCount }}/{{ tables.length }} {{ t("relation.graphTables") }}
           </div>
-          <button
+          <Button
             v-if="focusedTableId"
-            class="cursor-pointer rounded-full border border-[var(--ep-color-primary-light-5)] bg-[var(--ep-color-primary-light-9)] px-3 py-1 text-xs text-[var(--brand-link)] shadow-sm"
+            type="button"
+            variant="link"
+            size="sm"
+            class="min-w-0 max-w-full"
             @click="clearFocus"
           >
-            {{ tableName(focusedTableId)
-            }}<template v-if="focusedColumn"> · {{ focusedColumn }}</template> ×
-          </button>
+            <span class="truncate font-mono">{{
+              [tableName(focusedTableId), focusedColumn].filter(Boolean).join(".")
+            }}</span>
+            {{ t("common.clear") }}
+          </Button>
         </div>
         <VueFlow
           v-model:nodes="flowNodes"
@@ -247,13 +252,13 @@ function confirmBatch() {
       >
         <div class="mb-3 flex items-center justify-between">
           <div class="font-semibold">{{ t("relation.inspector") }}</div>
-          <StatusBadge v-if="selectedEdge" variant="tag">{{
+          <span v-if="selectedEdge" class="text-xs text-[var(--ink-secondary)]">{{
             t(`relation.graphKind.${selectedEdge.kind}`)
-          }}</StatusBadge>
+          }}</span>
         </div>
         <template v-if="selectedEdge">
           <div class="space-y-3 text-sm">
-            <div class="rounded-lg bg-[var(--ep-fill-color-light)] p-3">
+            <div>
               <div class="text-xs text-[var(--ep-text-color-secondary)]">
                 {{ t("relation.factTable") }}
               </div>
@@ -264,7 +269,7 @@ function confirmBatch() {
                 :to="openColumn(selectedEdge.factTableId, selectedEdge.factColumn)"
               />
             </div>
-            <div class="rounded-lg bg-[var(--ep-fill-color-light)] p-3">
+            <div>
               <div class="text-xs text-[var(--ep-text-color-secondary)]">
                 {{ t("relation.dimensionTable") }}
               </div>
@@ -292,9 +297,9 @@ function confirmBatch() {
                   ></SelectContent
                 ></Select
               >
-              <StatusBadge v-else variant="tag" class="mt-1">{{
+              <span v-else class="mt-1 block">{{
                 cardinalityLabel(selectedEdge.cardinality)
-              }}</StatusBadge>
+              }}</span>
             </div>
             <div v-if="selectedEdge.confidence" class="flex gap-4 text-xs">
               <span
@@ -306,11 +311,9 @@ function confirmBatch() {
                 }}</span
               >
             </div>
-            <div v-if="selectedEdge.evidence?.length" class="flex flex-wrap gap-1">
-              <StatusBadge v-for="code in selectedEdge.evidence" :key="code" variant="tag">{{
-                evidenceLabel(code)
-              }}</StatusBadge>
-            </div>
+            <p v-if="selectedEdge.evidence?.length" class="text-xs text-[var(--ink-secondary)]">
+              {{ selectedEdge.evidence.map(evidenceLabel).join(t("common.listSeparator")) }}
+            </p>
           </div>
           <div v-if="editable && selectedEdge.recommendation" class="mt-5 flex flex-col gap-2">
             <Button type="button" variant="outline" @click="confirm(selectedEdge)">{{

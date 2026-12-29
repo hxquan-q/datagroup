@@ -865,7 +865,7 @@ describe("SemanticWorkbookPanel rendering", () => {
     expect(html).toContain(
       'role="group" aria-label="共 5 项：可写入 2 项（新增 1、更新 1）；跳过 1 项、冲突 1 项不可写入。"',
     );
-    expect(html).toContain("新增 1 · 更新 1");
+    expect(html).toContain("新增 1 项，更新 1 项");
     expect(html).toContain("不会写入");
     expect(html).toContain("按表汇总");
     expect(html).toContain("变更明细");

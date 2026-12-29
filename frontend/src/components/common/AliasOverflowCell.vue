@@ -3,7 +3,6 @@ import { computed, nextTick, onMounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { Button } from "~/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "~/components/ui/popover";
-import StatusBadge from "./StatusBadge.vue";
 import { useElementSize } from "@vueuse/core";
 
 const props = withDefaults(
@@ -24,50 +23,37 @@ const props = withDefaults(
 );
 
 const emit = defineEmits<{ (e: "edit"): void }>();
-const { t } = useI18n();
+const { t, locale } = useI18n();
 const title = computed(() => props.detailTitle || t("common.aliases"));
-
-/** Text width a cut-off chip keeps visible, about four characters; shorter aliases show whole. */
-const READABLE_CHIP_TEXT = 48;
 
 const rowRef = ref<HTMLElement>();
 const { width: rowWidth } = useElementSize(rowRef);
-/** Chips shown in the row: up to `maxVisible`, fewer when the row is too narrow to read them. */
+const previewRef = ref<HTMLElement>();
 const shownCount = ref(props.maxVisible);
 const anyTruncated = ref(false);
 
-const visibleAliases = computed(() => props.aliases.slice(0, shownCount.value));
+const visibleAliases = computed(() =>
+  props.aliases.slice(0, shownCount.value).join(t("common.listSeparator")),
+);
 const hiddenCount = computed(() => Math.max(props.aliases.length - shownCount.value, 0));
 const showDetail = computed(() => hiddenCount.value > 0 || anyTruncated.value);
 
 let fitRun = 0;
 
-/**
- * Starts from `maxVisible` chips and drops the last one while any chip shows less than its whole
- * alias and less than READABLE_CHIP_TEXT; the first chip always stays. Measures again after
- * the detail control appears, since it takes room from the chips.
- */
-async function fitChips() {
+/** The first alias stays visible even when it needs truncation. */
+async function fitAliases() {
   const run = ++fitRun;
   shownCount.value = Math.min(props.maxVisible, props.aliases.length);
   anyTruncated.value = false;
   for (;;) {
     await nextTick();
-    if (run !== fitRun) return;
-    const contents = [...(rowRef.value?.querySelectorAll(".semantic-alias-tag") ?? [])];
-    const cramped = contents.some(
-      (content) => content.clientWidth + 1 < Math.min(content.scrollWidth, READABLE_CHIP_TEXT),
-    );
-    if (cramped && shownCount.value > 1) {
-      shownCount.value -= 1;
-      continue;
-    }
-    const truncated = contents.some((content) => content.scrollWidth > content.clientWidth + 1);
-    if (truncated && !anyTruncated.value) {
+    const preview = previewRef.value;
+    if (run !== fitRun || !preview || preview.scrollWidth <= preview.clientWidth) return;
+    if (shownCount.value <= 1) {
       anyTruncated.value = true;
-      continue;
+      return;
     }
-    return;
+    shownCount.value--;
   }
 }
 
@@ -80,40 +66,32 @@ function refit() {
     refitOnClose = true;
     return;
   }
-  void fitChips();
+  void fitAliases();
 }
 
-onMounted(fitChips);
-watch([() => props.aliases, () => props.maxVisible, rowWidth], refit);
+onMounted(fitAliases);
+watch([() => props.aliases, () => props.maxVisible, rowWidth, locale], refit);
 watch(detailOpen, (open) => {
   if (!open && refitOnClose) {
     refitOnClose = false;
-    void fitChips();
+    void fitAliases();
   }
 });
 </script>
 
 <template>
-  <div v-if="aliases.length" ref="rowRef" class="semantic-chip-row">
-    <StatusBadge
-      v-for="alias in visibleAliases"
-      :key="alias"
-      variant="tag"
-      :title="alias"
-      class="min-w-0 max-w-28 shrink"
-    >
-      <span class="semantic-alias-tag truncate">{{ alias }}</span>
-    </StatusBadge>
+  <div v-if="aliases.length" ref="rowRef" class="flex min-w-0 items-center gap-1">
+    <span ref="previewRef" class="min-w-0 truncate" :title="visibleAliases">{{
+      visibleAliases
+    }}</span>
     <Popover v-if="showDetail" v-model:open="detailOpen">
       <PopoverTrigger as-child>
         <Button
           type="button"
           size="xs"
-          variant="secondary"
-          class="semantic-overflow-button"
-          :aria-label="
-            detailTitle ? `${ownerName} · ${detailTitle} · ${aliases.length}` : undefined
-          "
+          variant="link"
+          class="shrink-0"
+          :aria-description="[ownerName, title].filter(Boolean).join(' ')"
           @click.stop
         >
           {{ hiddenCount > 0 ? `+${hiddenCount}` : t("common.detail") }}
@@ -124,7 +102,7 @@ watch(detailOpen, (open) => {
           <div class="chip-detail-header">
             <div>
               <div class="chip-detail-title">{{ title }}</div>
-              <div class="chip-detail-meta">{{ ownerName }} · {{ aliases.length }}</div>
+              <div v-if="ownerName" class="chip-detail-meta">{{ ownerName }}</div>
             </div>
             <Button
               v-if="editable"
@@ -138,11 +116,9 @@ watch(detailOpen, (open) => {
               {{ t("common.edit") }}
             </Button>
           </div>
-          <div class="flex flex-wrap gap-1">
-            <StatusBadge v-for="alias in aliases" :key="alias" variant="tag">
-              <span class="whitespace-normal break-all">{{ alias }}</span>
-            </StatusBadge>
-          </div>
+          <ul class="grid max-h-60 gap-1 overflow-y-auto">
+            <li v-for="alias in aliases" :key="alias" class="wrap-anywhere">{{ alias }}</li>
+          </ul>
         </div>
       </PopoverContent>
     </Popover>

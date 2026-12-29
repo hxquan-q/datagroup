@@ -439,7 +439,7 @@ async function remove(row: TableRelationVO) {
               </div>
             </div>
             <div class="relation-mobile-meta">
-              <StatusBadge variant="tag">{{ cardinalityLabel(row.cardinality) }}</StatusBadge>
+              <span>{{ cardinalityLabel(row.cardinality) }}</span>
               <div v-if="editable" class="relation-row-actions">
                 <Button type="button" variant="ghost" size="sm" @click="openEdit(row)">{{
                   t("common.edit")
@@ -477,11 +477,7 @@ async function remove(row: TableRelationVO) {
             </template>
           </el-table-column>
           <el-table-column :label="t('relation.cardinality')" width="116" align="center">
-            <template #default="{ row }"
-              ><StatusBadge variant="tag">{{
-                cardinalityLabel(row.cardinality)
-              }}</StatusBadge></template
-            >
+            <template #default="{ row }">{{ cardinalityLabel(row.cardinality) }}</template>
           </el-table-column>
           <el-table-column v-if="width >= 1100" :label="t('relation.owner')" width="72">
             <template #default="{ row }"><ListCellText :value="row.owner || null" /></template>
@@ -585,11 +581,11 @@ async function remove(row: TableRelationVO) {
             </el-table-column>
             <el-table-column :label="t('relation.source')" width="95" align="center">
               <template #default="{ row }">
-                <StatusBadge variant="tag">{{
+                {{
                   row.source === "FOREIGN_KEY"
                     ? t("relation.sourcePhysical")
                     : t("relation.sourceInferred")
-                }}</StatusBadge>
+                }}
               </template>
             </el-table-column>
             <el-table-column :label="t('relation.confidence')" width="85" align="center">
@@ -601,11 +597,9 @@ async function remove(row: TableRelationVO) {
             </el-table-column>
             <el-table-column :label="t('relation.evidence')" min-width="150">
               <template #default="{ row }">
-                <div class="flex flex-wrap gap-1">
-                  <StatusBadge v-for="code in row.evidence || []" :key="code" variant="tag">{{
-                    evidenceLabel(code)
-                  }}</StatusBadge>
-                </div>
+                <ListCellText
+                  :value="row.evidence?.map(evidenceLabel).join(t('common.listSeparator')) || null"
+                />
               </template>
             </el-table-column>
             <el-table-column :label="t('relation.cardinality')" width="145">
