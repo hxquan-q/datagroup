@@ -136,6 +136,8 @@ pnpm --dir frontend build
 pnpm --dir frontend test:layout
 ```
 
+MySQL integration tests use a disposable database. CI and release builds run `bash scripts/prepare-test-mysql.sh` once per fresh MySQL service. The test user creates the sample tables and the container provisions a separate read-only account for in-app SQL. For manual verification use the service and environment from `.github/workflows/ci.yml`, point `GITHUB_ENV` to a private temporary file and pass the resulting JDBC URL and reader password to Maven as environment variables. Discard the container after testing. Use only isolated test data.
+
 Run the focused test below after modifying an endpoint. It enables SpringDoc for an isolated H2 application with MockMvc, exports the live schema and checks the documented JSON and the byte-identical skill snapshot. Review the changes before running the sync command.
 
 ```bash

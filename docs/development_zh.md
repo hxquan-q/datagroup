@@ -136,6 +136,8 @@ pnpm --dir frontend build
 pnpm --dir frontend test:layout
 ```
 
+MySQL 集成测试使用一次性空库。CI 和发布流程在全新的 MySQL 服务上执行 `bash scripts/prepare-test-mysql.sh`，用普通测试账号创建样例表，在容器内单独为站内问数创建只读账号。手动复验时沿用 `.github/workflows/ci.yml` 的服务和环境变量，把 `GITHUB_ENV` 指向私有临时文件，将文件中的 JDBC 地址和只读口令作为环境变量传给 Maven。每个容器只初始化一次，用完销毁，切勿指向业务库。
+
 接口修改先跑下面的定向测试。它使用隔离的 H2 和 MockMvc，在应用中启用 SpringDoc，无需启动开发服务。测试先生成实际契约，再按 JSON 结构对比文档，并检查技能快照逐字节一致。只有确认接口变化符合预期后，才执行同步命令。
 
 ```bash

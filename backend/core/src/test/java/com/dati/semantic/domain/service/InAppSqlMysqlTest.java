@@ -51,7 +51,6 @@ import com.dati.semantic.domain.model.AssistantArtifacts.QueryResult;
 import com.dati.semantic.domain.service.AssistantGovernedQuery.Publication;
 import com.dati.semantic.domain.service.AssistantGovernedQuery.ToolRefused;
 import com.dati.semantic.repository.dao.SubjectDAO;
-import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -60,7 +59,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 
 import java.math.BigDecimal;
-import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.util.ArrayList;
@@ -69,7 +67,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.UUID;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -79,19 +76,18 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-/** Runs in-app SQL from the guard to a real MySQL server, in a database and with an account of its own. */
+/** Exercises the full in-app SQL path with the restricted reader prepared by scripts/prepare-test-mysql.sh. */
 @EnabledIfEnvironmentVariable(named = "DATI_TEST_MYSQL_URL", matches = ".+")
 @DisplayName("In-app SQL on MySQL")
 class InAppSqlMysqlTest {
     private static final String DS = "source";
-    private static final String SUFFIX = UUID.randomUUID().toString().replace("-", "").substring(0, 12);
-    private static final String SCHEMA = "in_app_" + SUFFIX;
-    private static final String READER = "reader_" + SUFFIX;
-    private static final String READER_PASSWORD = UUID.randomUUID().toString();
+    private static final String URL = System.getenv("DATI_TEST_MYSQL_URL");
+    private static final String READER = "dati_in_app_reader";
+    private static final String READER_PASSWORD = System.getenv("DATI_TEST_MYSQL_READER_PASSWORD");
     private static final List<String> TABLES =
         List.of("product", "organization", "customer", "orders", "order_line", "产品", "audit_entry");
-    private static Connection admin;
-    private static String url;
+    private static final Map<String, List<String>> FIXTURE_COLUMNS = new HashMap<>();
+    private static String schema;
 
     private final DataSourceService sources = mock(DataSourceService.class);
     private final TableMetadataService metadata = mock(TableMetadataService.class);
@@ -104,65 +100,34 @@ class InAppSqlMysqlTest {
     private AssistantGovernedQuery query;
 
     @BeforeAll
-    static void createDatabase() throws SQLException {
-        String configured = System.getenv("DATI_TEST_MYSQL_URL");
-        admin = DriverManager.getConnection(configured, System.getenv().getOrDefault("DATI_TEST_MYSQL_USERNAME", "root"),
-            System.getenv().getOrDefault("DATI_TEST_MYSQL_PASSWORD", ""));
-        url = configured.replaceFirst("^(jdbc:mysql://[^/]+/)[^?]*", "$1" + SCHEMA);
-        try (var sql = admin.createStatement()) {
-            sql.execute("CREATE DATABASE " + SCHEMA + " CHARACTER SET utf8mb4");
-            sql.execute("USE " + SCHEMA);
-            sql.execute("CREATE TABLE product (id INT PRIMARY KEY, name VARCHAR(40), product_manager_name VARCHAR(40))");
-            sql.execute("CREATE TABLE organization (id INT PRIMARY KEY, OrgName VARCHAR(40))");
-            sql.execute("CREATE TABLE customer (id INT PRIMARY KEY, name VARCHAR(40), phone VARCHAR(20))");
-            sql.execute("CREATE TABLE orders (id INT PRIMARY KEY, org_id INT, customer_id INT, freight DECIMAL(12,2), `order` INT)");
-            sql.execute("CREATE TABLE order_line (id INT PRIMARY KEY, order_id INT, product_id INT, amount DECIMAL(12,2))");
-            sql.execute("CREATE TABLE `产品` (id INT PRIMARY KEY, `产品名称` VARCHAR(40), `联系人` VARCHAR(40))");
-            sql.execute("CREATE TABLE audit_entry (id INT PRIMARY KEY)");
-            sql.execute("INSERT INTO product VALUES (1,'Lamp','Private Person'),(2,'Desk','Private Person')");
-            sql.execute("INSERT INTO organization VALUES (1,'North plant'),(2,'South plant')");
-            sql.execute("INSERT INTO customer VALUES (1,'Private Person','13800000000')");
-            sql.execute("INSERT INTO orders VALUES (1,1,1,10.10,3),(2,1,1,20.20,1),(3,2,1,40.40,2)");
-            sql.execute("INSERT INTO order_line VALUES (1,1,1,1.10),(2,1,2,2.20),(3,2,1,3.30),(4,3,1,4.40),(5,3,2,5.50)");
-            sql.execute("INSERT INTO `产品` VALUES (1,'台灯','某人')");
-            sql.execute("CREATE USER '" + READER + "'@'%' IDENTIFIED BY '" + READER_PASSWORD + "'");
+    static void loadFixture() throws SQLException {
+        assertThat(READER_PASSWORD).as("Run scripts/prepare-test-mysql.sh for the isolated MySQL service").isNotBlank();
+        try (var setup = DriverManager.getConnection(URL, System.getenv("DATI_TEST_MYSQL_USERNAME"),
+                System.getenv("DATI_TEST_MYSQL_PASSWORD"))) {
+            schema = setup.getCatalog();
+            var client = new MysqlDbClient();
             for (String table : TABLES) {
-                if (!"audit_entry".equals(table)) {
-                    sql.execute("GRANT SELECT ON " + SCHEMA + ".`" + table + "` TO '" + READER + "'@'%'");
-                }
+                FIXTURE_COLUMNS.put(table, client.getColumns(setup, schema, table).stream()
+                    .map(com.dati.db.Column::name).toList());
             }
         }
     }
 
-    @AfterAll
-    static void dropDatabase() throws SQLException {
-        if (admin == null) {
-            return;
-        }
-        try (var connection = admin; var sql = connection.createStatement()) {
-            sql.execute("DROP DATABASE IF EXISTS " + SCHEMA);
-            sql.execute("DROP USER IF EXISTS '" + READER + "'@'%'");
-        }
-    }
-
     @BeforeEach
-    void setUp() throws SQLException {
+    void setUp() {
         source = source(READER_PASSWORD);
         when(sources.getDataSourceInternal(DS)).thenAnswer(call -> Optional.of(source));
-        for (String table : TABLES) {
-            columns.put(table, new MysqlDbClient().getColumns(admin, SCHEMA, table).stream()
-                .map(com.dati.db.Column::name).toList());
-        }
+        columns.putAll(FIXTURE_COLUMNS);
         // Stored metadata is looked up without case, as on the metadata database.
         when(metadata.getTableMeta(eq(DS), any(), any())).thenAnswer(call -> TABLES.stream()
             .filter(table -> table.equalsIgnoreCase(call.getArgument(2))).findFirst()
-            .map(table -> new TableMeta(table, SCHEMA, table, null, List.of(), DS, columns.get(table).stream()
+            .map(table -> new TableMeta(table, schema, table, null, List.of(), DS, columns.get(table).stream()
                 .map(column -> new ColumnDef(column, "VARCHAR", null, List.of(), List.of())).toList())));
         content.setPrebuiltTools(List.of(new PrebuiltToolDraft("service", McpToolType.EXECUTE_SQL, true,
             McpToolType.EXECUTE_SQL.getDefaultConfig())));
         content.setDataScopes(List.of(new DataScopeDraft("service", McpDataScopeType.SUBJECT, "sales",
             McpDataScopeAccessMode.IMPORTED_TABLES, List.of(),
-            TABLES.stream().map(table -> new McpResolvedTable(DS, SCHEMA, table)).toList())));
+            TABLES.stream().map(table -> new McpResolvedTable(DS, schema, table)).toList())));
         content.setRelations(List.of(relation("order_line", "order_id", "orders"),
             relation("order_line", "product_id", "product"), relation("orders", "org_id", "organization")));
         when(permissions.canSubject(any(), any())).thenReturn(true);
@@ -195,15 +160,15 @@ class InAppSqlMysqlTest {
         source.setId(DS);
         source.setName("Shop");
         source.setType(DbType.MYSQL);
-        source.setJdbcUrl(url);
+        source.setJdbcUrl(URL);
         source.setUsername(READER);
         source.setPassword(password);
-        source.setDefaultSchema(SCHEMA);
+        source.setDefaultSchema(schema);
         return source;
     }
 
     private static TableRelationDraft relation(String fact, String factColumn, String dimension) {
-        return new TableRelationDraft("sales", fact, DS, SCHEMA, fact, factColumn, dimension, DS, SCHEMA, dimension, "id",
+        return new TableRelationDraft("sales", fact, DS, schema, fact, factColumn, dimension, DS, schema, dimension, "id",
             "MANY_TO_ONE", null, 1);
     }
 
@@ -286,7 +251,7 @@ class InAppSqlMysqlTest {
     void anUnknownColumnComesWithReadableSuggestions() {
         var unknown = refused("SELECT o.freigth FROM orders o");
         assertThat(unknown.toolError()).isEqualTo(ToolError.COLUMN_UNRESOLVED);
-        assertThat(unknown.toolMessage()).contains("o.freigth", SCHEMA + ".orders.freight");
+        assertThat(unknown.toolMessage()).contains("o.freigth", schema + ".orders.freight");
 
         // The metadata still lists a column that the database no longer has.
         var stale = new ArrayList<>(columns.get("product"));
@@ -294,8 +259,8 @@ class InAppSqlMysqlTest {
         columns.put("product", stale);
         var missing = refused("SELECT p.product_name FROM product p");
         assertThat(missing.toolError()).isEqualTo(ToolError.SQL_EXECUTION_ERROR);
-        assertThat(missing.toolMessage()).contains("Unknown column 'p.product_name'", SCHEMA + ".product.name")
-            .doesNotContain(SCHEMA + ".product.product_name", "product_manager_name");
+        assertThat(missing.toolMessage()).contains("Unknown column 'p.product_name'", schema + ".product.name")
+            .doesNotContain(schema + ".product.product_name", "product_manager_name");
     }
 
     @Test
@@ -309,7 +274,7 @@ class InAppSqlMysqlTest {
     void rowPoliciesFilterEveryReadOfTheTable() {
         var policy = new RowPolicy();
         policy.setDataSourceId(DS);
-        policy.setSchema(SCHEMA);
+        policy.setSchema(schema);
         policy.setTableName("orders");
         policy.setPredicate("org_id = _attr.org");
         policy.setEnabled(true);
@@ -321,7 +286,7 @@ class InAppSqlMysqlTest {
         when(attributes.resolveUserAttributes("u")).thenReturn(List.of(new UserAttributeState(definition, "1")));
 
         Stream.of("SELECT SUM(freight) FROM orders", "SELECT SUM(`o`.`freight`) FROM `orders` `o`",
-            "SELECT SUM(orders.freight) FROM " + SCHEMA + ".orders",
+            "SELECT SUM(orders.freight) FROM " + schema + ".orders",
             "WITH q AS (SELECT id, freight FROM orders) SELECT SUM(q.freight) FROM q",
             "WITH q AS (SELECT order_id, SUM(amount) AS amount FROM order_line GROUP BY order_id) "
                 + "SELECT SUM(o.freight) FROM orders o JOIN q ON q.order_id = o.id").forEach(sql -> {
@@ -335,10 +300,10 @@ class InAppSqlMysqlTest {
     @Test
     void quotedNamesAndColumnCaseFollowMysql() {
         assertThat(firstColumn("SELECT `order` FROM `orders` ORDER BY `order`")).containsExactly("1", "2", "3");
-        assertThat(firstColumn("SELECT `p`.`NAME` FROM `" + SCHEMA + "`.`product` AS `p` WHERE p.Name = 'Lamp'"))
+        assertThat(firstColumn("SELECT `p`.`NAME` FROM `" + schema + "`.`product` AS `p` WHERE p.Name = 'Lamp'"))
             .containsExactly("Lamp");
         assertThat(firstColumn("SELECT ORGNAME FROM organization WHERE orgname LIKE 'North%'")).containsExactly("North plant");
-        assertThat(firstColumn("SELECT " + SCHEMA + ".product.name FROM " + SCHEMA + ".product ORDER BY 1"))
+        assertThat(firstColumn("SELECT " + schema + ".product.name FROM " + schema + ".product ORDER BY 1"))
             .containsExactly("Desk", "Lamp");
         // Table names are case-sensitive on this server, and the published scope is compared the same way.
         assertRefused(ToolError.SCOPE_VIOLATION, "SELECT name FROM PRODUCT");

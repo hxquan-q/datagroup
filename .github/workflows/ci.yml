@@ -54,14 +54,7 @@ jobs:
         env:
           MYSQL_PORT: ${{ job.services.mysql.ports['3306'] }}
           MYSQL_CONTAINER: ${{ job.services.mysql.id }}
-        run: |
-          echo "DATI_TEST_MYSQL_URL=jdbc:mysql://127.0.0.1:$MYSQL_PORT/dati_metric_test?sslMode=DISABLED&allowPublicKeyRetrieval=true" >> "$GITHUB_ENV"
-          docker exec -e MYSQL_PWD="$DATI_TEST_MYSQL_PASSWORD" "$MYSQL_CONTAINER" \
-            mysql -h 127.0.0.1 -u "$DATI_TEST_MYSQL_USERNAME" dati_metric_test \
-            -e 'CREATE TABLE restore_smoke (status VARCHAR(32) NOT NULL)'
-          # The test user has no SUPER privilege; with binary logging on it may create functions and triggers only when this is set
-          docker exec "$MYSQL_CONTAINER" sh -c \
-            'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -h 127.0.0.1 -u root -e "SET PERSIST log_bin_trust_function_creators = 1"'
+        run: bash scripts/prepare-test-mysql.sh
 
       - name: Test and package backend
         run: mvn -B package
