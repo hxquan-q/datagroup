@@ -1076,10 +1076,6 @@ html.dark .ep-popper.is-dark:not(.ep-popover) {
     border-color: ButtonText;
   }
 
-  html .status-badge[data-variant="tag"] {
-    border: 1px solid CanvasText;
-  }
-
   html .status-badge .status-badge-dot {
     forced-color-adjust: none;
     background-color: CanvasText;

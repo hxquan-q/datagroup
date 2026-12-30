@@ -95,6 +95,13 @@ const STRIPED_TABLE = {
   message: "Tables use flat rows with 1px dividers; do not stripe them.",
 };
 
+const metadataSeparator = String.raw`/(^|\s)·(\s|$)|\s•\s/`;
+const separatorMessage = "Group metadata in separate fields or use a localized sentence.";
+const separatedText = {
+  selector: `Literal[value=${metadataSeparator}], TemplateElement[value.cooked=${metadataSeparator}]`,
+  message: separatorMessage,
+};
+
 export default defineConfigWithVueTs(
   {
     name: "app/files-to-lint",
@@ -155,9 +162,25 @@ export default defineConfigWithVueTs(
     },
   },
   {
+    name: "app/display-text",
+    files: ["src/**/*.{ts,tsx,vue}"],
+    ignores: ["**/__tests__/**", "**/*.test.ts"],
+    rules: {
+      "no-restricted-syntax": ["error", separatedText],
+    },
+  },
+  {
     name: "app/page-building-blocks",
     files: ["src/pages/**/*.vue", "src/components/**/*.vue"],
     rules: {
+      "vue/no-restricted-syntax": [
+        "error",
+        separatedText,
+        {
+          selector: `VText[value=${metadataSeparator}], VLiteral[value=${metadataSeparator}]`,
+          message: separatorMessage,
+        },
+      ],
       "vue/no-restricted-html-elements": ["error", ...PAGE_SKELETON_ELEMENTS],
       "vue/no-restricted-class": ["error", ...OFF_SCALE_CLASSES],
       "vue/no-restricted-static-attribute": ["error", STRIPED_TABLE],

@@ -1,19 +1,14 @@
 <script setup lang="ts">
 export type StatusTone = "success" | "warning" | "danger" | "primary" | "neutral";
 
-/**
- * `status` renders a 6px dot and label for workflow states; `tag` renders a neutral read-only chip
- * for non-status categories such as database types or allowed SQL operations.
- */
-withDefaults(defineProps<{ tone?: StatusTone; variant?: "status" | "tag" }>(), {
+withDefaults(defineProps<{ tone?: StatusTone }>(), {
   tone: "neutral",
-  variant: "status",
 });
 </script>
 
 <template>
-  <span class="status-badge" :data-variant="variant" :data-tone="tone">
-    <span v-if="variant === 'status'" class="status-badge-dot" aria-hidden="true" />
+  <span class="status-badge" :data-tone="tone">
+    <span class="status-badge-dot" aria-hidden="true" />
     <slot />
   </span>
 </template>
@@ -59,13 +54,5 @@ withDefaults(defineProps<{ tone?: StatusTone; variant?: "status" | "tag" }>(), {
   flex: none;
   border-radius: 50%;
   background: var(--badge-dot);
-}
-
-.status-badge[data-variant="tag"] {
-  padding: 1px 7px;
-  border-radius: 6px;
-  background: var(--surface-subtle);
-  color: var(--ink-secondary);
-  line-height: 18px;
 }
 </style>

@@ -247,18 +247,22 @@ defineExpose({
             <el-table-column :label="t('column.synonyms')" min-width="220">
               <template #default="{ row }">
                 <div class="console-cell-scroll" tabindex="0" :aria-label="t('column.synonyms')">
-                  <StatusBadge v-for="syn in row.synonyms" :key="syn" variant="tag"
-                    >{{ syn }}
+                  <span
+                    v-for="syn in row.synonyms"
+                    :key="syn"
+                    class="inline-flex items-center gap-1"
+                  >
+                    {{ syn }}
                     <Button
                       v-if="!savingValues"
                       type="button"
                       variant="ghost"
                       size="icon"
-                      class="size-5"
+                      class="size-6 shrink-0 max-md:size-11"
                       :aria-label="t('common.delete') + ' ' + syn"
                       @click="removeSynonym(row, syn)"
-                      ><X :size="14" aria-hidden="true" /></Button
-                  ></StatusBadge>
+                      ><X :size="14" :stroke-width="1.75" aria-hidden="true" /></Button
+                  ></span>
 
                   <!-- 同义词输入框 -->
                   <Input

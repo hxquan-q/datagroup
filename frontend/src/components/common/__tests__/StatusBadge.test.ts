@@ -12,8 +12,8 @@ function render(props: Record<string, unknown>) {
 describe("StatusBadge", () => {
   it("defaults to a status indicator with a dot and tone", async () => {
     const html = await render({});
-    expect(html).toMatch(/class="status-badge" data-variant="status" data-tone="neutral"/);
-    expect(html).toContain('class="status-badge-dot"');
+    expect(html).toContain('data-tone="neutral"');
+    expect(html).toContain('class="status-badge-dot" aria-hidden="true"');
   });
 
   it("renders the semantic tone on the status indicator", async () => {
@@ -22,9 +22,8 @@ describe("StatusBadge", () => {
     expect(html).toMatch(/status-badge-dot[^>]*><\/span>Published/);
   });
 
-  it("renders tag variant without a dot for neutral categories", async () => {
-    const html = await render({ variant: "tag", tone: "success" });
-    expect(html).toContain('data-variant="tag"');
-    expect(html).not.toContain("status-badge-dot");
+  it("keeps the readable status exactly once when the dot is decorative", async () => {
+    const html = await render({ tone: "success" });
+    expect(html.replace(/<[^>]*>/g, "")).toBe("Published");
   });
 });
