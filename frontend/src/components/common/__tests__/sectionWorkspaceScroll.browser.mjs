@@ -485,6 +485,11 @@ if (!baseline) {
       }
       await last.press("Enter");
       await log.getByText("Synthetic question 18", { exact: true }).waitFor();
+      await log
+        .getByText(assistantTurns.at(-1).reply.trim(), { exact: true })
+        .nth(assistantTurns.length - 1)
+        .waitFor();
+      await f.page.evaluate(() => document.fonts.ready);
       assert.equal(await f.main.evaluate((node) => node.hasAttribute("inert")), true);
       assert.equal(await f.content.evaluate((node) => getComputedStyle(node).overflowY), "hidden");
       await waitScrolled(f.page, log, 100);
