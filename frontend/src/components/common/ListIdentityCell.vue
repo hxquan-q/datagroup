@@ -19,6 +19,7 @@ const props = defineProps<{
 }>();
 
 const { t } = useI18n();
+const sameIdentifier = computed(() => !!props.identifier && props.identifier === props.label);
 const linkAttrs = computed((): { "aria-current"?: "true" } =>
   props.current === undefined ? {} : { "aria-current": props.current ? "true" : undefined },
 );
@@ -54,15 +55,15 @@ const linkAttrs = computed((): { "aria-current"?: "true" } =>
         {{ label }}
       </span>
       <CopyButton
-        v-if="copyableLabel"
+        v-if="copyableLabel || sameIdentifier"
         class="identity-name-copy"
         :text="label"
         :label="t('common.copyNamed', { name: label })"
       />
     </div>
-    <div v-if="identifier || $slots.meta" class="identity-meta">
+    <div v-if="(identifier && !sameIdentifier) || $slots.meta" class="identity-meta">
       <slot name="meta" />
-      <template v-if="identifier">
+      <template v-if="identifier && !sameIdentifier">
         <span class="min-w-0 truncate font-mono" :title="identifier">{{ identifier }}</span>
         <CopyButton :text="identifier" />
       </template>

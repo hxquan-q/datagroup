@@ -48,7 +48,7 @@ export default {
         syncFailed: "{count} 个数据源未能读取最新表结构",
         syncPartial: "{count} 个数据源有表未同步",
         validationFailed: "{count} 个主题未通过校验",
-        validationNotRun: "{count} 个主题尚未运行校验",
+        validationNotRun: "{count} 个主题有校验用例尚未运行",
         validationStale: "{count} 个主题需重跑校验",
         publishBlocked: "{count} 个主题未通过发布检查",
         serviceUnpublished: "{count} 个服务尚未发布",

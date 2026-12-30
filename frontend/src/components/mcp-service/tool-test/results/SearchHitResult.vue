@@ -4,6 +4,7 @@ import { useI18n } from "vue-i18n";
 import { CircleCheck, Menu, Coins } from "@lucide/vue";
 import type { SearchHit } from "~/api/mcp-tool-test";
 import { useSystemStore } from "~/stores/system";
+import { hasDistinctDescription } from "~/utils/display-text";
 
 defineProps<{ data: SearchHit }>();
 
@@ -39,7 +40,7 @@ const getDbTypeLabel = (type?: string) => {
         }}</span>
       </div>
       <p
-        v-if="metric.description && metric.description !== metric.name"
+        v-if="hasDistinctDescription(metric.description, metric.name, metric.code)"
         class="text-sm mt-1 text-[var(--ep-text-color-secondary)]"
       >
         {{ metric.description }}

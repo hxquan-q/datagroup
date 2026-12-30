@@ -15,6 +15,7 @@ export function invalidateGrantQueries(client: Pick<QueryClient, "invalidateQuer
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
+import { hasDistinctDescription } from "~/utils/display-text";
 import { useQuery, useQueryClient } from "@tanstack/vue-query";
 import { toast } from "vue-sonner";
 import { Pencil, Trash2 } from "@lucide/vue";
@@ -192,7 +193,7 @@ function grantsChanged() {
       <div class="group-heading">
         <h2 :title="groupName">{{ groupName }}</h2>
         <p
-          v-if="!group.built_in && group.description && group.description !== groupName"
+          v-if="!group.built_in && hasDistinctDescription(group.description, groupName)"
           class="group-description"
         >
           {{ group.description }}

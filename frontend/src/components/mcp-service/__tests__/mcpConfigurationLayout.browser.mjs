@@ -393,6 +393,34 @@ test("refresh failure keeps the current service and retries on its original tab"
   assert.equal(new URL(page.url()).pathname, servicePath + "/basic");
 });
 
+test("a phone shows the complete client version once in the QA details", async (t) => {
+  const { page, open, ui, errors } = await fixture(t, { width: 390 });
+  const version = "release-" + "20261230".repeat(10);
+  const row = {
+    id: "qa-version",
+    service_id: "quality",
+    question: "Version check",
+    client_app: "Fixture connector",
+    client_version: version,
+    outcome: "answered",
+    triage_status: "OPEN",
+    created_at: "2026-12-01T10:00:00Z",
+  };
+  await page.route("**/v1/mcp-services/*/qa-logs?**", (route) =>
+    route.fulfill({ json: { data: [row], total: 1, total_pages: 1 } }),
+  );
+  await open(servicePath + "/qa-logs");
+  await page
+    .getByRole("button", { name: new RegExp(ui.common.detail + ".*Version check") })
+    .click();
+  const dialog = page.getByRole("dialog");
+  const value = dialog.getByText(version, { exact: true });
+  await value.waitFor();
+  assert.ok(await value.evaluate((node) => node.scrollWidth <= node.clientWidth + 1));
+  assert.equal((await dialog.innerText()).split(version).length, 2);
+  assert.deepEqual(errors, []);
+});
+
 test("QA filters survive navigation and reload per account and service without restoring selections", async (t) => {
   const { page, open, ui, basic, errors } = await fixture(t, { width: 1366 });
   const labels = ui.mcpService.qaLogs;

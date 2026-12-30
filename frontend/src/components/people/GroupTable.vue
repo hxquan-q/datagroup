@@ -2,6 +2,7 @@
 import PeopleTable from "./PeopleTable.vue";
 import { useI18n } from "vue-i18n";
 import { displayGroupName, type UserGroupListItem } from "./peopleFormat";
+import { hasDistinctDescription } from "~/utils/display-text";
 
 defineProps<{
   items: UserGroupListItem[];
@@ -42,8 +43,7 @@ const { t } = useI18n();
           <span
             v-if="
               !item.group.built_in &&
-              item.group.description &&
-              item.group.description !== item.group.name
+              hasDistinctDescription(item.group.description, item.group.name)
             "
             class="group-desc"
             >{{ item.group.description }}</span
@@ -72,8 +72,7 @@ const { t } = useI18n();
           <span
             v-if="
               !item.group.built_in &&
-              item.group.description &&
-              item.group.description !== item.group.name
+              hasDistinctDescription(item.group.description, item.group.name)
             "
             class="group-desc"
             >{{ item.group.description }}</span

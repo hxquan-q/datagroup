@@ -32,11 +32,19 @@ const previewRef = ref<HTMLElement>();
 const shownCount = ref(props.maxVisible);
 const anyTruncated = ref(false);
 
+const separator = computed(() => t("common.listSeparator"));
+const needsQuoting = (value: string) =>
+  value.includes(separator.value.trim()) || value.includes('"') || !value.trim();
 const visibleAliases = computed(() =>
-  props.aliases.slice(0, shownCount.value).join(t("common.listSeparator")),
+  props.aliases
+    .slice(0, shownCount.value)
+    .map((value) => (needsQuoting(value) ? JSON.stringify(value) : value))
+    .join(separator.value),
 );
 const hiddenCount = computed(() => Math.max(props.aliases.length - shownCount.value, 0));
-const showDetail = computed(() => hiddenCount.value > 0 || anyTruncated.value);
+const showDetail = computed(
+  () => hiddenCount.value > 0 || anyTruncated.value || props.aliases.some(needsQuoting),
+);
 
 let fitRun = 0;
 
@@ -117,7 +125,13 @@ watch(detailOpen, (open) => {
             </Button>
           </div>
           <ul class="grid max-h-60 gap-1 overflow-y-auto">
-            <li v-for="alias in aliases" :key="alias" class="wrap-anywhere">{{ alias }}</li>
+            <li
+              v-for="(alias, index) in aliases"
+              :key="index"
+              class="whitespace-pre-wrap wrap-anywhere"
+            >
+              {{ alias || '""' }}
+            </li>
           </ul>
         </div>
       </PopoverContent>

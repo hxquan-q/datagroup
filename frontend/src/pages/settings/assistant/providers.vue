@@ -5,6 +5,7 @@ meta:
 
 <script setup lang="ts">
 import { ChevronDown, ChevronRight, Plus, LoaderCircle } from "@lucide/vue";
+import { hasDistinctDescription } from "~/utils/display-text";
 import { Button } from "~/components/ui/button";
 import {
   Dialog,
@@ -383,7 +384,7 @@ async function changeModel(model: ModelVO, action: ModelOperation["action"]) {
                 </span>
               </div>
               <p
-                v-if="provider.description && provider.description !== provider.name"
+                v-if="hasDistinctDescription(provider.description, provider.name)"
                 class="console-card-description mt-1"
                 :title="provider.description"
               >

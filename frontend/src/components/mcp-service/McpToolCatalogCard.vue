@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, useId } from "vue";
+import { hasDistinctDescription } from "~/utils/display-text";
 
 const props = withDefaults(
   defineProps<{
@@ -14,12 +15,6 @@ const props = withDefaults(
 );
 const headingId = useId();
 const repeatedIdentifier = computed(() => props.title === props.technicalName);
-const showDescription = computed(() => {
-  const description = props.description.trim();
-  return (
-    description && description !== props.title.trim() && description !== props.technicalName.trim()
-  );
-});
 </script>
 
 <template>
@@ -41,7 +36,11 @@ const showDescription = computed(() => {
         <slot name="classification" />
       </div>
     </header>
-    <p v-if="showDescription" class="console-card-description" :title="description">
+    <p
+      v-if="hasDistinctDescription(description, title, technicalName)"
+      class="console-card-description"
+      :title="description"
+    >
       {{ description }}
     </p>
     <slot name="details" />

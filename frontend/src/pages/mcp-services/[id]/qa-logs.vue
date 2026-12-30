@@ -691,11 +691,17 @@ function detailItems(row: McpQaLogVO): InfoListItem[] {
   const items: InfoListItem[] = [
     { key: "time", label: t("mcpService.qaLogs.time"), value: formatDateTime(row.created_at) },
     { key: "clientIp", label: t("mcpService.qaLogs.clientIp"), value: row.client_ip, mono: true },
-    { key: "clientApp", label: t("mcpService.qaLogs.clientApp"), value: row.client_app },
+    {
+      key: "clientApp",
+      label: t("mcpService.qaLogs.clientApp"),
+      value: row.client_app,
+      wrap: true,
+    },
     {
       key: "clientVersion",
       label: t("mcpService.qaLogs.clientVersion"),
       value: row.client_version,
+      wrap: true,
     },
     {
       key: "snapshot",

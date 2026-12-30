@@ -3,6 +3,7 @@ import { useI18n } from "vue-i18n";
 import type { RouteLocationRaw } from "vue-router";
 import { Database } from "@lucide/vue";
 import type { SubjectVO } from "~/api/subject";
+import { hasDistinctDescription } from "~/utils/display-text";
 import ListCellText from "~/components/common/ListCellText.vue";
 import SubjectRowActions from "./SubjectRowActions.vue";
 
@@ -36,7 +37,11 @@ const { t } = useI18n();
         <Database :size="15" :stroke-width="1.75" aria-hidden="true" />
         <ListCellText :value="subject.datasource_name || null" />
       </div>
-      <p v-if="subject.description" class="subject-card-description" :title="subject.description">
+      <p
+        v-if="hasDistinctDescription(subject.description, subject.name, subject.datasource_name)"
+        class="subject-card-description"
+        :title="subject.description"
+      >
         {{ subject.description }}
       </p>
       <div class="subject-card-footer">

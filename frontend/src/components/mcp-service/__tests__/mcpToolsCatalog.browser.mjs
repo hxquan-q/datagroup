@@ -1134,7 +1134,15 @@ for (const type of ["GET_TABLE_INFO", "UPDATE_TABLE_INFO", "UPDATE_COLUMN_INFO"]
 for (const type of ["TABLE_METADATA", "SEARCH_HIT"]) {
   test(type + " keeps aliases on one line and opens all values from the keyboard", async (t) => {
     const aliases = ["SKU", "Product".repeat(18), "Code", "Last alias"];
-    const tables = [{ table: "stock", columns: [{ name: "sku", aliases }] }];
+    const tables = [
+      {
+        table: "stock",
+        columns: [
+          { name: "sku", aliases, sample_values: ["A, B"] },
+          { name: "zone", aliases: [], sample_values: ["A", "B"] },
+        ],
+      },
+    ];
     const { dialog, run, page, detail } = await openFixtureTool(
       t,
       "SEARCH_METADATA",
@@ -1156,5 +1164,12 @@ for (const type of ["TABLE_METADATA", "SEARCH_HIT"]) {
     await page.keyboard.press("Escape");
     await popover.waitFor({ state: "hidden" });
     assert.ok(await more.evaluate((el) => el === document.activeElement));
+    const sample = row.getByRole("cell").last();
+    const pair = dialog.getByRole("row").filter({ hasText: "zone" }).getByRole("cell").last();
+    assert.notEqual(await sample.innerText(), await pair.innerText());
+    await sample.getByRole("button", { name: en.common.detail }).press("Enter");
+    assert.deepEqual(await popover.getByRole("listitem").allTextContents(), ["A, B"]);
+    await page.keyboard.press("Escape");
+    await popover.waitFor({ state: "hidden" });
   });
 }

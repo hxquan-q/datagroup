@@ -32,6 +32,13 @@ const render = (props: CellProps, slots?: Record<string, () => unknown>) =>
   renderCells([props], slots);
 
 describe("ListIdentityCell", () => {
+  it("shows a repeated code once and keeps its copy action beside the name", async () => {
+    const html = await render({ label: "warehouse", identifier: "warehouse", to: "/warehouse" });
+    expect(html.match(/>warehouse</g)).toHaveLength(1);
+    expect(html.match(/class="copy-button/g)).toHaveLength(1);
+    expect(html).not.toContain("identity-meta");
+  });
+
   it("puts the identifier on its own copyable line under the name", async () => {
     const html = await render({
       label: "MES backup",

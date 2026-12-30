@@ -12,6 +12,7 @@ import { Button } from "~/components/ui/button";
 import { Skeleton } from "~/components/ui/skeleton";
 import { useRelativeDay } from "~/composables/datetime";
 import { useAuthStore } from "~/stores/auth";
+import { hasDistinctDescription } from "~/utils/display-text";
 
 const SUBJECT_PAGE_SIZE = 100;
 const SUBJECT_PREVIEW_LIMIT = 8;
@@ -120,7 +121,7 @@ const retrySessions = () => void refetchSessions();
               <span class="member-row-copy">
                 <span class="member-row-title" :title="subject.name">{{ subject.name }}</span>
                 <span
-                  v-if="subject.description"
+                  v-if="hasDistinctDescription(subject.description, subject.name)"
                   class="member-row-meta"
                   :title="subject.description"
                 >

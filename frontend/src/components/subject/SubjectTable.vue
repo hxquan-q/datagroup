@@ -4,6 +4,7 @@ import { useElementSize, useMediaQuery } from "@vueuse/core";
 import { useI18n } from "vue-i18n";
 import type { RouteLocationRaw } from "vue-router";
 import type { SubjectVO } from "~/api/subject";
+import { hasDistinctDescription } from "~/utils/display-text";
 import { formatDateTime } from "~/composables/datetime";
 import ListCellText from "~/components/common/ListCellText.vue";
 import ListIdentityCell from "~/components/common/ListIdentityCell.vue";
@@ -22,10 +23,6 @@ const container = ref<HTMLElement>();
 const { width } = useElementSize(container);
 const showAliases = computed(() => width.value >= 720);
 const showMetadata = computed(() => width.value >= 1080);
-
-function subjectSummary(subject: SubjectVO): string {
-  return subject.description?.trim() ?? "";
-}
 </script>
 
 <template>
@@ -34,9 +31,14 @@ function subjectSummary(subject: SubjectVO): string {
       <li v-for="subject in data" :key="subject.id" class="subject-row">
         <div class="min-w-0">
           <ListIdentityCell :label="subject.name" :to="to(subject)">
-            <template v-if="subjectSummary(subject)" #meta>
-              <span class="min-w-0 truncate" :title="subjectSummary(subject)">{{
-                subjectSummary(subject)
+            <template
+              v-if="
+                hasDistinctDescription(subject.description, subject.name, subject.datasource_name)
+              "
+              #meta
+            >
+              <span class="min-w-0 truncate" :title="subject.description">{{
+                subject.description
               }}</span>
             </template>
           </ListIdentityCell>
@@ -68,10 +70,11 @@ function subjectSummary(subject: SubjectVO): string {
       <el-table-column :label="t('common.name')" min-width="172">
         <template #default="{ row }">
           <ListIdentityCell :label="row.name" :to="to(row)">
-            <template v-if="subjectSummary(row)" #meta>
-              <span class="min-w-0 truncate" :title="subjectSummary(row)">{{
-                subjectSummary(row)
-              }}</span>
+            <template
+              v-if="hasDistinctDescription(row.description, row.name, row.datasource_name)"
+              #meta
+            >
+              <span class="min-w-0 truncate" :title="row.description">{{ row.description }}</span>
             </template>
           </ListIdentityCell>
         </template>

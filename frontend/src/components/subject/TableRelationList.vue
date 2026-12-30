@@ -597,9 +597,13 @@ async function remove(row: TableRelationVO) {
             </el-table-column>
             <el-table-column :label="t('relation.evidence')" min-width="150">
               <template #default="{ row }">
-                <ListCellText
-                  :value="row.evidence?.map(evidenceLabel).join(t('common.listSeparator')) || null"
-                />
+                <ul
+                  v-if="row.evidence?.length"
+                  class="grid gap-1 text-xs whitespace-normal wrap-anywhere"
+                >
+                  <li v-for="code in row.evidence" :key="code">{{ evidenceLabel(code) }}</li>
+                </ul>
+                <span v-else>—</span>
               </template>
             </el-table-column>
             <el-table-column :label="t('relation.cardinality')" width="145">

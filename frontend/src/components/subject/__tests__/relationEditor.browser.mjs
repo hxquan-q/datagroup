@@ -612,6 +612,7 @@ test("same-named tables in different schemas stay distinct and link to their exa
 });
 
 test("a failed recommendation load shows an error with retry instead of an empty list", async (t) => {
+  const evidence = ["TABLE_BUSINESS_TOKEN_MATCH", "DIMENSION_PRIMARY_KEY", "TYPE_COMPATIBLE"];
   const { page, locale, open, recommendationReads, errors } = await fixture(t, {
     failRecommendations: true,
     recommendations: [
@@ -624,6 +625,7 @@ test("a failed recommendation load shows an error with retry instead of an empty
         dimension_column: "alternate_key",
         cardinality: "MANY_TO_ONE",
         source: "FOREIGN_KEY",
+        evidence,
       },
     ],
   });
@@ -638,6 +640,24 @@ test("a failed recommendation load shows an error with retry instead of an empty
   await dialog.getByText("alternate_id", { exact: true }).waitFor();
   await dialog.getByText("production.orders", { exact: true }).waitFor();
   await dialog.getByText("reference.customers", { exact: true }).waitFor();
+  await page.setViewportSize({ width: 390, height: 844 });
+  const evidenceCell = dialog
+    .getByRole("cell")
+    .filter({ hasText: locale.relation.evidenceLabels.TYPE_COMPATIBLE });
+  await evidenceCell.waitFor();
+  const fullEvidence = await evidenceCell.innerText();
+  for (const code of evidence)
+    assert.ok(fullEvidence.includes(locale.relation.evidenceLabels[code]));
+  assert.ok(
+    await evidenceCell.evaluate((cell) => {
+      const text = cell.querySelector("span, ul");
+      return (
+        text &&
+        text.scrollWidth <= text.clientWidth + 1 &&
+        text.scrollHeight <= text.clientHeight + 1
+      );
+    }),
+  );
   assert.equal(
     await dialog.getByRole("heading", { name: locale.relation.recommendationsFailed }).count(),
     0,
