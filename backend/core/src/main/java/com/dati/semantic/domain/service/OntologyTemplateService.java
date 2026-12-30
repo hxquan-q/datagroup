@@ -55,6 +55,7 @@ public class OntologyTemplateService {
     private final ConceptRelationDAO conceptRelations;
     private final SubjectTableDAO subjectTables;
     private final TableRelationDAO tableRelations;
+    private final TableRelationService tableRelationService;
     private final TableInfoDAO tables;
     private final ColumnInfoDAO columns;
     private final OntologyService ontology;
@@ -76,7 +77,8 @@ public class OntologyTemplateService {
 
     @Schema(name = "OntologyTemplateConceptItem")
     public record ConceptItemPreview(String code, String name, String definition, List<String> synonyms,
-                                     String tableName, String primaryKeyColumn, String displayColumn,
+                                     String tableName, @Schema(nullable = true) String schema,
+                                     String primaryKeyColumn, String displayColumn,
                                      String status, String tableId, List<TableOption> candidates) {}
 
     @Schema(name = "OntologyTemplateRelationItem")
@@ -132,9 +134,15 @@ public class OntologyTemplateService {
         for (var item : template.concepts()) {
             conceptItems.put(item.code(), previewConcept(item, context));
         }
+        List<TableRelationPO> joins = tableRelations.findBySubjectId(subjectId);
+        boolean ignoreCase = !joins.isEmpty() && tableRelationService.usesCaseInsensitiveColumns(subjectId);
+        var validJoins = joins.stream()
+            .filter(join -> context.hasJoinColumn(join.getFactTableId(), join.getFactColumn(), ignoreCase)
+                && context.hasJoinColumn(join.getDimensionTableId(), join.getDimensionColumn(), ignoreCase))
+            .toList();
         List<RelationItemPreview> relationItems = new ArrayList<>();
         for (var item : template.relations()) {
-            relationItems.add(previewRelation(item, conceptItems, context));
+            relationItems.add(previewRelation(item, conceptItems, context, validJoins));
         }
         return new TemplatePreview(template.key(), template.name(), template.description(),
             new ArrayList<>(conceptItems.values()), relationItems);
@@ -154,31 +162,32 @@ public class OntologyTemplateService {
             .findFirst().ifPresent(selection -> { throw new DatiException(ErrorCode.SM_ONTOLOGY_IMPORT_INVALID,
                 selection.fromCode() + "→" + selection.toCode()); });
 
+        SubjectContext context = loadSubjectContext(subjectId);
         Map<String, String> codeToId = new HashMap<>();
-        concepts.findBySubjectId(subjectId).forEach(po -> codeToId.put(po.getCode(), po.getId()));
         List<ImportItemResult> items = new ArrayList<>();
         for (var item : template.concepts()) {
-            items.add(importConcept(subjectId, item, conceptSelections.get(item.code()), codeToId));
+            items.add(importConcept(subjectId, item, conceptSelections.get(item.code()), codeToId, context));
         }
 
-        Set<String> existingRelations = conceptRelations.findBySubjectId(subjectId).stream()
-            .map(po -> po.getFromConceptId() + KEY_SEPARATOR + po.getToConceptId() + KEY_SEPARATOR + po.getName())
-            .collect(Collectors.toSet());
         String actor = RequestContext.currentUserId();
         for (var item : template.relations()) {
             items.add(importRelation(subjectId, item, relationSelections.get(relationKey(item)),
-                codeToId, existingRelations, actor));
+                codeToId, context, actor));
         }
         return new ImportResult(items);
     }
 
     private ImportItemResult importConcept(String subjectId, OntologyTemplate.ConceptItem item,
-                                           String tableId, Map<String, String> codeToId) {
+                                           String tableId, Map<String, String> codeToId, SubjectContext context) {
+        ConceptPO existing = context.existingConcepts().get(item.code());
+        if (existing != null) {
+            if (context.hasMappedColumns(existing)) {
+                codeToId.put(item.code(), existing.getId());
+            }
+            return skipped("CONCEPT", item.code(), item.name(), "编码已存在");
+        }
         if (tableId == null || tableId.isBlank()) {
             return skipped("CONCEPT", item.code(), item.name(), "未选择映射表");
-        }
-        if (codeToId.containsKey(item.code())) {
-            return skipped("CONCEPT", item.code(), item.name(), "编码已存在");
         }
         try {
             String actor = RequestContext.currentUserId();
@@ -193,17 +202,17 @@ public class OntologyTemplateService {
     }
 
     private ImportItemResult importRelation(String subjectId, OntologyTemplate.RelationItem item, String tableRelationId,
-                                            Map<String, String> codeToId, Set<String> existingRelations, String actor) {
+                                            Map<String, String> codeToId, SubjectContext context, String actor) {
+        if (!context.storedJoins(item).isEmpty()) {
+            return skipped("RELATION", relationKey(item), item.name(), "已存在相同关系");
+        }
         String fromId = codeToId.get(item.fromCode());
         String toId = codeToId.get(item.toCode());
-        if (tableRelationId == null || tableRelationId.isBlank()) {
-            return skipped("RELATION", relationKey(item), item.name(), "未选择表关系");
-        }
         if (fromId == null || toId == null) {
             return skipped("RELATION", relationKey(item), item.name(), "端点概念不可用");
         }
-        if (existingRelations.contains(fromId + KEY_SEPARATOR + toId + KEY_SEPARATOR + item.name())) {
-            return skipped("RELATION", relationKey(item), item.name(), "已存在相同关系");
+        if (tableRelationId == null || tableRelationId.isBlank()) {
+            return skipped("RELATION", relationKey(item), item.name(), "未选择表关系");
         }
         try {
             ConceptRelation created = ontology.createRelation(subjectId, new ConceptRelation(null, null, fromId, toId,
@@ -220,10 +229,10 @@ public class OntologyTemplateService {
             String tableId = existing.getSubjectTable().getTableId();
             TableInfoPO table = context.tables().get(tableId);
             String name = table == null ? item.tableName() : table.getName();
-            List<TableOption> candidates = table != null
-                && hasColumns(context, tableId, existing.getPrimaryKeyColumn(), existing.getDisplayColumn())
-                ? List.of(new TableOption(tableId, name, table.getSchema())) : List.of();
-            return new ConceptItemPreview(item.code(), item.name(), item.definition(), item.synonyms(), name,
+            String schema = table == null ? null : table.getSchema();
+            List<TableOption> candidates = table != null && context.hasMappedColumns(existing)
+                ? List.of(new TableOption(tableId, name, schema)) : List.of();
+            return new ConceptItemPreview(item.code(), item.name(), item.definition(), item.synonyms(), name, schema,
                 existing.getPrimaryKeyColumn(), existing.getDisplayColumn(), "EXISTING",
                 table == null ? null : tableId, candidates);
         }
@@ -231,11 +240,11 @@ public class OntologyTemplateService {
             .filter(table -> table.getName() != null && table.getName().equalsIgnoreCase(item.tableName()))
             .toList();
         List<TableOption> candidates = matches.stream()
-            .filter(table -> hasColumns(context, table.getId(), item.primaryKeyColumn(), item.displayColumn()))
+            .filter(table -> context.hasColumns(table.getId(), item.primaryKeyColumn(), item.displayColumn()))
             .map(table -> new TableOption(table.getId(), table.getName(), table.getSchema()))
             .sorted(Comparator.comparing(TableOption::name).thenComparing(option -> option.schema() == null ? "" : option.schema()))
             .toList();
-        String tableId = null;
+        TableOption selected = null;
         String status;
         if (matches.isEmpty()) {
             status = "MISSING_TABLE";
@@ -245,28 +254,24 @@ public class OntologyTemplateService {
             status = "AMBIGUOUS_TABLE";
         } else {
             status = "READY";
-            tableId = candidates.getFirst().tableId();
+            selected = candidates.getFirst();
         }
         return new ConceptItemPreview(item.code(), item.name(), item.definition(), item.synonyms(), item.tableName(),
-            item.primaryKeyColumn(), item.displayColumn(), status, tableId, candidates);
+            selected == null ? null : selected.schema(), item.primaryKeyColumn(), item.displayColumn(), status,
+            selected == null ? null : selected.tableId(), candidates);
     }
 
     private RelationItemPreview previewRelation(OntologyTemplate.RelationItem item,
-                                                Map<String, ConceptItemPreview> conceptItems, SubjectContext context) {
+                                                Map<String, ConceptItemPreview> conceptItems, SubjectContext context,
+                                                List<TableRelationPO> validJoins) {
         ConceptItemPreview from = conceptItems.get(item.fromCode());
         ConceptItemPreview to = conceptItems.get(item.toCode());
         Set<String> fromTables = candidateTableIds(from);
         Set<String> toTables = candidateTableIds(to);
-        var existingFrom = context.existingConcepts().get(item.fromCode());
-        var existingTo = context.existingConcepts().get(item.toCode());
-        Set<String> storedJoins = existingFrom == null || existingTo == null ? Set.of()
-            : context.existingRelations().getOrDefault(
-                existingFrom.getId() + KEY_SEPARATOR + existingTo.getId() + KEY_SEPARATOR + item.name(), Set.of());
-        List<RelationOption> candidates = context.tableRelations().stream()
+        Set<String> storedJoins = context.storedJoins(item);
+        List<RelationOption> candidates = validJoins.stream()
             .filter(join -> storedJoins.isEmpty() || storedJoins.contains(join.getId()))
             .filter(join -> connects(join, fromTables, toTables))
-            .filter(join -> context.columnsByTable().get(join.getFactTableId()).contains(join.getFactColumn())
-                && context.columnsByTable().get(join.getDimensionTableId()).contains(join.getDimensionColumn()))
             .map(join -> {
                 var fact = context.tables().get(join.getFactTableId());
                 var dimension = context.tables().get(join.getDimensionTableId());
@@ -309,17 +314,11 @@ public class OntologyTemplateService {
             .collect(Collectors.groupingBy(
                 po -> po.getFromConceptId() + KEY_SEPARATOR + po.getToConceptId() + KEY_SEPARATOR + po.getName(),
                 Collectors.mapping(ConceptRelationPO::getTableRelationId, Collectors.toSet())));
-        return new SubjectContext(byId, columnsByTable, existingConcepts, existingRelations,
-            tableRelations.findBySubjectId(subjectId));
+        return new SubjectContext(byId, columnsByTable, existingConcepts, existingRelations);
     }
 
     private static Set<String> candidateTableIds(ConceptItemPreview item) {
         return item == null ? Set.of() : item.candidates().stream().map(TableOption::tableId).collect(Collectors.toSet());
-    }
-
-    private boolean hasColumns(SubjectContext context, String tableId, String primaryKeyColumn, String displayColumn) {
-        Set<String> names = context.columnsByTable().getOrDefault(tableId, Set.of());
-        return names.contains(primaryKeyColumn) && (displayColumn == null || names.contains(displayColumn));
     }
 
     private static boolean connects(TableRelationPO join, Set<String> first, Set<String> second) {
@@ -392,5 +391,27 @@ public class OntologyTemplateService {
 
     private record SubjectContext(Map<String, TableInfoPO> tables, Map<String, Set<String>> columnsByTable,
                                   Map<String, ConceptPO> existingConcepts,
-                                  Map<String, Set<String>> existingRelations, List<TableRelationPO> tableRelations) {}
+                                  Map<String, Set<String>> existingRelations) {
+        boolean hasColumns(String tableId, String primaryKeyColumn, String displayColumn) {
+            Set<String> names = columnsByTable.getOrDefault(tableId, Set.of());
+            return names.contains(primaryKeyColumn) && (displayColumn == null || names.contains(displayColumn));
+        }
+
+        boolean hasMappedColumns(ConceptPO concept) {
+            return hasColumns(concept.getSubjectTable().getTableId(),
+                concept.getPrimaryKeyColumn(), concept.getDisplayColumn());
+        }
+
+        boolean hasJoinColumn(String tableId, String column, boolean ignoreCase) {
+            Set<String> names = columnsByTable.getOrDefault(tableId, Set.of());
+            return names.contains(column) || (ignoreCase && names.stream().anyMatch(column::equalsIgnoreCase));
+        }
+
+        Set<String> storedJoins(OntologyTemplate.RelationItem item) {
+            var from = existingConcepts.get(item.fromCode());
+            var to = existingConcepts.get(item.toCode());
+            return from == null || to == null ? Set.of() : existingRelations.getOrDefault(
+                from.getId() + KEY_SEPARATOR + to.getId() + KEY_SEPARATOR + item.name(), Set.of());
+        }
+    }
 }

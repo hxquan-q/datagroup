@@ -2950,6 +2950,7 @@ export interface components {
             definition?: string;
             synonyms?: string[];
             table_name?: string;
+            schema?: string | null;
             primary_key_column?: string;
             display_column?: string;
             status?: string;

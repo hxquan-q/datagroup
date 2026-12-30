@@ -5,31 +5,41 @@ import com.dati.base.exception.ErrorCode;
 import com.dati.datasource.repository.dao.ColumnInfoDAO;
 import com.dati.datasource.repository.dao.TableInfoDAO;
 import com.dati.datasource.repository.po.ColumnInfoPO;
+import com.dati.datasource.repository.po.DataSourcePO;
 import com.dati.datasource.repository.po.TableInfoPO;
+import com.dati.db.DbType;
+import com.dati.permission.domain.model.Permission;
 import com.dati.permission.domain.service.PermissionService;
-import com.dati.semantic.domain.model.Concept;
-import com.dati.semantic.domain.model.ConceptRelation;
 import com.dati.semantic.repository.dao.ConceptDAO;
 import com.dati.semantic.repository.dao.ConceptRelationDAO;
 import com.dati.semantic.repository.dao.SubjectTableDAO;
 import com.dati.semantic.repository.dao.TableRelationDAO;
 import com.dati.semantic.repository.po.ConceptPO;
 import com.dati.semantic.repository.po.ConceptRelationPO;
+import com.dati.semantic.repository.po.SubjectPO;
 import com.dati.semantic.repository.po.SubjectTablePO;
 import com.dati.semantic.repository.po.TableRelationPO;
-import com.dati.permission.domain.service.PermissionService;
+import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import java.util.List;
-import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -38,6 +48,7 @@ class OntologyTemplateServiceTest {
     @Mock private ConceptRelationDAO conceptRelations;
     @Mock private SubjectTableDAO subjectTables;
     @Mock private TableRelationDAO tableRelations;
+    @Mock private TableRelationService tableRelationService;
     @Mock private TableInfoDAO tables;
     @Mock private ColumnInfoDAO columns;
     @Mock private OntologyService ontology;
@@ -46,7 +57,7 @@ class OntologyTemplateServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new OntologyTemplateService(concepts, conceptRelations, subjectTables, tableRelations,
+        service = new OntologyTemplateService(concepts, conceptRelations, subjectTables, tableRelations, tableRelationService,
             tables, columns, ontology, permissions);
     }
 
@@ -72,6 +83,9 @@ class OntologyTemplateServiceTest {
         assertThat(byCode.get("pass_station").status()).isEqualTo("READY");
         assertThat(byCode.get("station").status()).isEqualTo("MISSING_TABLE");
         assertThat(byCode.get("pass_station").tableId()).isEqualTo("t3");
+        assertThat(byCode.get("pass_station").schema()).isEqualTo("dbo");
+        assertThat(byCode.get("work_order").schema()).isNull();
+        verify(permissions).requireSubject("subject", Permission.VIEW);
     }
 
     @Test
@@ -104,7 +118,9 @@ class OntologyTemplateServiceTest {
         existing.setSubjectTable(mapping);
         existing.setPrimaryKeyColumn("local_id");
         existing.setDisplayColumn("order_number");
-        stubSubject(List.of(table("custom", "local_orders"), table("nominal", "t_mo"),
+        var custom = table("custom", "local_orders");
+        custom.setSchema("archive");
+        stubSubject(List.of(custom, table("nominal", "t_mo"),
             table("pass", "t_mes_passstaion")),
             List.of(join("custom-join", "custom", "id", "pass", "order_id"),
                 join("nominal-join", "nominal", "id", "pass", "old_order_id")), List.of(existing));
@@ -122,7 +138,11 @@ class OntologyTemplateServiceTest {
             .containsExactly("custom");
         assertThat(preview.relations().getFirst().tableRelationId()).isEqualTo("custom-join");
         var stale = service.preview("subject", "mes_manufacturing");
-        assertThat(stale.concepts().getFirst().candidates()).isEmpty();
+        var order = stale.concepts().getFirst();
+        assertThat(order.tableId()).isEqualTo("custom");
+        assertThat(order.tableName()).isEqualTo("local_orders");
+        assertThat(order.schema()).isEqualTo("archive");
+        assertThat(order.candidates()).isEmpty();
         assertThat(stale.relations().getFirst().status()).isEqualTo("BLOCKED");
         assertThat(stale.relations().getFirst().candidates()).isEmpty();
     }
@@ -140,6 +160,8 @@ class OntologyTemplateServiceTest {
         var order = preview.concepts().getFirst();
         assertThat(order.status()).isEqualTo("EXISTING");
         assertThat(order.tableId()).isNull();
+        assertThat(order.tableName()).isEqualTo("t_mo");
+        assertThat(order.schema()).isNull();
         assertThat(order.candidates()).isEmpty();
         assertThat(preview.relations().getFirst().candidates()).isEmpty();
     }
@@ -192,7 +214,7 @@ class OntologyTemplateServiceTest {
     }
 
     @Test
-    void previewKeepsOnlyTheStoredJoinForAnExistingRelation() {
+    void previewKeepsOnlyStoredJoinsForExistingRelations() {
         var order = mappedConcept("work_order", "t1");
         var pass = mappedConcept("pass_station", "t2");
         var existing = new ConceptRelationPO();
@@ -204,14 +226,24 @@ class OntologyTemplateServiceTest {
                 join("stored", "t2", "order_id", "t1", "F_id")), List.of(order, pass));
         when(columns.findByTableIdIn(any())).thenReturn(List.of(
             column("t1", "F_id"), column("t2", "F_id"), column("t2", "order_id")));
-        existing.setName(service.preview("subject", "mes_manufacturing").relations().getFirst().name());
-        when(conceptRelations.findBySubjectId("subject")).thenReturn(List.of(existing));
+        existing.setName("工单包含过站记录");
+        var second = new ConceptRelationPO();
+        second.setFromConceptId(order.getId());
+        second.setToConceptId(pass.getId());
+        second.setName(existing.getName());
+        second.setTableRelationId("other");
+        when(conceptRelations.findBySubjectId("subject")).thenReturn(List.of(existing), List.of(existing, second));
 
         var relation = service.preview("subject", "mes_manufacturing").relations().getFirst();
         assertThat(relation.status()).isEqualTo("EXISTING");
         assertThat(relation.tableRelationId()).isEqualTo("stored");
         assertThat(relation.candidates()).extracting(OntologyTemplateService.RelationOption::id)
             .containsExactly("stored");
+        var multiple = service.preview("subject", "mes_manufacturing").relations().getFirst();
+        assertThat(multiple.status()).isEqualTo("EXISTING");
+        assertThat(multiple.tableRelationId()).isNull();
+        assertThat(multiple.candidates()).extracting(OntologyTemplateService.RelationOption::id)
+            .containsExactlyInAnyOrder("stored", "other");
     }
 
     @Test
@@ -231,34 +263,134 @@ class OntologyTemplateServiceTest {
     }
 
     @Test
-    void importCreatesConceptsThenRelationsAndSkipsExisting() {
-        when(concepts.findBySubjectId("subject")).thenReturn(List.of());
-        when(conceptRelations.findBySubjectId("subject")).thenReturn(List.of());
-        when(ontology.createConcept(any(), any())).thenAnswer(call -> {
-            Concept concept = call.getArgument(1);
-            return new Concept("id-" + concept.code(), "subject", concept.code(), concept.name(), concept.definition(),
-                concept.synonyms(), concept.tableId(), concept.primaryKeyColumn(), concept.displayColumn(), null, null);
-        });
+    void importExplainsUnavailableEndpointsBeforeAnEmptyJoinSelection() {
         var result = service.importTemplate("subject", "mes_manufacturing",
-            new OntologyTemplateService.ImportRequest(
-                List.of(new OntologyTemplateService.ConceptSelection("work_order", "t-mapping"),
-                    new OntologyTemplateService.ConceptSelection("pass_station", "")),
-                List.of(new OntologyTemplateService.RelationSelection("work_order", "pass_station",
-                    "工单包含过站记录", "j-1"))));
+            new OntologyTemplateService.ImportRequest(List.of(), List.of()));
+        assertThat(result.items()).filteredOn("kind", "RELATION").extracting("message")
+            .containsOnly("端点概念不可用");
+        verify(permissions).requireSubject("subject", Permission.EDIT);
+    }
 
-        assertThat(result.items()).anySatisfy(item -> {
-            assertThat(item.kind()).isEqualTo("CONCEPT");
-            assertThat(item.code()).isEqualTo("work_order");
-            assertThat(item.status()).isEqualTo("CREATED");
-        });
-        assertThat(result.items()).anySatisfy(item -> {
-            assertThat(item.code()).isEqualTo("pass_station");
-            assertThat(item.status()).isEqualTo("SKIPPED");
-        });
-        assertThat(result.items()).anySatisfy(item -> {
-            assertThat(item.kind()).isEqualTo("RELATION");
-            assertThat(item.status()).isEqualTo("SKIPPED");
-        });
+    @Nested
+    @DataJpaTest
+    @ActiveProfiles("test")
+    @Import({OntologyTemplateService.class, OntologyService.class, TableRelationService.class})
+    class StoredMappings {
+        @Autowired private EntityManager em;
+        @Autowired private OntologyTemplateService templates;
+        @Autowired private ConceptDAO savedConcepts;
+        @Autowired private ConceptRelationDAO savedRelations;
+        @MockitoBean private PermissionService permissionService;
+        private final DataSourcePO source = new DataSourcePO();
+        private final SubjectPO subject = new SubjectPO();
+        private String orders;
+        private String passes;
+
+        @BeforeEach
+        void seed() {
+            source.setType(DbType.MYSQL);
+            em.persist(source);
+            subject.setDatasourceId(source.getId());
+            em.persist(subject);
+            orders = addTable("archive", "t_mo", "F_id", "FCode");
+            passes = addTable("live", "t_mes_passstaion", "F_id", "FBarcode", "FMoID", "AltMoID");
+        }
+
+        @ParameterizedTest
+        @CsvSource({"MYSQL,READY", "MARIADB,READY", "DORIS,READY", "POSTGRESQL,MISSING_TABLE_RELATION",
+            "CLICKHOUSE,MISSING_TABLE_RELATION"})
+        void previewUsesDatabaseCaseRulesOnlyForJoinColumns(DbType type, String expectedStatus) {
+            source.setType(type);
+            String joinId = addJoin("fmoid", "F_ID");
+            addJoin("deleted", "F_id");
+            addTable("old", "t_mes_station", "f_id", "FName");
+            addTable("old", "t_mes_workshop", "F_id", "fname");
+
+            var preview = templates.preview(subject.getId(), "mes_manufacturing");
+            var relation = preview.relations().getFirst();
+            assertThat(relation.status()).isEqualTo(expectedStatus);
+            assertThat(relation.tableRelationId()).isEqualTo(expectedStatus.equals("READY") ? joinId : null);
+            assertThat(preview.concepts()).filteredOn(item -> List.of("station", "workshop").contains(item.code()))
+                .extracting("status").containsExactly("COLUMN_MISSING", "COLUMN_MISSING");
+        }
+
+        @Test
+        void importDistinguishesAnUnselectedJoinFromAStaleEndpoint() {
+            String subjectId = subject.getId();
+            addJoin("FMoID", "F_id");
+            templates.importTemplate(subjectId, "mes_manufacturing", selection(orders, passes, null));
+            var available = templates.importTemplate(subjectId, "mes_manufacturing", selection(null, null, null));
+            assertThat(available.items()).filteredOn("name", "工单包含过站记录").extracting("message")
+                .containsExactly("未选择表关系");
+            var order = savedConcepts.findBySubjectIdAndCode(subjectId, "work_order").orElseThrow();
+            order.setDisplayColumn("former_code");
+            var stale = templates.importTemplate(subjectId, "mes_manufacturing", selection(null, null, null));
+            assertThat(stale.items()).filteredOn("name", "工单包含过站记录").extracting("message")
+                .containsExactly("端点概念不可用");
+        }
+
+        @Test
+        void importCreatesConceptsThenRelationsAndSkipsExisting() {
+            addJoin("AltMoID", "F_id");
+            String selected = addJoin("FMoID", "F_id");
+            String subjectId = subject.getId();
+            var result = templates.importTemplate(subjectId, "mes_manufacturing", selection(orders, passes, selected));
+            em.clear();
+            var order = savedConcepts.findBySubjectIdAndCode(subjectId, "work_order").orElseThrow();
+            var pass = savedConcepts.findBySubjectIdAndCode(subjectId, "pass_station").orElseThrow();
+            assertThat(order.getSubjectTable().getTableId()).isEqualTo(orders);
+            assertThat(pass.getSubjectTable().getTableId()).isEqualTo(passes);
+            var relations = savedRelations.findBySubjectId(subjectId);
+            assertThat(relations).singleElement().satisfies(relation -> {
+                assertThat(relation.getFromConceptId()).isEqualTo(order.getId());
+                assertThat(relation.getToConceptId()).isEqualTo(pass.getId());
+                assertThat(relation.getTableRelationId()).isEqualTo(selected);
+            });
+            assertThat(result.items()).filteredOn("status", "CREATED").extracting("id")
+                .containsExactlyInAnyOrder(order.getId(), pass.getId(), relations.getFirst().getId());
+
+            var again = templates.importTemplate(subjectId, "mes_manufacturing", selection(null, null, null));
+            assertThat(again.items()).extracting("status").containsOnly("SKIPPED");
+            assertThat(again.items()).filteredOn(item -> List.of("work_order", "pass_station").contains(item.code()))
+                .extracting("message").containsExactly("编码已存在", "编码已存在");
+            assertThat(again.items()).filteredOn("name", "工单包含过站记录").extracting("message")
+                .containsExactly("已存在相同关系");
+            assertThat(savedConcepts.findBySubjectId(subjectId)).extracting(ConceptPO::getId)
+                .containsExactlyInAnyOrder(order.getId(), pass.getId());
+            assertThat(savedRelations.findBySubjectId(subjectId)).extracting(ConceptRelationPO::getId)
+                .containsExactly(relations.getFirst().getId());
+        }
+
+        private String addTable(String schema, String name, String... names) {
+            var table = table(null, name);
+            table.setSchema(schema);
+            table.setDataSourceId(source.getId());
+            em.persist(table);
+            var link = new SubjectTablePO();
+            link.setSubjectId(subject.getId());
+            link.setTableId(table.getId());
+            em.persist(link);
+            for (String column : names) {
+                em.persist(column(table.getId(), column));
+            }
+            return table.getId();
+        }
+
+        private String addJoin(String fact, String dimension) {
+            var join = join(null, passes, fact, orders, dimension);
+            join.setSubjectId(subject.getId());
+            join.setName(fact);
+            em.persist(join);
+            return join.getId();
+        }
+
+        private OntologyTemplateService.ImportRequest selection(String from, String to, String joinId) {
+            return new OntologyTemplateService.ImportRequest(
+                List.of(new OntologyTemplateService.ConceptSelection("work_order", from),
+                    new OntologyTemplateService.ConceptSelection("pass_station", to)),
+                List.of(new OntologyTemplateService.RelationSelection("work_order", "pass_station",
+                    "工单包含过站记录", joinId)));
+        }
     }
 
     @Test

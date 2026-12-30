@@ -246,6 +246,10 @@ public class TableRelationService {
         }
     }
 
+    boolean usesCaseInsensitiveColumns(String subjectId) {
+        return usesCaseInsensitiveColumns(requireSubject(subjectId));
+    }
+
     private boolean usesCaseInsensitiveColumns(SubjectPO subject) {
         return dataSourceDAO.findById(subject.getDatasourceId())
             .map(DataSourcePO::getType)

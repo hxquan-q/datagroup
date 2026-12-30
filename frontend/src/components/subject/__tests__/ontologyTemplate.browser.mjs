@@ -6,12 +6,16 @@ import en from "../../../locales/en.ts";
 import zh from "../../../locales/zh.ts";
 
 const origin = browserOrigin();
-const template = { key: "orders", name: "Order tracking", concept_count: 4, relation_count: 1 };
+const template = { key: "orders", name: "Order tracking", concept_count: 6, relation_count: 3 };
 const orders = { table_id: "current", schema: "sales", name: "orders" };
 const archive = { table_id: "old", schema: "archive", name: "orders" };
 const scans = { table_id: "events", schema: "factory", name: "scans" };
 const local = { table_id: "local", schema: null, name: "scans" };
 const relation = { from_code: "order", to_code: "scan", name: "Order scans" };
+const existing = { from_code: "product", to_code: "batch", name: "Saved links" };
+const single = { ...existing, name: "Current batch" };
+const products = { table_id: "p", schema: "sales", name: "products" };
+const batches = { table_id: "b", schema: "factory", name: "batches" };
 
 function join(id, fact, column, dimension) {
   return {
@@ -61,10 +65,24 @@ const preview = {
       name: "Customer",
       table_id: "customers",
       table_name: "customers",
+      schema: "legacy",
       primary_key_column: "former_id",
       status: "EXISTING",
       candidates: [],
     },
+    ...[
+      ["product", products],
+      ["batch", batches],
+    ].map(([code, table]) => ({
+      code,
+      name: table.name,
+      schema: table.schema,
+      table_id: table.table_id,
+      table_name: table.name,
+      primary_key_column: "id",
+      status: "EXISTING",
+      candidates: [table],
+    })),
   ],
   relations: [
     {
@@ -76,6 +94,22 @@ const preview = {
         join("return", scans, "return_order_id", orders),
         join("archive", archive, "scan_id", local),
       ],
+    },
+    {
+      ...existing,
+      status: "EXISTING",
+      cardinality: "ONE_TO_MANY",
+      candidates: [
+        join("main", batches, "product_id", products),
+        join("fallback", batches, "replacement_id", products),
+      ],
+    },
+    {
+      ...single,
+      status: "EXISTING",
+      cardinality: "ONE_TO_MANY",
+      table_relation_id: "saved",
+      candidates: [join("saved", batches, "current_id", products)],
     },
   ],
 };
@@ -144,6 +178,14 @@ for (const [locale, labels, colorScheme] of [
     await row.getByText(wording.status.BLOCKED).waitFor();
     await group("Vendor").getByText(labels.ontology.unlistedTable).waitFor();
     await group("Customer").getByText(labels.ontology.missingColumn).waitFor();
+    await group("Customer").getByText("legacy.customers", { exact: true }).waitFor();
+    for (const column of ["product_id", "replacement_id"]) {
+      await group(existing.name)
+        .getByText(`factory.batches.${column} → sales.products.id`, { exact: true })
+        .waitFor();
+    }
+    assert.equal(await group(existing.name).getByRole("combobox").count(), 0);
+    await group(single.name).getByText("factory.batches.current_id → sales.products.id").waitFor();
     assert.equal(await submit(0).isDisabled(), true);
     await choose("Order", "sales.orders");
     await choose("Scan", "factory.scans");
@@ -191,8 +233,14 @@ for (const [locale, labels, colorScheme] of [
             { code: "scan", table_id: "events" },
             { code: "vendor", table_id: null },
             { code: "customer", table_id: null },
+            { code: "product", table_id: null },
+            { code: "batch", table_id: null },
           ],
-          relations: [{ ...relation, table_relation_id: locale === "zh" ? "return" : null }],
+          relations: [
+            { ...relation, table_relation_id: locale === "zh" ? "return" : null },
+            { ...existing, table_relation_id: null },
+            { ...single, table_relation_id: null },
+          ],
         },
       ],
     ]);

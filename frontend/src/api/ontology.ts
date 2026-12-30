@@ -115,6 +115,7 @@ export interface OntologyTemplateConceptItem {
   definition: string;
   synonyms: string[];
   table_name: string;
+  schema?: string | null;
   primary_key_column: string;
   display_column?: string | null;
   status: string;

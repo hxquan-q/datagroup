@@ -23,6 +23,7 @@ import Empty from "~/components/ui/empty/Empty.vue";
 import EmptyDescription from "~/components/ui/empty/EmptyDescription.vue";
 import EmptyHeader from "~/components/ui/empty/EmptyHeader.vue";
 import { qualifiedTableName } from "~/utils/table-name";
+import { cardinalitySymbols } from "./conceptGraphLogic";
 
 defineOptions({ inheritAttrs: false });
 const props = defineProps<{ subjectId: string; open: boolean }>();
@@ -43,7 +44,7 @@ const relationJoins = ref<Record<string, string>>({});
 const step = computed(() => (result.value ? "done" : preview.value ? "preview" : "pick"));
 
 function relationKey(item: OntologyTemplateRelationItem) {
-  return `${item.from_code}${item.to_code}${item.name}`;
+  return JSON.stringify([item.from_code, item.to_code, item.name]);
 }
 
 const statusTones: Record<string, StatusTone> = {
@@ -57,12 +58,6 @@ const statusTones: Record<string, StatusTone> = {
   BLOCKED: "neutral",
 };
 const statusTone = (status: string): StatusTone => statusTones[status] ?? "neutral";
-const cardinalities = {
-  ONE_TO_ONE: "1:1",
-  ONE_TO_MANY: "1:N",
-  MANY_TO_ONE: "N:1",
-  MANY_TO_MANY: "N:M",
-};
 
 watch(
   () => props.open,
@@ -120,7 +115,8 @@ const conceptRows = computed(() =>
       value: table.table_id,
       label: qualifiedTableName(table),
     }));
-    return { ...item, status, options };
+    const table = qualifiedTableName({ name: item.table_name, schema: item.schema });
+    return { ...item, status, options, table };
   }),
 );
 
@@ -173,15 +169,15 @@ async function submit() {
   importing.value = true;
   try {
     result.value = await importOntologyTemplate(props.subjectId, preview.value.key, {
-      concepts: preview.value.concepts.map((item) => ({
+      concepts: conceptRows.value.map((item) => ({
         code: item.code,
-        table_id: conceptTables.value[item.code] || null,
+        table_id: item.status === "READY" ? conceptTables.value[item.code] : null,
       })),
       relations: relationRows.value.map((item) => ({
         from_code: item.from_code,
         to_code: item.to_code,
         name: item.name,
-        table_relation_id: item.selected?.value ?? null,
+        table_relation_id: item.status === "READY" ? item.selected!.value : null,
       })),
     });
     await Promise.all(
@@ -262,11 +258,17 @@ function close() {
                 <p
                   class="mt-1 flex flex-wrap gap-x-4 text-xs wrap-anywhere text-[var(--ink-secondary)]"
                 >
-                  <span v-if="item.status === 'EXISTING' && !item.options.length">
-                    {{ item.table_id ? t("ontology.missingColumn") : t("ontology.unlistedTable") }}
+                  <span v-if="item.status === 'EXISTING' && !item.table_id">
+                    {{ t("ontology.unlistedTable") }}
                   </span>
-                  <span v-else-if="!conceptTables[item.code]">
-                    {{ t("ontology.mappedTable") }} <code>{{ item.table_name }}</code>
+                  <span v-else-if="item.status === 'EXISTING' || !conceptTables[item.code]">
+                    {{ t("ontology.mappedTable") }} <code>{{ item.table }}</code>
+                  </span>
+                  <span
+                    v-if="item.status === 'EXISTING' && item.table_id && !item.options.length"
+                    class="text-[var(--status-warning)]"
+                  >
+                    {{ t("ontology.missingColumn") }}
                   </span>
                   <span
                     >{{ t("ontology.primaryKey") }} <code>{{ item.primary_key_column }}</code></span
@@ -276,13 +278,12 @@ function close() {
                   </span>
                 </p>
                 <SearchSelect
-                  v-if="item.options.length"
+                  v-if="item.status !== 'EXISTING' && item.options.length"
                   v-model="conceptTables[item.code]"
                   class="mt-2 w-full"
                   clearable
                   :aria-label="item.name + ' ' + t('ontology.mappedTable')"
                   :placeholder="t('ontology.template.selectTable')"
-                  :disabled="item.status === 'EXISTING'"
                   :options="item.options"
                   @change="clearRelatedJoins(item.code)"
                 />
@@ -306,26 +307,38 @@ function close() {
                       {{ item.from_code }} → {{ item.to_code }}
                     </span>
                     <span class="text-xs text-[var(--ink-secondary)]">{{
-                      cardinalities[item.cardinality]
+                      cardinalitySymbols[item.cardinality]
                     }}</span>
                   </div>
                   <StatusBadge v-if="item.status" :tone="statusTone(item.status)">
                     {{ t(`ontology.template.status.${item.status}`) }}
                   </StatusBadge>
                 </div>
+                <template v-if="item.status === 'EXISTING'">
+                  <ul
+                    v-if="item.options.length"
+                    class="mt-1 grid gap-1 font-mono text-xs wrap-anywhere text-[var(--ink-secondary)]"
+                  >
+                    <li v-for="option in item.options" :key="option.value">
+                      {{ option.description }}
+                    </li>
+                  </ul>
+                  <p v-else class="mt-1 text-xs text-[var(--status-warning)]">
+                    {{ t("ontology.template.status.MISSING_TABLE_RELATION") }}
+                  </p>
+                </template>
                 <SearchSelect
-                  v-if="item.options.length"
+                  v-else-if="item.options.length"
                   :model-value="item.selected?.value ?? ''"
                   class="mt-2 w-full"
                   clearable
                   :aria-label="item.name + ' ' + t('ontology.physicalRelation')"
                   :placeholder="t('ontology.template.selectRelation')"
-                  :disabled="item.status === 'EXISTING'"
                   :options="item.options"
                   @update:model-value="relationJoins[item.key] = $event"
                 />
                 <p
-                  v-if="item.selected"
+                  v-if="item.status === 'READY' && item.selected"
                   class="mt-1 font-mono text-xs wrap-anywhere text-[var(--ink-secondary)]"
                 >
                   {{ item.selected.description }}
