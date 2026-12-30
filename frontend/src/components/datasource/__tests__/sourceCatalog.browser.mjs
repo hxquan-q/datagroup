@@ -220,7 +220,10 @@ for (const config of [{ vw: 1440 }, { vw: 1024, h: 768 }, { vw: 390, h: 844, mob
         await trigger.elementHandle(),
       );
       await cards.press("ArrowLeft");
-      await link.waitFor();
+      await page
+        .getByRole("table")
+        .getByRole("link", { name: factory.name, exact: true })
+        .waitFor();
       assert.ok(await table.isChecked());
       assert.ok(calls.some(({ q, p }) => q === "nothing" && p === 1));
       assert.ok(calls.some(({ q, p }) => q === "" && p === 2));

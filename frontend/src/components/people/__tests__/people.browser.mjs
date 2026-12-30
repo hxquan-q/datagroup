@@ -679,6 +679,14 @@ async function toggleSubjectInGrantDialog(page, subjectName) {
 
 test("group grant dialog opens from the keyboard without changing the selected group", async (t) => {
   const { page, goto, backend } = await openPage(t);
+  const permissions = Promise.withResolvers();
+  t.after(() => permissions.resolve());
+  await page.route("**/v1/acls?**", async (route) => {
+    if (new URL(route.request().url()).searchParams.get("principal_id") === "g1") {
+      await permissions.promise;
+    }
+    return route.fallback();
+  });
   await goto("/people/groups");
   await page.locator(".people-list-panel tbody tr").first().waitFor();
   const row = page.getByRole("row").filter({ hasText: "质量组" });
@@ -691,10 +699,13 @@ test("group grant dialog opens from the keyboard without changing the selected g
   const grantButton = page
     .locator(".people-detail")
     .getByRole("button", { name: "授权主题", exact: true });
-  await grantButton.press("Enter");
+  assert.equal(await grantButton.isDisabled(), true);
+  permissions.resolve();
+  await grantButton.and(page.locator("button:enabled")).press("Enter");
   const dialog = page.getByRole("dialog");
   await dialog.waitFor();
   assert.ok((await dialog.innerText()).includes("为 质量组 授权主题"));
+  await dialog.getByRole("checkbox").first().waitFor();
   assert.equal(await dialog.getByRole("checkbox").count(), backend.state.subjects.length);
 
   await page.keyboard.press("Escape");
