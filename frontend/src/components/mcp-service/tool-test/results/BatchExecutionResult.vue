@@ -28,8 +28,10 @@ const summaryType = computed(() => {
     }}</StatusBadge>
     <Collapsible v-for="(step, i) in data.steps" :key="i" class="min-w-0">
       <div class="step-header">
+        <span class="shrink-0 text-xs">{{
+          t("mcpService.toolTest.batchStep", { index: i + 1 })
+        }}</span>
         <StatusBadge :tone="step.success ? 'success' : 'danger'">
-          {{ t("mcpService.toolTest.batchStep", { index: i + 1 }) }} ·
           {{ step.success ? t("mcpService.release.pass") : t("mcpService.toolTest.failed") }}
         </StatusBadge>
         <span class="step-sql font-mono">{{ step.sql.slice(0, 120) }}</span>

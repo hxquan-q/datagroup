@@ -55,6 +55,8 @@ describe("query result origin", () => {
     const sql = await render(AssistantQueryResult, { result: sqlResult("verified") }, locale);
     expect(sql).toContain(copy.adHocQuery);
     expect(sql).toContain(copy.adHocNotice);
+    expect(sql).not.toContain("·");
+    expect(sql.match(new RegExp(copy.adHocQuery, "g"))).toHaveLength(1);
     expect(sql).not.toContain(copy.governedMetric);
     expect(sql).toContain("MES");
     expect(sql).toContain("output, line_info");
@@ -137,7 +139,9 @@ describe("result table", () => {
 
   it("offers expansion only for long results", async () => {
     expect(await show({ rows: rows(12) })).not.toContain("Show all");
-    expect(await show({ rows: rows(13) })).toContain("Show all 13 rows");
+    const long = await show({ rows: rows(13) });
+    expect(long).toContain(en.assistantChat.expandRows);
+    expect(long.match(/13 rows/g)).toHaveLength(1);
   });
 
   it("tells zero, empty text and null apart and keeps the raw value in the title", async () => {

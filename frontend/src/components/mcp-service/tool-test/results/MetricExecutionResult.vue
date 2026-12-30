@@ -117,22 +117,20 @@ const statusText = computed(() => {
         <span class="text-sm font-semibold text-[var(--ep-text-color-primary)]">{{
           data.metric.name
         }}</span>
-        <code class="rounded bg-[var(--ep-fill-color)] px-1.5 py-0.5 text-xs">{{
-          data.metric.code
-        }}</code>
-        <StatusBadge variant="tag">{{
-          t("mcpService.toolTest.metricRevision", { revision: data.metric.revision || 1 })
-        }}</StatusBadge>
+        <code
+          v-if="data.metric.code !== data.metric.name"
+          class="text-xs text-[var(--ink-secondary)]"
+          >{{ data.metric.code }}</code
+        >
+        <span v-if="data.metric.revision != null" class="text-xs text-[var(--ink-secondary)]">{{
+          t("mcpService.toolTest.metricRevision", { revision: data.metric.revision })
+        }}</span>
         <StatusBadge v-if="truncated" tone="warning">{{
           t("mcpService.toolTest.truncatedTag")
         }}</StatusBadge>
       </div>
       <div class="mt-1 text-xs text-[var(--ep-text-color-secondary)]">
         {{ statusText }}
-        <span v-if="data.dimensions.length">
-          · {{ t("mcpService.toolTest.metricDimensionsLabel") }}:
-          {{ data.dimensions.join(", ") }}</span
-        >
       </div>
     </div>
 
@@ -178,7 +176,10 @@ const statusText = computed(() => {
                 </template>
               </el-table-column>
             </el-table>
-            <div class="mt-2 text-xs text-[var(--ep-text-color-secondary)]">
+            <div
+              v-if="selectResults.length > 1 || failedResults.length"
+              class="mt-2 text-xs text-[var(--ep-text-color-secondary)]"
+            >
               {{ t("mcpService.toolTest.returnedRows", { total: firstResult.returned_rows }) }}
             </div>
           </template>
@@ -190,7 +191,7 @@ const statusText = computed(() => {
               {{ message }}
             </div>
           </div>
-          <Empty v-if="!firstResult"
+          <Empty v-if="!firstResult && !failedResults.length"
             ><EmptyHeader
               ><EmptyDescription>{{
                 t("mcpService.toolTest.emptyResult")

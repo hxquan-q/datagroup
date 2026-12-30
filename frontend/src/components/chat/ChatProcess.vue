@@ -67,18 +67,6 @@ function recovered(tool: Tool, index: number) {
   );
 }
 
-function describe(tool: Tool, index: number) {
-  return [
-    t(`assistantChat.toolStatus.${tool.status ?? "running"}`),
-    tool.status === "failed" &&
-      t(`assistantChat.toolFailure.${toolFailureReason(tool.error_code)}`),
-    recovered(tool, index) && t("assistantChat.toolRecovered"),
-    tool.duration_ms !== undefined && t("assistantChat.toolDuration", { ms: tool.duration_ms }),
-  ]
-    .filter(Boolean)
-    .join(" · ");
-}
-
 function formatArguments(value: string) {
   try {
     return JSON.stringify(JSON.parse(value), null, 2);
@@ -114,8 +102,9 @@ function formatArguments(value: string) {
         v-for="(tool, index) in tools"
         :key="tool.id"
         :label="toolLabel(tool.name)"
+        role="group"
+        :aria-label="toolLabel(tool.name)"
         :status="tool.status ? 'complete' : 'active'"
-        :description="describe(tool, index)"
         class="motion-reduce:animate-none [&>div:last-child]:min-w-0"
       >
         <template #icon>
@@ -133,6 +122,16 @@ function formatArguments(value: string) {
             aria-hidden="true"
           />
         </template>
+        <div class="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
+          <span>{{ t(`assistantChat.toolStatus.${tool.status ?? "running"}`) }}</span>
+          <template v-if="tool.status === 'failed'">
+            <span>{{ t(`assistantChat.toolFailure.${toolFailureReason(tool.error_code)}`) }}</span>
+            <span v-if="recovered(tool, index)">{{ t("assistantChat.toolRecovered") }}</span>
+          </template>
+          <span v-if="tool.duration_ms !== undefined" class="tabular-nums">
+            {{ t("assistantChat.toolDuration", { ms: tool.duration_ms }) }}
+          </span>
+        </div>
         <details v-if="tool.arguments || (tool.output && tool.status !== 'failed')" class="text-sm">
           <summary class="cursor-pointer">{{ t("assistantChat.toolDetails") }}</summary>
           <template v-if="tool.arguments">

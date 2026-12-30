@@ -48,11 +48,11 @@ const { t } = useI18n();
           </el-table-column>
           <el-table-column :label="t('mcpService.toolTest.sampleValuesHeader')" min-width="120">
             <template #default="{ row }">
-              <div class="console-result-tags">
-                <StatusBadge v-for="value in row.sample_values" :key="value" variant="tag">
-                  {{ value }}
-                </StatusBadge>
-              </div>
+              <AliasOverflowCell
+                :aliases="row.sample_values"
+                :owner-name="row.name"
+                :detail-title="t('mcpService.toolTest.sampleValuesHeader')"
+              />
             </template>
           </el-table-column>
         </el-table>

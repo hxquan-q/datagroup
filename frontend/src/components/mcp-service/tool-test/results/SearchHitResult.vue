@@ -29,12 +29,19 @@ const getDbTypeLabel = (type?: string) => {
     >
       <div class="flex items-center gap-2 flex-wrap">
         <span class="font-semibold text-sm">{{ metric.name }}</span>
-        <StatusBadge variant="tag">{{ metric.code }}</StatusBadge>
+        <code
+          v-if="metric.code !== metric.name"
+          class="wrap-anywhere text-xs text-[var(--ink-secondary)]"
+          >{{ metric.code }}</code
+        >
         <span v-if="metric.owner" class="text-xs text-[var(--ep-text-color-placeholder)]">{{
           metric.owner
         }}</span>
       </div>
-      <p v-if="metric.description" class="text-sm mt-1 text-[var(--ep-text-color-secondary)]">
+      <p
+        v-if="metric.description && metric.description !== metric.name"
+        class="text-sm mt-1 text-[var(--ep-text-color-secondary)]"
+      >
         {{ metric.description }}
       </p>
       <pre v-if="metric.call_example" class="metric-example">{{
@@ -77,9 +84,9 @@ const getDbTypeLabel = (type?: string) => {
         >
           <div class="flex items-center gap-2 flex-wrap">
             <span class="font-semibold text-sm">{{ ds.name }}</span>
-            <StatusBadge v-if="ds.db_type" variant="tag">{{
+            <span v-if="ds.db_type" class="text-xs text-[var(--ink-secondary)]">{{
               getDbTypeLabel(ds.db_type)
-            }}</StatusBadge>
+            }}</span>
           </div>
           <span class="text-xs text-(--ink-secondary)">
             {{ ds.tables.length }} {{ t("mcpService.toolTest.tables") }}
@@ -147,11 +154,11 @@ const getDbTypeLabel = (type?: string) => {
                   min-width="120"
                 >
                   <template #default="{ row }">
-                    <div class="console-result-tags">
-                      <StatusBadge v-for="value in row.sample_values" :key="value" variant="tag">
-                        {{ value }}
-                      </StatusBadge>
-                    </div>
+                    <AliasOverflowCell
+                      :aliases="row.sample_values"
+                      :owner-name="row.name"
+                      :detail-title="t('mcpService.toolTest.sampleValuesHeader')"
+                    />
                   </template>
                 </el-table-column>
               </el-table>

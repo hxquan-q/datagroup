@@ -1,15 +1,6 @@
 <script setup lang="ts">
 import { Button } from "~/components/ui/button";
-import {
-  Copy,
-  Flag,
-  Link,
-  LoaderCircle,
-  Pencil,
-  RotateCcw,
-  ThumbsDown,
-  ThumbsUp,
-} from "@lucide/vue";
+import { Copy, Flag, LoaderCircle, Pencil, RotateCcw, ThumbsDown, ThumbsUp } from "@lucide/vue";
 import { defineAsyncComponent } from "vue";
 import { useI18n } from "vue-i18n";
 import { RouterLink } from "vue-router";
@@ -112,17 +103,17 @@ const { t } = useI18n();
     </p>
     <div
       v-if="turn.artifacts.sources.length"
-      class="flex flex-wrap gap-1.5"
-      :aria-label="t('assistantChat.sources')"
+      class="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1 text-xs"
     >
+      <span class="text-muted-foreground">{{ t("assistantChat.sources") }}</span>
       <RouterLink
         v-for="source in turn.artifacts.sources"
         :key="`${source.kind}:${source.id}`"
         :to="assistantSourcePath(source)"
         :title="source.label"
-        class="source-chip"
+        class="source-link"
       >
-        <Link :size="13" aria-hidden="true" /><span>{{ source.label }}</span>
+        {{ source.label }}
       </RouterLink>
     </div>
     <template v-if="!fullPage || !turn.reply">
@@ -233,31 +224,18 @@ const { t } = useI18n();
   line-height: 1.5;
 }
 
-.source-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  border: 1px solid var(--stroke-default);
-  border-radius: var(--radius-pill);
-  padding: 4px 10px;
-  background: var(--surface-default);
-  color: var(--ink-secondary);
-  font-size: var(--font-size-support);
-  line-height: 1.4;
-  text-decoration: none;
-  transition:
-    background-color var(--xiaoai-motion),
-    border-color var(--xiaoai-motion),
-    color var(--xiaoai-motion);
-}
-
-.source-chip:hover {
-  background: var(--brand-soft);
-  border-color: var(--selection-border);
+.source-link {
+  overflow-wrap: anywhere;
   color: var(--brand-link);
+  line-height: 1.75;
+  text-decoration: none;
 }
 
-.source-chip:focus-visible {
+.source-link:hover {
+  text-decoration: underline;
+}
+
+.source-link:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }

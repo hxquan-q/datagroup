@@ -128,7 +128,7 @@ const { data: service } = useQuery({
   enabled: computed(() => open.value && !!serviceId.value),
   queryFn: ({ signal }) => getMcpService(serviceId.value!, signal),
 });
-const chips = computed(() => [
+const contextItems = computed(() => [
   ["assistantChat.contextSubject", subjectId.value ? currentSubject.value?.name : undefined],
   ["assistantChat.contextTable", tableId.value ? table.value?.name : undefined],
   [
@@ -705,13 +705,13 @@ function openSettings() {
 
           <template v-else>
             <ul
-              v-if="chips.some(([, label]) => label)"
-              class="context-chips"
+              v-if="contextItems.some(([, label]) => label)"
+              class="page-context"
               :aria-label="t('assistantChat.pageContext')"
             >
-              <template v-for="[key, label] in chips" :key="key">
+              <template v-for="[key, label] in contextItems" :key="key">
                 <li v-if="key && label" :title="label">
-                  <strong>{{ t(key) }}:</strong> {{ label }}
+                  <span class="me-2 text-muted-foreground">{{ t(key) }}</span>{{ label }}
                 </li>
               </template>
             </ul>
@@ -932,24 +932,19 @@ function openSettings() {
   border-inline-start: 2px solid var(--brand-primary);
 }
 
-.context-chips {
+.page-context {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
-  padding: 8px 14px;
-  background: var(--surface-subtle);
+  gap: 4px 16px;
+  padding: 8px 16px;
   border-block-end: 1px solid var(--stroke-default);
 }
 
-.context-chips li {
+.page-context li {
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  padding: 2px 9px;
-  border: 1px solid var(--stroke-default);
-  border-radius: var(--radius-pill);
-  background: var(--surface-default);
   color: var(--ink-secondary);
   font-size: var(--font-size-support);
 }
@@ -1050,7 +1045,7 @@ function openSettings() {
   }
 }
 
-.context-chips,
+.page-context,
 .chat-header,
 :deep(.chat-input) {
   flex-shrink: 0;

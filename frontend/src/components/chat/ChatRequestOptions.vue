@@ -48,7 +48,7 @@ const hasError = computed(
 const retryText = computed(() => {
   if (props.reloading) return t("common.loading");
   const error = t(props.failedCapabilities ? "common.loadFailed" : "assistantChat.serviceFailed");
-  return `${error} · ${t("common.refresh")}`;
+  return `${error} ${t("common.refresh")}`;
 });
 const retry = useTemplateRef<InstanceType<typeof Button>>("retry");
 watch(hasError, async (failed) => {
@@ -175,8 +175,8 @@ function choose(id: string) {
         :class="{ 'is-selected': item.field === 'service' && selectedService }"
         :data-field="item.field"
         :disabled="disabled || item.disabled"
-        :aria-label="t(`assistantChat.${item.field}`) + ' · ' + item.value"
-        :title="t(`assistantChat.${item.field}`) + ' · ' + item.value"
+        :aria-label="t(`assistantChat.${item.field}`) + ' ' + item.value"
+        :title="t(`assistantChat.${item.field}`) + ' ' + item.value"
       >
         <component :is="icons[item.field]" :stroke-width="1.75" aria-hidden="true" />
         <span class="option-text truncate">{{ item.value }}</span>

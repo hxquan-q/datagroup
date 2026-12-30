@@ -9,7 +9,7 @@ import type { AssistantResult } from "~/api/assistantChat";
 import { recommendQueryChart } from "~/components/chat/rich/queryResultChart";
 import BaseChart from "~/components/common/BaseChart.vue";
 import CopyButton from "~/components/common/CopyButton.vue";
-import StatusBadge from "~/components/common/StatusBadge.vue";
+import InfoList from "~/components/common/InfoList.vue";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "~/components/ui/collapsible";
 import {
   downloadQueryResultChart,
@@ -28,6 +28,30 @@ const props = defineProps<{ result: AssistantResult; question?: string }>();
 const sqlEvidence = computed(() =>
   props.result.kind === "sql" ? props.result.sql_evidence : undefined,
 );
+const sqlFacts = computed(() => {
+  const sql = sqlEvidence.value;
+  if (!sql) return [];
+  return [
+    {
+      key: "source",
+      label: t("assistantChat.sqlDataSource"),
+      value: sql.data_source_name,
+      wrap: true,
+    },
+    ...(sql.tables.length
+      ? [
+          {
+            key: "tables",
+            label: t("assistantChat.sqlTables"),
+            value: sql.tables.join(", "),
+            mono: true,
+            wrap: true,
+          },
+        ]
+      : []),
+    { key: "executed", label: t("assistantChat.sqlExecutedAt"), value: sql.executed_at },
+  ];
+});
 const sqlOpen = ref(false);
 const sort = ref<ResultSort>();
 watch(
@@ -56,30 +80,29 @@ const variant = computed(() => {
 const caption = computed(() => {
   if (!chart.value) return "";
   const current = chart.value;
+  if (current.type === "bar" && current.transposed)
+    return t(
+      sqlEvidence.value ? "assistantChat.valueComparison" : "assistantChat.metricComparison",
+    );
   const summary =
     current.type === "scatter"
-      ? `${current.xMeasure} · ${current.yMeasure}`
-      : current.type === "pie"
-        ? `${current.measure} · ${current.dimension}`
-        : current.type === "bar" && current.transposed
-          ? t(
-              sqlEvidence.value
-                ? "assistantChat.valueComparison"
-                : "assistantChat.metricComparison",
-            )
-          : `${current.series.map((series) => series.measure).join(" / ")} · ${current.dimension}`;
-  if (current.type === "bar" && current.transposed) return summary;
+      ? t("assistantChat.chartCorrelation", { x: current.xMeasure, y: current.yMeasure })
+      : t("assistantChat.chartBy", {
+          measures:
+            current.type === "pie"
+              ? current.measure
+              : current.series.map((series) => series.measure).join(t("common.listSeparator")),
+          dimension: current.dimension,
+        });
   const count =
     current.type === "scatter"
       ? current.points.length
       : current.type === "pie"
         ? current.labels.length
         : current.categories.length;
-  return t("assistantChat.chartRows", {
-    summary,
-    count,
-    total: props.result.rows.length,
-  });
+  return count < props.result.rows.length
+    ? t("assistantChat.chartRows", { summary, count }, count)
+    : summary;
 });
 const axisNameLayout = {
   nameTruncate: { maxWidth: 96 },
@@ -168,22 +191,19 @@ const option = computed<EChartsOption>(() => {
 <template>
   <section class="query-result">
     <header class="flex flex-wrap items-center justify-between gap-x-2">
-      <div class="inline-flex items-center gap-2.5">
-        <h3>{{ t("assistantChat.queryResult") }}</h3>
-        <StatusBadge :tone="result.kind === 'sql' ? 'neutral' : 'success'">{{
-          t(result.kind === "sql" ? "assistantChat.adHocQuery" : "assistantChat.governedMetric")
-        }}</StatusBadge>
-      </div>
+      <h3>
+        {{ t(result.kind === "sql" ? "assistantChat.adHocQuery" : "assistantChat.governedMetric") }}
+      </h3>
       <div class="inline-flex flex-wrap items-center gap-2.5">
         <Button v-if="result.rows.length" type="button" variant="link" size="sm" @click="copyTable">
           <span class="inline-flex items-center gap-1">
-            <Copy :size="15" :stroke-width="1.75" aria-hidden="true" />
+            <Copy :size="16" :stroke-width="1.75" aria-hidden="true" />
             <span>{{ t("assistantChat.copyTable") }}</span>
           </span>
         </Button>
         <Button v-if="chart" type="button" variant="link" size="sm" @click="downloadChartPng">
           <span class="inline-flex items-center gap-1">
-            <ImageDown :size="15" :stroke-width="1.75" aria-hidden="true" />
+            <ImageDown :size="16" :stroke-width="1.75" aria-hidden="true" />
             <span>{{ t("assistantChat.exportChart") }}</span>
           </span>
         </Button>
@@ -194,7 +214,7 @@ const option = computed<EChartsOption>(() => {
           @click="downloadQueryResultCsv({ ...result, rows })"
         >
           <span class="inline-flex items-center gap-1">
-            <Download :size="15" :stroke-width="1.75" aria-hidden="true" />
+            <Download :size="16" :stroke-width="1.75" aria-hidden="true" />
             <span>{{ t("assistantChat.exportCsv") }}</span>
           </span>
         </Button>
@@ -204,17 +224,22 @@ const option = computed<EChartsOption>(() => {
       v-if="result.evidence"
       class="flex flex-wrap gap-x-3 gap-y-1 break-all text-xs text-[var(--ink-secondary)]"
     >
-      <span>{{ result.evidence.name }} ({{ result.evidence.code }})</span>
+      <span
+        >{{ result.evidence.name
+        }}<template v-if="result.evidence.code && result.evidence.name !== result.evidence.code">
+          ({{ result.evidence.code }})</template
+        ></span
+      >
       <span v-if="result.evidence.revision != null">{{
         t("assistantChat.resultMetricRevision", { revision: result.evidence.revision })
       }}</span>
       <span v-if="result.evidence.service_version != null">{{
         t("assistantChat.resultServiceVersion", { version: result.evidence.service_version })
       }}</span>
-      <span v-if="result.evidence.dimensions.length"
-        >{{ t("mcpService.toolTest.metricDimensionsLabel") }} ·
-        {{ result.evidence.dimensions.join(", ") }}</span
-      >
+      <span v-if="result.evidence.dimensions.length" class="inline-flex min-w-0 flex-wrap gap-x-2">
+        <span>{{ t("mcpService.toolTest.metricDimensionsLabel") }}</span>
+        <span class="font-mono">{{ result.evidence.dimensions.join(", ") }}</span>
+      </span>
       <span v-for="(value, key) in result.evidence.filters" :key="key"
         >{{ key }} = {{ Array.isArray(value) ? value.join(", ") : value }}</span
       >
@@ -225,25 +250,20 @@ const option = computed<EChartsOption>(() => {
       <p v-if="sqlEvidence.join_check === 'unverified'" class="join-note">
         {{ t("assistantChat.joinUnverified") }}
       </p>
-      <div class="flex flex-wrap gap-x-3 gap-y-1 break-all text-xs text-[var(--ink-secondary)]">
-        <span>{{ t("assistantChat.sqlDataSource") }} · {{ sqlEvidence.data_source_name }}</span>
-        <span v-if="sqlEvidence.tables.length"
-          >{{ t("assistantChat.sqlTables") }} · {{ sqlEvidence.tables.join(", ") }}</span
-        >
-        <span
-          >{{ t("assistantChat.sqlExecutedAt") }} ·
+      <InfoList layout="inline" :items="sqlFacts" class="text-xs">
+        <template #executed>
           <time :datetime="sqlEvidence.executed_at">{{
             formatDateTime(sqlEvidence.executed_at)
-          }}</time></span
-        >
-      </div>
+          }}</time>
+        </template>
+      </InfoList>
       <Collapsible v-model:open="sqlOpen" class="min-w-0">
         <div class="flex items-center gap-2">
           <CollapsibleTrigger as-child>
             <Button type="button" variant="link" size="sm">
               {{ t("assistantChat.viewSql") }}
               <ChevronDown
-                :size="15"
+                :size="16"
                 :stroke-width="1.75"
                 class="motion-safe:transition-transform"
                 :class="{ 'rotate-180': sqlOpen }"

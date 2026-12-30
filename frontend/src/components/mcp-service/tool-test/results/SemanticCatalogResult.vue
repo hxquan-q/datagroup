@@ -37,13 +37,11 @@ function grainLabel(value?: string) {
       >
         <el-table-column :label="t('mcpService.toolTest.metric')" min-width="170">
           <template #default="{ row }">
-            <ListCellText :value="row.name" />
-            <ListCellText
-              :value="row.owner ? `${row.code} · ${row.owner}` : row.code"
-              mono
-              class="text-[var(--ep-text-color-secondary)]"
-            />
+            <ListIdentityCell :label="row.name" :identifier="row.code" />
           </template>
+        </el-table-column>
+        <el-table-column :label="t('mcpService.toolTest.metricOwnerLabel')" min-width="100">
+          <template #default="{ row }"><ListCellText :value="row.owner" /></template>
         </el-table-column>
         <el-table-column
           prop="metric_id"

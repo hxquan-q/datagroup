@@ -70,9 +70,9 @@ const getDbTypeLabel = (type?: string) => {
           >
             <div class="flex items-center gap-2 flex-wrap">
               <span class="font-semibold text-sm">{{ ds.name }}</span>
-              <StatusBadge v-if="ds.db_type" variant="tag">
+              <span v-if="ds.db_type" class="text-xs text-[var(--ink-secondary)]">
                 {{ getDbTypeLabel(ds.db_type) }}
-              </StatusBadge>
+              </span>
             </div>
             <span class="text-xs text-(--ink-secondary)">
               {{ ds.tables.length }} {{ t("mcpService.toolTest.tables") }}
@@ -87,10 +87,10 @@ const getDbTypeLabel = (type?: string) => {
           <div class="ds-body px-3 py-2 flex flex-col gap-2">
             <div
               v-for="tbl in ds.tables"
-              :key="tbl.table"
-              class="flex items-start gap-2 border border-[var(--ep-border-color-lighter)] rounded-md px-3 py-2"
+              :key="JSON.stringify([tbl.schema, tbl.table])"
+              class="flex min-w-0 flex-wrap items-baseline gap-x-4 gap-y-1 border-b border-[var(--stroke-default)] py-2 last:border-0"
             >
-              <code class="table-name shrink-0">
+              <code class="table-name min-w-0 wrap-anywhere">
                 <span class="text-[var(--ep-text-color-placeholder)]">{{
                   tbl.schema ? tbl.schema + "." : ""
                 }}</span>{{ tbl.table }}
@@ -101,9 +101,16 @@ const getDbTypeLabel = (type?: string) => {
               >
                 {{ tbl.description }}
               </p>
-              <div v-if="tbl.aliases?.length" class="flex items-center gap-1 shrink-0 flex-wrap">
-                <StatusBadge v-for="a in tbl.aliases" :key="a" variant="tag">{{ a }}</StatusBadge>
-              </div>
+              <span
+                v-if="tbl.aliases?.length"
+                class="min-w-0 wrap-anywhere text-xs text-[var(--ink-secondary)]"
+              >
+                {{
+                  t("subject.directory.aliasList", {
+                    aliases: tbl.aliases.join(t("common.listSeparator")),
+                  })
+                }}
+              </span>
             </div>
           </div>
         </div>
@@ -124,8 +131,5 @@ const getDbTypeLabel = (type?: string) => {
 .table-name {
   font-size: var(--font-size-support);
   color: var(--ep-text-color-primary);
-  background: var(--ep-fill-color);
-  padding: 1px 6px;
-  border-radius: var(--radius-control);
 }
 </style>

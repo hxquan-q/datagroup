@@ -203,10 +203,6 @@ const conflicted = computed(
 
 .diff-kind {
   margin-inline-start: auto;
-  padding: 1px 8px;
-  border: 1px solid var(--stroke-default);
-  border-radius: var(--radius-pill);
-  background: var(--surface-default);
   color: var(--ink-secondary);
   font-weight: 500;
 }
@@ -238,8 +234,9 @@ const conflicted = computed(
   color: var(--ep-color-warning);
 }
 
-.diff-warnings li::before {
-  content: "• ";
+.diff-warnings li {
+  padding-inline-start: 2px;
+  list-style: disc inside;
 }
 
 .diff-secret label {

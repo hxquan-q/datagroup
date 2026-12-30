@@ -1215,7 +1215,7 @@ export default {
       "This conversation could not be opened. It may have been deleted, or you may not have access.",
     busyElsewhere: "This conversation is already generating a reply. Try again shortly.",
     process: "Process",
-    thinkingTime: "Thinking time · {seconds}s",
+    thinkingTime: "{seconds}s elapsed",
     toolNames: {
       list_subjects: "List subjects",
       search_metrics: "Search metrics",
@@ -1294,7 +1294,7 @@ export default {
     rerunAdHocQuery: "Re-run ad hoc query",
     governedMetric: "Published metric",
     adHocQuery: "Ad hoc query",
-    adHocNotice: "This result comes from an ad hoc query and has not been certified as a metric.",
+    adHocNotice: "This result has not been certified as a metric.",
     joinUnverified: "The table joins could not be checked. Verify any totals.",
     sqlDataSource: "Data source",
     sqlTables: "Tables",
@@ -1310,7 +1310,7 @@ export default {
     truncated:
       "The result is incomplete. Sorting, copying and export cover only the returned rows.",
     returnedRows: "{count} row returned. | {count} rows returned.",
-    expandRows: "Show all {count} rows",
+    expandRows: "Show all rows",
     collapseRows: "Show fewer rows",
     cellNull: "No value",
     cellEmpty: "(empty text)",
@@ -1319,7 +1319,9 @@ export default {
     exportChart: "Export chart",
     metricComparison: "Metric comparison",
     valueComparison: "Value comparison",
-    chartRows: "{summary} · {count}/{total} rows",
+    chartBy: "{measures} by {dimension}",
+    chartCorrelation: "{x} versus {y}",
+    chartRows: "{summary} (only {count} row shown) | {summary} (only {count} rows shown)",
     prompts: {
       subject: {
         first: "What metrics are in this subject?",
@@ -1357,7 +1359,7 @@ export default {
     firstPassDedup: "First-pass deduplication",
     emptyValue: "(empty)",
     empty: "This document has no importable definitions.",
-    counts: "{items} items · {selected} selected",
+    counts: "{selected} of {items} selected",
     selectItem: "Select {name}",
     confirmTitle: "Apply to subject draft?",
     confirmBody:
@@ -3216,7 +3218,7 @@ export default {
       metricTimeFieldLabel: "Time Field",
       metricTimeZoneLabel: "Time Zone",
       metricArgumentsLabel: "Arguments",
-      metricStatusSuccess: "Metric executed successfully · {count} rows returned",
+      metricStatusSuccess: "Succeeded with {count} row | Succeeded with {count} rows",
       metricStatusEmpty: "Metric executed but returned no row data",
       metricStatusFailed: "Metric execution failed; inspect SQL evidence and execution details",
       keywords: "Keywords",

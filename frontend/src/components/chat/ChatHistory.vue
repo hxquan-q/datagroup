@@ -218,7 +218,7 @@ const groups = computed(() => {
               type="button"
               class="history-title min-h-11 min-w-0 flex-1 truncate rounded-control px-2 py-1.5 text-left text-body"
               :disabled="busy"
-              :title="timestamp ? `${title} · ${timestamp}` : title"
+              :title="timestamp ? `${title}\n${timestamp}` : title"
               :aria-current="activeId === item.id ? 'true' : undefined"
               @click="emit('select', item.id)"
             >

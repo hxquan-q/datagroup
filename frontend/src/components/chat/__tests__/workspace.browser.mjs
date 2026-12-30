@@ -844,6 +844,9 @@ for (const { locale, dark, viewport } of [
     await sql.getByText(copy.joinUnverified, { exact: true }).waitFor();
     await sql.getByText("MES production").waitFor();
     await sql.getByText("production_output, line_info").waitFor();
+    assert.doesNotMatch(await sql.innerText(), /[·•]/);
+    assert.doesNotMatch(await sql.locator("figcaption").innerText(), /2\s*\/\s*2/);
+    assert.equal(await sql.getByRole("heading", { name: copy.adHocQuery, exact: true }).count(), 1);
     const time = sql.locator("time");
     assert.equal(
       await time.textContent(),
@@ -1573,7 +1576,11 @@ for (const { locale, dark, viewport, completion } of [
         await page.getByRole("button", { name: copy.process }).click();
       }
       await joined.waitFor();
-      assert.ok((await joined.textContent()).includes(copy.toolRecovered));
+      const recovered = page
+        .getByRole("group", { name: copy.toolNames.execute_sql, exact: true })
+        .filter({ has: joined });
+      await recovered.getByText(copy.toolRecovered, { exact: true }).waitFor();
+      assert.equal(await page.getByText(copy.toolRecovered, { exact: true }).count(), 1);
       await page.getByText(copy.toolFailure.permission).waitFor();
       await page.getByText(copy.toolFailure.general).waitFor();
       const log = await page.getByRole("log").textContent();

@@ -109,11 +109,7 @@ async function toggleRows() {
       :aria-controls="regionId"
       @click="toggleRows"
     >
-      {{
-        expanded
-          ? t("assistantChat.collapseRows")
-          : t("assistantChat.expandRows", { count: rows.length })
-      }}
+      {{ expanded ? t("assistantChat.collapseRows") : t("assistantChat.expandRows") }}
     </Button>
   </div>
 </template>

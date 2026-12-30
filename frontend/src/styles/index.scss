@@ -969,20 +969,6 @@ html.dark .ep-popper.is-dark:not(.ep-popover) {
   }
 }
 
-.console-result-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-
-  .status-badge[data-variant="tag"] {
-    height: auto;
-    min-height: 20px;
-    max-width: 100%;
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
-}
-
 // auto-fill keeps the same column tracks across sibling groups, so a group with
 // fewer cards stays on the grid of the group above instead of stretching.
 .console-card {
