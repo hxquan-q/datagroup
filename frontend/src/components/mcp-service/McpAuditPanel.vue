@@ -75,7 +75,7 @@ function callerLabel(type?: string, id?: string) {
   const key = `mcpService.audit.principals.${type}`;
   const kind = type && te(key) ? t(key) : type;
   if (!id || type === "SERVICE_KEY") return kind ?? "—";
-  return `${id} · ${kind ?? "—"}`;
+  return kind ? `${id} (${kind})` : id;
 }
 function channelLabel(channel?: string) {
   if (!channel) return "—";
@@ -86,7 +86,7 @@ function statusTone(status?: string) {
   return status === "SUCCESS" ? "success" : "danger";
 }
 function errorText(row: AuditEvent) {
-  return [row.error_code, row.error_message].filter(Boolean).join(" · ");
+  return [row.error_code, row.error_message].filter(Boolean).join(" ");
 }
 /** Secondary fields of one call, shown in the expanded row (desktop) or its details (mobile). */
 function detailItems(row: AuditEvent): InfoListItem[] {

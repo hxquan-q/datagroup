@@ -158,7 +158,7 @@ const annotations = computed(() => {
             <span class="text-xs font-mono text-[var(--ep-text-color-secondary)] shrink-0"
               >{{ key }}:</span
             >
-            <StatusBadge variant="tag">{{ val }}</StatusBadge>
+            <span class="font-mono text-xs">{{ val }}</span>
           </div>
         </div>
       </div>

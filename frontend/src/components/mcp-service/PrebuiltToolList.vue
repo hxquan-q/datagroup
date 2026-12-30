@@ -215,24 +215,18 @@ const toolTypeLabel = (status: string) => {
         kind="prebuilt"
       >
         <template v-if="isWriteTool(tool)" #classification>
-          <StatusBadge variant="tag">{{ t("mcpService.tool.writeBadge") }}</StatusBadge>
+          <span class="text-xs text-[var(--status-warning)]">{{
+            t("mcpService.tool.writeBadge")
+          }}</span>
         </template>
         <template v-if="tool.tool_type === 'EXECUTE_SQL' && tool.config" #details>
-          <div
-            class="console-cell-scroll text-xs text-[var(--ep-text-color-secondary)]"
-            tabindex="0"
-            :aria-label="t('mcpService.tool.allowedOps')"
-          >
-            <span class="flex items-center gap-1">
-              {{ t("mcpService.tool.allowedOps") }}:
-              <StatusBadge v-for="op in allowedSqlOps(tool)" :key="op" variant="tag">{{
-                op
-              }}</StatusBadge>
-            </span>
-            <span class="text-[var(--ep-border-color)]">|</span>
-            <span>{{ t("mcpService.tool.maxRows") }}: {{ tool.config.max_rows ?? 1000 }}</span>
-            <span class="text-[var(--ep-border-color)]">|</span>
-            <span>{{ t("mcpService.tool.timeout") }}: {{ tool.config.timeout ?? 30 }}s</span>
+          <div class="flex flex-wrap gap-x-4 gap-y-1 text-xs text-[var(--ink-secondary)]">
+            <span class="min-w-0 wrap-anywhere"
+              >{{ t("mcpService.tool.allowedOps") }}
+              <code>{{ allowedSqlOps(tool).join(", ") }}</code></span
+            >
+            <span>{{ t("mcpService.tool.maxRows") }} {{ tool.config.max_rows ?? 1000 }}</span>
+            <span>{{ t("mcpService.tool.timeout") }} {{ tool.config.timeout ?? 30 }}s</span>
           </div>
         </template>
         <template v-if="editable" #actions>

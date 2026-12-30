@@ -230,9 +230,10 @@ async function revoke(connection: McpPersonalConnection) {
         </el-table-column>
         <el-table-column :label="t('mcpService.personal.grantSource')" min-width="180">
           <template #default="{ row }">
-            <span v-for="(source, index) in row.grant_sources" :key="source" class="inline-block">
-              <span v-if="index" aria-hidden="true" class="mx-2 text-[var(--ink-muted)]">·</span>
-              <span>{{ grantSourceLabel(source) }}</span>
+            <span class="flex flex-wrap gap-x-3 gap-y-1">
+              <span v-for="source in row.grant_sources" :key="source">{{
+                grantSourceLabel(source)
+              }}</span>
             </span>
           </template>
         </el-table-column>

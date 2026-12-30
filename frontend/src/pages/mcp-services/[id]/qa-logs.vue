@@ -628,21 +628,11 @@ function resolutionModeLabel(value?: string | null) {
   return te(key) ? t(key) : value;
 }
 
-const FEEDBACK_CATEGORY_TONES: Record<string, StatusTone> = {
-  WRONG_ANSWER: "danger",
-  MISSING_KNOWLEDGE: "warning",
-  QUERY_FAILED: "danger",
-  OTHER: "neutral",
-};
 function feedbackCategoryLabel(row: McpQaLogVO) {
   const category = internalFeedbackSummary(row)?.category;
   if (!category) return t("chatFeedback.categories.OTHER");
   const key = `chatFeedback.categories.${category}`;
   return te(key) ? t(key) : t("chatFeedback.categories.OTHER");
-}
-function feedbackCategoryTone(row: McpQaLogVO): StatusTone {
-  const category = internalFeedbackSummary(row)?.category;
-  return (category && FEEDBACK_CATEGORY_TONES[category]) || "neutral";
 }
 function feedbackMetrics(row: McpQaLogVO): InternalFeedbackMetric[] {
   return internalFeedbackSummary(row)?.metrics ?? [];
@@ -659,7 +649,9 @@ function feedbackMetricBrief(row: McpQaLogVO) {
 function feedbackSummaryText(row: McpQaLogVO) {
   const category = feedbackCategoryLabel(row);
   const metrics = feedbackMetrics(row);
-  return metrics.length ? `${category} · ${metrics.map(feedbackMetricName).join("、")}` : category;
+  return [category, metrics.map(feedbackMetricName).join(t("common.listSeparator"))]
+    .filter(Boolean)
+    .join("\n");
 }
 function evidenceObjectTypeLabel(value: string) {
   if (!value || value === "—") return "—";
@@ -1032,9 +1024,7 @@ function openDetail(row: McpQaLogVO) {
           <span class="qa-feedback-detail-label">{{
             t("mcpService.qaLogs.feedbackCategory")
           }}</span>
-          <StatusBadge :tone="feedbackCategoryTone(row)" variant="tag">{{
-            feedbackCategoryLabel(row)
-          }}</StatusBadge>
+          <span>{{ feedbackCategoryLabel(row) }}</span>
         </div>
         <div v-if="feedbackMetrics(row).length" class="qa-feedback-detail-row">
           <span class="qa-feedback-detail-label">{{ t("mcpService.qaLogs.feedbackMetrics") }}</span>
@@ -1050,7 +1040,11 @@ function openDetail(row: McpQaLogVO) {
                   {{ t("mcpService.qaLogs.metricRevision", { revision: metric.revision }) }}
                 </span>
               </div>
-              <span v-if="metric.code" class="qa-feedback-metric-code">{{ metric.code }}</span>
+              <span
+                v-if="metric.code && metric.name && metric.code !== metric.name"
+                class="qa-feedback-metric-code"
+                >{{ metric.code }}</span
+              >
             </li>
           </ul>
         </div>
@@ -1308,8 +1302,8 @@ function openDetail(row: McpQaLogVO) {
               class="qa-mobile-feedback"
               :title="feedbackSummaryText(row)"
             >
-              <span class="qa-mobile-feedback-category">{{ feedbackCategoryLabel(row) }}</span>
-              <span v-if="feedbackMetricBrief(row)"> · {{ feedbackMetricBrief(row) }}</span>
+              <span>{{ feedbackCategoryLabel(row) }}</span>
+              <span v-if="feedbackMetricBrief(row)">{{ feedbackMetricBrief(row) }}</span>
             </p>
             <div class="qa-mobile-meta">
               <span>{{ formatDateTime(row.created_at ?? "", "—") }}</span>
@@ -1387,7 +1381,7 @@ function openDetail(row: McpQaLogVO) {
               >
                 <span class="qa-feedback-category">{{ feedbackCategoryLabel(asLog(row)) }}</span>
                 <span v-if="feedbackMetricBrief(asLog(row))" class="qa-feedback-metric">
-                  · {{ feedbackMetricBrief(asLog(row)) }}
+                  {{ feedbackMetricBrief(asLog(row)) }}
                 </span>
               </div>
               <ListCellText v-else :value="row.answer_summary" />
@@ -1408,13 +1402,13 @@ function openDetail(row: McpQaLogVO) {
                     {{ triageLabel(row.triage_status) }}
                   </StatusBadge>
                 </span>
-                <StatusBadge
+                <span
                   v-if="row.triage_status === 'RESOLVED' && row.resolution_mode === 'LIVE_METADATA'"
-                  variant="tag"
+                  class="qa-triage-meta"
                   :data-resolution-mode="row.resolution_mode"
                 >
                   {{ resolutionModeLabel(row.resolution_mode) }}
-                </StatusBadge>
+                </span>
                 <span v-else-if="triageVersionText(row)" class="qa-triage-meta tabular-nums">
                   {{ triageVersionText(row) }}
                 </span>
@@ -1465,16 +1459,11 @@ function openDetail(row: McpQaLogVO) {
 
   <Dialog :open="!!selected" @update:open="(open) => !open && (selected = null)">
     <DialogContent
+      :aria-describedby="undefined"
       class="max-h-[92dvh] w-[calc(100%-1.5rem)] max-w-3xl gap-3 overflow-y-auto p-4 sm:p-5"
     >
       <DialogHeader class="pr-5">
         <DialogTitle>{{ t("mcpService.qaLogs.detailTitle") }}</DialogTitle>
-        <DialogDescription v-if="selected">
-          {{ formatDateTime(selected.created_at, "—") }}
-          <span v-if="selected.client_app || selected.client_version">
-            · {{ [selected.client_app, selected.client_version].filter(Boolean).join(" ") }}
-          </span>
-        </DialogDescription>
       </DialogHeader>
       <ReuseDetails v-if="selected" :row="selected" />
       <DialogFooter v-if="selected && triageActions(selected, editable).length">
@@ -1726,14 +1715,8 @@ function openDetail(row: McpQaLogVO) {
 
 .qa-feedback-inline .qa-feedback-category {
   flex: none;
-  padding: 1px 7px;
-  border: 0;
-  border-radius: 6px;
-  background: var(--surface-subtle);
   color: var(--ink-secondary);
   font-size: var(--font-size-support);
-  font-weight: 400;
-  line-height: 18px;
 }
 
 .qa-feedback-inline .qa-feedback-metric {
@@ -1827,10 +1810,6 @@ function openDetail(row: McpQaLogVO) {
   color: var(--ink-secondary);
   font-size: var(--font-size-support);
   line-height: 22px;
-}
-
-.qa-feedback-detail-row :deep(.status-badge) {
-  justify-self: start;
 }
 
 .qa-feedback-metric-list {
@@ -2009,21 +1988,12 @@ function openDetail(row: McpQaLogVO) {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px 6px;
+  gap: 4px 12px;
   margin: 0;
   color: var(--ink-secondary);
   font-size: var(--font-size-support);
   line-height: 1.5;
   overflow-wrap: anywhere;
-}
-
-.qa-mobile-feedback-category {
-  padding: 1px 7px;
-  border: 0;
-  border-radius: 6px;
-  background: var(--surface-subtle);
-  color: var(--ink-secondary);
-  font-weight: 400;
 }
 
 .qa-mobile-meta {

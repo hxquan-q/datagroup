@@ -327,7 +327,7 @@ test("an unauthenticated audit call shows its translated caller type without an 
       (await caller.locator("dd").innerText()).trim(),
       labels.audit.principals.UNAUTHENTICATED,
     );
-    assert.ok(!(await caller.innerText()).includes("— ·"));
+    assert.doesNotMatch(await caller.innerText(), /[—·]/);
 
     await table.locator(".ep-table__expand-icon").nth(1).click();
     const secondDetails = table.locator(".audit-row-details").nth(1);
@@ -337,7 +337,7 @@ test("an unauthenticated audit call shows its translated caller type without an 
       .filter({ hasText: labels.audit.caller });
     assert.equal(
       (await secondCaller.locator("dd").innerText()).trim(),
-      `fixture-reader · ${labels.audit.principals.USER_JWT}`,
+      `fixture-reader (${labels.audit.principals.USER_JWT})`,
     );
   }
 });

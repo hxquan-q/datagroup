@@ -14,6 +14,12 @@ const props = withDefaults(
 );
 const headingId = useId();
 const repeatedIdentifier = computed(() => props.title === props.technicalName);
+const showDescription = computed(() => {
+  const description = props.description.trim();
+  return (
+    description && description !== props.title.trim() && description !== props.technicalName.trim()
+  );
+});
 </script>
 
 <template>
@@ -35,7 +41,7 @@ const repeatedIdentifier = computed(() => props.title === props.technicalName);
         <slot name="classification" />
       </div>
     </header>
-    <p v-if="description" class="console-card-description" :title="description">
+    <p v-if="showDescription" class="console-card-description" :title="description">
       {{ description }}
     </p>
     <slot name="details" />
