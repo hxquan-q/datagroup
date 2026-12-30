@@ -137,7 +137,7 @@ const handleAccessConfirm = async (payload: {
   const saved = await persistItems(nextItems);
   if (saved) {
     accessDialogVisible.value = false;
-    if (!groups.value.length) await nextTick(focusSearch);
+    await nextTick(focusSearch);
   }
 };
 
@@ -150,7 +150,7 @@ const handleRemove = async (index: number) => {
   if (!accepted) return;
 
   const saved = await persistItems(items.value.filter((_, i) => i !== index));
-  if (saved && !groups.value.length) focusSearch();
+  if (saved) await nextTick(focusSearch);
 };
 
 watch(accessDialogVisible, (open) => {
@@ -265,7 +265,12 @@ onMounted(() => {
       </PageSection>
     </template>
 
-    <ScopePicker v-model="addDialogVisible" :existing-items="items" @confirm="handleConfirmAdd" />
+    <ScopePicker
+      v-model="addDialogVisible"
+      :saving="saving"
+      :existing-items="items"
+      @confirm="handleConfirmAdd"
+    />
 
     <ScopeAccessDialog
       v-model="accessDialogVisible"

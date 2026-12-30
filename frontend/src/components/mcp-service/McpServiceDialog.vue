@@ -10,7 +10,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "~/components/ui/dialog";
-import { Plus, Trash2, Menu, Database, LoaderCircle } from "@lucide/vue";
+import { Plus, Trash2, LoaderCircle } from "@lucide/vue";
 import type { McpServicePayload, DataScopeItem } from "~/api/mcp-service";
 import { createMcpService } from "~/api/mcp-service";
 import { notifyError } from "~/api/http";
@@ -69,6 +69,7 @@ const handleScopeConfirm = (newItems: DataScopeItem[]) => {
   const keys = new Set(existing.map((i) => `${i.scope_type}:${i.reference_id}`));
   const additions = newItems.filter((i) => !keys.has(`${i.scope_type}:${i.reference_id}`));
   formData.value.data_scopes = [...existing, ...additions];
+  scopePickerVisible.value = false;
 };
 
 const handleRemoveScope = (index: number) => {
@@ -139,18 +140,12 @@ const handleCancel = () => {
             class="scope-row"
           >
             <div class="flex min-w-0 items-center gap-2">
-              <span class="text-[var(--ink-secondary)]" aria-hidden="true">
-                <Database v-if="item.scope_type === 'DATA_SOURCE'" :size="16" aria-hidden="true" />
-                <Menu v-else :size="16" />
-              </span>
-              <span class="truncate text-sm text-[var(--ep-text-color-primary)]">
-                {{ item.reference_name || item.reference_id }}
-              </span>
-              <StatusBadge variant="tag">
+              <span class="shrink-0 text-xs text-[var(--ink-secondary)]">
                 {{
                   item.scope_type === "DATA_SOURCE" ? t("common.dataSource") : t("common.subject")
                 }}
-              </StatusBadge>
+              </span>
+              <ListCellText :value="item.reference_name || item.reference_id" />
             </div>
             <Button
               type="button"

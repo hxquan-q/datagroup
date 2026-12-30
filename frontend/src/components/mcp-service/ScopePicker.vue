@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, watch } from "vue";
 import { useI18n } from "vue-i18n";
+import { LoaderCircle } from "@lucide/vue";
 import { Button } from "~/components/ui/button";
 import {
   Dialog,
@@ -26,6 +27,7 @@ function rememberOpener() {
 const props = defineProps<{
   modelValue: boolean;
   existingItems: DataScopeItem[];
+  saving?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -42,7 +44,9 @@ type ScopeOption = {
 
 const visible = computed({
   get: () => props.modelValue,
-  set: (v) => emit("update:modelValue", v),
+  set: (v) => {
+    if (!props.saving) emit("update:modelValue", v);
+  },
 });
 
 const tabs = computed(() => [
@@ -217,7 +221,6 @@ const handleConfirm = () => {
     ...selectedByType.value.SUBJECT.map((id) => toItem("SUBJECT", id)),
   ];
   emit("confirm", items);
-  visible.value = false;
 };
 </script>
 
@@ -236,6 +239,7 @@ const handleConfirm = () => {
 
       <DataTableShell
         fixed-body
+        :inert="saving"
         :viewport-key="`${addType}:${appliedKeyword}`"
         class="scope-options"
         :loading="dialogLoading"
@@ -303,9 +307,9 @@ const handleConfirm = () => {
           </el-table-column>
           <el-table-column :label="t('mcpService.stats.status')" width="100" align="right">
             <template #default="{ row }">
-              <StatusBadge v-if="isAlreadyAdded(row.value)" variant="tag">
+              <span v-if="isAlreadyAdded(row.value)" class="text-xs text-[var(--ink-secondary)]">
                 {{ t("mcpService.dataScope.alreadyAdded") }}
-              </StatusBadge>
+              </span>
             </template>
           </el-table-column>
           <template #empty>
@@ -334,10 +338,20 @@ const handleConfirm = () => {
               : t("mcpService.dataScope.noSelection")
           }}
         </span>
-        <Button type="button" variant="outline" @click="handleCancel">
+        <Button type="button" variant="outline" :disabled="saving" @click="handleCancel">
           {{ t("common.cancel") }}
         </Button>
-        <Button type="button" :disabled="confirmCount === 0" @click="handleConfirm">
+        <Button
+          type="button"
+          :disabled="saving || confirmCount === 0"
+          :aria-busy="saving"
+          @click="handleConfirm"
+        >
+          <LoaderCircle
+            v-if="saving"
+            class="animate-spin motion-reduce:animate-none"
+            aria-hidden="true"
+          />
           {{ t("mcpService.dataScope.confirmAdd", { count: confirmCount }) }}
         </Button>
       </DialogFooter>

@@ -249,3 +249,57 @@ test("filtered edits and removals preserve hidden entries in the full replacemen
   assert.equal(await page.getByRole("link", { name: shipping.reference_name }).count(), 0);
   f.checkRequests();
 });
+
+test("filtered additions preserve the full scope and deleting one match restores search focus", async (t) => {
+  const writes = [];
+  const stored = () => successfulScope(writes.at(-1).items);
+  const f = await setup(t, 1366, [successfulScope([knownScope, source, shipping]), stored, stored]);
+  const { page } = f;
+  const extra = { id: "other", name: "Shipping returns" };
+  let failedPayload;
+  await page.route(origin.origin + api + "/data-scope", (route) => {
+    if (route.request().method() !== "PUT") return route.fallback();
+    if (!failedPayload) {
+      failedPayload = route.request().postDataJSON();
+      return route.fulfill({ status: 503, json: {} });
+    }
+    writes.push(route.request().postDataJSON());
+    return route.fulfill({ json: { id: serviceId } });
+  });
+  await page.route(origin.origin + "/v1/data-sources?*", (route) =>
+    route.fulfill({ json: { data: [extra], total: 1 } }),
+  );
+  await f.go();
+  const search = page.getByRole("searchbox", { name: "Search by name or schema" });
+  await search.fill("shipping");
+  await page.getByRole("link", { name: shipping.reference_name }).waitFor();
+  await f.add.press("Enter");
+  const picker = page.getByRole("dialog");
+  await picker.getByRole("checkbox", { name: extra.name }).click();
+  const addSelection = picker.getByRole("button", { name: "Confirm (1)", exact: true });
+  const failed = page.waitForResponse(
+    (res) => res.request().method() === "PUT" && res.status() === 503,
+  );
+  await addSelection.press("Enter");
+  await failed;
+  assert.equal(await picker.getByRole("checkbox", { name: extra.name }).isChecked(), true);
+  await addSelection.click();
+  await page.getByRole("link", { name: extra.name }).waitFor();
+  const added = {
+    scope_type: "DATA_SOURCE",
+    reference_id: extra.id,
+    reference_name: extra.name,
+    access_mode: "IMPORTED_TABLES",
+    allowed_schemas: [],
+  };
+  assert.deepEqual(writes, [{ items: [knownScope, source, shipping, added] }]);
+  assert.deepEqual(failedPayload, writes[0]);
+  await page.getByRole("button", { name: /Delete.*Shipping orders/ }).press("Enter");
+  await page.getByRole("alertdialog").getByRole("button", { name: "Confirm" }).press("Enter");
+  await page.getByRole("link", { name: shipping.reference_name }).waitFor({ state: "detached" });
+  await page.getByRole("link", { name: extra.name }).waitFor();
+  assert.deepEqual(writes[1], { items: [knownScope, source, added] });
+  await page.locator('input[type="search"]:focus').waitFor();
+  assert.equal(await search.inputValue(), "shipping");
+  f.checkRequests();
+});
