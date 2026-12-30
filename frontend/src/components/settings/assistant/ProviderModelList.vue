@@ -75,9 +75,9 @@ function modelActions(model: ModelVO) {
           <span class="break-all font-mono text-body font-semibold text-[var(--ink-heading)]">
             {{ model.model_name }}
           </span>
-          <StatusBadge v-if="model.is_default" variant="tag">
+          <span v-if="model.is_default" class="text-xs text-[var(--ink-secondary)]">
             {{ t("assistantSettings.defaultModel") }}
-          </StatusBadge>
+          </span>
           <StatusBadge
             v-if="!model.enabled || !model.chat_capable"
             :tone="model.enabled ? 'warning' : 'neutral'"
@@ -85,8 +85,11 @@ function modelActions(model: ModelVO) {
             {{ model.enabled ? settingsT("notAvailableInChat") : t("assistantSettings.disabled") }}
           </StatusBadge>
           <span v-if="model.reasoning_efforts.length" class="text-xs text-[var(--ink-secondary)]">
-            {{ t("assistantChat.reasoningEffort") }}：{{
-              model.reasoning_efforts.map((effort) => settingsT(effort)).join(" / ")
+            {{ t("assistantChat.reasoningEffort") }}
+            {{
+              model.reasoning_efforts
+                .map((effort) => settingsT(effort))
+                .join(t("common.listSeparator"))
             }}
           </span>
         </div>

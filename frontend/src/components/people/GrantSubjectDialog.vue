@@ -271,20 +271,22 @@ async function submit() {
       <DialogFooter
         class="shrink-0 flex-row flex-wrap items-center justify-between gap-2 sm:justify-between"
       >
-        <span role="status" class="text-xs text-[var(--ink-secondary)]">
-          {{ t("people.groups.grantSelectedCount", { count: checkedIds.length }) }}
-          <template v-if="dirty">
-            ·
+        <span
+          role="status"
+          class="flex min-w-0 flex-wrap gap-x-3 gap-y-1 text-xs text-[var(--ink-secondary)]"
+        >
+          <span>{{ t("people.groups.grantSelectedCount", { count: checkedIds.length }) }}</span>
+          <span v-if="dirty">
             {{
               t("people.groups.grantChangesSummary", {
                 grant: toGrantIds.length,
                 revoke: toRevokeIds.length,
               })
             }}
-          </template>
-          <template v-if="exceedsLimit">
-            · {{ t("people.groups.grantLimitExceeded", { max: GRANT_BATCH_LIMIT }) }}
-          </template>
+          </span>
+          <span v-if="exceedsLimit" class="text-[var(--status-danger)]">
+            {{ t("people.groups.grantLimitExceeded", { max: GRANT_BATCH_LIMIT }) }}
+          </span>
         </span>
         <div class="flex items-center gap-2">
           <Button type="button" variant="outline" :disabled="granting" @click="close">

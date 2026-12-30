@@ -215,6 +215,7 @@ describe("people group display", () => {
     const html = await renderSsr(UserGroupDetailPanel, { group: allUsersGroup });
 
     expect(html).toMatch(/<h2[^>]*title="全员"[^>]*>全员<\/h2>/);
+    expect(html.match(/全[部体]账号/g)).toHaveLength(1);
     expect(html).not.toContain("ALL_USERS");
   });
 

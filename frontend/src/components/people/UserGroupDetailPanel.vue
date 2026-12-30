@@ -30,7 +30,6 @@ import {
 } from "~/api/people";
 import type { UserBrief } from "~/api/types";
 import PageSection from "~/components/common/PageSection.vue";
-import StatusBadge from "~/components/common/StatusBadge.vue";
 import WorkSurface from "~/components/common/WorkSurface.vue";
 import { Button } from "~/components/ui/button";
 import { Skeleton } from "~/components/ui/skeleton";
@@ -191,15 +190,12 @@ function grantsChanged() {
   <WorkSurface as="div" class="people-detail group-detail">
     <header class="people-detail-head">
       <div class="group-heading">
-        <div class="group-title-row">
-          <h2 :title="groupName">{{ groupName }}</h2>
-          <StatusBadge v-if="group.built_in" variant="tag">
-            {{ t("people.groups.builtIn") }}
-          </StatusBadge>
-        </div>
-        <p v-if="group.description" class="group-description">{{ group.description }}</p>
-        <p v-else-if="group.built_in" class="group-description">
-          {{ t("people.groups.allUsersHint") }}
+        <h2 :title="groupName">{{ groupName }}</h2>
+        <p
+          v-if="!group.built_in && group.description && group.description !== groupName"
+          class="group-description"
+        >
+          {{ group.description }}
         </p>
       </div>
       <div v-if="!group.built_in" class="group-head-actions">
@@ -420,14 +416,7 @@ function grantsChanged() {
   min-width: 0;
 }
 
-.group-title-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-
-.group-title-row h2 {
+.group-heading h2 {
   margin: 0;
   overflow: hidden;
   color: var(--ink-heading);

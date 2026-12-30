@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import PeopleTable from "./PeopleTable.vue";
 import { useI18n } from "vue-i18n";
-import StatusBadge from "~/components/common/StatusBadge.vue";
 import { displayGroupName, type UserGroupListItem } from "./peopleFormat";
 
 defineProps<{
@@ -36,14 +35,19 @@ const { t } = useI18n();
         >
           <span class="group-cell-head">
             <span class="group-name">{{ displayGroupName(item.group, t) }}</span>
-            <StatusBadge v-if="item.group.built_in" variant="tag">
+            <span v-if="item.group.built_in" class="shrink-0 text-xs text-[var(--ink-secondary)]">
               {{ t("people.groups.builtIn") }}
-            </StatusBadge>
+            </span>
           </span>
-          <span v-if="item.group.description" class="group-desc">{{ item.group.description }}</span>
-          <span v-else-if="item.group.built_in" class="group-desc">{{
-            t("people.groups.allUsersHint")
-          }}</span>
+          <span
+            v-if="
+              !item.group.built_in &&
+              item.group.description &&
+              item.group.description !== item.group.name
+            "
+            class="group-desc"
+            >{{ item.group.description }}</span
+          >
         </button>
       </td>
       <td class="col-members">
@@ -61,11 +65,19 @@ const { t } = useI18n();
         >
           <span class="group-cell-head">
             <span class="group-name">{{ displayGroupName(item.group, t) }}</span>
-            <StatusBadge v-if="item.group.built_in" variant="tag">
+            <span v-if="item.group.built_in" class="shrink-0 text-xs text-[var(--ink-secondary)]">
               {{ t("people.groups.builtIn") }}
-            </StatusBadge>
+            </span>
           </span>
-          <span v-if="item.group.description" class="group-desc">{{ item.group.description }}</span>
+          <span
+            v-if="
+              !item.group.built_in &&
+              item.group.description &&
+              item.group.description !== item.group.name
+            "
+            class="group-desc"
+            >{{ item.group.description }}</span
+          >
           <span class="group-card-meta">
             {{ t("people.groups.memberCount", { count: item.group.member_count }) }}
           </span>

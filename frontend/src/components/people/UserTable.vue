@@ -87,8 +87,9 @@ function lastLogin(user: UserAccountVO): string {
           <span v-if="user.name !== displayPersonName(user)" class="person-login">{{
             user.name
           }}</span>
-          <span class="person-card-meta">
-            {{ user.dept ? `${user.dept} · ` : "" }}{{ roleLabel(user.role, translate) }}
+          <span class="person-card-meta flex flex-wrap gap-x-3">
+            <span v-if="user.dept">{{ user.dept }}</span>
+            <span>{{ roleLabel(user.role, translate) }}</span>
           </span>
           <span class="person-card-meta">
             {{ t("people.fields.lastLogin") }}：{{ lastLogin(user) }}

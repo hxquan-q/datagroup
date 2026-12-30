@@ -3337,7 +3337,6 @@ export default {
       membersFailed: "成员加载失败",
       membersEmpty: "暂无成员",
       builtIn: "内置",
-      allUsersHint: "「全员」是内置组，包含所有账号。",
       builtInMembersHint: "包含全部账号，不能添加或移出成员。",
       addMembersAction: "添加成员",
       addMembersTitle: "向 {name} 添加成员",

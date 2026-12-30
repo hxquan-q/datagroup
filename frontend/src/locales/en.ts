@@ -3504,8 +3504,8 @@ export default {
       membersFailed: "Unable to load members",
       membersEmpty: "No members yet",
       builtIn: "Built-in",
-      allUsersHint: "Everyone is a built-in group that contains every account.",
-      builtInMembersHint: "Includes all accounts; members cannot be added or removed.",
+      builtInMembersHint:
+        "All accounts belong to this group automatically. Membership is read-only.",
       addMembersAction: "Add members",
       addMembersTitle: "Add members to {name}",
       addMembersDescription:

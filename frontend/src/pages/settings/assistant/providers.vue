@@ -4,7 +4,7 @@ meta:
 </route>
 
 <script setup lang="ts">
-import { Box, ChevronDown, ChevronRight, Plus, LoaderCircle } from "@lucide/vue";
+import { ChevronDown, ChevronRight, Plus, LoaderCircle } from "@lucide/vue";
 import { Button } from "~/components/ui/button";
 import {
   Dialog,
@@ -353,16 +353,6 @@ async function changeModel(model: ModelVO, action: ModelOperation["action"]) {
       >
         <div class="flex min-w-0 flex-wrap items-start justify-between gap-3">
           <div class="flex min-w-0 flex-1 items-start gap-3">
-            <!-- Pointer shortcut for the chevron toggle at the end of the row, which is the
-                 keyboard and screen reader control. -->
-            <span
-              aria-hidden="true"
-              class="mt-0.5 flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-control border border-[var(--stroke-default)] bg-[var(--surface-subtle)] text-[var(--brand-link)]"
-              @click="toggleExpand(provider.id)"
-            >
-              <Box :size="16" :stroke-width="1.75" aria-hidden="true" />
-            </span>
-
             <div class="min-w-0 flex-1">
               <div class="flex min-w-0 flex-wrap items-center gap-2">
                 <h3 class="console-card-title truncate" :title="provider.name">
@@ -373,7 +363,7 @@ async function changeModel(model: ModelVO, action: ModelOperation["action"]) {
                 </StatusBadge>
               </div>
               <div
-                class="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-body text-[var(--ink-secondary)]"
+                class="mt-1 flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[var(--ink-secondary)]"
               >
                 <span
                   class="min-w-0 break-all font-mono text-[var(--ink-secondary)]"
@@ -381,21 +371,19 @@ async function changeModel(model: ModelVO, action: ModelOperation["action"]) {
                 >
                   {{ formatHost(provider.base_url) }}
                 </span>
-                <span aria-hidden="true">·</span>
-                <span>
+                <span v-if="collapsed[provider.id]">
                   {{
                     settingsT("modelCount", {
                       count: (modelsByProvider.get(provider.id) ?? []).length,
                     })
                   }}
                 </span>
-                <span aria-hidden="true">·</span>
                 <span>
                   {{ provider.api_key_masked ? settingsT("apiKeySaved") : settingsT("noApiKey") }}
                 </span>
               </div>
               <p
-                v-if="provider.description"
+                v-if="provider.description && provider.description !== provider.name"
                 class="console-card-description mt-1"
                 :title="provider.description"
               >

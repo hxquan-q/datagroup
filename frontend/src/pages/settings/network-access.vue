@@ -314,9 +314,7 @@ async function check() {
           </el-table-column>
           <el-table-column :label="t('networkAccess.interfaceType')" width="112">
             <template #default="{ row }">
-              <StatusBadge variant="tag">
-                {{ t(`networkAccess.interfaceKind.${row.kind}`) }}
-              </StatusBadge>
+              {{ t(`networkAccess.interfaceKind.${row.kind}`) }}
             </template>
           </el-table-column>
         </el-table>
@@ -339,9 +337,9 @@ async function check() {
                 <span class="min-w-0 font-mono text-xs [overflow-wrap:anywhere]">{{
                   entry.address
                 }}</span>
-                <StatusBadge variant="tag">
-                  {{ t(`networkAccess.interfaceKind.${entry.kind}`) }}
-                </StatusBadge>
+                <span class="shrink-0 text-xs text-[var(--ink-secondary)]">{{
+                  t(`networkAccess.interfaceKind.${entry.kind}`)
+                }}</span>
               </li>
             </ul>
           </li>

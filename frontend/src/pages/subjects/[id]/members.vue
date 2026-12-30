@@ -465,11 +465,15 @@ function personErrorMessage(error: unknown) {
               <div class="min-w-0">
                 <div class="members-name">{{ memberName(entry) }}</div>
                 <div class="members-meta">
-                  {{ [memberType(entry), memberMeta(entry)].filter(Boolean).join(" · ") }}
+                  <span>{{ memberType(entry) }}</span>
+                  <span v-if="memberMeta(entry)">{{ memberMeta(entry) }}</span>
                 </div>
                 <div class="members-meta">
-                  {{ entry.created_by_name || entry.created_by || "—" }} ·
-                  {{ entry.created_at ? formatDateTime(entry.created_at) : "—" }}
+                  <span v-if="entry.created_by_name || entry.created_by"
+                    >{{ t("subjectWorkspace.members.columnGrantor") }}
+                    {{ entry.created_by_name || entry.created_by }}</span
+                  >
+                  <span v-if="entry.created_at">{{ formatDateTime(entry.created_at) }}</span>
                 </div>
               </div>
               <Button
@@ -497,7 +501,7 @@ function personErrorMessage(error: unknown) {
             </el-table-column>
             <el-table-column :label="t('subjectWorkspace.members.columnType')" width="90">
               <template #default="{ row }">
-                <StatusBadge variant="tag">{{ memberType(asAclEntry(row)) }}</StatusBadge>
+                {{ memberType(asAclEntry(row)) }}
               </template>
             </el-table-column>
             <el-table-column :label="t('subjectWorkspace.members.columnGrantor')" min-width="110">
@@ -671,6 +675,9 @@ function personErrorMessage(error: unknown) {
   font-weight: 500;
 }
 .members-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
   margin-block-start: 2px;
   color: var(--ink-secondary);
   font-size: var(--font-size-support);
