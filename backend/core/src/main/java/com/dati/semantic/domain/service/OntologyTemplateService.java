@@ -266,9 +266,9 @@ public class OntologyTemplateService {
                                                 List<TableRelationPO> validJoins) {
         ConceptItemPreview from = conceptItems.get(item.fromCode());
         ConceptItemPreview to = conceptItems.get(item.toCode());
-        Set<String> fromTables = candidateTableIds(from);
-        Set<String> toTables = candidateTableIds(to);
         Set<String> storedJoins = context.storedJoins(item);
+        Set<String> fromTables = relationTableIds(from, !storedJoins.isEmpty());
+        Set<String> toTables = relationTableIds(to, !storedJoins.isEmpty());
         List<RelationOption> candidates = validJoins.stream()
             .filter(join -> storedJoins.isEmpty() || storedJoins.contains(join.getId()))
             .filter(join -> connects(join, fromTables, toTables))
@@ -317,8 +317,10 @@ public class OntologyTemplateService {
         return new SubjectContext(byId, columnsByTable, existingConcepts, existingRelations);
     }
 
-    private static Set<String> candidateTableIds(ConceptItemPreview item) {
-        return item == null ? Set.of() : item.candidates().stream().map(TableOption::tableId).collect(Collectors.toSet());
+    private static Set<String> relationTableIds(ConceptItemPreview item, boolean existingRelation) {
+        if (item == null) return Set.of();
+        if (existingRelation) return item.tableId() == null ? Set.of() : Set.of(item.tableId());
+        return item.candidates().stream().map(TableOption::tableId).collect(Collectors.toSet());
     }
 
     private static boolean connects(TableRelationPO join, Set<String> first, Set<String> second) {

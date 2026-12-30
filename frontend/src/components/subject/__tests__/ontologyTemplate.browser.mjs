@@ -80,8 +80,9 @@ const preview = {
       table_id: table.table_id,
       table_name: table.name,
       primary_key_column: "id",
+      display_column: code === "product" ? "removed_name" : null,
       status: "EXISTING",
-      candidates: [table],
+      candidates: code === "product" ? [] : [table],
     })),
   ],
   relations: [
@@ -179,6 +180,7 @@ for (const [locale, labels, colorScheme] of [
     await group("Vendor").getByText(labels.ontology.unlistedTable).waitFor();
     await group("Customer").getByText(labels.ontology.missingColumn).waitFor();
     await group("Customer").getByText("legacy.customers", { exact: true }).waitFor();
+    await group("products").getByText(labels.ontology.missingColumn).waitFor();
     for (const column of ["product_id", "replacement_id"]) {
       await group(existing.name)
         .getByText(`factory.batches.${column} → sales.products.id`, { exact: true })

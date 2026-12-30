@@ -128,6 +128,7 @@ const relationRows = computed(() =>
     const options = item.candidates
       .filter(
         (join) =>
+          item.status === "EXISTING" ||
           (join.fact_table_id === from && join.dimension_table_id === to) ||
           (join.fact_table_id === to && join.dimension_table_id === from),
       )

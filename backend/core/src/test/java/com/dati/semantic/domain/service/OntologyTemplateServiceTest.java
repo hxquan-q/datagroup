@@ -244,6 +244,18 @@ class OntologyTemplateServiceTest {
         assertThat(multiple.tableRelationId()).isNull();
         assertThat(multiple.candidates()).extracting(OntologyTemplateService.RelationOption::id)
             .containsExactlyInAnyOrder("stored", "other");
+
+        order.setDisplayColumn("removed_name");
+        var stale = service.preview("subject", "mes_manufacturing");
+        assertThat(stale.concepts().getFirst().candidates()).isEmpty();
+        assertThat(stale.relations().getFirst().status()).isEqualTo("EXISTING");
+        assertThat(stale.relations().getFirst().candidates()).extracting(OntologyTemplateService.RelationOption::id)
+            .containsExactlyInAnyOrder("stored", "other");
+
+        when(conceptRelations.findBySubjectId("subject")).thenReturn(List.of());
+        var unavailable = service.preview("subject", "mes_manufacturing").relations().getFirst();
+        assertThat(unavailable.status()).isEqualTo("BLOCKED");
+        assertThat(unavailable.candidates()).isEmpty();
     }
 
     @Test
