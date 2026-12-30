@@ -56,7 +56,8 @@ const linkAttrs = computed((): { "aria-current"?: "true" } =>
       </span>
       <CopyButton
         v-if="copyableLabel || sameIdentifier"
-        class="identity-name-copy"
+        class="shrink-0"
+        :class="{ 'identity-name-copy': !sameIdentifier }"
         :text="label"
         :label="t('common.copyNamed', { name: label })"
       />
@@ -115,16 +116,17 @@ const linkAttrs = computed((): { "aria-current"?: "true" } =>
   min-width: 0;
 }
 
-.identity-name-copy {
-  flex: none;
-  opacity: 0;
-  transition: opacity var(--xiaoai-motion);
-}
+@media (hover: hover) and (pointer: fine) {
+  .identity-name-copy {
+    opacity: 0;
+    transition: opacity var(--xiaoai-motion);
+  }
 
-.identity-cell:hover .identity-name-copy,
-.identity-name-copy:focus-visible,
-.identity-name-copy[data-copied] {
-  opacity: 1;
+  .identity-cell:hover .identity-name-copy,
+  .identity-name-copy:focus-visible,
+  .identity-name-copy[data-copied] {
+    opacity: 1;
+  }
 }
 
 .identity-meta {

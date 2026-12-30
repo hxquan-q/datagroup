@@ -67,11 +67,13 @@ const rows = [
   ...Array.from({ length: 9 }, (_, index) => ({
     ...primary,
     id: `station-${index}`,
-    code: `station_${index}`,
+    code: index === 1 ? "warehouse" : `station_${index}`,
     name:
       index === 0
         ? "A deliberately long manufacturing service name that must not overflow the table on mobile"
-        : `Production station ${index + 1}`,
+        : index === 1
+          ? "warehouse"
+          : `Production station ${index + 1}`,
     endpoint_path: `/long/synthetic/deployment/subpath/station_${index}/mcp`,
     status: index % 2 ? "PUBLISHED" : "DRAFT",
     editable: false,
@@ -256,6 +258,15 @@ for (const config of [{ vw: 1440 }, { vw: 1024, h: 768 }, { vw: 390, h: 844, mob
     assert.equal(await page.evaluate(() => navigator.clipboard.readText()), primary.endpoint_path);
     if (config.mobile) {
       assert.equal(await page.getByRole("table").count(), 0);
+      const copyCode = page.getByRole("button", {
+        name: labels.common.copyNamed.replace("{name}", "warehouse"),
+        exact: true,
+      });
+      await copyCode.waitFor();
+      assert.equal(await copyCode.evaluate((button) => getComputedStyle(button).opacity), "1");
+      await copyCode.click();
+      assert.equal(await page.evaluate(() => navigator.clipboard.readText()), "warehouse");
+      assert.equal(await page.getByText("warehouse", { exact: true }).count(), 1);
       assert.equal(await menu(primary).count(), 0);
       await page.getByRole("button", { name: labels.mcpService.directory.manageOnly }).click();
       const action = menu(primary);
