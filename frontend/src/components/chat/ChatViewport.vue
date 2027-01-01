@@ -12,6 +12,7 @@ interface Props {
   loading: boolean;
   empty: boolean;
   turns: readonly AssistantTurn[];
+  targetQuestion?: { turnId: string };
   scrollId?: string;
   hideNavigation?: boolean;
   label?: string;
@@ -36,6 +37,7 @@ let lastDistance = 0;
 // After a reply lands, its saved copy and async renderers can still grow; keep the
 // latest reply in view until the reader interacts or stops following.
 let settling = false;
+let locatingQuestion = false;
 
 function measure() {
   const node = viewport.value;
@@ -68,11 +70,11 @@ function measure() {
 
 function readAnchors() {
   anchors =
-    railTurns.value && content.value
+    (railTurns.value || props.targetQuestion) && content.value
       ? Array.from(content.value.querySelectorAll<HTMLElement>("[data-chat-turn-id]"))
       : [];
   const jumpedId = jump?.id;
-  if (jumpedId && !railTurns.value?.some(({ id }) => id === jumpedId)) jump = undefined;
+  if (jumpedId && !props.turns.some(({ id }) => id === jumpedId)) jump = undefined;
   if (!anchors.length) activeId.value = undefined;
 }
 
@@ -114,7 +116,7 @@ function onScroll() {
 function onWheel(event: WheelEvent) {
   const node = viewport.value;
   if (!node) return;
-  settling = false;
+  stopPositioning();
   if (event.deltaY >= 0 || Math.abs(event.deltaY) < Math.abs(event.deltaX)) return;
   if (node.scrollTop <= 0 || nestedCanScrollUp(event.target, node)) return;
   following.value = false;
@@ -123,7 +125,7 @@ function onWheel(event: WheelEvent) {
 function onKeydown(event: KeyboardEvent) {
   const node = viewport.value;
   if (!node) return;
-  settling = false;
+  stopPositioning();
   const key = event.key;
   if (key !== "ArrowUp" && key !== "PageUp" && key !== "Home" && !(key === " " && event.shiftKey))
     return;
@@ -137,13 +139,15 @@ function onKeydown(event: KeyboardEvent) {
   following.value = false;
 }
 
-function onPointerdown() {
+function stopPositioning() {
   settling = false;
+  locatingQuestion = false;
 }
 
 function showLatest() {
   const node = viewport.value;
   if (!node) return;
+  locatingQuestion = false;
   jump = undefined;
   node.scrollTop = node.scrollHeight;
   following.value = true;
@@ -152,10 +156,11 @@ function showLatest() {
   lastDistance = node.scrollHeight - node.scrollTop - node.clientHeight;
 }
 
-function jumpToTurn(id: string) {
+function jumpToTurn(id: string, fromSearch = false) {
   const node = viewport.value;
   const anchor = anchors.find((element) => element.dataset.chatTurnId === id);
   if (!node || !anchor) return;
+  locatingQuestion = fromSearch;
   following.value = false;
   node.scrollTop +=
     anchor.getBoundingClientRect().top - node.getBoundingClientRect().top - turnScrollMargin;
@@ -166,7 +171,18 @@ function jumpToTurn(id: string) {
 onMounted(() => {
   readAnchors();
   showLatest();
+  if (props.targetQuestion) jumpToTurn(props.targetQuestion.turnId, true);
 });
+watch(
+  () => props.targetQuestion,
+  (target) => {
+    locatingQuestion = false;
+    if (!target) return;
+    readAnchors();
+    jumpToTurn(target.turnId, true);
+  },
+  { flush: "post" },
+);
 watch(
   railTurns,
   () => {
@@ -178,7 +194,7 @@ watch(
 watch(
   () => props.busy,
   (busy) => {
-    settling = false;
+    stopPositioning();
     if (jump || !(busy ? nearLatest.value : following.value)) return;
     following.value = true;
     settling = !busy;
@@ -189,7 +205,8 @@ watch(following, (value) => {
   if (!value) settling = false;
 });
 useResizeObserver([viewport, content], () => {
-  if ((props.busy || settling) && following.value) showLatest();
+  if (locatingQuestion && props.targetQuestion) jumpToTurn(props.targetQuestion.turnId, true);
+  else if ((props.busy || settling) && following.value) showLatest();
   else measure();
 });
 </script>
@@ -208,7 +225,7 @@ useResizeObserver([viewport, content], () => {
       @scroll.passive="onScroll"
       @wheel.passive="onWheel"
       @keydown="onKeydown"
-      @pointerdown="onPointerdown"
+      @pointerdown="stopPositioning"
     >
       <div ref="content" :class="{ 'grid min-h-full place-items-center': empty }">
         <slot />

@@ -24,6 +24,7 @@ import com.dati.semantic.repository.po.AssistantSessionPO;
 import com.dati.semantic.repository.po.AssistantProposalPO;
 import com.dati.semantic.repository.po.AssistantMessagePO;
 import com.dati.semantic.repository.po.AssistantMessagePO.Feedback;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import io.swagger.v3.oas.annotations.media.Schema;
 import org.springframework.context.i18n.LocaleContextHolder;
@@ -59,7 +60,9 @@ public class AssistantConversationService {
     /** What a proposal record says when its target changed between drafting and confirmation. */
     static final String STALE_TARGET = "the target changed after this proposal was drafted; read it again and draft a new proposal";
 
-    public record Conversation(String id, String title, String updatedAt, AssistantMode mode) {}
+    public record QuestionMatch(String turnId, String excerpt) {}
+    public record Conversation(String id, String title, String updatedAt, AssistantMode mode,
+                               @JsonInclude(JsonInclude.Include.NON_NULL) QuestionMatch match) {}
     public record ConversationDetail(Conversation conversation, List<Turn> turns) {}
     public record Turn(String id, String message, @Schema(nullable = true) String reply, Status status,
                        List<SavedProposal> proposals, AssistantArtifacts artifacts,
@@ -153,8 +156,16 @@ public class AssistantConversationService {
         if (mode == AssistantMode.platform && !permissions.isAdmin(RequestContext.getUser())) {
             return List.of();
         }
-        String filter = keyword == null || keyword.isBlank() ? null : keyword.strip();
-        return sessions.findNonEmptyByCreatedByOrderByUpdatedAtDesc(userId, mode, filter).stream().map(this::view).toList();
+        if (keyword == null || keyword.isBlank()) {
+            return sessions.listOwned(userId, mode).stream().map(this::view).toList();
+        }
+        var matches = new LinkedHashMap<String, Conversation>();
+        for (var row : sessions.searchOwned(userId, mode, keyword.strip())) {
+            var session = row.getConversation();
+            matches.computeIfAbsent(session.getId(), ignored -> view(session, row.getTurnId() == null ? null
+                : new QuestionMatch(row.getTurnId(), row.getExcerpt())));
+        }
+        return List.copyOf(matches.values());
     }
 
     @Transactional(readOnly = true)
@@ -526,9 +537,13 @@ public class AssistantConversationService {
     }
 
     private Conversation view(AssistantSessionPO session) {
+        return view(session, null);
+    }
+
+    private Conversation view(AssistantSessionPO session, QuestionMatch match) {
         var updated = session.getUpdatedAt();
         return new Conversation(session.getId(), session.getTitle(), updated == null ? null : updated.toString(),
-            session.getMode());
+            session.getMode(), match);
     }
 
     private Turn view(Messages turn, List<SavedProposal> saved) {

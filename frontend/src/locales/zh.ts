@@ -1146,7 +1146,7 @@ export default {
     welcome: "今天想探索什么？",
     welcomeDetail: "可直接问指标和术语，查业务数据请先选服务。",
     welcomeWithService: "可以查询当前服务的业务数据，也可以了解指标和术语。",
-    search: "搜索会话标题",
+    search: "搜索标题或提问",
     noMatches: "没有匹配的会话。",
     today: "今天",
     yesterday: "昨天",

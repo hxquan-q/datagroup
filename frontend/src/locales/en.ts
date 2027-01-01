@@ -1186,7 +1186,7 @@ export default {
     welcome: "What would you like to explore?",
     welcomeDetail: "Ask about metrics and terms, or select a data service to query business data.",
     welcomeWithService: "Query this service’s data or ask about metrics and business terms.",
-    search: "Search history",
+    search: "Search titles or questions",
     noMatches: "No matching conversations.",
     today: "Today",
     yesterday: "Yesterday",

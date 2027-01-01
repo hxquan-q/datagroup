@@ -6,6 +6,7 @@ import { Skeleton } from "~/components/ui/skeleton";
 import { Pencil, Plus, Search, Trash2, X } from "@lucide/vue";
 import { useI18n } from "vue-i18n";
 import type { AssistantConversation } from "~/api/assistantChat";
+import QuestionMatchText from "./QuestionMatchText.vue";
 
 const props = defineProps<{
   items: AssistantConversation[];
@@ -18,7 +19,7 @@ const props = defineProps<{
 const search = defineModel<string>({ required: true });
 const emit = defineEmits<{
   create: [];
-  select: [id: string];
+  select: [item: AssistantConversation];
   manage: [item: AssistantConversation, remove: boolean];
   reload: [event: MouseEvent];
   close: [];
@@ -27,6 +28,12 @@ const { t } = useI18n();
 const searchInput = useTemplateRef<InstanceType<typeof Input>>("searchInput");
 
 defineExpose({ focusSearch: () => searchInput.value?.$el.focus() });
+
+function clearSearch(event: KeyboardEvent) {
+  if (!search.value) return;
+  event.stopPropagation();
+  if (!event.isComposing) search.value = "";
+}
 
 const pad = (value: number) => String(value).padStart(2, "0");
 
@@ -84,9 +91,19 @@ const groups = computed(() => {
       if (width >= 24) break;
     }
     counts.set(prefix, (counts.get(prefix) ?? 0) + 1);
-    return { item, title, prefix, updated: "", timestamp: "", suffix: "" };
+    const excerpt = item.match?.excerpt;
+    return {
+      item,
+      title,
+      prefix,
+      excerpt: excerpt !== title ? excerpt : undefined,
+      updated: "",
+      timestamp: "",
+      suffix: "",
+    };
   });
   const shortCounts = new Map<string, number>();
+  const keyword = search.value.trim().toLowerCase();
   const buckets = [
     { key: "today", items: [] as typeof rows },
     { key: "yesterday", items: [] as typeof rows },
@@ -103,7 +120,11 @@ const groups = computed(() => {
         shortCounts.set(labelKey, (shortCounts.get(labelKey) ?? 0) + 1);
       }
       if (row.title.length > row.prefix.length) {
-        row.suffix = Array.from(row.title).slice(-6).join("");
+        const suffix = Array.from(row.title).slice(-6).join("");
+        const match = row.title.toLowerCase().indexOf(keyword);
+        if (match < 0 || match + keyword.length <= row.title.length - suffix.length) {
+          row.suffix = suffix;
+        }
       }
     }
     const index = time >= today.getTime() ? 0 : time >= yesterday ? 1 : time >= week ? 2 : 3;
@@ -181,6 +202,8 @@ const groups = computed(() => {
         class="history-search rounded-[var(--radius-control)] bg-[var(--surface-default)] pl-9"
         :placeholder="t('assistantChat.search')"
         :aria-label="t('assistantChat.search')"
+        autocomplete="off"
+        @keydown.esc="clearSearch"
       />
     </div>
     <div class="-mx-2 min-h-0 flex-1 overflow-y-auto" :aria-busy="loading || retrying">
@@ -209,7 +232,7 @@ const groups = computed(() => {
         </h3>
         <ul class="space-y-0.5">
           <li
-            v-for="{ item, title, updated, timestamp, suffix } in group.items"
+            v-for="{ item, title, excerpt, updated, timestamp, suffix } in group.items"
             :key="item.id"
             class="history-item relative flex min-w-0 items-center rounded-[var(--radius-control)]"
             :class="{ 'is-current': activeId === item.id }"
@@ -218,15 +241,33 @@ const groups = computed(() => {
               type="button"
               class="history-title min-h-11 min-w-0 flex-1 truncate rounded-control px-2 py-1.5 text-left text-body"
               :disabled="busy"
-              :title="timestamp ? `${title}\n${timestamp}` : title"
+              :title="[title, excerpt, timestamp].filter(Boolean).join('\n')"
               :aria-current="activeId === item.id ? 'true' : undefined"
-              @click="emit('select', item.id)"
+              @click="emit('select', item)"
             >
               <span v-if="suffix" class="flex">
-                <span class="min-w-0 truncate">{{ title.slice(0, -suffix.length) }}</span>
+                <QuestionMatchText
+                  class="min-w-0 truncate"
+                  :text="title.slice(0, -suffix.length)"
+                  :keyword="search.trim()"
+                  compact
+                />
                 <span class="shrink-0">{{ suffix }}</span>
               </span>
+              <QuestionMatchText
+                v-else-if="search.trim()"
+                :text="title"
+                :keyword="search.trim()"
+                compact
+              />
               <template v-else>{{ title }}</template>
+              <QuestionMatchText
+                v-if="excerpt"
+                class="block truncate text-xs font-normal text-[var(--ink-secondary)]"
+                :text="excerpt"
+                :keyword="search.trim()"
+                compact
+              />
               <time
                 v-if="updated"
                 :datetime="item.updated_at"

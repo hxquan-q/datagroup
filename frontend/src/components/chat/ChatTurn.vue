@@ -18,6 +18,7 @@ import type { TurnFailure } from "~/components/assistant/assistantFailure";
 import { assistantSourcePath } from "~/components/assistant/assistantRoute";
 import ChatProcess from "./ChatProcess.vue";
 import ChatReportAnswer from "./ChatReportAnswer.vue";
+import QuestionMatchText from "./QuestionMatchText.vue";
 import type { ChatArtifact } from "./rich/chatArtifact";
 
 const MessageResponse = defineAsyncComponent(
@@ -29,6 +30,7 @@ const AssistantQueryResult = defineAsyncComponent(
 
 interface Props {
   turn: AssistantTurn;
+  highlight?: string;
   showFailure: boolean;
   /** Why the latest attempt failed; undefined when unknown or not failed. */
   failure?: TurnFailure;
@@ -43,7 +45,11 @@ interface Props {
   processOpen?: boolean;
   queriesDisabled?: boolean;
 }
-withDefaults(defineProps<Props>(), { processOpen: undefined, failure: undefined });
+withDefaults(defineProps<Props>(), {
+  processOpen: undefined,
+  failure: undefined,
+  highlight: undefined,
+});
 const emit = defineEmits<{
   rerun: [turnId: string, queryId: string];
   copy: [];
@@ -60,7 +66,8 @@ const { t } = useI18n();
   <article class="chat-turn flex min-w-0 flex-col gap-2">
     <Message from="user"
       ><MessageContent :class="fullPage ? 'whitespace-pre-wrap break-words' : undefined">
-        {{ turn.message }}
+        <QuestionMatchText v-if="highlight" :text="turn.message" :keyword="highlight" />
+        <template v-else>{{ turn.message }}</template>
       </MessageContent></Message
     >
     <Message

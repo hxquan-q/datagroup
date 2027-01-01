@@ -581,7 +581,7 @@ class AssistantChatControllerTest {
     void otherAssistantEndpointsKeepGlobalUnknownPropertyHandling() throws Exception {
         var conversations = mock(AssistantConversationService.class);
         when(conversations.create("alice", AssistantMode.chat)).thenReturn(
-            new AssistantConversationService.Conversation("c", "title", "now", AssistantMode.chat));
+            new AssistantConversationService.Conversation("c", "title", "now", AssistantMode.chat, null));
         var mvc = conversationMvc(conversations);
         var user = mock(User.class);
         when(user.getName()).thenReturn("alice");

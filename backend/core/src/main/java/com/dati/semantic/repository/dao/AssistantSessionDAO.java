@@ -7,7 +7,6 @@ import com.dati.semantic.repository.po.AssistantProposalPO;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
-import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
@@ -39,12 +38,30 @@ public interface AssistantSessionDAO extends JpaRepository<AssistantSessionPO, S
     Optional<AssistantSessionPO> lockOwned(String id, String createdBy);
     List<AssistantSessionPO> findByCreatedByOrderByUpdatedAtDesc(String createdBy);
 
-    @Query("select s from AssistantSessionPO s where s.createdBy = :createdBy and s.mode = :mode"
-        + " and (:keyword is null or locate(lower(cast(:keyword as String)), lower(s.title)) > 0)"
-        + " and exists (select 1 from AssistantMessagePO m where m.sessionId = s.id)"
-        + " order by s.updatedAt desc")
-    List<AssistantSessionPO> findNonEmptyByCreatedByOrderByUpdatedAtDesc(@Param("createdBy") String createdBy,
-                                                                        @Param("mode") AssistantMode mode,
-                                                                        @Param("keyword") String keyword);
+    @Query("""
+        select s from AssistantSessionPO s where s.createdBy = :createdBy and s.mode = :mode
+        and exists (select 1 from AssistantMessagePO m where m.sessionId = s.id and m.role = 'user')
+        order by s.updatedAt desc, s.id
+        """)
+    List<AssistantSessionPO> listOwned(String createdBy, AssistantMode mode);
 
+    interface SearchRow {
+        AssistantSessionPO getConversation();
+        String getTurnId();
+        String getExcerpt();
+    }
+
+    /** Returns matching prompts newest first, and a title-only row if no prompt matches. */
+    @Query("""
+        select s as conversation, m.id as turnId,
+            substring(m.content, greatest(1, locate(lower(:keyword), lower(m.content)) - 8), 72) as excerpt
+        from AssistantSessionPO s
+        left join AssistantMessagePO m on m.sessionId = s.id and m.role = 'user'
+            and locate(lower(:keyword), lower(m.content)) > 0
+        where s.createdBy = :createdBy and s.mode = :mode and (
+            m.id is not null or (locate(lower(:keyword), lower(s.title)) > 0
+                and exists (select 1 from AssistantMessagePO p where p.sessionId = s.id and p.role = 'user')))
+        order by s.updatedAt desc, s.id, m.createdAt desc, m.id desc
+        """)
+    List<SearchRow> searchOwned(String createdBy, AssistantMode mode, String keyword);
 }

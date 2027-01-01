@@ -469,7 +469,7 @@ test("compact dark workspace keeps history reachable without horizontal overflow
   assert.equal(await page.locator("#chat-history").isVisible(), false);
   const toggle = page.getByRole("button", { name: "History", exact: true });
   await toggle.click();
-  const search = page.getByRole("searchbox", { name: "Search history" });
+  const search = page.getByRole("searchbox", { name: en.assistantChat.search });
   assert.equal(await search.evaluate((el) => el === document.activeElement), true);
   await search.press("Escape");
   // Closing the history pane moves focus back to the toggle after the next render.
@@ -537,6 +537,207 @@ test("only similar history titles get visible and distinct timestamps", async (t
   const title = await page.locator(".history-title").first().boundingBox();
   const date = await dates.first().boundingBox();
   assert.ok(date.y >= title.y + title.height / 2);
+});
+
+for (const [width, dark] of [
+  [1366, false],
+  [1024, true],
+  [390, false],
+]) {
+  test(`history finds a later question and opens its turn at ${width}px`, async (t) => {
+    const title = "生产日报";
+    const questions = {
+      "ZX_21%": { turn_id: "turn-5", excerpt: "核对工单 ZX_21% 的夜班产量" },
+      B07: { turn_id: "turn-12", excerpt: "查找 B07 产线的异常记录" },
+    };
+    const { page, errors, blockedWrites } = await workspace(
+      t,
+      { width, height: 768 },
+      {
+        locale: "zh",
+        dark,
+        readOnly: true,
+        sessionList: (session, url) => {
+          const keyword = url.searchParams.get("keyword");
+          if (!keyword)
+            return {
+              json: Array.from({ length: 30 }, (_, i) => ({
+                ...session,
+                id: i ? "old-" + i : session.id,
+                title,
+              })),
+            };
+          const match = questions[keyword];
+          return { json: match ? [{ ...session, title, match }] : [] };
+        },
+      },
+    );
+    let reads = 0;
+    await page.route("**/v1/assistant/sessions/qa-session", (route) => {
+      reads++;
+      const detail = longConversation({ id: "qa-session", title, mode: "chat" });
+      for (const [index, turn] of detail.turns.entries()) {
+        turn.message = `第 ${index + 1} 次生产记录核对`;
+        turn.reply = "本次统计包含白班和夜班的已完成工单。\n\n".repeat(3);
+      }
+      for (const match of Object.values(questions)) {
+        detail.turns.find((turn) => turn.id === match.turn_id).message = match.excerpt;
+      }
+      return route.fulfill({ json: detail });
+    });
+    const rail = page.locator("#chat-history");
+    const input = rail.getByRole("searchbox", { name: zh.assistantChat.search });
+    const open = async () => {
+      if (width === 390)
+        await page.getByRole("button", { name: zh.assistantChat.history, exact: true }).click();
+    };
+    await open();
+    await rail.locator(".history-title").last().waitFor();
+    assert.equal(await rail.locator(".history-title").count(), 30);
+    for (const [keyword, match] of Object.entries(questions)) {
+      await input.fill(keyword);
+      const hit = rail.locator(".history-title").filter({ hasText: match.excerpt });
+      await hit.locator("mark").waitFor();
+      assert.equal(await hit.locator("mark").textContent(), keyword);
+      assert.equal(await rail.locator(".history-title").count(), 1);
+      if (shots && width === 390)
+        await page.screenshot({ path: path.join(shots, "history-search-mobile.png") });
+      await hit.press("Enter");
+      const selected = page.locator(`[data-chat-turn-id="${match.turn_id}"] mark`);
+      await selected.waitFor();
+      assert.equal(await selected.textContent(), keyword);
+      await page.waitForFunction((id) => {
+        const log = document.querySelector('.chat-viewport [role="log"]');
+        const row = document.querySelector(`[data-chat-turn-id="${id}"]`);
+        const offset = row.getBoundingClientRect().top - log.getBoundingClientRect().top;
+        return offset >= 0 && offset < 32;
+      }, match.turn_id);
+      assert.equal(new URL(page.url()).search, "?c=qa-session");
+      assert.equal(reads, 1);
+      if (shots) await page.screenshot({ path: path.join(shots, `history-hit-${width}.png`) });
+      await open();
+    }
+    await input.fill("no match");
+    await rail.getByText(zh.assistantChat.noMatches).waitFor();
+    await input.press("Escape");
+    await rail.locator(".history-title").last().waitFor();
+    assert.equal(await input.inputValue(), "");
+    assert.equal(await page.locator(".chat-turn mark").count(), 0);
+    assert.equal(await rail.locator(".history-title").count(), 30);
+    assert.deepEqual(blockedWrites, []);
+    assert.deepEqual(errors, []);
+  });
+}
+
+test("a failed history selection retries from the same search result", async (t) => {
+  const match = { turn_id: "turn-7", excerpt: "Manufacturing question 8" };
+  const { page, errors } = await workspace(
+    t,
+    { width: 1366, height: 768 },
+    {
+      readOnly: true,
+      sessionList: (item, url) => ({
+        json: url.searchParams.has("keyword") ? [{ ...item, match }] : [item],
+      }),
+    },
+  );
+  let attempts = 0;
+  await page.route("**/v1/assistant/sessions/qa-session", (route) => {
+    if (++attempts === 1) return route.fulfill({ status: 503, json: {} });
+    return route.fulfill({
+      json: longConversation({ id: "qa-session", title: "Quarterly review" }),
+    });
+  });
+  const row = page.locator(".history-title");
+  await page.getByRole("searchbox", { name: en.assistantChat.search }).fill("question 8");
+  await row.locator("mark").waitFor();
+  await row.click();
+  await page.getByText(en.assistantChat.unavailable, { exact: true }).waitFor();
+  assert.equal(await row.getAttribute("aria-current"), null);
+  await row.click();
+  const selected = page.locator('[data-chat-turn-id="turn-7"] mark');
+  await selected.waitFor();
+  assert.equal(await selected.textContent(), "question 8");
+  assert.equal(await row.getAttribute("aria-current"), "true");
+  assert.equal(attempts, 2);
+  const log = page.locator('.chat-viewport [role="log"]');
+  await log.evaluate((node) => (node.style.overflowAnchor = "none"));
+  const offset = async () => (await selected.boundingBox()).y - (await log.boundingBox()).y;
+  const above = page.locator('[data-chat-turn-id="turn-2"]');
+  await above.evaluate((el) => (el.style.paddingBottom = "480px"));
+  await page.evaluate(
+    () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+  );
+  assert.ok(Math.abs(await offset()) < 75, "a late answer above the selection moved the question");
+  await wheelAt(page, log, 360);
+  await above.evaluate((el) => (el.style.paddingBottom = "560px"));
+  await page.evaluate(
+    () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+  );
+  assert.ok((await offset()) < -80, "a late answer interrupted manual scrolling");
+  assert.deepEqual(errors, []);
+});
+
+test("a new question in the active conversation refreshes once and keeps the draft", async (t) => {
+  let reads = 0;
+  const match = { turn_id: "new-turn", excerpt: "Newly added question" };
+  const { page, errors, blockedWrites } = await workspace(
+    t,
+    { width: 1366, height: 768 },
+    {
+      readOnly: true,
+      sessionList: (item, url) => ({
+        json: url.searchParams.has("keyword") ? [{ ...item, match }] : [item],
+      }),
+      sessionDetail: (conversation) => {
+        const detail = longConversation(conversation);
+        if (++reads > 1)
+          detail.turns.push({ ...detail.turns[0], id: match.turn_id, message: match.excerpt });
+        return detail;
+      },
+    },
+  );
+  const composer = page.locator('textarea[name="message"]');
+  await composer.fill("Keep my draft");
+  await page.getByRole("searchbox", { name: en.assistantChat.search }).fill("newly");
+  await page.locator(".history-title mark").click();
+  await page.locator('[data-chat-turn-id="new-turn"] mark').waitFor({ timeout: 5000 });
+  assert.equal(await composer.inputValue(), "Keep my draft");
+  assert.equal(reads, 2);
+  assert.deepEqual(blockedWrites, []);
+  assert.deepEqual(errors, []);
+});
+
+test("matching long titles keep the keyword visible without repeating the question", async (t) => {
+  const { page } = await workspace(
+    t,
+    { width: 1366, height: 768 },
+    {
+      sessionList: (item, url) => ({
+        json: ["2001", "2002"].map((id) => {
+          const title = "Equipment report for the same production line " + id;
+          const match = url.searchParams.has("keyword")
+            ? { turn_id: id, excerpt: title }
+            : undefined;
+          return { ...item, id, title, match };
+        }),
+      }),
+    },
+  );
+  await page.getByRole("searchbox", { name: en.assistantChat.search }).fill("line");
+  const row = page.locator(".history-title").first();
+  await row.locator("mark").waitFor({ timeout: 5000 });
+  await row.hover();
+  const hit = await row.locator("mark").boundingBox();
+  const actions = await page.locator(".history-actions").first().boundingBox();
+  assert.ok(hit.x + hit.width <= actions.x);
+  assert.equal(await row.locator("mark").count(), 1);
+  await page.getByRole("searchbox", { name: en.assistantChat.search }).fill("Equipment");
+  await row.locator("mark").filter({ hasText: "Equipment" }).waitFor();
+  await row.hover();
+  const suffix = await row.getByText(/2001$/).last().boundingBox();
+  const keyword = await row.locator("mark").boundingBox();
+  assert.ok(keyword.x + keyword.width <= suffix.x && suffix.x + suffix.width <= actions.x);
 });
 
 test("long matching history prefixes keep the identifying suffix visible", async (t) => {

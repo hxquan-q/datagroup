@@ -4,11 +4,11 @@ XIAOAI provides two AI experiences that share the same model provider catalog wh
 
 ## Experience Chat (`/chat`)
 
-Click **Ask Data**, the first item in the left navigation, to open Experience Chat (the navigation collapses to icons to make room for the conversation history) and explore metric definitions and business terms, or query published MCP services you have access to. Experience Chat is read-only: it never changes metrics, terms, or any other platform configuration. Use the Platform Assistant to make changes.
+Click **Ask Data**, the first item in the left navigation, to open Experience Chat and explore metric definitions and business terms, or query published MCP services you have access to. Experience Chat is read-only. Use the Platform Assistant to change metrics, terms and other platform settings.
 
 - **Model picker**: Choose a model under the message box (defaults to the administrator's system default). Models that support reasoning effort show an effort selector; leave it blank to use the model's default.
 - **Slash commands & MCP services**: Type `/` to insert a prompt for explaining a metric, looking up a term, or querying data. Type `@` or use the service picker under the message box to target a published MCP service—for example, select your quality metrics service and ask for last week's first-pass yield by production line.
-- **Conversation history**: Click the sidebar toggle next to the title to show or hide history, search by title, rename, or delete sessions. Experience Chat and the Platform Assistant keep separate conversations, and each lists only its own.
+- Use the sidebar toggle next to the title to show or hide **History**. You can rename or delete conversations and search titles or your own questions. Each conversation appears once. Select a matching excerpt to jump to the latest question containing your search text. Search excludes assistant replies and tool output. Ask Data and Platform Assistant keep your histories separate.
 
 ### Inspect Results & Execution Steps
 

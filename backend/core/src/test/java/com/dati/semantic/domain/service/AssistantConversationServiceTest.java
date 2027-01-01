@@ -655,6 +655,60 @@ class AssistantConversationServiceTest {
     }
 
     @Test
+    void searchesOnlyOwnedUserQuestionsInTheRequestedModeAndReturnsOneRowPerSession() {
+        var chat = service.create("alice", AssistantMode.chat).id();
+        var other = service.create("bob", AssistantMode.chat).id();
+        var platform = service.create("alice", AssistantMode.platform).id();
+        var sameTitle = service.create("alice", AssistantMode.chat).id();
+        var initial = service.start("alice", chat, "Production\nCheck order ZX_21%", false, null, null, TIMEOUT);
+        service.finish("alice", initial, new ChatReply("Private reply text", List.of(), true,
+            AssistantArtifacts.EMPTY, AssistantTrace.EMPTY));
+        var latest = service.start("alice", chat, "Compare zx_21% with yesterday", false, null, null, TIMEOUT);
+        service.start("alice", sameTitle, "Production\nCheck order ZX-21", false, null, null, TIMEOUT);
+        service.start("alice", platform, "Production\nZX_21%", false, null, null, TIMEOUT);
+        service.start("bob", other, "Production\nZX_21%", false, null, null, TIMEOUT);
+        service.rename("alice", chat, "Saved review");
+        entityManager.flush();
+        entityManager.clear();
+
+        assertThat(service.list("alice", AssistantMode.chat, "  ZX_21%  ")).singleElement().satisfies(item -> {
+            assertThat(item.id()).isEqualTo(chat);
+            assertThat(item.match().turnId()).isEqualTo(latest.turnId());
+            assertThat(item.match().excerpt()).isEqualTo("Compare zx_21% with yesterday");
+        });
+        assertThat(service.list("alice", AssistantMode.chat, "yesterday"))
+            .extracting(AssistantConversationService.Conversation::id).containsExactly(chat);
+        assertThat(service.list("alice", AssistantMode.chat, "check order zx_21"))
+            .extracting(AssistantConversationService.Conversation::id).containsExactly(chat);
+        assertThat(service.list("alice", AssistantMode.chat, "Private reply")).isEmpty();
+        assertThat(service.list("alice", AssistantMode.chat, "Saved review")).singleElement().satisfies(item -> {
+            assertThat(item.id()).isEqualTo(chat);
+            assertThat(item.match()).isNull();
+        });
+        assertThat(service.list("alice", AssistantMode.chat, " ")).hasSize(2)
+            .allSatisfy(item -> assertThat(item.match()).isNull());
+        assertThat(service.list("alice", AssistantMode.platform, "zx_21%")).isEmpty();
+        when(permissions.isAdmin(any())).thenReturn(true);
+        assertThat(service.list("alice", AssistantMode.platform, "zx_21%"))
+            .extracting(AssistantConversationService.Conversation::id).containsExactly(platform);
+    }
+
+    @Test
+    void theMatchExcerptIsBoundedAroundTheKeywordAndSkipsEmptySessions() {
+        var empty = service.create("alice", AssistantMode.chat).id();
+        service.rename("alice", empty, "ZX-42");
+        var session = service.create("alice", AssistantMode.chat).id();
+        var question = "Production\n" + "a".repeat(90) + "ZX-42" + "b".repeat(90);
+        var turn = service.start("alice", session, question, false, null, null, TIMEOUT);
+        assertThat(service.list("alice", AssistantMode.chat, "zx-42")).singleElement().satisfies(item -> {
+            assertThat(item.id()).isEqualTo(session);
+            assertThat(item.match().turnId()).isEqualTo(turn.turnId());
+            assertThat(item.match().excerpt()).contains("ZX-42").hasSize(72);
+        });
+        assertThat(service.read("alice", session).conversation().match()).isNull();
+    }
+
+    @Test
     void searchesNonEmptyOwnedSessionsByLiteralTitleIgnoringCase() {
         var session = service.create("alice", AssistantMode.chat).id();
         var foreign = service.create("bob", AssistantMode.chat).id();

@@ -15,6 +15,7 @@ import {
   reportAssistantGap,
   resolveFeedbackAction,
   setAssistantFeedback,
+  type AssistantConversation,
   type AssistantFeedback,
   type AssistantGapReport,
   type AssistantReasoningEffort,
@@ -69,6 +70,12 @@ const keyword = refDebounced(
   computed(() => search.value.trim()),
   250,
 );
+const pendingSearch = computed(() => search.value.trim() !== keyword.value);
+const selectedQuestion = shallowRef<{ sessionId: string; turnId: string; keyword: string }>();
+watch(search, () => (selectedQuestion.value = undefined));
+watch(requestedId, (id) => {
+  if (id !== selectedQuestion.value?.sessionId) selectedQuestion.value = undefined;
+});
 const historyOpen = ref(false);
 const compactHistory = useMediaQuery("(max-width: 960px)");
 const historyCollapsed = useLocalStorage("xiaoai.chat.history-collapsed", false);
@@ -79,7 +86,7 @@ const historyVisible = computed(() =>
 );
 const historyPanel = ref<InstanceType<typeof ChatHistory>>();
 const commandInput = ref<InstanceType<typeof ChatCommandTextarea>>();
-const loadFailed = ref(false);
+const unavailable = ref(false);
 const loadAttempt = ref(0);
 const serviceId = ref<string>();
 const requestedService = computed(() =>
@@ -269,7 +276,6 @@ const { failed: followFailed, retry: retryFollow } = useRunningConversation(
     void queryClient.invalidateQueries({ queryKey: assistantChatKeys.histories(auth.user?.id) });
   },
 );
-const unavailable = computed(() => switching.value && loadFailed.value);
 watch([requestedId, current], () => {
   feedbackDialog.value = undefined;
 });
@@ -312,18 +318,20 @@ onBeforeRouteUpdate(saveDraft);
 
 watch(
   [draftKey, loadAttempt],
-  async ([key], _, onCleanup) => {
+  async ([key, attempt], [, previousAttempt], onCleanup) => {
     const id = requestedId.value;
-    if (id === current.value && key === editingKey) {
+    const sameConversation = id === current.value && key === editingKey;
+    unavailable.value = false;
+    if (sameConversation && attempt === previousAttempt) {
       drafts.delete(key);
       return;
     }
+    if (sameConversation) saveDraft();
     const controller = new AbortController();
     onCleanup(() => controller.abort());
     historyOpen.value = false;
     editorOpen.value = false;
     clearPreview();
-    loadFailed.value = false;
     if (busy.value) {
       stop();
       await until(busy).toBe(false);
@@ -332,11 +340,13 @@ watch(
     if (id) {
       const ok = await resume(id, controller.signal);
       if (controller.signal.aborted) return;
-      loadFailed.value = !ok;
+      unavailable.value = !ok;
       if (!ok) return;
     } else newChat(true);
-    serviceId.value = undefined;
-    restoredService.value = undefined;
+    if (!sameConversation) {
+      serviceId.value = undefined;
+      restoredService.value = undefined;
+    }
     restoreDraft(key);
   },
   { immediate: true },
@@ -418,9 +428,25 @@ function startNew() {
   }
 }
 
-function selectConversation(id: string) {
+function selectConversation(item: AssistantConversation) {
+  if (pendingSearch.value) return;
   if (compactHistory.value && historyOpen.value) void closeHistory();
-  void navigate(id);
+  selectedQuestion.value = item.match
+    ? { sessionId: item.id, turnId: item.match.turn_id, keyword: keyword.value }
+    : undefined;
+  if (item.id !== requestedId.value) {
+    void navigate(item.id);
+    return;
+  }
+  const match = item.match;
+  if (
+    unavailable.value ||
+    (match &&
+      !turns.value.some(
+        (turn) => turn.id === match.turn_id && turn.message.includes(match.excerpt),
+      ))
+  )
+    loadAttempt.value++;
 }
 
 async function toggleHistory() {
@@ -631,11 +657,11 @@ async function submitFeedbackDialog(submission: ChatFeedbackSubmission) {
         :class="{ 'is-open': historyOpen }"
         :inert="previewOnly"
         :items="history.data.value ?? []"
-        :active-id="requestedId"
+        :active-id="unavailable ? undefined : requestedId"
         :busy="busy || loading"
-        :loading="history.isPending.value"
-        :failed="history.isError.value"
-        :retrying="historyRetrying"
+        :loading="pendingSearch || history.isPending.value"
+        :failed="!pendingSearch && history.isError.value"
+        :retrying="!pendingSearch && historyRetrying"
         @create="startNew"
         @select="selectConversation"
         @manage="editConversation"
@@ -717,6 +743,7 @@ async function submitFeedbackDialog(submission: ChatFeedbackSubmission) {
           v-if="!welcome"
           :key="transcriptRevision"
           :turns="visibleTurns"
+          :target-question="selectedQuestion?.sessionId === current ? selectedQuestion : undefined"
           :busy="busy"
           :loading="loading || switching"
           active-tool=""

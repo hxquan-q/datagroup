@@ -31,6 +31,7 @@ const MessageResponse = defineAsyncComponent(
 
 interface Props {
   turns: AssistantTurn[];
+  targetQuestion?: { turnId: string; keyword: string };
   busy: boolean;
   loading: boolean;
   activeTool: string;
@@ -90,6 +91,7 @@ watch(
             loading,
             empty,
             turns: displayedTurns,
+            targetQuestion,
             scrollId,
             hideNavigation: Boolean(scrollId),
             label: scrollId ? t('assistantChat.platformTitle') : undefined,
@@ -106,6 +108,7 @@ watch(
         :key="turn.id"
         :data-chat-turn-id="fullPage ? turn.id : undefined"
         :turn="turn"
+        :highlight="targetQuestion?.turnId === turn.id ? targetQuestion.keyword : undefined"
         :show-failure="!busy || !!inFlight || index < displayedTurns.length - 1"
         :failure="failures?.[turn.id]"
         :rerunning="rerunning"

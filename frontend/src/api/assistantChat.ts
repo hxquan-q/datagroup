@@ -1,4 +1,5 @@
 import { ApiError, del, get, http, post, put } from "./http";
+import type { components } from "./openapi.types";
 import { streamEvents } from "./sse";
 import { parseExactJson } from "~/utils/decimal";
 
@@ -15,6 +16,7 @@ export type AssistantConversation = {
   title: string | null;
   updated_at: string;
   mode: AssistantBehaviorScope;
+  match?: Required<components["schemas"]["QuestionMatch"]>;
 };
 export type AssistantSource = {
   kind: "subject" | "metric" | "term";
