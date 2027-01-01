@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { AssistantCell } from "~/api/assistantChat";
 import { parseExactJson } from "~/utils/decimal";
-import { formatCell, nextSort, profileColumn, sortRows } from "../queryResultTable";
+import { filterRows, formatCell, nextSort, profileColumn, sortRows } from "../queryResultTable";
 
 const column = (values: AssistantCell[]) => values.map((value) => [value]);
 function sorted(values: AssistantCell[], direction: "asc" | "desc", name = "value") {
@@ -13,6 +13,32 @@ function shown(name: string, values: AssistantCell[], locale = "en") {
   const profile = profileColumn({ columns: [name], rows }, 0);
   return rows.map((row) => formatCell(row, 0, profile, locale));
 }
+
+describe("filtering returned rows", () => {
+  const table = parseExactJson<{ columns: string[]; rows: AssistantCell[][] }>(
+    '{"columns":["line","output","active"],"rows":[["A-01",9007199254740993,true],["包装线",12345.5,false],["A-02",0,null]]}',
+  );
+  const profiles = table.columns.map((_, index) => profileColumn(table, index));
+  const find = (text: string) => filterRows(table.rows, profiles, text, "en");
+
+  it("matches one cell at a time, ignoring case and outer whitespace", () => {
+    expect(find("  a-0 ")).toEqual([table.rows[0], table.rows[2]]);
+    expect(find("包装")).toEqual([table.rows[1]]);
+    expect(find("FALSE")).toEqual([table.rows[1]]);
+    expect(find("02 0")).toEqual([]);
+    expect(find("null")).toEqual([]);
+    expect(find(".*")).toEqual([]);
+    expect(find("   ")).toBe(table.rows);
+  });
+
+  it("matches displayed or raw numbers without losing digits or copying rows", () => {
+    expect(find("9,007,199,254,740,993")[0]).toBe(table.rows[0]);
+    expect(find("9007199254740993")[0]).toBe(table.rows[0]);
+    expect(find("9007199254740992")).toEqual([]);
+    expect(find("12,345.5")[0]).toBe(table.rows[1]);
+    expect(find("12345.5")[0]).toBe(table.rows[1]);
+  });
+});
 
 describe("result sorting", () => {
   it("cycles ascending, descending and original order, and starts over on another column", () => {

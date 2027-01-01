@@ -22,6 +22,24 @@ export function cellText(row: AssistantCell[], index: number): string {
   return exactNumberText(row, index) ?? String(value);
 }
 
+/** Match raw values and the numbers readers can copy from the rendered table. */
+export function filterRows(
+  rows: AssistantCell[][],
+  profiles: ResultColumn[],
+  keyword: string,
+  locale: string,
+): AssistantCell[][] {
+  const needle = keyword.trim().toLowerCase();
+  if (!needle) return rows;
+  return rows.filter((row) =>
+    profiles.some(
+      (profile, index) =>
+        cellText(row, index).toLowerCase().includes(needle) ||
+        (profile.grouped && formatCell(row, index, profile, locale).includes(needle)),
+    ),
+  );
+}
+
 export function nextSort(current: ResultSort | undefined, column: number): ResultSort | undefined {
   if (current?.column !== column) return { column, direction: "asc" };
   return current.direction === "asc" ? { column, direction: "desc" } : undefined;

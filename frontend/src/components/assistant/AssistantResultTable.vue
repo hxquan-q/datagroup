@@ -1,35 +1,67 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, useId, useTemplateRef } from "vue";
-import { ArrowDown, ArrowUp, ArrowUpDown } from "@lucide/vue";
+import { computed, nextTick, ref, useId, useTemplateRef, watch } from "vue";
+import { ArrowDown, ArrowUp, ArrowUpDown, Copy, Download } from "@lucide/vue";
 import { useI18n } from "vue-i18n";
-import type { AssistantCell } from "~/api/assistantChat";
+import { toast } from "vue-sonner";
+import type { AssistantResult } from "~/api/assistantChat";
+import ListToolbar from "~/components/common/ListToolbar.vue";
 import { Button } from "~/components/ui/button";
+import { Empty, EmptyDescription } from "~/components/ui/empty";
+import { copyToClipboard } from "~/utils/clipboard";
+import { downloadQueryResultCsv, queryResultToTsv } from "./queryResultExport";
 import {
   cellText,
+  filterRows,
   formatCell,
   nextSort,
   profileColumn,
+  sortRows,
   type ResultSort,
-  type ResultTable,
 } from "./queryResultTable";
 
 interface Props {
-  result: ResultTable;
-  /** The rows of `result` in display order. */
-  rows: AssistantCell[][];
+  result: AssistantResult;
 }
 
 /** Results up to this many rows show completely. */
 const COMPACT_ROWS = 12;
 
 const props = defineProps<Props>();
-const sort = defineModel<ResultSort>("sort");
+const sort = ref<ResultSort>();
+const keyword = ref("");
 const { t, locale } = useI18n();
 const regionId = useId();
 const expanded = ref(false);
+const toolbar = useTemplateRef<InstanceType<typeof ListToolbar>>("toolbar");
+const region = useTemplateRef<HTMLDivElement>("region");
 const toggle = useTemplateRef<{ $el: HTMLElement }>("toggle");
-const long = computed(() => props.rows.length > COMPACT_ROWS);
 const profiles = computed(() => props.result.columns.map((_, i) => profileColumn(props.result, i)));
+const ordered = computed(() => sortRows(props.result, sort.value, locale.value));
+const rows = computed(() => filterRows(ordered.value, profiles.value, keyword.value, locale.value));
+const long = computed(() => rows.value.length > COMPACT_ROWS);
+const noMatch = computed(() => props.result.rows.length > 0 && !rows.value.length);
+
+watch(
+  () => props.result,
+  () => {
+    sort.value = undefined;
+    keyword.value = "";
+    expanded.value = false;
+  },
+);
+watch(rows, () => region.value?.scrollTo({ top: 0 }));
+
+function focusFilter() {
+  toolbar.value?.$el.querySelector("input").focus();
+}
+
+async function copyTable() {
+  const copied = await copyToClipboard(
+    queryResultToTsv({ columns: props.result.columns, rows: rows.value }),
+  );
+  if (copied) toast.success(t("common.copySuccess"));
+  else toast.error(t("common.copyFailed"));
+}
 
 function ariaSort(column: number) {
   if (sort.value?.column !== column) return "none";
@@ -49,9 +81,58 @@ async function toggleRows() {
 </script>
 
 <template>
-  <div class="grid min-w-0 justify-items-start gap-1">
+  <div class="grid min-w-0 justify-items-start gap-2">
+    <div class="flex w-full flex-wrap items-center gap-x-3 gap-y-1">
+      <ListToolbar
+        v-if="result.rows.length > 1"
+        ref="toolbar"
+        v-model="keyword"
+        class="min-w-0 flex-[1_1_160px] md:max-w-64"
+        catalog
+        :placeholder="t('assistantChat.filterRows')"
+        @clear="focusFilter"
+      />
+      <span role="status" class="text-xs text-[var(--ink-secondary)]">
+        {{
+          keyword.trim()
+            ? t("assistantChat.matchedRows", { count: rows.length, total: result.rows.length })
+            : t("assistantChat.returnedRows", { count: result.rows.length }, result.rows.length)
+        }}
+      </span>
+      <div class="ms-auto flex items-center gap-3">
+        <Button
+          v-if="result.rows.length"
+          type="button"
+          variant="link"
+          size="sm"
+          :disabled="noMatch"
+          @click="copyTable"
+        >
+          <Copy :size="16" :stroke-width="1.75" aria-hidden="true" />
+          {{ t("assistantChat.copyTable") }}
+        </Button>
+        <Button
+          type="button"
+          variant="link"
+          size="sm"
+          :disabled="noMatch"
+          @click="downloadQueryResultCsv({ ...result, rows })"
+        >
+          <Download :size="16" :stroke-width="1.75" aria-hidden="true" />
+          {{ t("assistantChat.exportCsv") }}
+        </Button>
+      </div>
+    </div>
+    <p v-if="result.truncated" class="text-xs text-[var(--ink-secondary)]">
+      {{ t("assistantChat.truncated") }}
+    </p>
+    <Empty v-if="noMatch" class="w-full py-4 md:py-4">
+      <EmptyDescription>{{ t("assistantChat.noMatchingRows") }}</EmptyDescription>
+    </Empty>
     <div
+      v-else-if="rows.length"
       :id="regionId"
+      ref="region"
       class="result-table"
       :class="{ 'is-limited': long && !expanded }"
       tabindex="0"

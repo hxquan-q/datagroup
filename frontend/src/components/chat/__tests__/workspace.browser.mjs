@@ -1256,7 +1256,7 @@ function tableTurn({ count = 20, truncated = true } = {}) {
     `Line ${index + 1}`,
     `2026-${String(12 - (index % 12)).padStart(2, "0")}-01`,
     ((index * 7) % count) * 1000,
-    index === 1 ? "9007199254740993.10" : `${(count - index) * 1234}.50`,
+    index === 1 ? JSON.rawJSON("9007199254740993.10") : `${(count - index) * 1234}.50`,
     2026,
     index < 4 ? ["a\tb", "", null, "=1+1"][index] : "ok",
   ]);
@@ -1306,6 +1306,11 @@ for (const { locale, dark, viewport } of [
     };
     await result.getByText(copy.truncated).waitFor();
     await result.getByText(locale === "zh" ? "返回 20 行" : "20 rows returned").waitFor();
+    const requests = [];
+    page.on("request", (request) => {
+      const { pathname } = new URL(request.url());
+      if (pathname.startsWith("/v1/")) requests.push(pathname);
+    });
     assert.equal((await cells(1))[0], "00001");
     assert.equal((await cells(5))[1], "9,007,199,254,740,993.10");
     assert.deepEqual([...new Set(await cells(6))], ["2026"]);
@@ -1358,6 +1363,60 @@ for (const { locale, dark, viewport } of [
       await cells(1),
     );
 
+    const search = result.getByRole("searchbox", { name: copy.filterRows });
+    const copyButton = result.getByRole("button", { name: copy.copyTable, exact: true });
+    const exportButton = result.getByRole("button", { name: copy.exportCsv });
+    await search.fill(" lINe 1 ");
+    await search.press("Enter");
+    const matches = lines.filter((line) => line.split("\t")[1].startsWith("Line 1"));
+    await result
+      .getByRole("status")
+      .getByText(/11.*20/)
+      .waitFor();
+    assert.deepEqual(
+      await cells(1),
+      matches.map((line) => line.split("\t")[0]),
+    );
+    await result.getByText(copy.truncated).waitFor();
+    await shot("matched");
+    await copyButton.click();
+    assert.equal(
+      await page.evaluate(() => navigator.clipboard.readText()),
+      [heading, ...matches].join("\n"),
+    );
+    const filteredDownload = page.waitForEvent("download");
+    await exportButton.click();
+    const filteredCsv = await readFile(await (await filteredDownload).path(), "utf8");
+    assert.deepEqual(
+      filteredCsv
+        .split("\r\n")
+        .slice(1)
+        .map((row) => row.split(",")[0]),
+      await cells(1),
+    );
+    await search.fill("9,007,199,254,740,993.10");
+    await region.getByText("00002").waitFor();
+    assert.deepEqual(await cells(1), ["00002"]);
+    await copyButton.click();
+    const amount = await page.evaluate(() => navigator.clipboard.readText());
+    assert.equal(amount.split("\n")[1].split("\t")[4], "9007199254740993.10");
+    const exactDownload = page.waitForEvent("download");
+    await exportButton.click();
+    const exactCsv = await readFile(await (await exactDownload).path(), "utf8");
+    assert.equal(exactCsv.split("\r\n")[1].split(",")[4], "9007199254740993.10");
+    await search.fill("Line not here");
+    await result.getByText(copy.noMatchingRows).waitFor();
+    assert.ok(await copyButton.isDisabled());
+    assert.ok(await exportButton.isDisabled());
+    await shot("no-match");
+    const clear = result.getByRole("button", {
+      name: (locale === "zh" ? zh : en).common.clearSearch,
+    });
+    await clear.click();
+    assert.ok(await search.evaluate((el) => document.activeElement === el));
+    assert.equal(await header.getAttribute("aria-sort"), "descending");
+    assert.equal((await cells(1)).length, 20);
+
     await sorting.focus();
     await page.keyboard.press("Enter");
     assert.equal(await header.getAttribute("aria-sort"), "none");
@@ -1392,6 +1451,7 @@ for (const { locale, dark, viewport } of [
       await region.getByRole("columnheader", { name: "note" }).getByRole("button").click();
       assert.equal((await cells(7))[19], "—");
     }
+    assert.deepEqual(requests, []);
     assert.equal(
       await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
       true,
@@ -1418,6 +1478,13 @@ test("sorting the table leaves the chart alone and a short result needs no expan
   await page.waitForTimeout(300);
   assert.equal(await paint(), before);
   assert.equal(await result.locator("button[aria-expanded]").count(), 0);
+  const filter = result.getByRole("searchbox", { name: en.assistantChat.filterRows });
+  await filter.fill("L1");
+  assert.deepEqual(await result.locator("tbody td:first-child").allTextContents(), ["L1"]);
+  assert.equal(await page.locator(".query-result").nth(1).locator("tbody tr").count(), 2);
+  assert.equal(await paint(), before);
+  await filter.press("Escape");
+  assert.deepEqual(await result.locator("tbody td:first-child").allTextContents(), ["L2", "L1"]);
 });
 
 const failedTurn = (id, message) => ({

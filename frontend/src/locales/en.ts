@@ -1308,8 +1308,11 @@ export default {
     rerunPermissionDenied:
       "Your data permissions do not allow this query. Ask an administrator to adjust them if you need this data.",
     truncated:
-      "The result is incomplete. Sorting, copying and export cover only the returned rows.",
+      "The result is incomplete. Filtering, sorting, copying and export cover only the returned rows.",
     returnedRows: "{count} row returned. | {count} rows returned.",
+    filterRows: "Filter table rows",
+    matchedRows: "{count} of {total} rows match",
+    noMatchingRows: "No returned rows match this filter.",
     expandRows: "Show all rows",
     collapseRows: "Show fewer rows",
     cellNull: "No value",

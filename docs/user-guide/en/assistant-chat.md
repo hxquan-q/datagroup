@@ -14,6 +14,8 @@ Click **Ask Data**, the first item in the left navigation, to open Experience Ch
 
 Expand **Process** on any response to inspect tool calls and status. Query results render as tables and include charts when suitable for categorical or trend comparison. Math equations and Mermaid diagrams render inline, and HTML/SVG code blocks can be opened in a standalone preview.
 
+For a result with multiple rows, use **Filter table rows** to find a production line, order ID or value within the returned data. Both `12345` and `12,345` match a value displayed as `12,345`. Click a column heading to cycle through ascending, descending and original order. **Copy table** and **Export CSV** include only matching rows in the order shown. Filtering and sorting affect just that table. The chart stays the same and the query does not run again.
+
 Editing an earlier question or regenerating an answer replaces that turn. If later turns exist, confirmation is requested before removing them.
 
 ## Platform Assistant (Header Button)

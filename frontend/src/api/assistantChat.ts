@@ -193,10 +193,9 @@ export const listAssistantConversations = (
 export const createAssistantConversation = (mode: AssistantBehaviorScope, signal?: AbortSignal) =>
   post<AssistantConversation>(conversations, { mode }, signal);
 export const readAssistantConversation = (id: string, signal?: AbortSignal) =>
-  get<{ conversation: AssistantConversation; turns: AssistantTurn[] }>(
+  http.get<unknown, { conversation: AssistantConversation; turns: AssistantTurn[] }>(
     conversationUrl(id),
-    undefined,
-    signal,
+    { signal, transformResponse: parseResponse },
   );
 function gapReportFields(report: AssistantGapReport): AssistantGapReportRequest {
   const description = report.description?.trim();

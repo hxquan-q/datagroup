@@ -2,28 +2,21 @@
 import { Button } from "~/components/ui/button";
 import { computed, defineAsyncComponent, ref, useTemplateRef, watch } from "vue";
 import type { EChartsOption } from "echarts";
-import { ChevronDown, Copy, Download, ImageDown } from "@lucide/vue";
+import { ChevronDown, ImageDown } from "@lucide/vue";
 import { useI18n } from "vue-i18n";
-import { toast } from "vue-sonner";
 import type { AssistantResult } from "~/api/assistantChat";
 import { recommendQueryChart } from "~/components/chat/rich/queryResultChart";
 import BaseChart from "~/components/common/BaseChart.vue";
 import CopyButton from "~/components/common/CopyButton.vue";
 import InfoList from "~/components/common/InfoList.vue";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "~/components/ui/collapsible";
-import {
-  downloadQueryResultChart,
-  downloadQueryResultCsv,
-  queryResultToTsv,
-} from "~/components/assistant/queryResultExport";
-import { sortRows, type ResultSort } from "~/components/assistant/queryResultTable";
+import { downloadQueryResultChart } from "~/components/assistant/queryResultExport";
 import { formatDateTime } from "~/composables/datetime";
-import { copyToClipboard } from "~/utils/clipboard";
 import AssistantResultTable from "./AssistantResultTable.vue";
 
 const SqlViewer = defineAsyncComponent(() => import("~/components/common/editors/SqlViewer.vue"));
 
-const { t, locale } = useI18n();
+const { t } = useI18n();
 const props = defineProps<{ result: AssistantResult; question?: string }>();
 const sqlEvidence = computed(() =>
   props.result.kind === "sql" ? props.result.sql_evidence : undefined,
@@ -53,20 +46,10 @@ const sqlFacts = computed(() => {
   ];
 });
 const sqlOpen = ref(false);
-const sort = ref<ResultSort>();
 watch(
   () => props.result,
-  () => (sort.value = undefined),
+  () => (sqlOpen.value = false),
 );
-const rows = computed(() => sortRows(props.result, sort.value, locale.value));
-
-async function copyTable() {
-  const copied = await copyToClipboard(
-    queryResultToTsv({ columns: props.result.columns, rows: rows.value }),
-  );
-  if (copied) toast.success(t("common.copySuccess"));
-  else toast.error(t("common.copyFailed"));
-}
 const chart = computed(() => recommendQueryChart(props.result, props.question));
 const chartComponent = useTemplateRef<{ pngDataUrl?: () => string | undefined }>("chart");
 function downloadChartPng() {
@@ -190,36 +173,9 @@ const option = computed<EChartsOption>(() => {
 
 <template>
   <section class="query-result">
-    <header class="flex flex-wrap items-center justify-between gap-x-2">
-      <h3>
-        {{ t(result.kind === "sql" ? "assistantChat.adHocQuery" : "assistantChat.governedMetric") }}
-      </h3>
-      <div class="inline-flex flex-wrap items-center gap-2.5">
-        <Button v-if="result.rows.length" type="button" variant="link" size="sm" @click="copyTable">
-          <span class="inline-flex items-center gap-1">
-            <Copy :size="16" :stroke-width="1.75" aria-hidden="true" />
-            <span>{{ t("assistantChat.copyTable") }}</span>
-          </span>
-        </Button>
-        <Button v-if="chart" type="button" variant="link" size="sm" @click="downloadChartPng">
-          <span class="inline-flex items-center gap-1">
-            <ImageDown :size="16" :stroke-width="1.75" aria-hidden="true" />
-            <span>{{ t("assistantChat.exportChart") }}</span>
-          </span>
-        </Button>
-        <Button
-          type="button"
-          variant="link"
-          size="sm"
-          @click="downloadQueryResultCsv({ ...result, rows })"
-        >
-          <span class="inline-flex items-center gap-1">
-            <Download :size="16" :stroke-width="1.75" aria-hidden="true" />
-            <span>{{ t("assistantChat.exportCsv") }}</span>
-          </span>
-        </Button>
-      </div>
-    </header>
+    <h3>
+      {{ t(result.kind === "sql" ? "assistantChat.adHocQuery" : "assistantChat.governedMetric") }}
+    </h3>
     <div
       v-if="result.evidence"
       class="flex flex-wrap gap-x-3 gap-y-1 break-all text-xs text-[var(--ink-secondary)]"
@@ -290,7 +246,13 @@ const option = computed<EChartsOption>(() => {
     <template v-else>
       <p v-if="result.row_filtered">{{ t("assistantChat.rowFiltered") }}</p>
       <figure v-if="chart">
-        <figcaption>{{ caption }}</figcaption>
+        <figcaption class="flex flex-wrap items-center justify-between gap-x-2">
+          <span class="min-w-0 wrap-anywhere">{{ caption }}</span>
+          <Button type="button" variant="link" size="sm" @click="downloadChartPng">
+            <ImageDown :size="16" :stroke-width="1.75" aria-hidden="true" />
+            {{ t("assistantChat.exportChart") }}
+          </Button>
+        </figcaption>
         <BaseChart
           ref="chart"
           :variant="variant"
@@ -299,12 +261,8 @@ const option = computed<EChartsOption>(() => {
           aria-hidden="true"
         />
       </figure>
-      <AssistantResultTable v-model:sort="sort" :result="result" :rows="rows" />
     </template>
-    <p>
-      {{ t("assistantChat.returnedRows", { count: result.rows.length }, result.rows.length) }}
-      <template v-if="result.truncated">{{ t("assistantChat.truncated") }}</template>
-    </p>
+    <AssistantResultTable :result="result" />
   </section>
 </template>
 

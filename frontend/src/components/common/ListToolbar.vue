@@ -2,6 +2,7 @@
 import { Search, X } from "@lucide/vue";
 import { onScopeDispose } from "vue";
 import { useI18n } from "vue-i18n";
+import ConsoleToolbar from "~/components/common/ConsoleToolbar.vue";
 import {
   InputGroup,
   InputGroupAddon,
