@@ -87,7 +87,8 @@ export const subjectKeys = {
     [...subjectKeys.linkedTableLists(subjectId), filters] as const,
   availableTables: (subjectId: string) =>
     [...subjectKeys.subject(subjectId), "available-tables"] as const,
-  counts: (subjectId: string) => [...subjectKeys.subject(subjectId), "counts"] as const,
+  overview: (subjectId: string, examples: boolean) =>
+    [...subjectKeys.subject(subjectId), "overview", examples] as const,
   validations: (subjectId: string) => [...subjectKeys.subject(subjectId), "validations"] as const,
   check: (subjectId: string) => [...subjectKeys.subject(subjectId), "check"] as const,
   services: (subjectId: string) => [...subjectKeys.subject(subjectId), "services"] as const,

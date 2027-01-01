@@ -14,7 +14,11 @@ Click **Ask Data**, the first item in the left navigation, to open Experience Ch
 
 Open a subject under **Askable subjects** and click **Start asking**. The header links back to the subject. Select an example to fill in the message box, then edit and send the question when ready.
 
-The picker lists the services you can use whose published version contains this subject. A single match is selected automatically. If several match, choose one before querying business data. When none are available or you choose **No service selected**, you can still ask about metrics and terms within this subject.
+For a definition, choose **Ask about metric** or **Ask about term** on the overview, the metric detail page or the terms list. The question is ready to edit and is only sent when you submit it. Each item keeps its own draft in this tab until you reload or sign out.
+
+These shortcuts use the current subject definitions. Select a service to query business data using its published metric definitions. The two can differ when an administrator has edited a definition and has yet to publish it.
+
+The picker lists the services you can use whose published version contains this subject. **Start asking** automatically selects a single match. If several match, choose one before querying business data. When none are available or you choose **No service selected**, you can still ask about metrics and terms within this subject.
 
 Follow-up questions and reopened conversations keep the subject. If the original service is unavailable, refresh or choose **Continue without this service**. Re-running a saved query checks your current permissions within its original subject scope. Choose **New chat** to leave the subject.
 

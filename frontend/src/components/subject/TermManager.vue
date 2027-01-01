@@ -13,6 +13,7 @@ import { PopoverClose } from "reka-ui";
 import ListToolbar from "~/components/common/ListToolbar.vue";
 import SegmentedTabs from "~/components/common/SegmentedTabs.vue";
 import { Button } from "~/components/ui/button";
+import { subjectQuestionLink } from "./subjectQuestion";
 import { Checkbox } from "~/components/ui/checkbox";
 import { Empty, EmptyDescription, EmptyHeader } from "~/components/ui/empty";
 import {
@@ -773,15 +774,15 @@ const handleRemoveRelation = async (termId: string, relation: TermRelationVO) =>
         </el-table-column>
         <!-- @vue-generic {TermVO} -->
         <el-table-column
-          v-if="editable"
           class-name="console-action-column"
           fixed="right"
           :label="t('common.actions')"
-          :width="compactActions ? 76 : 200"
+          :width="!editable ? 108 : compactActions ? 76 : 200"
           align="right"
         >
           <template #default="{ row }">
             <ListRowActions
+              v-if="editable"
               :actions="[
                 {
                   label: t('subject.addRelation'),
@@ -792,6 +793,14 @@ const handleRemoveRelation = async (termId: string, relation: TermRelationVO) =>
                 { label: t('common.delete'), run: () => handleDeleteTerm(row), danger: true },
               ]"
             />
+            <RouterLink
+              v-else
+              :to="subjectQuestionLink(subjectId, 'term', row.id)"
+              class="surface-link"
+              :aria-label="t('subjectWorkspace.overview.askAbout', { name: row.name })"
+            >
+              {{ t("subjectWorkspace.overview.askTerm") }}
+            </RouterLink>
           </template>
         </el-table-column>
         <template #empty>

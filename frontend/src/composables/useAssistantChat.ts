@@ -37,6 +37,7 @@ interface Options {
   historyChanged: () => void;
   conversationCreated?: (id: string) => void;
   conversationDeleted?: () => void;
+  accessChanged?: () => void;
   discardDraft?: (id: string) => void;
   traceEnabled?: boolean;
   modelOptions?: () => { model_id?: string; reasoning_effort?: AssistantReasoningEffort };
@@ -339,6 +340,7 @@ export function useAssistantChat(options: Options) {
 
   /** A permission refusal invalidates the local answers before the history request can settle. */
   function hideAnswers() {
+    options.accessChanged?.();
     rerunResults.value = {};
     turns.value = turns.value.map(({ id, message, status }) => ({
       id,

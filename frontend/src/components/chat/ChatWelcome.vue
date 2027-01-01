@@ -9,6 +9,7 @@ const props = defineProps<{
   name?: string;
   subjectName?: string;
   optionsPending?: boolean;
+  definition?: boolean;
   hasServices: boolean;
   serviceSelected: boolean;
 }>();
@@ -19,6 +20,7 @@ const description = computed(() => {
   if (props.subjectName) {
     if (props.serviceSelected) return t("assistantChat.subjectSelected");
     if (!props.hasServices) return t("assistantChat.subjectDefinitions");
+    if (props.definition) return t("assistantChat.definitionMode");
   }
   if (props.hasServices && !props.serviceSelected) return t("assistantChat.welcomeDetail");
   return "";

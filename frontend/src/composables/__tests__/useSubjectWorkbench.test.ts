@@ -10,7 +10,7 @@ import { listConcepts } from "~/api/ontology";
 import { getSubjectTables, getTermsBySubject } from "~/api/subject";
 import {
   countDraftChanges,
-  loadSubjectCounts,
+  loadSubjectOverview,
   metricReleaseState,
   summarizeValidations,
 } from "../useSubjectWorkbench";
@@ -75,13 +75,24 @@ describe("subject workbench summary", () => {
     vi.mocked(getTermsBySubject).mockResolvedValue(pageOf(2));
     vi.mocked(listConcepts).mockResolvedValue(pageOf(5));
 
-    await expect(loadSubjectCounts("s1")).resolves.toEqual({
-      tables: 4,
-      metrics: 7,
-      terms: 2,
-      concepts: 5,
+    await expect(loadSubjectOverview("s1", false)).resolves.toEqual({
+      counts: { tables: 4, metrics: 7, terms: 2, concepts: 5 },
+      metrics: [],
+      terms: [],
     });
+    expect(listMetrics).toHaveBeenCalledWith("s1", 1, 1, undefined, undefined);
     expect(listConcepts).toHaveBeenCalledWith("s1", 1, 1, undefined);
+  });
+
+  it("requests only the first three member examples and counts the entire catalog", async () => {
+    vi.mocked(getSubjectTables).mockResolvedValue(pageOf(2));
+    vi.mocked(listConcepts).mockResolvedValue(pageOf(0));
+    vi.mocked(listMetrics).mockResolvedValue(pageOf(20));
+    vi.mocked(getTermsBySubject).mockResolvedValue(pageOf(9));
+    const result = await loadSubjectOverview("quality", true);
+    expect(result.counts).toEqual({ tables: 2, metrics: 20, terms: 9, concepts: 0 });
+    expect(listMetrics).toHaveBeenCalledWith("quality", 1, 3, undefined, undefined);
+    expect(getTermsBySubject).toHaveBeenCalledWith("quality", 1, 3, undefined, undefined);
   });
 
   it("tells whether the live version of a referencing service has a metric", () => {

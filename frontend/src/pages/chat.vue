@@ -24,6 +24,7 @@ import {
 import { allPages, notifyError } from "~/api/http";
 import { listMcpServices } from "~/api/mcp-service";
 import { getSubject } from "~/api/subject";
+import { loadQuestionItem, readSubjectEntry } from "~/components/subject/subjectQuestion";
 import { assistantChatKeys, subjectKeys } from "~/api/query-keys";
 import { Button } from "~/components/ui/button";
 import {
@@ -90,21 +91,28 @@ const commandInput = ref<InstanceType<typeof ChatCommandTextarea>>();
 const unavailable = ref(false);
 const loadAttempt = ref(0);
 const serviceId = ref<string>();
-const requestedSubject = computed(() =>
-  !requestedId.value && typeof route.query.subject === "string"
-    ? route.query.subject || undefined
-    : undefined,
-);
+const entry = computed(() => (requestedId.value ? undefined : readSubjectEntry(route.query)));
+const requestedSubject = computed(() => entry.value?.subject);
 const subjectId = ref(requestedSubject.value);
+const requestedItem = computed(() => entry.value?.item);
+const itemState = ref<"loading" | "failed">();
+const initialQuestion = ref("");
 const resolvingSession = ref(!!requestedId.value);
 const selectOnlyService = ref(false);
 const requestedService = computed(() =>
-  !requestedId.value && !requestedSubject.value && typeof route.query.service === "string"
+  !requestedId.value && !entry.value && typeof route.query.service === "string"
     ? route.query.service
     : undefined,
 );
 const draftKey = computed(() => {
   if (requestedId.value) return requestedId.value;
+  if (entry.value?.invalid) return `invalid:${route.fullPath}`;
+  if (requestedItem.value)
+    return JSON.stringify([
+      requestedSubject.value,
+      requestedItem.value.kind,
+      requestedItem.value.id,
+    ]);
   if (requestedSubject.value) return `subject:${requestedSubject.value}`;
   return requestedService.value ? `service:${requestedService.value}` : "";
 });
@@ -209,7 +217,12 @@ const services = useQuery({
     return allPages((page) => listMcpServices(page, 100, undefined, "PUBLISHED", signal, id));
   },
   enabled: computed(
-    () => !!auth.user && mcpEnabled.value && !resolvingSession.value && !subjectBlocked.value,
+    () =>
+      !!auth.user &&
+      mcpEnabled.value &&
+      !resolvingSession.value &&
+      !subjectBlocked.value &&
+      !entry.value?.invalid,
   ),
   staleTime: 0,
   meta: { inlineError: true },
@@ -254,6 +267,10 @@ const {
 } = useAssistantChat({
   traceEnabled: true,
   mode: "chat",
+  accessChanged: () => {
+    if (subjectId.value) void subject.refetch();
+    else if (mcpEnabled.value) void services.refetch();
+  },
   context: () => {
     const service = mcpEnabled.value && activeServiceId.value;
     if (!subjectId.value && !service) return;
@@ -270,6 +287,7 @@ const {
     if (router.currentRoute.value.path === "/chat" && !requestedId.value) {
       drafts.delete(draftKey.value);
       editingKey = id;
+      initialQuestion.value = "";
       serviceId.value = activeServiceId.value;
       restoredService.value = undefined;
       void navigate(id, true);
@@ -284,7 +302,10 @@ const {
   },
   discardDraft: (id) => drafts.delete(id),
 });
-useTabWork(() => Boolean(input.value.trim()));
+const editedDraft = computed(
+  () => !!input.value.trim() && (input.value !== initialQuestion.value || !!activeServiceId.value),
+);
+useTabWork(() => editedDraft.value);
 const switching = computed(() => requestedId.value !== current.value && !busy.value);
 const runningConversation = computed(() =>
   !busy.value && !loading.value && !switching.value && turns.value.at(-1)?.status === "RUNNING"
@@ -323,7 +344,7 @@ const replacedCount = computed(() => (editTarget.value ? laterTurns(editTarget.v
 function saveDraft() {
   const key = draftKey.value;
   if (!auth.user || editingKey !== key || current.value !== requestedId.value) return;
-  if (input.value.trim())
+  if (editedDraft.value)
     drafts.set(key, {
       text: input.value,
       subjectId: subjectId.value,
@@ -355,7 +376,8 @@ watch(
     const id = requestedId.value;
     const sameConversation = id === current.value && key === editingKey;
     unavailable.value = false;
-    if (sameConversation && attempt === previousAttempt) {
+    itemState.value = undefined;
+    if (sameConversation && attempt === previousAttempt && !requestedItem.value) {
       resolvingSession.value = false;
       drafts.delete(key);
       return;
@@ -380,6 +402,7 @@ watch(
       if (!detail) return;
       if (!sameConversation) {
         selectOnlyService.value = false;
+        initialQuestion.value = "";
         subjectId.value = detail.scope?.subject_id;
         serviceId.value = undefined;
         restoredService.value = detail.scope?.mcp_service_id ?? undefined;
@@ -387,10 +410,39 @@ watch(
       resolvingSession.value = false;
     } else {
       newChat(true);
+      editingKey = undefined;
+      initialQuestion.value = "";
       subjectId.value = requestedSubject.value;
       serviceId.value = undefined;
       restoredService.value = undefined;
-      selectOnlyService.value = !!subjectId.value && !drafts.has(key);
+      const target = requestedItem.value;
+      // A definition question starts with the subject's current catalog. The user may choose a published service.
+      selectOnlyService.value =
+        !!subjectId.value && !entry.value?.invalid && !target && !drafts.has(key);
+      if (entry.value?.invalid) {
+        itemState.value = "failed";
+        return;
+      }
+      if (subjectId.value && target) {
+        itemState.value = "loading";
+        try {
+          const item = await loadQuestionItem(subjectId.value, target, controller.signal);
+          if (controller.signal.aborted) return;
+          if (!item) {
+            itemState.value = "failed";
+            return;
+          }
+          initialQuestion.value =
+            item.kind === "metric"
+              ? t("assistantChat.metricQuestion", { name: item.name, code: item.code })
+              : t("assistantChat.termQuestion", { name: item.name });
+          input.value = initialQuestion.value;
+          itemState.value = undefined;
+        } catch {
+          if (!controller.signal.aborted) itemState.value = "failed";
+          return;
+        }
+      }
     }
     restoreDraft(key);
   },
@@ -475,7 +527,7 @@ function navigate(id?: string, replace = false) {
 function startNew() {
   clearPreview();
   if (compactHistory.value && historyOpen.value) void closeHistory();
-  if (requestedId.value || requestedService.value || requestedSubject.value) void navigate();
+  if (requestedId.value || requestedService.value || entry.value) void navigate();
   else {
     newChat(true);
     restoredService.value = undefined;
@@ -814,7 +866,7 @@ async function submitFeedbackDialog(submission: ChatFeedbackSubmission) {
           :feedback-pending="feedbackPending"
           :gap-report-pending="gapReportPending"
           :gap-reported="gapReported"
-          :queries-disabled="!mcpEnabled"
+          :queries-disabled="!mcpEnabled || subjectBlocked"
           content-class="mx-auto w-[var(--chat-content-width)] gap-6 px-0 py-6"
           full-page
           @rerun="rerun"
@@ -832,6 +884,24 @@ async function submitFeedbackDialog(submission: ChatFeedbackSubmission) {
           <EmptyContent v-if="!subject.isFetching.value" class="flex-row flex-wrap justify-center">
             <Button variant="outline" @click="subject.refetch()">{{ t("common.refresh") }}</Button>
             <Button variant="link" @click="startNew">{{ t("assistantChat.newChat") }}</Button>
+          </EmptyContent>
+        </Empty>
+        <Empty v-else-if="itemState" role="status">
+          <EmptyTitle>{{
+            t(itemState === "loading" ? "common.loading" : "assistantChat.questionItemUnavailable")
+          }}</EmptyTitle>
+          <EmptyContent v-if="itemState === 'failed'" class="flex-row flex-wrap justify-center">
+            <Button v-if="!entry?.invalid" variant="outline" @click="loadAttempt++">{{
+              t("common.refresh")
+            }}</Button>
+            <Button v-if="subjectId" variant="link" as-child>
+              <RouterLink :to="{ path: '/chat', query: { subject: subjectId } }">{{
+                t("assistantChat.askSubject")
+              }}</RouterLink>
+            </Button>
+            <Button v-else variant="link" @click="startNew">{{
+              t("assistantChat.newChat")
+            }}</Button>
           </EmptyContent>
         </Empty>
         <Empty v-else-if="serviceBlocked" role="status" :class="{ 'flex-none md:p-6': !welcome }">
@@ -855,6 +925,7 @@ async function submitFeedbackDialog(submission: ChatFeedbackSubmission) {
           :name="auth.user?.display_name || auth.user?.name"
           :subject-name="subjectId ? subject.data.value?.name : undefined"
           :options-pending="subjectOptionsPending"
+          :definition="!!requestedItem"
           :has-services="mcpEnabled && !!services.data.value?.length"
           :service-selected="!!activeServiceId"
           @select="commandInput?.insertPrompt($event)"

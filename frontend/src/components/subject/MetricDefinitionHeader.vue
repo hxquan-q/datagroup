@@ -114,6 +114,7 @@ async function removeMetric() {
       </p>
     </div>
     <div class="definition-actions">
+      <slot />
       <Button type="button" variant="outline" @click="openJoinPlan">{{
         t("metric.joinPlan")
       }}</Button>

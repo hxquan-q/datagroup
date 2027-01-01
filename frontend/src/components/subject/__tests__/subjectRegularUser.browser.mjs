@@ -82,10 +82,14 @@ before(async () => {
 });
 after(() => browser?.close());
 
-async function fixture(t, { emptyConcepts = false, emptySubjects = false } = {}) {
+async function fixture(
+  t,
+  { emptyConcepts = false, emptySubjects = false, allowChat = false, dark = false } = {},
+) {
   const context = await browser.newContext({
     viewport: { width: 1366, height: 768 },
     reducedMotion: "reduce",
+    colorScheme: dark ? "dark" : "light",
   });
   t.after(() => context.close());
   const page = await context.newPage();
@@ -124,6 +128,14 @@ async function fixture(t, { emptyConcepts = false, emptySubjects = false } = {})
     if (url.pathname === "/v1/auth/me")
       return json({ id: "employee", name: "employee", display_name: "员工", role: "USER" });
     if (url.pathname === "/v1/system/config") return json({});
+    if (allowChat) {
+      if (url.pathname === "/v1/assistant/capabilities")
+        return json({ models: [], commands_enabled: true, mcp_enabled: true });
+      if (url.pathname === "/v1/mcp-services" && url.searchParams.get("subject_id") === subject.id)
+        return json(pageOf([{ id: "quality-service", name: "质检数据服务" }]));
+      if (url.pathname === "/v1/assistant/sessions") return json([]);
+      if (url.pathname === "/v1/terms/term1") return json(term);
+    }
     if (url.pathname === "/v1/subjects") return json(pageOf(emptySubjects ? [] : [subject]));
     if (url.pathname === "/v1/subjects/quality") return json(subject);
     if (url.pathname === "/v1/subjects/secret")
@@ -133,6 +145,7 @@ async function fixture(t, { emptyConcepts = false, emptySubjects = false } = {})
       return json(pageOf([table]));
     }
     if (url.pathname === "/v1/subjects/quality/metrics") {
+      if (size === 3) return json(pageOf([metric], 2));
       if (size === 1) return json(pageOf([], 2));
       return json(pageOf([metric]));
     }
@@ -177,6 +190,192 @@ async function fixture(t, { emptyConcepts = false, emptySubjects = false } = {})
     open: (path) => page.goto(new URL(path, origin).href),
   };
 }
+
+test("member questions use the selected asset, keep separate drafts and never auto-submit", async (t) => {
+  const f = await fixture(t, { allowChat: true });
+  const { page } = f;
+  await f.open("/subjects/quality");
+  const askMetric = page.locator('a[href="/chat?subject=quality&metric=m1"]');
+  const askTerm = page.locator('a[href="/chat?subject=quality&term=term1"]');
+  await askMetric.waitFor();
+  await askTerm.waitFor();
+  assert.deepEqual(await page.locator(".asset-stat-value").allTextContents(), ["3", "2", "1", "1"]);
+  for (const kind of ["metrics", "terms"]) {
+    assert.equal(
+      f.responses.filter(({ path }) => path === "/v1/subjects/quality/" + kind).length,
+      1,
+    );
+  }
+  await askMetric.click();
+  const input = page.locator('textarea[name="message"]');
+  await page.getByText(zh.assistantChat.definitionMode, { exact: true }).waitFor();
+  assert.ok((await input.inputValue()).includes(metric.name));
+  assert.ok((await input.inputValue()).includes(metric.code));
+  assert.equal(decodeURIComponent(page.url()).includes(metric.name), false);
+  await page.getByRole("button", { name: new RegExp(zh.assistantChat.chooseService) }).click();
+  await page.getByRole("option", { name: "质检数据服务" }).click();
+  await input.fill("How is this defined?");
+  await page.goBack();
+  await askTerm.click();
+  assert.ok((await input.inputValue()).includes(term.name));
+  assert.equal((await input.inputValue()).includes(metric.name), false);
+  await input.fill("Explain the term");
+  await page.goBack();
+  await askMetric.click();
+  await page.getByRole("button", { name: /质检数据服务/ }).waitFor();
+  assert.equal(await input.inputValue(), "How is this defined?");
+  await page.goBack();
+  await askTerm.click();
+  await page.getByRole("button", { name: new RegExp(zh.assistantChat.chooseService) }).waitFor();
+  assert.equal(await input.inputValue(), "Explain the term");
+  assert.deepEqual(
+    f.responses.filter((response) => response.method !== "GET"),
+    [],
+  );
+  assert.deepEqual(f.forbidden, []);
+  assert.deepEqual(f.errors, []);
+});
+
+test("returning to a metric validates the item before restoring the draft", async (t) => {
+  const f = await fixture(t, { allowChat: true });
+  const { page } = f;
+  await f.open("/subjects/quality");
+  const link = page.locator('a[href="/chat?subject=quality&metric=m1"]');
+  const input = page.locator('textarea[name="message"]');
+  await link.click();
+  await input.fill("My question about yield");
+  await page.goBack();
+  await page.route("**/v1/metrics/m1", (route) => route.fulfill({ status: 404, json: {} }));
+  await link.click();
+  await page
+    .getByText(zh.assistantChat.questionItemUnavailable, { exact: true })
+    .waitFor({ timeout: 4000 });
+  assert.equal(await input.count(), 0);
+  await page.unroute("**/v1/metrics/m1");
+  await page.getByRole("button", { name: zh.common.refresh, exact: true }).click();
+  assert.equal(await input.inputValue(), "My question about yield");
+});
+
+test("Back after an unavailable conversation rechecks a metric before resuming its question", async (t) => {
+  const f = await fixture(t, { allowChat: true });
+  const { page } = f;
+  await page.route("**/v1/assistant/sessions?**", (route) =>
+    route.fulfill({
+      json: [{ id: "gone", title: "Previous question", updated_at: "2026-11-01T12:00:00Z" }],
+    }),
+  );
+  await page.route("**/v1/assistant/sessions/gone", (route) =>
+    route.fulfill({ status: 404, json: {} }),
+  );
+  await f.open("/chat?subject=quality&metric=m1");
+  const input = page.locator('textarea[name="message"]');
+  await input.fill("Keep this draft");
+  await page.locator(".history-title").click();
+  await page.getByText(zh.assistantChat.unavailable, { exact: true }).waitFor();
+  await page.route("**/v1/metrics/m1", (route) => route.fulfill({ status: 404, json: {} }));
+  await page.goBack();
+  await page
+    .getByText(zh.assistantChat.questionItemUnavailable, { exact: true })
+    .waitFor({ timeout: 4000 });
+  assert.equal(await input.count(), 0);
+  await page.unroute("**/v1/metrics/m1");
+  await page.getByRole("button", { name: zh.common.refresh, exact: true }).click();
+  assert.equal(await input.inputValue(), "Keep this draft");
+});
+
+test("ambiguous links never turn into a general question or select a service", async (t) => {
+  const f = await fixture(t, { allowChat: true });
+  const { page } = f;
+  for (const query of [
+    "subject=quality&metric=m1&term=term1",
+    "subject=quality&term=",
+    "subject=quality&metric=m1&metric=m1",
+    "term=term1",
+    "subject=quality&subject=other",
+  ]) {
+    await f.open("/chat?" + query);
+    await page
+      .getByText(zh.assistantChat.questionItemUnavailable, { exact: true })
+      .waitFor({ timeout: 3000 });
+    assert.equal(await page.locator('textarea[name="message"]').count(), 0);
+  }
+  assert.deepEqual(
+    f.responses.filter(({ path }) =>
+      ["/v1/metrics/m1", "/v1/terms/term1", "/v1/mcp-services"].includes(path),
+    ),
+    [],
+  );
+});
+
+test("a failed overview refresh hides cached metric and term questions", async (t) => {
+  const f = await fixture(t, { allowChat: true });
+  const { page } = f;
+  await f.open("/subjects/quality");
+  const link = page.locator('a[href="/chat?subject=quality&metric=m1"]');
+  await link.click();
+  await page.locator('textarea[name="message"]').waitFor();
+  await page.route("**/v1/subjects/quality/metrics?**", (route) =>
+    route.fulfill({ status: 403, json: { code: "PM001" } }),
+  );
+  await page.goBack();
+  await page.getByText(zh.common.loadFailed, { exact: true }).waitFor({ timeout: 4000 });
+  assert.equal(await link.count(), 0);
+  assert.equal(await page.getByText(term.description, { exact: true }).count(), 0);
+  await page.unroute("**/v1/subjects/quality/metrics?**");
+  await page.getByRole("button", { name: zh.common.refresh, exact: true }).click();
+  await link.waitFor();
+});
+
+test("member metric and term details start an editable question and hide authoring hints", async (t) => {
+  const f = await fixture(t, { allowChat: true, dark: true });
+  const { page } = f;
+  const input = page.locator('textarea[name="message"]');
+  await f.open("/subjects/quality/metrics");
+  await page.getByRole("heading", { name: metric.name, exact: true }).waitFor();
+  assert.equal(
+    await page.getByText(zh.subjectWorkspace.metrics.draftNote, { exact: true }).count(),
+    0,
+  );
+  await page
+    .getByRole("link", { name: zh.subjectWorkspace.overview.askMetric, exact: true })
+    .click();
+  assert.ok((await input.inputValue()).includes(metric.code));
+  await f.open("/subjects/quality/terms");
+  await page.locator('a[href="/chat?subject=quality&term=term1"]').first().click();
+  assert.ok((await input.inputValue()).includes(term.name));
+  assert.deepEqual(f.forbidden, []);
+  assert.deepEqual(f.errors, []);
+});
+
+test("a deleted or mismatched item offers a retry or a clean question in the original subject", async (t) => {
+  const f = await fixture(t, { allowChat: true });
+  const { page } = f;
+  let valid = false;
+  await page.route("**/v1/metrics/m1", (route) =>
+    route.fulfill({ json: valid ? metric : { ...metric, subject_id: "other" } }),
+  );
+  await f.open("/chat?subject=quality&metric=m1");
+  const unavailable = page.getByText(zh.assistantChat.questionItemUnavailable, { exact: true });
+  await unavailable.waitFor();
+  const input = page.locator('textarea[name="message"]');
+  assert.equal(await input.count(), 0);
+  assert.equal(await page.getByText(metric.name, { exact: true }).count(), 0);
+  valid = true;
+  await page.getByRole("button", { name: zh.common.refresh, exact: true }).click();
+  assert.ok((await input.inputValue()).includes(metric.name));
+  await page.route("**/v1/terms/term1", (route) => route.fulfill({ status: 404, json: {} }));
+  await f.open("/chat?subject=quality&term=term1");
+  await unavailable.waitFor();
+  await page.getByRole("link", { name: zh.assistantChat.askSubject, exact: true }).click();
+  await page.getByRole("button", { name: /质检数据服务/ }).waitFor();
+  assert.equal(new URL(page.url()).search, "?subject=quality");
+  assert.equal(await input.inputValue(), "");
+  assert.deepEqual(
+    f.responses.filter((response) => response.method !== "GET"),
+    [],
+  );
+  assert.deepEqual(f.errors, []);
+});
 
 test("a regular user reads the five shared subject sections without write controls or forbidden requests", async (t) => {
   const f = await fixture(t);

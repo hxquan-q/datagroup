@@ -2,11 +2,14 @@
 import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 import { useRoute } from "vue-router";
-import { ChevronRight } from "@lucide/vue";
+import { ChevronRight, MessageSquareText } from "@lucide/vue";
+import { Button } from "~/components/ui/button";
+import { Skeleton } from "~/components/ui/skeleton";
+import { subjectQuestionLink } from "~/components/subject/subjectQuestion";
 import type { InfoListItem } from "~/components/common/InfoList.vue";
 import {
   summarizeValidations,
-  useSubjectCounts,
+  useSubjectOverview,
   useSubjectDetail,
   useSubjectServices,
   useSubjectValidations,
@@ -23,7 +26,11 @@ const admin = computed(() => auth.isAdmin);
 // The workspace page already loads these; the overview reads the same cached queries.
 const detail = useSubjectDetail(() => props.subjectId);
 const subject = computed(() => detail.data.value);
-const counts = useSubjectCounts(() => props.subjectId);
+const overview = useSubjectOverview(
+  () => props.subjectId,
+  () => !admin.value,
+);
+const counts = computed(() => overview.data.value?.counts);
 const validations = useSubjectValidations(() => props.subjectId, admin);
 const services = useSubjectServices(() => props.subjectId, admin);
 
@@ -33,19 +40,40 @@ const sectionTo = (tab: string) => ({
 });
 
 const assetStats = computed(() => [
-  { key: "tables", label: t("subjectWorkspace.assets.tables"), value: counts.data.value?.tables },
+  { key: "tables", label: t("subjectWorkspace.assets.tables"), value: counts.value?.tables },
   {
     key: "metrics",
     label: t("subjectWorkspace.assets.metrics"),
-    value: counts.data.value?.metrics,
+    value: counts.value?.metrics,
   },
-  { key: "terms", label: t("subjectWorkspace.assets.terms"), value: counts.data.value?.terms },
+  { key: "terms", label: t("subjectWorkspace.assets.terms"), value: counts.value?.terms },
   {
     key: "concepts",
     label: t("subjectWorkspace.assets.concepts"),
-    value: counts.data.value?.concepts,
+    value: counts.value?.concepts,
   },
 ]);
+
+const examples = computed(() => {
+  const data = overview.data.value;
+  if (!data || admin.value || overview.isError.value) return [];
+  return [
+    {
+      kind: "metric" as const,
+      title: t("subjectWorkspace.overview.metricExamples"),
+      tab: "metrics",
+      items: data.metrics,
+      action: t("subjectWorkspace.overview.askMetric"),
+    },
+    {
+      kind: "term" as const,
+      title: t("subjectWorkspace.overview.termExamples"),
+      tab: "terms",
+      items: data.terms,
+      action: t("subjectWorkspace.overview.askTerm"),
+    },
+  ].filter((group) => group.items.length);
+});
 
 const summary = computed(() =>
   validations.data.value ? summarizeValidations(validations.data.value) : null,
@@ -90,11 +118,29 @@ const validationFacts = computed<InfoListItem[]>(() => [
       {{ subject.description }}
     </p>
     <WorkSurface
-      :title="t('subjectWorkspace.tabs.assets')"
+      :title="t(admin ? 'subjectWorkspace.tabs.assets' : 'subjectWorkspace.overview.contents')"
       :data-span="admin ? undefined : 'full'"
       class="asset-surface self-stretch"
     >
-      <div class="asset-stats">
+      <div
+        v-if="overview.isError.value"
+        class="flex items-center justify-between gap-2"
+        role="status"
+      >
+        <span class="text-sm text-text-secondary">{{ t("common.loadFailed") }}</span>
+        <Button
+          size="sm"
+          variant="outline"
+          :disabled="overview.isFetching.value"
+          @click="overview.refetch()"
+        >
+          {{ t("common.refresh") }}
+        </Button>
+      </div>
+      <div v-else-if="overview.isPending.value" class="asset-stats" aria-busy="true">
+        <Skeleton v-for="stat in assetStats" :key="stat.key" class="h-19" />
+      </div>
+      <div v-else class="asset-stats">
         <RouterLink
           v-for="stat in assetStats"
           :key="stat.key"
@@ -105,6 +151,50 @@ const validationFacts = computed<InfoListItem[]>(() => [
           <span class="asset-stat-label">{{ stat.label }}</span>
         </RouterLink>
       </div>
+    </WorkSurface>
+
+    <WorkSurface
+      v-for="group in examples"
+      :key="group.kind"
+      :title="group.title"
+      :data-span="examples.length === 1 ? 'full' : undefined"
+    >
+      <template #actions>
+        <RouterLink
+          :to="sectionTo(group.tab)"
+          class="surface-link"
+          :aria-label="t('subjectWorkspace.overview.viewGroup', { name: group.title })"
+        >
+          {{ t("subjectWorkspace.overview.viewAll") }}
+          <ChevronRight :size="16" :stroke-width="1.75" aria-hidden="true" />
+        </RouterLink>
+      </template>
+      <ul class="divide-y divide-[var(--stroke-default)]">
+        <li v-for="item in group.items" :key="item.id">
+          <RouterLink
+            :to="subjectQuestionLink(subjectId, group.kind, item.id)"
+            class="flex min-h-11 min-w-0 items-center gap-3 rounded-lg px-2 py-2.5 hover:bg-[var(--surface-subtle)] focus-visible:outline-2 focus-visible:outline-ring"
+            :aria-label="t('subjectWorkspace.overview.askAbout', { name: item.name })"
+          >
+            <span class="grid min-w-0 flex-1 gap-1">
+              <span class="truncate text-sm font-medium text-text-primary" :title="item.name">{{
+                item.name
+              }}</span>
+              <span
+                v-if="item.description"
+                class="truncate text-xs text-text-secondary"
+                :title="item.description"
+                >{{ item.description }}</span
+              >
+            </span>
+            <span class="inline-flex shrink-0 items-center gap-1.5 text-sm text-brand-link">
+              <MessageSquareText :size="14" :stroke-width="1.75" aria-hidden="true" />{{
+                group.action
+              }}
+            </span>
+          </RouterLink>
+        </li>
+      </ul>
     </WorkSurface>
 
     <WorkSurface v-if="admin" :title="t('subjectWorkspace.tabs.validation')" class="self-stretch">

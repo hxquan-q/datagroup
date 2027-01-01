@@ -1187,6 +1187,10 @@ test("a revoked subject closes the open report while refreshed history is pendin
     t,
     { width: 1440, height: 900 },
     {
+      subjectResponse: () =>
+        revoked
+          ? { status: 403, json: { code: "PM001" } }
+          : { json: { id: "quality", name: "Quality" } },
       sessionDetail: async (conversation) => {
         if (revoked) await pending.promise;
         return {
@@ -1225,6 +1229,12 @@ test("a revoked subject closes the open report while refreshed history is pendin
   }
   await page.getByText("Answer unavailable", { exact: true }).waitFor();
   await page.getByText(en.assistantChat.rerunPermissionDenied, { exact: true }).waitFor();
+  await page.getByText(en.assistantChat.subjectUnavailable, { exact: true }).waitFor();
+  assert.equal(await page.locator('textarea[name="message"]').count(), 0);
+  assert.equal(
+    await page.getByRole("button", { name: en.assistantChat.rerunQuery, exact: true }).count(),
+    0,
+  );
   assert.deepEqual(errors, []);
 });
 

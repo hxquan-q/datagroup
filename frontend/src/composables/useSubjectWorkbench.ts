@@ -147,31 +147,42 @@ export function useSubjectDetail(subjectId: MaybeRefOrGetter<string>) {
   });
 }
 
-/** Reads each asset total from a one-item page of its list. */
-export async function loadSubjectCounts(subjectId: string, signal?: AbortSignal) {
+/** Reuse the first pages for both asset totals and the member's question starters. */
+export async function loadSubjectOverview(
+  subjectId: string,
+  examples: boolean,
+  signal?: AbortSignal,
+) {
+  const limit = examples ? 3 : 1;
   const [tables, metrics, terms, concepts] = await Promise.all([
     getSubjectTables(subjectId, 1, 1, undefined, signal),
-    listMetrics(subjectId, 1, 1, undefined, signal),
-    getTermsBySubject(subjectId, 1, 1, undefined, signal),
+    listMetrics(subjectId, 1, limit, undefined, signal),
+    getTermsBySubject(subjectId, 1, limit, undefined, signal),
     listConcepts(subjectId, 1, 1, signal),
   ]);
   return {
-    tables: tables.total,
-    metrics: metrics.total,
-    terms: terms.total,
-    concepts: concepts.total,
+    counts: {
+      tables: tables.total,
+      metrics: metrics.total,
+      terms: terms.total,
+      concepts: concepts.total,
+    },
+    metrics: examples ? metrics.data : [],
+    terms: examples ? terms.data : [],
   };
 }
 
-export function useSubjectCounts(
+export function useSubjectOverview(
   subjectId: MaybeRefOrGetter<string>,
-  enabled: MaybeRefOrGetter<boolean> = true,
+  examples: MaybeRefOrGetter<boolean>,
 ) {
   const id = subjectIdOf(subjectId);
   return useQuery({
-    queryKey: computed(() => subjectKeys.counts(id.value)),
-    enabled: computed(() => toValue(enabled)),
-    queryFn: ({ signal }) => loadSubjectCounts(id.value, signal),
+    queryKey: computed(() => subjectKeys.overview(id.value, toValue(examples))),
+    refetchOnMount: computed(() => (toValue(examples) ? ("always" as const) : true)),
+    queryFn: ({ signal, queryKey: [, subject, , showExamples] }) =>
+      loadSubjectOverview(subject, showExamples, signal),
+    meta: { inlineError: true },
   });
 }
 

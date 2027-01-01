@@ -19,6 +19,7 @@ import MetricDefinitionHeader from "~/components/subject/MetricDefinitionHeader.
 import MetricEvidence from "~/components/subject/MetricEvidence.vue";
 import { readMetricListQuery } from "~/components/subject/metricCatalogState";
 import { Button } from "~/components/ui/button";
+import { subjectQuestionLink } from "~/components/subject/subjectQuestion";
 import { Skeleton } from "~/components/ui/skeleton";
 import { useSubjectMetric } from "~/composables/useSubjectWorkbench";
 import { useAuthStore } from "~/stores/auth";
@@ -249,7 +250,13 @@ async function onDeleted(metricId: string) {
               :metric="current"
               :actions="admin && view === 'definition'"
               @deleted="onDeleted"
-            />
+            >
+              <Button v-if="!admin" variant="outline" as-child>
+                <RouterLink :to="subjectQuestionLink(subjectId, 'metric', current.id)">
+                  {{ t("subjectWorkspace.overview.askMetric") }}
+                </RouterLink>
+              </Button>
+            </MetricDefinitionHeader>
             <SegmentedTabs
               embedded
               :model-value="view"
@@ -300,7 +307,7 @@ async function onDeleted(metricId: string) {
         </div>
       </template>
 
-      <template v-if="current && view === 'definition'" #detail-footer>
+      <template v-if="admin && current && view === 'definition'" #detail-footer>
         <p class="surface-note">{{ t("subjectWorkspace.metrics.draftNote") }}</p>
       </template>
     </MasterDetailWorkspace>
