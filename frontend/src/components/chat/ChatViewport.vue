@@ -199,7 +199,7 @@ useResizeObserver([viewport, content], () => {
     <div
       :id="scrollId"
       ref="viewport"
-      class="h-full overflow-y-auto overscroll-contain [scrollbar-gutter:stable_both-edges]"
+      class="h-full overflow-y-auto overscroll-contain [scrollbar-gutter:stable_both-edges] max-md:pr-3"
       :class="{ 'with-rail': railTurns }"
       role="log"
       tabindex="0"
@@ -222,10 +222,10 @@ useResizeObserver([viewport, content], () => {
       :label="t('assistantChat.scrollToLatest')"
       variant="outline"
       size="icon"
-      class="absolute bottom-4 left-1/2 -translate-x-1/2 rounded-full bg-background shadow-sm"
+      class="jump-latest absolute right-1 bottom-4 rounded-full bg-background"
       @click="showLatest"
     >
-      <ArrowDown :size="17" aria-hidden="true" />
+      <ArrowDown :size="16" :stroke-width="1.75" aria-hidden="true" />
     </MessageAction>
   </div>
 </template>
@@ -247,10 +247,14 @@ useResizeObserver([viewport, content], () => {
   .message-rail {
     position: absolute;
     z-index: 1;
-    inset-block: 0.75rem;
+    inset-block: 0.75rem 3.5rem;
     inset-inline-end: 0.875rem;
     display: flex;
     width: 2.5rem;
+  }
+
+  .message-rail + .jump-latest {
+    right: 1.25rem;
   }
 }
 </style>

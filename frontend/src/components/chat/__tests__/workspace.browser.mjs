@@ -29,6 +29,7 @@ async function workspace(
     sessionDetail,
     sessionList,
     serviceLink,
+    recordChartLabels = false,
     readOnly = false,
     answer = {},
   } = {},
@@ -36,6 +37,16 @@ async function workspace(
   const context = await browser.newContext({ viewport, colorScheme: dark ? "dark" : "light" });
   t.after(() => context.close());
   const page = await context.newPage();
+  if (recordChartLabels) {
+    await page.addInitScript(() => {
+      const draw = CanvasRenderingContext2D.prototype.fillText;
+      window.chartLabels = [];
+      CanvasRenderingContext2D.prototype.fillText = function (text, ...coordinates) {
+        window.chartLabels.push(text);
+        return draw.call(this, text, ...coordinates);
+      };
+    });
+  }
   page.setDefaultTimeout(30000);
   page.setDefaultNavigationTimeout(60000);
   const errors = [];
@@ -1457,6 +1468,60 @@ for (const { locale, dark, viewport } of [
       true,
     );
     assert.deepEqual(errors, []);
+  });
+}
+
+for (const [width, dark] of [
+  [1366, false],
+  [1024, true],
+  [390, false],
+]) {
+  test(`a share chart uses the named count and keeps its source values at ${width}px`, async (t) => {
+    const turn = tableTurn({ count: 2, truncated: false });
+    turn.message = "各产线合格数占比是多少？";
+    turn.reply = "二线合格数占 75%，一线占 25%。\n<!-- query_result:1 -->";
+    const result = turn.artifacts.results[0];
+    result.columns = ["产线", "合格率", "合格数", "投入数"];
+    result.rows = [
+      ["一线", 0.8, 8, 10],
+      ["二线", 0.8, 24, 30],
+    ];
+    const { page, errors, blockedWrites } = await workspace(
+      t,
+      { width, height: width === 390 ? 844 : 768 },
+      {
+        locale: "zh",
+        dark,
+        readOnly: true,
+        recordChartLabels: true,
+        sessionList: (conversation) => ({ json: [{ ...conversation, title: turn.message }] }),
+        sessionDetail: (conversation) => ({
+          conversation: { ...conversation, title: turn.message },
+          turns: [turn],
+        }),
+      },
+    );
+    if (width === 390)
+      await page.addStyleTag({ content: '[role="log"] { scrollbar-width: none }' });
+    const table = page.locator(".query-result");
+    await table.locator("figcaption").getByText("按 产线 查看 合格数", { exact: true }).waitFor();
+    await table.locator("canvas").waitFor();
+    await page.waitForFunction(() =>
+      ["25%", "75%"].every((percent) =>
+        window.chartLabels.some((label) => label.startsWith(percent)),
+      ),
+    );
+    assert.deepEqual(await table.locator("tbody td:nth-child(3)").allTextContents(), ["8", "24"]);
+    await table.scrollIntoViewIfNeeded();
+    const latest = page.getByRole("button", { name: zh.assistantChat.scrollToLatest });
+    await latest.waitFor();
+    const button = await latest.boundingBox();
+    const data = await table.locator(".result-table").boundingBox();
+    assert.ok(button.x >= data.x + data.width - 1, JSON.stringify({ button, data }));
+    if (shots) await page.screenshot({ path: path.join(shots, `share-${width}.png`) });
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    assert.deepEqual(errors, []);
+    assert.deepEqual(blockedWrites, []);
   });
 }
 

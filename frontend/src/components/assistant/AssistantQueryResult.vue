@@ -7,6 +7,7 @@ import { useI18n } from "vue-i18n";
 import type { AssistantResult } from "~/api/assistantChat";
 import { recommendQueryChart } from "~/components/chat/rich/queryResultChart";
 import BaseChart from "~/components/common/BaseChart.vue";
+import { useChartSeriesColors } from "~/components/chart/xiaoaiEchartsTheme";
 import CopyButton from "~/components/common/CopyButton.vue";
 import InfoList from "~/components/common/InfoList.vue";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "~/components/ui/collapsible";
@@ -51,6 +52,7 @@ watch(
   () => (sqlOpen.value = false),
 );
 const chart = computed(() => recommendQueryChart(props.result, props.question));
+const chartColors = useChartSeriesColors();
 const chartComponent = useTemplateRef<{ pngDataUrl?: () => string | undefined }>("chart");
 function downloadChartPng() {
   const dataUrl = chartComponent.value?.pngDataUrl?.();
@@ -117,9 +119,25 @@ const option = computed<EChartsOption>(() => {
         {
           type: "pie",
           name: current.measure,
+          label: { formatter: "{d}%  {b}", color: chartColors.value.label },
           radius: ["38%", "66%"],
           center: ["50%", "46%"],
           data: current.labels.map((name, index) => ({ name, value: current.values[index] })),
+        },
+      ],
+      media: [
+        {
+          query: { maxWidth: 400 },
+          option: {
+            series: [
+              {
+                type: "pie",
+                label: { formatter: "{d}%", bleedMargin: 4 },
+                labelLine: { length: 8, length2: 6 },
+                radius: ["30%", "54%"],
+              },
+            ],
+          },
         },
       ],
     };

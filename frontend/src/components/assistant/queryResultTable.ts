@@ -1,5 +1,6 @@
 import type { AssistantCell, AssistantResult } from "~/api/assistantChat";
 import { compareDecimals, exactNumberText, parseDecimal, type Decimal } from "~/utils/decimal";
+import { compareTimes, parseTime, type ResultTime } from "./queryResultTime";
 
 export type ResultTable = Pick<AssistantResult, "columns" | "rows">;
 export interface ResultSort {
@@ -47,7 +48,7 @@ export function nextSort(current: ResultSort | undefined, column: number): Resul
 
 type SortKey =
   | { rank: 0; number: Decimal }
-  | { rank: 1; seconds: number; fraction: string }
+  | { rank: 1; time: ResultTime }
   | { rank: 2; text: string }
   | { rank: 3 };
 
@@ -76,40 +77,14 @@ function sortKey(raw: string): SortKey {
   const number = parseDecimal(text);
   if (number) return { rank: 0, number };
   const time = parseTime(text);
-  return time ? { rank: 1, ...time } : { rank: 2, text };
+  return time ? { rank: 1, time } : { rank: 2, text };
 }
 
 function compareKeys(a: SortKey, b: SortKey, collator: Intl.Collator): number {
   if (a.rank === 0 && b.rank === 0) return compareDecimals(a.number, b.number);
-  if (a.rank === 1 && b.rank === 1) {
-    return (
-      a.seconds - b.seconds || Number(a.fraction > b.fraction) - Number(a.fraction < b.fraction)
-    );
-  }
+  if (a.rank === 1 && b.rank === 1) return compareTimes(a.time, b.time);
   if (a.rank === 2 && b.rank === 2) return collator.compare(a.text, b.text);
   return a.rank - b.rank;
-}
-
-const DATE_TIME =
-  /^(\d{4})[-/](\d{1,2})(?:[-/](\d{1,2})(?:[ T](\d{1,2}):(\d{2})(?::(\d{2})(?:\.(\d{1,9}))?)?\s*(Z|[+-]\d{2}:?\d{2})?)?)?$/i;
-const CHINESE_DATE = /^(\d{4})年(\d{1,2})月(?:(\d{1,2})日)?$/;
-
-/** Reads a date on the UTC time line; a value without an offset counts as UTC. */
-function parseTime(text: string) {
-  const match = DATE_TIME.exec(text) ?? CHINESE_DATE.exec(text);
-  if (!match) return;
-  const [year, month, day, hour, minute, second] = [1, 2, 3, 4, 5, 6].map((group) =>
-    Number(match[group] ?? (group === 3 ? 1 : 0)),
-  );
-  const date = new Date(Date.UTC(year, month - 1, day));
-  const valid = date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
-  if (!valid || hour > 23 || minute > 59 || second > 59) return;
-  const zone = /^([+-])(\d{2}):?(\d{2})$/.exec(match[8] ?? "");
-  const offset = zone ? Number(`${zone[1]}1`) * (Number(zone[2]) * 60 + Number(zone[3])) : 0;
-  return {
-    seconds: date.getTime() / 1000 + hour * 3600 + (minute - offset) * 60 + second,
-    fraction: (match[7] ?? "").padEnd(9, "0"),
-  };
 }
 
 const PLAIN_NUMBER = /^-?\d+(?:\.\d+)?$/;

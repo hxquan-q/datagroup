@@ -1,4 +1,6 @@
 import type { AssistantCell, AssistantResult } from "~/api/assistantChat";
+import { compareTimes, parseTime, type ResultTime } from "~/components/assistant/queryResultTime";
+import { exactNumberText } from "~/utils/decimal";
 
 export interface QueryChartSeries {
   measure: string;
@@ -49,7 +51,7 @@ interface ColumnProfile {
   name: string;
   numeric: boolean;
   category: boolean;
-  date: boolean;
+  times?: ResultTime[];
 }
 
 export function recommendQueryChart(
@@ -62,7 +64,6 @@ export function recommendQueryChart(
   const profiles = columns.map((name, index) => profileColumn(name, index, rows));
   const numeric = profiles.filter((profile) => profile.numeric);
   const categorical = profiles.filter((profile) => profile.category);
-  const temporal = categorical.find((profile) => profile.date);
   if (!numeric.length) return;
 
   const hint = questionHint(question);
@@ -75,25 +76,27 @@ export function recommendQueryChart(
   }
 
   if (categorical.length > 1) return;
-  const dimension = temporal ?? categorical[0];
+  const dimension = categorical[0];
   if (!dimension) {
     if (numeric.length >= 2) return scatterChart(numeric[0], numeric[1], rows);
     return;
   }
 
-  const measures = numeric
-    .filter((profile) => profile.index !== dimension.index)
-    .slice(0, MAX_SERIES);
+  const candidates =
+    hint === "ranking" || hint === "proportion"
+      ? requestedMeasures(profiles, dimension, numeric, hint, question)
+      : numeric;
+  const measures = candidates.slice(0, MAX_SERIES);
   if (!measures.length) return;
 
   if (hint === "proportion" && rows.length <= 10 && !result.truncated) {
-    const pieMeasure = choosePieMeasure(measures);
+    const pieMeasure = choosePieMeasure(candidates);
     const pie = pieMeasure ? pieChart(dimension, pieMeasure, rows) : undefined;
     if (pie) return pie;
   }
 
-  if (hint === "trend" || temporal) {
-    return lineChart(dimension, measures, rows, Boolean(temporal));
+  if (hint === "trend" || (dimension.times && hint !== "ranking")) {
+    return lineChart(dimension, measures, rows);
   }
 
   if (rows.length >= 2) {
@@ -128,7 +131,7 @@ function barChart(
   rows: AssistantCell[][],
   question?: string,
 ): QueryChart {
-  const lowestFirst = /最低|最少|垫底|倒数|lowest|smallest|bottom/i.test(question ?? "");
+  const lowestFirst = /最低|最少|最小|垫底|倒数|lowest|smallest|bottom/i.test(question ?? "");
   const ordered = [...rows].sort((a, b) => {
     const difference = (a[measures[0].index] as number) - (b[measures[0].index] as number);
     return lowestFirst ? difference : -difference;
@@ -150,14 +153,12 @@ function lineChart(
   dimension: ColumnProfile,
   measures: ColumnProfile[],
   rows: AssistantCell[][],
-  sortByDimension: boolean,
 ): QueryChart {
-  const ordered = sortByDimension
-    ? [...rows].sort((a, b) =>
-        temporalSortKey(String(a[dimension.index])).localeCompare(
-          temporalSortKey(String(b[dimension.index])),
-        ),
-      )
+  const ordered = dimension.times
+    ? dimension.times
+        .map((time, index) => ({ time, row: rows[index] }))
+        .sort((a, b) => compareTimes(a.time, b.time))
+        .map(({ row }) => row)
     : rows;
   const selected = ordered.slice(0, MAX_LINE_POINTS);
   return {
@@ -177,7 +178,8 @@ function pieChart(
   measure: ColumnProfile,
   rows: AssistantCell[][],
 ): QueryChart | undefined {
-  if (rows.some((row) => (row[measure.index] as number) < 0)) return;
+  const values = rows.map((row) => row[measure.index] as number);
+  if (values.some((value) => value < 0) || !values.some((value) => value > 0)) return;
   const selected = [...rows]
     .sort((a, b) => (b[measure.index] as number) - (a[measure.index] as number))
     .slice(0, 10);
@@ -202,29 +204,78 @@ function scatterChart(x: ColumnProfile, y: ColumnProfile, rows: AssistantCell[][
   };
 }
 
+/** A named measure takes precedence over the column order, including when it cannot be plotted. */
+function requestedMeasures(
+  profiles: ColumnProfile[],
+  dimension: ColumnProfile,
+  numeric: ColumnProfile[],
+  hint: "ranking" | "proportion",
+  question = "",
+) {
+  let text = question.toLowerCase();
+  const words = new Set(text.match(/[a-z0-9_]+/g));
+  const named: ColumnProfile[] = [];
+  // Consume longer names first so a shorter name can still be mentioned separately.
+  const candidates = profiles
+    .filter((profile) => profile !== dimension && !identifierLike(profile.name))
+    .sort((a, b) => b.name.length - a.name.length);
+  const orderBy =
+    hint === "ranking"
+      ? text
+          .split(/按|\bby\b/)
+          .slice(1)
+          .at(-1)
+          ?.trimStart()
+      : undefined;
+  for (const profile of candidates) {
+    const name = profile.name.trim().toLowerCase();
+    if (!name || (/^[a-z0-9_]+$/.test(name) && !words.has(name))) continue;
+    const start = text.indexOf(name);
+    if (start < 0) continue;
+    if (!profile.numeric || (start > 0 && /[不未非无]/.test(text[start - 1]))) return [];
+    if (orderBy?.startsWith(name)) return [profile];
+    named.push(profile);
+    text = text.replaceAll(name, " ");
+  }
+  if (hint === "ranking" && named.length > 1) return [];
+  return named.length ? named : numeric;
+}
+
 function choosePieMeasure(measures: ColumnProfile[]) {
-  return measures.find(
-    (measure) =>
-      !/(?:^metric_value$|pct|percent|ratio|rate|占比|比例|百分比|%)/i.test(measure.name),
+  const candidates = measures.filter(
+    ({ name }) =>
+      !/(?:^metric_value$|pct|percent|ratio|rate|yield|share|占比|比例|百分比|份额|率|[%％])/i.test(
+        name,
+      ),
   );
+  return candidates.length === 1 ? candidates[0] : undefined;
 }
 
 function profileColumn(name: string, index: number, rows: AssistantCell[][]): ColumnProfile {
   const values = rows.map((row) => row[index]);
   const numeric =
     !identifierLike(name) &&
-    values.every((value) => typeof value === "number" && Number.isFinite(value));
+    values.every(
+      (value, i) =>
+        typeof value === "number" && Number.isFinite(value) && !exactNumberText(rows[i], index),
+    );
   const strings = values.every(
     (value): value is string => typeof value === "string" && Boolean(value.trim()),
   );
   const unique =
     strings && new Set(values.map((value) => (value as string).trim())).size === rows.length;
+  const times = unique
+    ? values.map((value) => {
+        const text = value.trim();
+        return parseTime(/^\d{4}$/.test(text) ? text + "-01" : text);
+      })
+    : undefined;
   return {
     index,
     name,
     numeric,
     category: !identifierLike(name) && strings && unique,
-    date: strings && unique && values.every((value) => dateLike(value as string)),
+    times: times?.every((time) => time !== undefined) ? times : undefined,
   };
 }
 
@@ -235,31 +286,9 @@ function identifierLike(name: string) {
   );
 }
 
-function temporalSortKey(value: string) {
-  const [datePart, timePart = ""] = value.trim().split(/[ T]/);
-  const date = datePart
-    .split(/[-/]/)
-    .map((part, index) => (index === 0 ? part.padStart(4, "0") : part.padStart(2, "0")))
-    .join("-");
-  const time = timePart
-    ? timePart
-        .split(":")
-        .map((part) => part.padStart(2, "0"))
-        .join(":")
-    : "";
-  return `${date} ${time}`;
-}
-
-function dateLike(value: string) {
-  return (
-    /^\d{4}[-/]\d{1,2}[-/]\d{1,2}(?:[ T]\d{1,2}:\d{2}(?::\d{2})?)?$/.test(value.trim()) ||
-    /^\d{4}[-/]\d{1,2}$/.test(value.trim()) ||
-    /^\d{4}$/.test(value.trim())
-  );
-}
-
 function questionHint(question?: string): QuestionHint {
   if (!question) return "none";
+  if (/排行|排名|\brank(?:ed|ing)?\b/i.test(question)) return "ranking";
   if (
     /趋势|走势|变化|增长|逐[月日周年季]|按[月日周年季]|同比|环比|trend|over time|monthly|daily|yearly/i.test(
       question,
@@ -270,11 +299,7 @@ function questionHint(question?: string): QuestionHint {
   if (/相关|关系|关联|散点|correlation|relationship|versus|\bvs\b/i.test(question))
     return "correlation";
   if (/占比|比例|构成|份额|share|proportion|percentage of/i.test(question)) return "proportion";
-  if (
-    /排行|排名|top\s*\d*|前\s*\d+|最(?:多|少|高|低|大|小)|ranking|rank|highest|lowest/i.test(
-      question,
-    )
-  ) {
+  if (/top\s*\d*|前\s*\d+|最(?:多|少|高|低|大|小)|highest|lowest|smallest|bottom/i.test(question)) {
     return "ranking";
   }
   if (/对比|比较|差异|compare|comparison|difference/i.test(question)) return "comparison";

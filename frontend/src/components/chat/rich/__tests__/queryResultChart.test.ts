@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { AssistantResult } from "~/api/assistantChat";
+import { parseExactJson } from "~/utils/decimal";
+import { sortRows } from "~/components/assistant/queryResultTable";
 import { recommendQueryChart } from "../queryResultChart";
 
 const result = (columns: string[], rows: AssistantResult["rows"]): AssistantResult => ({
@@ -12,6 +14,169 @@ const result = (columns: string[], rows: AssistantResult["rows"]): AssistantResu
 });
 
 describe("query result chart recommendation", () => {
+  it("orders offset timestamps and sub-second points on the same time line as the table", () => {
+    const input = result(
+      ["time", "output"],
+      [
+        ["2026-01-01T22:00:00.000000002Z", 30],
+        ["2026-01-02T01:00:00+04:00", 10],
+        ["2026-01-01T22:00:00.000000001Z", 20],
+      ],
+    );
+    const chart = recommendQueryChart(input, "产量趋势");
+    expect(chart).toMatchObject({
+      type: "line",
+      categories: [
+        "2026-01-02T01:00:00+04:00",
+        "2026-01-01T22:00:00.000000001Z",
+        "2026-01-01T22:00:00.000000002Z",
+      ],
+      series: [{ measure: "output", values: [10, 20, 30] }],
+    });
+    const sorted = sortRows(input, { column: 0, direction: "asc" }, "zh");
+    expect(recommendQueryChart(input)).toMatchObject({
+      type: "line",
+      categories: sorted.map(([time]) => time),
+    });
+  });
+
+  it("keeps an imprecise JSON measure in the table only", () => {
+    const rows = parseExactJson<AssistantResult["rows"]>(
+      '[["A",9007199254740993],["B",9007199254740992]]',
+    );
+    expect(recommendQueryChart(result(["line", "amount"], rows))).toBeUndefined();
+  });
+
+  it("does not substitute another quantity for a missing or unplottable measure", () => {
+    const rows = parseExactJson<AssistantResult["rows"]>(
+      '[["A",9007199254740993,10],["B",9007199254740992,15]]',
+    );
+    const columns = ["产线", "合格数", "投入数"];
+    expect(recommendQueryChart(result(columns, rows), "合格数占比")).toBeUndefined();
+    const counts = [
+      ["A", 8, 10],
+      ["B", 12, 15],
+    ];
+    expect(recommendQueryChart(result(columns, counts), "不合格数占比")).toBeUndefined();
+    expect(
+      recommendQueryChart(result(["产线", "合格数", "不合格数"], counts), "不合格数占比"),
+    ).toMatchObject({ type: "pie", measure: "不合格数", values: [15, 10] });
+    expect(
+      recommendQueryChart(result(["产线", "合格数", "不合格数"], counts), "合格数和不合格数占比")
+        ?.type,
+    ).toBe("bar");
+  });
+
+  it("ranks timestamps by the named measure when a ranking was requested", () => {
+    const input = result(
+      ["时间", "产量", "耗时"],
+      [
+        ["2026-02-01T00:00:00Z", 20, 1],
+        ["2026-01-01T00:00:00Z", 10, 2],
+      ],
+    );
+    for (const question of [
+      "耗时最小的日期排名",
+      "按日统计，耗时最小的日期排名",
+      "列出产量和耗时，按耗时从最小到最大排名",
+    ]) {
+      expect(recommendQueryChart(input, question)).toMatchObject({
+        type: "bar",
+        categories: ["2026-02-01T00:00:00Z", "2026-01-01T00:00:00Z"],
+        series: [{ measure: "耗时", values: [1, 2] }],
+      });
+    }
+  });
+
+  it("orders Chinese dates and leaves invalid offsets out of automatic trend charts", () => {
+    const rows = [
+      ["2026年11月", 11],
+      ["2026年3月", 3],
+    ];
+    expect(recommendQueryChart(result(["month", "qty"], rows))).toMatchObject({
+      type: "line",
+      categories: ["2026年3月", "2026年11月"],
+    });
+    const invalid = [
+      ["2026-01-01T00:00:00+26:00", 1],
+      ["2026-01-02T00:00:00Z", 2],
+    ];
+    expect(recommendQueryChart(result(["label", "qty"], invalid))?.type).toBe("bar");
+  });
+
+  it("uses the requested quantity for a share, including when a rate comes first", () => {
+    const input = result(
+      ["产线", "合格率", "合格数", "投入数"],
+      [
+        ["A", 0.8, 8, 10],
+        ["B", 0.8, 24, 30],
+      ],
+    );
+    expect(recommendQueryChart(input, "各产线合格数占比")).toMatchObject({
+      type: "pie",
+      measure: "合格数",
+      labels: ["B", "A"],
+      values: [24, 8],
+    });
+    expect(recommendQueryChart(input, "各产线投入数占比")).toMatchObject({
+      type: "pie",
+      measure: "投入数",
+      values: [30, 10],
+    });
+    expect(recommendQueryChart(input, "各产线合格率占比")?.type).toBe("bar");
+    expect(recommendQueryChart(input, "各产线占比")?.type).toBe("bar");
+  });
+
+  it.each(["合格率", "良率（%）", "passRate", "yield", "percentage", "ratio"])(
+    "does not add up rates in %s to draw a pie",
+    (name) => {
+      const input = result(
+        ["line", name],
+        [
+          ["A", 0.95],
+          ["B", 0.75],
+        ],
+      );
+      expect(recommendQueryChart(input, "各产线占比")?.type).toBe("bar");
+    },
+  );
+
+  it("keeps a zero total out of a pie", () => {
+    const input = result(
+      ["line", "output"],
+      [
+        ["A", 0],
+        ["B", 0],
+      ],
+    );
+    expect(recommendQueryChart(input, "share by line")?.type).toBe("bar");
+  });
+
+  it("matches English column names as words", () => {
+    const input = result(
+      ["region", "age", "sales"],
+      [
+        ["North", 12, 200],
+        ["South", 8, 600],
+      ],
+    );
+    expect(recommendQueryChart(input, "percentage of sales by region")).toMatchObject({
+      type: "pie",
+      measure: "sales",
+      values: [600, 200],
+    });
+  });
+
+  it("ranks the smallest values first before applying the category limit", () => {
+    const rows = Array.from({ length: 18 }, (_, index) => [`L${18 - index}`, 18 - index]);
+    const chart = recommendQueryChart(result(["产线", "耗时"], rows), "耗时排名，最小的排第一");
+    expect(chart?.type).toBe("bar");
+    if (chart?.type !== "bar") throw new Error("expected bar chart");
+    expect(chart.categories).toHaveLength(15);
+    expect(chart.categories[0]).toBe("L1");
+    expect(chart.series[0].values).toEqual(Array.from({ length: 15 }, (_, i) => i + 1));
+  });
+
   it("uses a line chart for a temporal trend and orders the axis", () => {
     expect(
       recommendQueryChart(
