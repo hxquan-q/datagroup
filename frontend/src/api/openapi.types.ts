@@ -5020,9 +5020,14 @@ export interface components {
             /** @enum {string|null} */
             completion?: "rounds_exhausted" | "timeout" | null;
         };
+        ChatScope: {
+            subject_id?: string;
+            mcp_service_id?: string | null;
+        };
         ConversationDetail: {
             conversation?: components["schemas"]["Conversation"];
             turns?: components["schemas"]["Turn"][];
+            scope?: components["schemas"]["ChatScope"];
         };
         QueryReference: {
             id?: string;
@@ -7734,6 +7739,7 @@ export interface operations {
                 pageReq: components["schemas"]["PageReq"];
                 keyword?: string;
                 status?: "DRAFT" | "PUBLISHED" | "DISABLED";
+                subject_id?: string;
             };
             header?: never;
             path?: never;

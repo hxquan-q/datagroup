@@ -74,7 +74,8 @@ class AssistantChatControllerTest {
             mock(AssistantProposalService.class), mock(AssistantTurnStream.class), queries, config());
         var user = mock(User.class);
         when(user.getName()).thenReturn("alice");
-        var reference = new QueryReference("query", "service", "s1", Map.of("metric", "m1"));
+        var reference = new AssistantGovernedQuery.SavedQuery(
+            new QueryReference("query", "service", "s1", Map.of("metric", "m1")), "s1");
         when(conversations.queryReference("alice", "conversation", "turn", "query"))
             .thenReturn(reference);
         Object response;
@@ -130,7 +131,7 @@ class AssistantChatControllerTest {
         when(conversations.start("alice", "c", "Connect", false, null, null, platformBehavior.timeout())).thenReturn(started);
         when(conversations.isActive("alice", started)).thenReturn(true);
         var reply = new AssistantChatService.ChatReply("answer", List.of(), true, AssistantArtifacts.EMPTY, AssistantTrace.EMPTY);
-        when(chat.chat(eq(List.of()), eq(null), eq(model), eq(platformBehavior), eq(AssistantMode.platform), anyLong(),
+        when(chat.chat(eq(started), eq(model), eq(platformBehavior), anyLong(),
             any(), any(), any())).thenReturn(reply);
         when(conversations.finish("alice", started, reply)).thenReturn(new AssistantConversationService.TurnResult(null, true));
         var user = mock(User.class);
@@ -159,7 +160,7 @@ class AssistantChatControllerTest {
                     .andExpect(request().asyncStarted()).andReturn();
                 var response = mvc.perform(asyncDispatch(result)).andExpect(status().isOk()).andReturn().getResponse();
                 assertThat(response.getContentAsString()).contains("event:done");
-                verify(chat).chat(eq(List.of()), eq(null), eq(model), eq(platformBehavior), eq(AssistantMode.platform),
+                verify(chat).chat(eq(started), eq(model), eq(platformBehavior),
                     anyLong(), any(), any(), any());
             } finally {
                 RequestContext.clear();
@@ -212,9 +213,9 @@ class AssistantChatControllerTest {
             .thenReturn(canceled, live);
         when(conversations.isActive("alice", live)).thenReturn(true);
         var reply = new AssistantChatService.ChatReply("answer", List.of(), true, AssistantArtifacts.EMPTY, AssistantTrace.EMPTY);
-        when(chat.chat(eq(List.of()), eq(null), eq(model), eq(behavior), any(), anyLong(), any(), any(), any())).thenAnswer(call -> {
-            Consumer<String> reasoning = call.getArgument(7);
-            Consumer<ToolEvent> tool = call.getArgument(8);
+        when(chat.chat(eq(live), eq(model), eq(behavior), anyLong(), any(), any(), any())).thenAnswer(call -> {
+            Consumer<String> reasoning = call.getArgument(5);
+            Consumer<ToolEvent> tool = call.getArgument(6);
             reasoning.accept("Analyzing");
             tool.accept(ToolEvent.start("safe-id", "list_subjects"));
             tool.accept(ToolEvent.end(new Tool("safe-id", "list_subjects", null, AssistantTrace.Status.succeeded, "summary", 1, null)));
@@ -303,8 +304,7 @@ class AssistantChatControllerTest {
                 verify(conversations, never()).queryReference(any(), any(), any(), any());
                 verifyNoInteractions(queries);
 
-                var catalogContext = stored.context();
-                when(chat.chat(eq(List.of()), eq(catalogContext), eq(model), eq(disabled), any(), anyLong(), any(), any(), any()))
+                when(chat.chat(eq(stored), eq(model), eq(disabled), anyLong(), any(), any(), any()))
                     .thenReturn(reply);
                 for (String body : List.of("""
                     {"conversation_id":"c","message":"ask","context":{"mcp_service_id":"old-service"}}
@@ -315,8 +315,7 @@ class AssistantChatControllerTest {
                     var response = mvc.perform(asyncDispatch(result)).andExpect(status().isOk()).andReturn().getResponse();
                     assertThat(response.getContentAsString()).contains("event:done");
                 }
-                verify(chat, times(2)).chat(eq(List.of()), eq(catalogContext), eq(model), eq(disabled),
-                    eq(AssistantMode.chat), anyLong(), any(), any(), any());
+                verify(chat, times(2)).chat(eq(stored), eq(model), eq(disabled), anyLong(), any(), any(), any());
                 verifyNoInteractions(queries);
             } finally {
                 RequestContext.clear();

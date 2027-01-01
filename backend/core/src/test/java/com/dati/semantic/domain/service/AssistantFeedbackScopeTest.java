@@ -261,8 +261,10 @@ class AssistantFeedbackScopeTest {
     }
 
     private ChatReply platformChat() {
-        return service.chat(List.of(Map.of("role", "user", "content", "Investigate QA feedback")), null, model,
-            new AssistantConfigService.BehaviorSettings(null, 120, true, true), AssistantMode.platform,
+        var started = new AssistantConversationService.StartedTurn("c", "t", "attempt", AssistantMode.platform,
+            null, List.of(Map.of("role", "user", "content", "Investigate QA feedback")));
+        return service.chat(started, model,
+            new AssistantConfigService.BehaviorSettings(null, 120, true, true),
             System.nanoTime() + Duration.ofMinutes(2).toNanos(), ignored -> {}, ignored -> {}, ignored -> {});
     }
 

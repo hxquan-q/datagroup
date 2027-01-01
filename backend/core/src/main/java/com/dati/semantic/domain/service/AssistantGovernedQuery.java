@@ -5,6 +5,7 @@ import com.dati.mcp.domain.service.SnapshotCacheScope;
 import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
 import com.dati.common.JsonUtils;
+import com.dati.mcp.domain.model.McpDataScopeType;
 import com.dati.mcp.domain.model.McpServiceSnapshot.MetricDraft;
 import com.dati.mcp.domain.model.ToolError;
 import com.dati.mcp.domain.model.McpServiceSnapshot.SnapshotContent;
@@ -13,6 +14,7 @@ import com.dati.mcp.domain.model.McpToolType;
 import com.dati.mcp.domain.service.InspectMetricExecutor;
 import com.dati.mcp.domain.service.McpActiveSnapshotCache;
 import com.dati.mcp.domain.service.PublishedToolDispatcher;
+import com.dati.mcp.domain.service.PublishedToolDispatcher.VisibleScopes;
 import com.dati.mcp.domain.service.SemanticMetricSearch;
 import com.dati.mcp.domain.service.ToolExecuteException;
 import com.dati.mcp.repository.dao.McpServiceDAO;
@@ -120,7 +122,18 @@ public class AssistantGovernedQuery {
         return active.content().getOntology().select(includeSubject.and(active.subjects()::contains), OntologyGraph.TOOL_LIMIT);
     }
 
-    record Publication(String serviceId, String snapshotId, Integer version, SnapshotContent content, Set<String> subjects) {
+    record Publication(String serviceId, String snapshotId, Integer version, SnapshotContent content, Set<String> subjects,
+                       String selectedSubjectId) {
+        Publication(String serviceId, String snapshotId, Integer version, SnapshotContent content, Set<String> subjects) {
+            this(serviceId, snapshotId, version, content, subjects, null);
+        }
+
+        Publication inSubject(String subjectId) {
+            if (subjectId == null) return this;
+            if (!subjects.contains(subjectId)) throw new DatiException(ErrorCode.PERMISSION_DENIED);
+            return new Publication(serviceId, snapshotId, version, content, Set.of(subjectId), subjectId);
+        }
+
         List<MetricDraft> metrics() {
             if (content.getMetrics() == null) return List.of();
             return content.getMetrics().stream().filter(metric -> subjects.contains(metric.subjectId())).toList();
@@ -175,12 +188,17 @@ public class AssistantGovernedQuery {
         return run(active(serviceId), args, deadlineNanos).results();
     }
 
-    /** Runs a stored query again with the caller's current permissions. */
-    public List<QueryResult> rerun(QueryReference reference, Long deadlineNanos) {
+    /** The original request scope is separate from the subject attributed to a query result. */
+    public record SavedQuery(QueryReference reference, String selectedSubjectId) {}
+
+    /** Runs a stored query again with the caller's current permissions and the original subject selection. */
+    public List<QueryResult> rerun(SavedQuery saved, Long deadlineNanos) {
+        var reference = saved.reference();
+        var publication = active(reference.serviceId()).inSubject(saved.selectedSubjectId());
         if (reference.kind() != QueryKind.sql) {
-            return query(reference.serviceId(), reference.arguments(), deadlineNanos);
+            return run(publication, reference.arguments(), deadlineNanos).results();
         }
-        return List.of(runSql(active(reference.serviceId()), text(reference.arguments(), "data_source_id"),
+        return List.of(runSql(publication, text(reference.arguments(), "data_source_id"),
             text(reference.arguments(), "sql"), null, deadlineNanos).result());
     }
 
@@ -206,7 +224,7 @@ public class AssistantGovernedQuery {
 
     TableCatalog searchTables(Publication active, List<String> keywords, Long deadlineNanos) {
         var hit = (SearchHit) execute(active, McpToolType.SEARCH_METADATA, Map.of("keywords", keywords), deadlineNanos);
-        var visible = dispatcher.visibleScopes(active.serviceId(), active.content());
+        var visible = visibleScopes(active);
         var subjects = new HashSet<String>();
         var tables = new ArrayList<Map<String, Object>>();
         for (var source : hit.dataSources()) {
@@ -229,7 +247,7 @@ public class AssistantGovernedQuery {
             return item;
         }).toList();
         var metadata = (TableMetadata) execute(active, McpToolType.GET_TABLE_INFO, Map.of("tables", arguments), deadlineNanos);
-        var visible = dispatcher.visibleScopes(active.serviceId(), active.content());
+        var visible = visibleScopes(active);
         var restricted = guard.restrictedTables(active.serviceId(), active.content());
         var described = new HashSet<SourceTable>();
         var subjects = new HashSet<String>();
@@ -278,7 +296,7 @@ public class AssistantGovernedQuery {
         var inspected = new AtomicReference<InAppSqlGuard.Inspection>();
         var limit = new AtomicInteger();
         var data = audited(active, McpToolType.EXECUTE_SQL, arguments, tool -> {
-            var visible = dispatcher.visibleScopes(active.serviceId(), active.content());
+            var visible = visibleScopes(active);
             var inspection = guard.inspect(active.serviceId(), active.content(), visible, dataSourceId, sql, described);
             inspected.set(inspection);
             limit.set(tool.config() instanceof ToolConfig.ExecuteSqlConfig config ? config.getMaxRows() : 0);
@@ -345,9 +363,22 @@ public class AssistantGovernedQuery {
             metric.timeZone(), result.dimensions(), filters);
     }
 
+    /** Restrict executable scopes while keeping the complete snapshot for shared-table policies. */
+    private VisibleScopes visibleScopes(Publication active) {
+        var visible = dispatcher.visibleScopes(active.serviceId(), active.content());
+        String subjectId = active.selectedSubjectId();
+        if (subjectId == null) return visible;
+        var selected = visible.scopes().stream()
+            .filter(item -> item.getScopeType() == McpDataScopeType.SUBJECT && subjectId.equals(item.getReferenceId()))
+            .toList();
+        if (selected.isEmpty()) throw new DatiException(ErrorCode.PERMISSION_DENIED);
+        return new VisibleScopes(false, selected, List.of(subjectId));
+    }
+
     private ToolTestData execute(Publication active, McpToolType type, Map<String, Object> args, Long deadlineNanos) {
-        return audited(active, type, args,
-            tool -> dispatcher.execute(active.serviceId(), active.content(), tool, args, deadlineNanos));
+        return audited(active, type, args, tool -> active.selectedSubjectId() == null
+            ? dispatcher.execute(active.serviceId(), active.content(), tool, args, deadlineNanos)
+            : dispatcher.execute(active.serviceId(), active.content(), tool, args, deadlineNanos, visibleScopes(active)));
     }
 
     private ToolTestData audited(Publication active, McpToolType type, Map<String, Object> args,

@@ -101,7 +101,7 @@ export function useAssistantChat(options: Options) {
       currentTitle.value = detail.conversation.title;
       notice.value = "";
       transcriptRevision.value++;
-      return true;
+      return detail;
     } catch (error) {
       if (options.mode === "platform" && !signal?.aborted)
         notifyError(error, t("common.loadFailed"));
@@ -261,19 +261,15 @@ export function useAssistantChat(options: Options) {
       else rememberFailure(result.turn, "notConfigured");
     } catch (error) {
       await canceling;
+      if (normalizeError(error).code === "PM001") hideAnswers();
       const cause = stopped ? "stopped" : turnFailure(error, started);
       let failedId = previousTurn?.id;
       if (id) {
         try {
           const detail = await readAssistantConversation(id);
           currentTitle.value = detail.conversation.title;
-          turns.value = detail.turns.map((turn) => {
-            const previous = turns.value.find((item) => item.id === turn.id);
-            if (previous && turn.artifacts.queries[0]?.id === previous.artifacts.queries[0]?.id) {
-              turn.artifacts.results = previous.artifacts.results;
-            }
-            return turn;
-          });
+          turns.value = detail.turns;
+          rerunResults.value = {};
           if (!retry && target < 0) {
             const asked = detail.turns[previousCount];
             if (asked?.message === message) failedId = asked.id;
@@ -341,19 +337,54 @@ export function useAssistantChat(options: Options) {
     }
   }
 
+  /** A permission refusal invalidates the local answers before the history request can settle. */
+  function hideAnswers() {
+    rerunResults.value = {};
+    turns.value = turns.value.map(({ id, message, status }) => ({
+      id,
+      message,
+      status,
+      reply: null,
+      proposals: [],
+      artifacts: { sources: [], results: [], queries: [] },
+    }));
+  }
+
+  async function refreshAfterAccessChange(id: string) {
+    const hidden = new Set(turns.value);
+    try {
+      const detail = await readAssistantConversation(id);
+      if (current.value !== id) return;
+      // A question sent during the refresh may already have a newer answer.
+      const fresh = new Map(detail.turns.map((turn) => [turn.id, turn]));
+      turns.value = turns.value.flatMap((turn) =>
+        hidden.has(turn) ? (fresh.get(turn.id) ?? []) : turn,
+      );
+    } catch (error) {
+      if (!turns.value.some((turn) => hidden.has(turn))) return;
+      notice.value = "failure.permission";
+      notifyError(error, t("common.loadFailed"));
+    }
+  }
+
   async function rerun(turnId: string, queryId: string) {
     const id = current.value;
     if (!id) return;
+    const active = rerunResults.value;
     rerunning.value.add(queryId);
     try {
       const results = await rerunAssistantQuery(id, turnId, queryId);
-      if (current.value === id) rerunResults.value[queryId] = { results, denied: false };
+      if (rerunResults.value === active) active[queryId] = { results, denied: false };
     } catch (error) {
-      if (normalizeError(error).code === "MS030") {
-        if (current.value === id) rerunResults.value[queryId] = { results: [], denied: true };
-        return;
-      }
-      notifyError(error, t("common.operationFailed"));
+      if (rerunResults.value !== active) return;
+      const code = normalizeError(error).code;
+      const denied = { results: [], denied: true };
+      if (code === "PM001") {
+        hideAnswers();
+        rerunResults.value[queryId] = denied;
+        await refreshAfterAccessChange(id);
+      } else if (code === "MS030") active[queryId] = denied;
+      else notifyError(error, t("common.operationFailed"));
     } finally {
       rerunning.value.delete(queryId);
     }

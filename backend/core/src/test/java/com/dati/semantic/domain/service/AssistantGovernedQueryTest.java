@@ -3,6 +3,9 @@ package com.dati.semantic.domain.service;
 import com.dati.TestFixtures;
 import com.dati.base.exception.DatiException;
 import com.dati.base.exception.ErrorCode;
+import com.dati.mcp.domain.model.McpDataScopeType;
+import com.dati.mcp.domain.model.McpServiceDataScope;
+import com.dati.mcp.domain.model.McpServiceSnapshot.DataScopeDraft;
 import com.dati.mcp.domain.model.McpServiceSnapshot.SnapshotContent;
 import com.dati.mcp.domain.model.McpServiceStatus;
 import com.dati.mcp.domain.model.McpToolType;
@@ -10,7 +13,9 @@ import com.dati.mcp.domain.model.ToolError;
 import com.dati.mcp.domain.model.param.QueryMetricArgs;
 import com.dati.mcp.domain.service.InAppSqlGuard;
 import com.dati.mcp.domain.service.McpActiveSnapshotCache;
+import com.dati.mcp.domain.service.PublishedMetricResolver;
 import com.dati.mcp.domain.service.PublishedToolDispatcher;
+import com.dati.mcp.domain.service.PublishedToolDispatcher.VisibleScopes;
 import com.dati.mcp.domain.service.ToolExecuteException;
 import com.dati.mcp.repository.dao.McpServiceDAO;
 import com.dati.mcp.repository.po.McpServicePO;
@@ -226,6 +231,81 @@ class AssistantGovernedQueryTest {
         return tool;
     }
 
+    private static List<McpServiceDataScope> scopeItems(SnapshotContent content) {
+        return content.getDataScopes().stream().map(draft -> {
+            var scope = new McpServiceDataScope();
+            scope.setScopeType(draft.scopeType());
+            scope.setReferenceId(draft.referenceId());
+            return scope;
+        }).toList();
+    }
+
+    @Test
+    void metricRerunResolvesOnlyMetricsInTheOriginalSubject() {
+        var content = stubActiveSnapshot();
+        content.setDataScopes(List.of(new DataScopeDraft("service", McpDataScopeType.SUBJECT, "s1"),
+            new DataScopeDraft("service", McpDataScopeType.SUBJECT, "s2")));
+        content.setMetrics(List.of(metric("s1"), metric("s2")));
+        when(permissions.canSubject(any(), eq(Permission.VIEW))).thenReturn(true);
+        var scopes = scopeItems(content);
+        when(tools.visibleScopes("service", content)).thenReturn(new VisibleScopes(false, scopes, List.of("s1", "s2")));
+        var tool = stubTool(content, McpToolType.QUERY_METRIC);
+        when(tools.execute(eq("service"), eq(content), eq(tool), any(), any(), any())).thenAnswer(call -> {
+            Map<String, Object> args = call.getArgument(3);
+            VisibleScopes visible = call.getArgument(5);
+            var metric = PublishedMetricResolver.resolve(visible.metrics(content), (String) args.get("metric"));
+            var row = StatementResult.select(List.of("metric"), List.of(List.of(metric.metricId())), false);
+            return new MetricExecution(null, Map.of(), List.of(), new SqlExecution("SELECT", List.of(row), null));
+        });
+
+        var selected = new QueryReference("q", QueryKind.metric, "service", "s1", Map.of("metric", "s1"));
+        assertThat(query.rerun(new AssistantGovernedQuery.SavedQuery(selected, "s1"), null).getFirst().rows())
+            .containsExactly(List.of("s1"));
+        var other = new QueryReference("q", QueryKind.metric, "service", "s2", Map.of("metric", "s2"));
+        assertThatThrownBy(() -> query.rerun(new AssistantGovernedQuery.SavedQuery(other, "s1"), null))
+            .isInstanceOf(AssistantGovernedQuery.ToolRefused.class).hasMessageContaining("Metric not found: s2");
+    }
+
+    @Test
+    void aSelectedSubjectLimitsToolInputsAndRerunsEvenForAnAdministrator() {
+        var content = stubActiveSnapshot();
+        content.setDataScopes(List.of(new DataScopeDraft("service", McpDataScopeType.SUBJECT, "s1"),
+            new DataScopeDraft("service", McpDataScopeType.SUBJECT, "s2"),
+            new DataScopeDraft("service", McpDataScopeType.DATA_SOURCE, "ds")));
+        content.setMetrics(List.of(metric("s1"), metric("s2")));
+        when(permissions.canSubject(any(), eq(Permission.VIEW))).thenReturn(true);
+        var all = scopeItems(content);
+        when(tools.visibleScopes("service", content)).thenReturn(new VisibleScopes(true, all, List.of("s1", "s2")));
+        var selected = new VisibleScopes(false, List.of(all.getFirst()), List.of("s1"));
+        var active = query.active("service").inSubject("s1");
+        assertThat(active.metrics()).extracting(item -> item.subjectId()).containsExactly("s1");
+        assertThatThrownBy(() -> query.detail(active, "s2")).isInstanceOf(DatiException.class);
+
+        var search = stubTool(content, McpToolType.SEARCH_METADATA);
+        when(tools.execute(eq("service"), eq(content), eq(search), any(), any(), eq(selected)))
+            .thenReturn(new SearchHit(List.of("orders"), List.of(), List.of()));
+        query.searchTables(active, List.of("orders"), null);
+        verify(tools).execute(eq("service"), eq(content), eq(search), any(), any(), eq(selected));
+
+        var sql = stubTool(content, McpToolType.EXECUTE_SQL);
+        when(guard.inspect(eq("service"), eq(content), eq(selected), eq("ds"), eq("SELECT 1"), eq(null)))
+            .thenReturn(new InAppSqlGuard.Inspection("Shop", List.of("shop.orders"), Set.of("s1"), true,
+                Map.of(), Map.of(), false));
+        when(tools.execute(eq("service"), eq(content), eq(sql), any(), eq(9L), eq(selected)))
+            .thenReturn(new SqlExecution("SELECT 1", List.of(StatementResult.select(
+                List.of("n"), List.of(List.of(1)), false)), null, Map.of(), JoinCheck.not_needed));
+        var ref = new QueryReference("q", QueryKind.sql, "service", "s1",
+            Map.of("data_source_id", "ds", "sql", "SELECT 1"));
+        var saved = new AssistantGovernedQuery.SavedQuery(ref, "s1");
+        assertThat(query.rerun(saved, 9L)).hasSize(1);
+        verify(guard).inspect(eq("service"), eq(content), eq(selected), any(), any(), eq(null));
+        verify(tools).execute(eq("service"), eq(content), eq(sql), any(), eq(9L), eq(selected));
+        when(permissions.canSubject("s1", Permission.VIEW)).thenReturn(false);
+        assertThatThrownBy(() -> query.rerun(saved, 9L)).isInstanceOfSatisfying(DatiException.class,
+            error -> assertThat(error.getCode()).isEqualTo(ErrorCode.PERMISSION_DENIED));
+        assertThat(content.getDataScopes()).hasSize(3);
+    }
+
     @Test
     void publishingExecuteSqlOpensTheMetadataToolsItNeeds() {
         var content = stubActiveSnapshot();
@@ -251,7 +331,7 @@ class AssistantGovernedQueryTest {
             List.of(StatementResult.select(List.of("n"), List.of(List.of(1)), false)), null, Map.of(), JoinCheck.verified));
         var reference = new QueryReference("q", QueryKind.sql, "service", "s1", Map.of("data_source_id", "ds", "sql", "SELECT 1"));
 
-        var result = query.rerun(reference, 9L).getFirst();
+        var result = query.rerun(new AssistantGovernedQuery.SavedQuery(reference, null), 9L).getFirst();
 
         assertThat(result.kind()).isEqualTo(QueryKind.sql);
         assertThat(result.evidence()).isNull();
@@ -271,7 +351,8 @@ class AssistantGovernedQueryTest {
         when(guard.inspect(any(), any(), any(), any(), any(), any()))
             .thenThrow(new ToolExecuteException(ToolError.USER_RESTRICTED_DATA));
         var reference = new QueryReference("q", QueryKind.sql, "service", "s1", Map.of("data_source_id", "ds", "sql", "SELECT 1"));
-        assertThatThrownBy(() -> query.rerun(reference, 9L)).isInstanceOfSatisfying(AssistantGovernedQuery.ToolRefused.class, e -> {
+        assertThatThrownBy(() -> query.rerun(new AssistantGovernedQuery.SavedQuery(reference, null), 9L))
+            .isInstanceOfSatisfying(AssistantGovernedQuery.ToolRefused.class, e -> {
             assertThat(e.toolError()).isEqualTo(ToolError.USER_RESTRICTED_DATA);
             assertThat(e.getStatus()).isEqualTo(403);
         });

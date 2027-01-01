@@ -203,7 +203,9 @@ test("a regular user reads the five shared subject sections without write contro
     .getByRole("link", { name: labels.workbench.member.start, exact: true })
     .first();
   await startLink.waitFor();
-  assert.equal(new URL(await startLink.getAttribute("href"), origin).pathname, "/chat");
+  const destination = new URL(await startLink.getAttribute("href"), origin);
+  assert.equal(destination.pathname, "/chat");
+  assert.equal(destination.searchParams.get("subject"), subject.id);
   const headerTrail = page
     .getByRole("navigation", { name: labels.common.breadcrumbs })
     .filter({ visible: true })

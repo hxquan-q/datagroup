@@ -7,22 +7,45 @@ import { Button } from "~/components/ui/button";
 const props = defineProps<{
   active: boolean;
   name?: string;
+  subjectName?: string;
+  optionsPending?: boolean;
   hasServices: boolean;
   serviceSelected: boolean;
 }>();
 const emit = defineEmits<{ select: [prompt: string] }>();
 const { t } = useI18n();
 const description = computed(() => {
+  if (props.optionsPending) return "";
+  if (props.subjectName) {
+    if (props.serviceSelected) return t("assistantChat.subjectSelected");
+    if (!props.hasServices) return t("assistantChat.subjectDefinitions");
+  }
   if (props.hasServices && !props.serviceSelected) return t("assistantChat.welcomeDetail");
   return "";
 });
 
 const starters = computed(() => [
-  { icon: Calculator, title: "commands.metric.name", prompt: "suggestion1" },
+  {
+    icon: Calculator,
+    title: "commands.metric.name",
+    prompt: props.subjectName ? "subjectMetric" : "suggestion1",
+  },
   props.serviceSelected
-    ? { icon: ChartSpline, title: "commands.query.name", prompt: "serviceSuggestion" }
-    : { icon: ChartColumn, title: "browseMetrics", prompt: "suggestion2" },
-  { icon: BookOpen, title: "commands.term.name", prompt: "suggestion3" },
+    ? {
+        icon: ChartSpline,
+        title: "commands.query.name",
+        prompt: props.subjectName ? "subjectQuery" : "serviceSuggestion",
+      }
+    : {
+        icon: ChartColumn,
+        title: "browseMetrics",
+        prompt: props.subjectName ? "subjectCatalog" : "suggestion2",
+      },
+  {
+    icon: BookOpen,
+    title: "commands.term.name",
+    prompt: props.subjectName ? "subjectTerms" : "suggestion3",
+  },
 ]);
 </script>
 
@@ -30,11 +53,11 @@ const starters = computed(() => [
   <div class="composer-region" :class="{ 'welcome-composer': active }">
     <div class="my-auto w-full min-w-0">
       <header v-if="active" class="welcome-content mx-auto mb-4 grid gap-2 text-center">
-        <p v-if="name" class="min-w-0 truncate text-body text-text-secondary">
+        <p v-if="name && !subjectName" class="min-w-0 truncate text-body text-text-secondary">
           {{ t("assistantChat.greeting", { name }) }}
         </p>
-        <h2 class="text-page leading-tight font-semibold text-[var(--ink-heading)]">
-          {{ t("assistantChat.welcome") }}
+        <h2 class="text-page leading-tight font-semibold wrap-anywhere text-[var(--ink-heading)]">
+          {{ subjectName || t("assistantChat.welcome") }}
         </h2>
         <p v-if="description" class="text-body leading-relaxed text-balance text-text-secondary">
           {{ description }}

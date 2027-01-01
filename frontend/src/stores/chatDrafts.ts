@@ -6,6 +6,8 @@ import { useAuthStore } from "./auth";
 interface ChatDraft {
   text: string;
   serviceId?: string;
+  subjectId?: string;
+  awaitingService?: boolean;
 }
 
 /** Unsent questions live only in this tab, for the signed-in user. */

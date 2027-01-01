@@ -261,7 +261,7 @@ public class McpAssistantProposals implements AssistantProposalHandler {
 
     /** MCP services the user can view, newest first, with how many of their tools are enabled. */
     Map<String, Object> listServices(String keyword) {
-        var page = services.listMcpServices(keyword.isBlank() ? null : keyword.trim(), null,
+        var page = services.listMcpServices(keyword.isBlank() ? null : keyword.trim(), null, null,
             PageRequest.of(0, MAX_SERVICES, Sort.by(Sort.Direction.DESC, BasePO.Fields.createdAt)));
         List<Map<String, Object>> rows = new ArrayList<>();
         for (McpService service : page.getContent()) {

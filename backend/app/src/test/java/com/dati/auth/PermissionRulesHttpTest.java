@@ -251,6 +251,36 @@ class PermissionRulesHttpTest {
     }
 
     @Test
+    @DisplayName("Ask Data finds only the requested subject in currently readable published snapshots")
+    void publishedCatalogIsFilteredByRequestedSubject() throws Exception {
+        String quality = publishService("by-topic-a-" + suffix, subjectId);
+        String production = publishService("by-topic-b-" + suffix, otherSubjectId);
+        putDataScope(production, subjectId).andExpect(status().isOk());
+        grant(subjectId, creator.getId());
+        grant(otherSubjectId, creator.getId());
+
+        assertThat(serviceIds(creatorAuth)).contains(quality, production);
+        for (String auth : List.of(creatorAuth, adminAuth)) {
+            var first = json(http.perform(get("/v1/mcp-services?status=PUBLISHED&page=1&size=1")
+                .param("subject_id", subjectId).header(HttpHeaders.AUTHORIZATION, auth)));
+            assertThat(first.path("total").asInt()).isEqualTo(1);
+            assertThat(ids(first)).containsExactly(quality);
+            assertThat(ids(json(http.perform(get("/v1/mcp-services?status=PUBLISHED&page=1&size=10")
+                .param("subject_id", otherSubjectId).header(HttpHeaders.AUTHORIZATION, auth)))))
+                .containsExactly(production);
+        }
+        http.perform(post("/v1/mcp-services/" + quality + "/disable")
+            .header(HttpHeaders.AUTHORIZATION, adminAuth)).andExpect(status().isOk());
+        assertThat(ids(json(http.perform(get("/v1/mcp-services?subject_id={id}", subjectId)
+            .header(HttpHeaders.AUTHORIZATION, creatorAuth))))).isEmpty();
+        revoke(subjectId, creator.getId());
+        http.perform(get("/v1/mcp-services?subject_id={id}", subjectId)
+            .header(HttpHeaders.AUTHORIZATION, creatorAuth))
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("PM001"));
+        assertThat(serviceIds(creatorAuth)).contains(production);
+    }
+
+    @Test
     @DisplayName("a disabled service still exposes historical answers to a user who can query its subject")
     void disabledServiceKeepsHistoricalAnswerVisible() throws Exception {
         String serviceId = publishService("b7-history-" + suffix, subjectId);

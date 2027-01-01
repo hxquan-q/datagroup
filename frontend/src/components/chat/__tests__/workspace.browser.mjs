@@ -29,6 +29,8 @@ async function workspace(
     sessionDetail,
     sessionList,
     serviceLink,
+    subjectLink,
+    subjectResponse,
     recordChartLabels = false,
     readOnly = false,
     answer = {},
@@ -94,14 +96,17 @@ async function workspace(
     const json = (data) => route.fulfill({ json: data });
     switch (pathname) {
       case "/v1/auth/me":
-        return json({ id: "tester", name: "Tester", role: "ADMIN" });
+        return json({ id: "tester", name: "Tester", role: subjectLink ? "USER" : "ADMIN" });
       case "/v1/system/config":
         return json({});
       case "/v1/assistant/capabilities":
         return json({ models, commands_enabled: true, mcp_enabled: true });
       case "/v1/mcp-services":
-        if (catalogResponse) return route.fulfill(await catalogResponse());
+        if (catalogResponse) return route.fulfill(await catalogResponse(url));
         return json({ total: services.length, data: services });
+      case "/v1/subjects/quality":
+        if (subjectResponse) return route.fulfill(await subjectResponse());
+        return json({ id: "quality", name: locale === "zh" ? "质量管理" : "Quality" });
       case "/v1/assistant/sessions":
         if (sessionList && request.method() === "GET") {
           return route.fulfill(await sessionList(session, url));
@@ -117,7 +122,7 @@ async function workspace(
         const result = {
           llm_configured: true,
           turn: {
-            id: "turn",
+            id: requests.length === 1 ? "turn" : "turn-" + requests.length,
             message: request.message,
             reply: "Answer received.",
             status: "SUCCEEDED",
@@ -137,14 +142,20 @@ async function workspace(
   });
   await page.goto(
     new URL(
-      sessionDetail ? "/chat?c=qa-session" : serviceLink ? "/chat?service=" + serviceLink : "/chat",
+      sessionDetail
+        ? "/chat?c=qa-session"
+        : subjectLink
+          ? "/chat?subject=" + subjectLink
+          : serviceLink
+            ? "/chat?service=" + serviceLink
+            : "/chat",
       origin,
     ).href,
     {
       waitUntil: "domcontentloaded",
     },
   );
-  if (!serviceLink)
+  if (!serviceLink && !subjectLink)
     await page
       .getByRole("button", {
         name: new RegExp("^" + (locale === "zh" ? zh : en).assistantChat.model),
@@ -152,6 +163,278 @@ async function workspace(
       .waitFor();
   return { page, requests, errors, blockedWrites };
 }
+
+test("a subject link selects the only published match and retains the subject through follow-ups", async (t) => {
+  const catalog = [];
+  const { page, requests, errors } = await workspace(
+    t,
+    { width: 1366, height: 768 },
+    {
+      locale: "zh",
+      subjectLink: "quality",
+      catalogResponse: (url) => {
+        catalog.push(url.searchParams.get("subject_id"));
+        return { json: { total: 1, data: [{ id: "inspection", name: "质检数据服务" }] } };
+      },
+    },
+  );
+  const input = page.locator('textarea[name="message"]');
+  const submit = page.getByRole("button", { name: zh.assistantChat.send, exact: true });
+  await page.getByRole("button", { name: /质检数据服务/ }).waitFor();
+  assert.ok(catalog.length && catalog.every((id) => id === "quality"));
+  await page.getByRole("heading", { name: "质量管理", exact: true }).waitFor();
+  assert.equal(
+    await page.getByText(zh.assistantChat.serviceSuggestion, { exact: true }).count(),
+    0,
+  );
+  if (shots) await page.screenshot({ path: path.join(shots, "subject-sole.png") });
+  await page.locator(".starter-question").first().click();
+  assert.ok((await input.inputValue()).trim());
+  assert.deepEqual(requests, []);
+  await input.fill("质量管理中可以查询哪些指标？");
+  await submit.click();
+  await page.getByText("Answer received.", { exact: true }).waitFor();
+  await page.waitForURL((url) => url.search === "?c=qa-session");
+  await page.locator('a[href="/subjects/quality"]').waitFor();
+  if (shots) await page.screenshot({ path: path.join(shots, "subject-followup.png") });
+  await input.fill("按月对比。");
+  await submit.click();
+  await page.getByText("Answer received.", { exact: true }).nth(1).waitFor();
+  const context = { subject_id: "quality", mcp_service_id: "inspection" };
+  assert.deepEqual(
+    requests.map((item) => item.context),
+    [context, context],
+  );
+  await page.getByRole("button", { name: zh.assistantChat.newChat, exact: true }).click();
+  await page.waitForURL((url) => !url.search);
+  await input.fill("现在可以问什么？");
+  await submit.click();
+  await page.getByText("Answer received.", { exact: true }).waitFor();
+  assert.equal(requests[2].context, undefined);
+  assert.deepEqual(errors, []);
+});
+
+test("a subject link checks every page and lets the user choose a service", async (t) => {
+  const catalog = [];
+  const { page, requests } = await workspace(
+    t,
+    { width: 1366, height: 768 },
+    {
+      dark: true,
+      locale: "zh",
+      subjectLink: "quality",
+      catalogResponse: (url) => {
+        const params = url.searchParams;
+        catalog.push([params.get("subject_id"), params.get("status"), params.get("page")]);
+        const item =
+          params.get("page") === "1"
+            ? { id: "inspection", name: "成品检验" }
+            : { id: "material", name: "来料质量" };
+        return { json: { total: 2, total_pages: 2, data: [item] } };
+      },
+    },
+  );
+  await page.getByRole("button", { name: new RegExp(zh.assistantChat.chooseService) }).click();
+  assert.deepEqual(catalog, [
+    ["quality", "PUBLISHED", "1"],
+    ["quality", "PUBLISHED", "2"],
+  ]);
+  const choice = page.getByRole("option", { name: "来料质量" });
+  await choice.waitFor();
+  if (shots) await page.screenshot({ path: path.join(shots, "subject-many.png") });
+  await choice.click();
+  await page.locator('textarea[name="message"]').fill("来料质量有哪些指标？");
+  await page.getByRole("button", { name: zh.assistantChat.send, exact: true }).click();
+  await page.getByText("Answer received.", { exact: true }).waitFor();
+  assert.deepEqual(requests[0].context, { subject_id: "quality", mcp_service_id: "material" });
+});
+
+test("a subject without a published service still scopes definitions and terms", async (t) => {
+  const { page, requests } = await workspace(
+    t,
+    { width: 390, height: 844 },
+    {
+      subjectLink: "quality",
+      services: [],
+      dark: true,
+    },
+  );
+  await page.getByText(en.assistantChat.subjectDefinitions, { exact: true }).waitFor();
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+  if (shots) await page.screenshot({ path: path.join(shots, "subject-empty.png") });
+  await page.locator(".starter-question").last().click();
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await page.getByText("Answer received.", { exact: true }).waitFor();
+  assert.deepEqual(requests[0].context, { subject_id: "quality" });
+});
+
+test("a failed history selection keeps the subject and the unsent question on Back", async (t) => {
+  const { page, requests } = await workspace(
+    t,
+    { width: 1366, height: 768 },
+    { subjectLink: "quality" },
+  );
+  const message = page.locator('textarea[name="message"]');
+  const choice = page.getByRole("button", { name: /MCP query service.*Sales service/ });
+  await choice.waitFor();
+  await message.fill("Show my subject only");
+  await page.locator(".history-title").click();
+  await page.getByText(en.assistantChat.unavailable, { exact: true }).waitFor();
+  await page.goBack();
+  assert.equal(await message.inputValue(), "Show my subject only");
+  assert.equal(await page.locator('a[href="/subjects/quality"]').count(), 1);
+  await choice.waitFor();
+  await message.press("Enter");
+  await page.getByText("Answer received.", { exact: true }).waitFor();
+  assert.deepEqual(requests[0].context, { subject_id: "quality", mcp_service_id: "sales" });
+});
+
+test("a subject draft remembers opting out of the only service when the user returns", async (t) => {
+  const { page, requests } = await workspace(
+    t,
+    { width: 1366, height: 768 },
+    { subjectLink: "quality" },
+  );
+  const message = page.locator('textarea[name="message"]');
+  await page.getByRole("button", { name: /MCP query service.*Sales service/ }).click();
+  await page.getByRole("option", { name: en.assistantChat.noServiceSelected }).click();
+  await message.fill("Keep my subject draft");
+  await page.getByRole("button", { name: en.assistantChat.newChat, exact: true }).click();
+  await page.waitForURL((url) => !url.search);
+  assert.equal(await message.inputValue(), "");
+  await message.fill("My separate draft");
+  await page.goBack();
+  await page.getByRole("button", { name: /Select data service/ }).waitFor();
+  assert.equal(await message.inputValue(), "Keep my subject draft");
+  await message.press("Enter");
+  await page.getByText("Answer received.", { exact: true }).waitFor();
+  assert.deepEqual(requests[0].context, { subject_id: "quality" });
+  await page.getByRole("button", { name: en.assistantChat.newChat, exact: true }).click();
+  await page.waitForURL((url) => !url.search);
+  assert.equal(await message.inputValue(), "My separate draft");
+});
+
+test("a subject conversation rechecks the saved service without silently changing it", async (t) => {
+  const catalog = [];
+  let published = true;
+  const scope = { subject_id: "quality", mcp_service_id: "inspection" };
+  const { page, requests } = await workspace(
+    t,
+    { width: 1366, height: 768 },
+    {
+      subjectLink: "quality",
+      sessionDetail: (conversation) => ({
+        conversation,
+        scope,
+        turns: [
+          {
+            id: "first",
+            message: "What counts as an inspection?",
+            reply: "An inspection checks a batch.",
+            status: "SUCCEEDED",
+            proposals: [],
+            artifacts: { sources: [], results: [], queries: [] },
+          },
+        ],
+      }),
+      catalogResponse: (url) => {
+        catalog.push(url.searchParams.get("subject_id"));
+        const data = [{ id: "material", name: "Material service" }];
+        if (published) data.push({ id: "inspection", name: "Inspection service" });
+        return { json: { total: data.length, data } };
+      },
+    },
+  );
+  const selected = page.getByRole("button", { name: /MCP query service.*Inspection service/ });
+  await selected.waitFor();
+  await page.locator('textarea[name="message"]').fill("How many?");
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await page.getByText("Answer received.", { exact: true }).waitFor();
+  assert.deepEqual(requests[0].context, scope);
+  published = false;
+  await page.reload();
+  await page.getByText(en.assistantChat.requestedServiceUnavailable).waitFor();
+  await page.getByText("An inspection checks a batch.", { exact: true }).waitFor();
+  assert.equal(await page.locator('textarea[name="message"]').count(), 0);
+  assert.ok(
+    await page.getByRole("button", { name: en.assistantChat.editTurn, exact: true }).isDisabled(),
+  );
+  assert.ok(
+    await page.getByRole("button", { name: en.assistantChat.retryTurn, exact: true }).isDisabled(),
+  );
+  assert.ok(catalog.length >= 2 && catalog.every((id) => id === "quality"));
+  await page.getByRole("button", { name: en.assistantChat.continueWithoutService }).click();
+  await page.getByRole("button", { name: /Select data service/ }).waitFor();
+  await page.locator('textarea[name="message"]').fill("Explain the definition");
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await page.getByText("Answer received.", { exact: true }).waitFor();
+  assert.deepEqual(requests[1].context, { subject_id: "quality" });
+});
+
+test("a subject link distinguishes denied access and a failed service list from an empty list", async (t) => {
+  let allowed = false;
+  let attempts = 0;
+  const { page, requests } = await workspace(
+    t,
+    { width: 1366, height: 768 },
+    {
+      subjectLink: "quality",
+      subjectResponse: () =>
+        allowed ? { json: { id: "quality", name: "Quality" } } : { status: 403, json: {} },
+      catalogResponse: () =>
+        !attempts++
+          ? { status: 503, json: {} }
+          : { json: { total: 1, data: [{ id: "inspection", name: "Inspection service" }] } },
+    },
+  );
+  await page.getByText(en.assistantChat.subjectUnavailable, { exact: true }).waitFor();
+  assert.equal(await page.locator('textarea[name="message"]').count(), 0);
+  assert.equal(attempts, 0);
+  allowed = true;
+  await page.getByRole("button", { name: en.common.refresh, exact: true }).click();
+  const retry = page.locator(".retry-trigger");
+  await retry.waitFor();
+  const input = page.locator('textarea[name="message"]');
+  await input.fill("Retain this question");
+  await input.press("Enter");
+  assert.equal(await page.getByRole("button", { name: "Send", exact: true }).isDisabled(), true);
+  assert.equal(
+    await page.getByText(en.assistantChat.subjectDefinitions, { exact: true }).count(),
+    0,
+  );
+  await retry.click();
+  await page.getByRole("button", { name: /MCP query service.*Inspection service/ }).waitFor();
+  assert.equal(await input.inputValue(), "Retain this question");
+  assert.deepEqual(requests, []);
+  await input.press("Enter");
+  await page.getByText("Answer received.", { exact: true }).waitFor();
+  assert.deepEqual(requests[0].context, { subject_id: "quality", mcp_service_id: "inspection" });
+});
+
+test("a subject draft still selects the only service if its first catalog request failed", async (t) => {
+  let available = false;
+  const { page, requests } = await workspace(
+    t,
+    { width: 1366, height: 768 },
+    {
+      subjectLink: "quality",
+      catalogResponse: () =>
+        available
+          ? { json: { total: 1, data: [{ id: "inspection", name: "Inspection service" }] } }
+          : { status: 503, json: {} },
+    },
+  );
+  await page.locator(".retry-trigger").waitFor();
+  const input = page.locator('textarea[name="message"]');
+  await input.fill("Check the new batch");
+  await page.getByRole("button", { name: en.assistantChat.newChat, exact: true }).click();
+  await page.waitForURL((url) => !url.search);
+  available = true;
+  await page.goBack();
+  await page.getByRole("button", { name: /MCP query service.*Inspection service/ }).waitFor();
+  assert.equal(await input.inputValue(), "Check the new batch");
+  assert.deepEqual(requests, []);
+});
 
 test("a published service link scopes the first request without submitting automatically", async (t) => {
   const { page, requests } = await workspace(
@@ -888,6 +1171,61 @@ test("question history shows the metric and release used for that answer", async
   ]) {
     await result.getByText(value, { exact: true }).waitFor();
   }
+});
+
+test("a revoked subject closes the open report while refreshed history is pending", async (t) => {
+  const query = {
+    id: "q",
+    kind: "metric",
+    service_id: "sales",
+    subject_id: "quality",
+    arguments: { metric: "units" },
+  };
+  let revoked = false;
+  const pending = Promise.withResolvers();
+  const { page, errors } = await workspace(
+    t,
+    { width: 1440, height: 900 },
+    {
+      sessionDetail: async (conversation) => {
+        if (revoked) await pending.promise;
+        return {
+          conversation,
+          scope: { subject_id: "quality", mcp_service_id: "sales" },
+          turns: [
+            {
+              id: "first",
+              message: "Show an inspection report",
+              reply_id: "reply",
+              reply: revoked
+                ? "Answer unavailable"
+                : "\x60\x60\x60html\n<div>Inspection results</div>\n\x60\x60\x60",
+              status: "SUCCEEDED",
+              proposals: [],
+              artifacts: { sources: [], results: [], queries: [query] },
+            },
+          ],
+        };
+      },
+    },
+  );
+  await page.route("**/v1/assistant/sessions/qa-session/turns/first/queries/q", (route) => {
+    revoked = true;
+    return route.fulfill({ status: 403, json: { code: "PM001", message: "Denied" } });
+  });
+  await page.getByRole("button", { name: "Preview", exact: true }).click();
+  const report = page.locator(".chat-preview iframe");
+  await report.waitFor();
+  try {
+    await page.getByRole("button", { name: en.assistantChat.rerunQuery, exact: true }).click();
+    await report.waitFor({ state: "detached" });
+    assert.equal(await page.getByText(/Inspection results/).count(), 0);
+  } finally {
+    pending.resolve();
+  }
+  await page.getByText("Answer unavailable", { exact: true }).waitFor();
+  await page.getByText(en.assistantChat.rerunPermissionDenied, { exact: true }).waitFor();
+  assert.deepEqual(errors, []);
 });
 
 for (const locale of ["en", "zh"]) {

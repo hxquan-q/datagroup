@@ -10,6 +10,14 @@ Click **Ask Data**, the first item in the left navigation, to open Experience Ch
 - **Slash commands & MCP services**: Type `/` to insert a prompt for explaining a metric, looking up a term, or querying data. Type `@` or use the service picker under the message box to target a published MCP service—for example, select your quality metrics service and ask for last week's first-pass yield by production line.
 - Use the sidebar toggle next to the title to show or hide **History**. You can rename or delete conversations and search titles or your own questions. Each conversation appears once. Select a matching excerpt to jump to the latest question containing your search text. Search excludes assistant replies and tool output. Ask Data and Platform Assistant keep your histories separate.
 
+### Ask About One Subject
+
+Open a subject under **Askable subjects** and click **Start asking**. The header links back to the subject. Select an example to fill in the message box, then edit and send the question when ready.
+
+The picker lists the services you can use whose published version contains this subject. A single match is selected automatically. If several match, choose one before querying business data. When none are available or you choose **No service selected**, you can still ask about metrics and terms within this subject.
+
+Follow-up questions and reopened conversations keep the subject. If the original service is unavailable, refresh or choose **Continue without this service**. Re-running a saved query checks your current permissions within its original subject scope. Choose **New chat** to leave the subject.
+
 ### Inspect Results & Execution Steps
 
 Expand **Process** on any response to inspect tool calls and status. Query results render as tables and include charts when suitable for categorical or trend comparison. Math equations and Mermaid diagrams render inline, and HTML/SVG code blocks can be opened in a standalone preview.

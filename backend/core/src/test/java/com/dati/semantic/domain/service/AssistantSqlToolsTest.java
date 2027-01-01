@@ -94,10 +94,11 @@ class AssistantSqlToolsTest {
             return pending.hasNext() ? new ChatResult(null, List.of(pending.next()), Map.of("role", "assistant"))
                 : new ChatResult("Done", List.of(), Map.of("role", "assistant"));
         }).when(model).chat(any(), any(), any(), any(), any(), any());
-        return service.chat(List.of(Map.of("role", "user", "content", "How much?")),
-            new AssistantPageContext(null, "service", null, null, null),
+        var started = new AssistantConversationService.StartedTurn("c", "t", "attempt", AssistantMode.chat,
+            new AssistantPageContext(null, "service", null, null, null), List.of(Map.of("role", "user", "content", "How much?")));
+        return service.chat(started,
             new AssistantConfigService.ChatModel(new AssistantConfigService.EffectiveConfig("http://localhost/v1", null, "m", "database"), null),
-            new AssistantConfigService.BehaviorSettings(null, 120, true, mcpEnabled), AssistantMode.chat,
+            new AssistantConfigService.BehaviorSettings(null, 120, true, mcpEnabled),
             System.nanoTime() + Duration.ofMinutes(2).toNanos(), ignored -> {}, ignored -> {}, events::add);
     }
 

@@ -169,7 +169,7 @@ async function runValidations() {
             {{ t("subjectWorkspace.runValidation") }}
           </Button>
           <Button v-else-if="subject && !auth.isAdmin" as-child>
-            <RouterLink :to="{ path: '/chat' }">
+            <RouterLink :to="{ path: '/chat', query: { subject: subjectId } }">
               <MessageSquareText :size="16" :stroke-width="1.75" aria-hidden="true" />
               {{ t("workbench.member.start") }}
             </RouterLink>

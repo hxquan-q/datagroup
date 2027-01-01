@@ -3,7 +3,7 @@ import ConversationPane from "~/components/layouts/ConversationPane.vue";
 import { computed, defineAsyncComponent, nextTick, ref, shallowRef, watch } from "vue";
 import { useQuery, useQueryClient } from "@tanstack/vue-query";
 import { refDebounced, until, useLocalStorage, useMediaQuery } from "@vueuse/core";
-import { PanelLeftClose, PanelLeftOpen, Plus } from "@lucide/vue";
+import { BookOpen, PanelLeftClose, PanelLeftOpen, Plus } from "@lucide/vue";
 import { toast } from "vue-sonner";
 import { confirm } from "~/composables/confirm";
 import { useI18n } from "vue-i18n";
@@ -21,9 +21,10 @@ import {
   type AssistantReasoningEffort,
   type AssistantTurn,
 } from "~/api/assistantChat";
-import { notifyError } from "~/api/http";
-import { listMcpServices, type McpServiceVO } from "~/api/mcp-service";
-import { assistantChatKeys } from "~/api/query-keys";
+import { allPages, notifyError } from "~/api/http";
+import { listMcpServices } from "~/api/mcp-service";
+import { getSubject } from "~/api/subject";
+import { assistantChatKeys, subjectKeys } from "~/api/query-keys";
 import { Button } from "~/components/ui/button";
 import {
   Dialog,
@@ -89,18 +90,31 @@ const commandInput = ref<InstanceType<typeof ChatCommandTextarea>>();
 const unavailable = ref(false);
 const loadAttempt = ref(0);
 const serviceId = ref<string>();
+const requestedSubject = computed(() =>
+  !requestedId.value && typeof route.query.subject === "string"
+    ? route.query.subject || undefined
+    : undefined,
+);
+const subjectId = ref(requestedSubject.value);
+const resolvingSession = ref(!!requestedId.value);
+const selectOnlyService = ref(false);
 const requestedService = computed(() =>
-  !requestedId.value && typeof route.query.service === "string" ? route.query.service : undefined,
+  !requestedId.value && !requestedSubject.value && typeof route.query.service === "string"
+    ? route.query.service
+    : undefined,
 );
-const draftKey = computed(
-  () => requestedId.value ?? (requestedService.value ? `service:${requestedService.value}` : ""),
-);
+const draftKey = computed(() => {
+  if (requestedId.value) return requestedId.value;
+  if (requestedSubject.value) return `subject:${requestedSubject.value}`;
+  return requestedService.value ? `service:${requestedService.value}` : "";
+});
 let editingKey: string | undefined;
 const restoredService = ref<string>();
 const serviceToVerify = computed(() => requestedService.value || restoredService.value);
 const activeServiceId = computed({
   get: () => serviceToVerify.value || serviceId.value,
   set: (id: string | undefined) => {
+    selectOnlyService.value = false;
     restoredService.value = undefined;
     serviceId.value = id;
     if (requestedService.value && requestedService.value !== id) {
@@ -178,18 +192,34 @@ const effectiveModel = computed(() =>
     : models.value.find(({ is_default }) => is_default),
 );
 const efforts = computed(() => effectiveModel.value?.reasoning_efforts ?? []);
-const services = useQuery({
-  queryKey: computed(() => assistantChatKeys.services(auth.user?.id)),
-  queryFn: async ({ signal }) => {
-    const items: McpServiceVO[] = [];
-    for (let page = 1; ; page++) {
-      const response = await listMcpServices(page, 100, undefined, "PUBLISHED", signal);
-      items.push(...response.data);
-      if (items.length >= response.total || response.data.length === 0) return items;
-    }
-  },
-  enabled: computed(() => !!auth.user && mcpEnabled.value),
+const subject = useQuery({
+  queryKey: computed(() => subjectKeys.detail(subjectId.value ?? "")),
+  queryFn: ({ signal }) => getSubject(subjectId.value!, signal),
+  enabled: computed(() => !!auth.user && !!subjectId.value && !resolvingSession.value),
+  staleTime: 0,
+  meta: { inlineError: true },
 });
+const subjectBlocked = computed(
+  () => !!subjectId.value && (subject.isFetching.value || !subject.isSuccess.value),
+);
+const services = useQuery({
+  queryKey: computed(() => assistantChatKeys.services(auth.user?.id, subjectId.value)),
+  queryFn: ({ signal }) => {
+    const id = subjectId.value;
+    return allPages((page) => listMcpServices(page, 100, undefined, "PUBLISHED", signal, id));
+  },
+  enabled: computed(
+    () => !!auth.user && mcpEnabled.value && !resolvingSession.value && !subjectBlocked.value,
+  ),
+  staleTime: 0,
+  meta: { inlineError: true },
+});
+const subjectOptionsPending = computed(
+  () =>
+    !!subjectId.value &&
+    (!capabilities.isSuccess.value ||
+      (mcpEnabled.value && (!services.isSuccess.value || services.isFetching.value))),
+);
 const retryingOptions = ref<"capabilities" | "services">();
 async function reloadOptions() {
   if (retryingOptions.value) return;
@@ -224,10 +254,14 @@ const {
 } = useAssistantChat({
   traceEnabled: true,
   mode: "chat",
-  context: () =>
-    mcpEnabled.value && activeServiceId.value
-      ? { mcp_service_id: activeServiceId.value }
-      : undefined,
+  context: () => {
+    const service = mcpEnabled.value && activeServiceId.value;
+    if (!subjectId.value && !service) return;
+    return {
+      ...(subjectId.value && { subject_id: subjectId.value }),
+      ...(service && { mcp_service_id: service }),
+    };
+  },
   modelOptions: () => ({ model_id: modelId.value, reasoning_effort: reasoningEffort.value }),
   historyChanged: () => {
     void queryClient.invalidateQueries({ queryKey: assistantChatKeys.histories(auth.user?.id) });
@@ -242,6 +276,7 @@ const {
     }
   },
   conversationDeleted: () => {
+    subjectId.value = undefined;
     serviceId.value = undefined;
     restoredService.value = undefined;
     clearPreview();
@@ -259,18 +294,8 @@ const runningConversation = computed(() =>
 const { failed: followFailed, retry: retryFollow } = useRunningConversation(
   runningConversation,
   (detail) => {
-    // Historical GETs carry query references; keep in-memory rows only for the same immutable reply.
-    const priorResults = new Map(
-      turns.value
-        .filter((turn) => turn.reply_id)
-        .map((turn) => [turn.reply_id, turn.artifacts.results]),
-    );
-    turns.value = detail.turns.map((turn) => {
-      const saved = turn.reply_id ? priorResults.get(turn.reply_id) : undefined;
-      return !turn.artifacts.results.length && saved?.length
-        ? { ...turn, artifacts: { ...turn.artifacts, results: saved } }
-        : turn;
-    });
+    turns.value = detail.turns;
+    rerunResults.value = {};
     currentTitle.value = detail.conversation.title;
     if (notice.value === "busyElsewhere") notice.value = "";
     void queryClient.invalidateQueries({ queryKey: assistantChatKeys.histories(auth.user?.id) });
@@ -298,7 +323,13 @@ const replacedCount = computed(() => (editTarget.value ? laterTurns(editTarget.v
 function saveDraft() {
   const key = draftKey.value;
   if (!auth.user || editingKey !== key || current.value !== requestedId.value) return;
-  if (input.value.trim()) drafts.set(key, { text: input.value, serviceId: activeServiceId.value });
+  if (input.value.trim())
+    drafts.set(key, {
+      text: input.value,
+      subjectId: subjectId.value,
+      awaitingService: selectOnlyService.value,
+      serviceId: activeServiceId.value,
+    });
   else drafts.delete(key);
 }
 
@@ -308,6 +339,8 @@ function restoreDraft(key: string) {
   if (!saved) return;
   drafts.delete(key);
   input.value = saved.text;
+  subjectId.value = saved.subjectId;
+  selectOnlyService.value = saved.awaitingService === true;
   restoredService.value = requestedService.value ? undefined : saved.serviceId;
   composerRevision.value++;
 }
@@ -323,6 +356,7 @@ watch(
     const sameConversation = id === current.value && key === editingKey;
     unavailable.value = false;
     if (sameConversation && attempt === previousAttempt) {
+      resolvingSession.value = false;
       drafts.delete(key);
       return;
     }
@@ -337,15 +371,26 @@ watch(
       await until(busy).toBe(false);
       if (controller.signal.aborted) return;
     }
+    resolvingSession.value = !!id;
+    // Keep the current draft's scope until a different conversation has loaded.
     if (id) {
-      const ok = await resume(id, controller.signal);
+      const detail = await resume(id, controller.signal);
       if (controller.signal.aborted) return;
-      unavailable.value = !ok;
-      if (!ok) return;
-    } else newChat(true);
-    if (!sameConversation) {
+      unavailable.value = !detail;
+      if (!detail) return;
+      if (!sameConversation) {
+        selectOnlyService.value = false;
+        subjectId.value = detail.scope?.subject_id;
+        serviceId.value = undefined;
+        restoredService.value = detail.scope?.mcp_service_id ?? undefined;
+      }
+      resolvingSession.value = false;
+    } else {
+      newChat(true);
+      subjectId.value = requestedSubject.value;
       serviceId.value = undefined;
       restoredService.value = undefined;
+      selectOnlyService.value = !!subjectId.value && !drafts.has(key);
     }
     restoreDraft(key);
   },
@@ -368,22 +413,32 @@ watch(efforts, () => {
     reasoningEffort.value = undefined;
 });
 
-watch([mcpEnabled, services.data], ([enabled, items]) => {
-  if (serviceId.value && (!enabled || (items && !items.some(({ id }) => id === serviceId.value)))) {
-    restoredService.value = serviceId.value;
-    serviceId.value = undefined;
-  }
-});
+watch(
+  [mcpEnabled, services.data, services.isFetching, selectOnlyService, subjectBlocked],
+  ([enabled, items, fetching, select, blocked]) => {
+    if (select && enabled && !blocked && !fetching && services.isSuccess.value && items) {
+      selectOnlyService.value = false;
+      if (items.length === 1) serviceId.value = items[0]!.id;
+    }
+    if (
+      serviceId.value &&
+      (!enabled || (items && !items.some(({ id }) => id === serviceId.value)))
+    ) {
+      restoredService.value = serviceId.value;
+      serviceId.value = undefined;
+    }
+  },
+);
 
 const linkAttempt = ref(0);
 const checkingService = ref(false);
 const verifiedService = ref<string>();
 watch(
-  [serviceToVerify, linkAttempt, () => auth.user?.id],
-  async ([id, , user], _, onCleanup) => {
+  [serviceToVerify, linkAttempt, () => auth.user?.id, subjectBlocked, subjectId],
+  async ([id, , user, blocked], _, onCleanup) => {
     verifiedService.value = undefined;
     checkingService.value = !!id;
-    if (!id || !user) return;
+    if (!id || !user || blocked) return;
     let active = true;
     onCleanup(() => {
       active = false;
@@ -420,7 +475,7 @@ function navigate(id?: string, replace = false) {
 function startNew() {
   clearPreview();
   if (compactHistory.value && historyOpen.value) void closeHistory();
-  if (requestedId.value || requestedService.value) void navigate();
+  if (requestedId.value || requestedService.value || requestedSubject.value) void navigate();
   else {
     newChat(true);
     restoredService.value = undefined;
@@ -544,6 +599,11 @@ async function openPreview(item: ChatArtifact) {
   await nextTick();
   artifactRegion.value?.focus();
 }
+
+watch(turns, (items) => {
+  const preview = artifact.value;
+  if (preview && !items.some((item) => item.reply?.includes(preview.code))) clearPreview();
+});
 
 function clearPreview() {
   artifact.value = undefined;
@@ -698,12 +758,25 @@ async function submitFeedbackDialog(submission: ChatFeedbackSubmission) {
         <h1
           id="chat-title"
           class="min-w-0 flex-1 truncate text-sm font-semibold"
+          :class="{ 'max-sm:sr-only': subjectId && welcome && !subjectBlocked }"
           :title="switching ? undefined : title"
         >
           {{ switching ? t("assistantChat.title") : title }}
         </h1>
+        <RouterLink
+          v-if="subjectId && !subjectBlocked && subject.data.value && !switching"
+          :to="{ path: '/subjects/' + encodeURIComponent(subjectId) }"
+          class="inline-flex max-w-[45%] min-w-0 items-center gap-1.5 rounded-md px-1 py-1 text-sm text-brand-link hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+          :class="{ 'max-sm:max-w-none max-sm:flex-1': welcome }"
+          :title="t('assistantChat.subjectScope', { name: subject.data.value.name })"
+        >
+          <BookOpen :size="16" :stroke-width="1.75" class="shrink-0" aria-hidden="true" />
+          <span class="truncate">{{
+            t("assistantChat.subjectScope", { name: subject.data.value.name })
+          }}</span>
+        </RouterLink>
         <Button
-          v-if="!historyVisible && !welcome"
+          v-if="!historyVisible && (!welcome || subjectId)"
           type="button"
           size="sm"
           variant="outline"
@@ -721,23 +794,6 @@ async function submitFeedbackDialog(submission: ChatFeedbackSubmission) {
           <Button @click="startNew">{{ t("assistantChat.newChat") }}</Button>
         </EmptyContent>
       </Empty>
-      <Empty v-else-if="serviceBlocked" role="status">
-        <EmptyTitle>{{
-          t(
-            checkingService
-              ? "assistantChat.checkingService"
-              : "assistantChat.requestedServiceUnavailable",
-          )
-        }}</EmptyTitle>
-        <EmptyContent class="flex-row flex-wrap justify-center">
-          <Button v-if="!checkingService" variant="outline" @click="linkAttempt++">{{
-            t("common.refresh")
-          }}</Button>
-          <Button variant="link" @click="continueWithoutService">{{
-            t("assistantChat.continueWithoutService")
-          }}</Button>
-        </EmptyContent>
-      </Empty>
       <template v-else>
         <ChatTranscript
           v-if="!welcome"
@@ -752,7 +808,7 @@ async function submitFeedbackDialog(submission: ChatFeedbackSubmission) {
           :in-flight="inFlight"
           :notice="runningConversation ? 'busyElsewhere' : notice"
           :failures="failures"
-          :turns-locked="!!runningConversation"
+          :turns-locked="!!runningConversation || subjectBlocked || serviceBlocked"
           :rerunning="rerunning"
           :rerun-results="rerunResults"
           :feedback-pending="feedbackPending"
@@ -769,9 +825,36 @@ async function submitFeedbackDialog(submission: ChatFeedbackSubmission) {
           @report-gap="openGapReport"
           @preview="openPreview"
         />
+        <Empty v-if="subjectBlocked" role="status" :class="{ 'flex-none md:p-6': !welcome }">
+          <EmptyTitle>{{
+            t(subject.isFetching.value ? "common.loading" : "assistantChat.subjectUnavailable")
+          }}</EmptyTitle>
+          <EmptyContent v-if="!subject.isFetching.value" class="flex-row flex-wrap justify-center">
+            <Button variant="outline" @click="subject.refetch()">{{ t("common.refresh") }}</Button>
+            <Button variant="link" @click="startNew">{{ t("assistantChat.newChat") }}</Button>
+          </EmptyContent>
+        </Empty>
+        <Empty v-else-if="serviceBlocked" role="status" :class="{ 'flex-none md:p-6': !welcome }">
+          <EmptyTitle>{{
+            t(
+              checkingService
+                ? "assistantChat.checkingService"
+                : "assistantChat.requestedServiceUnavailable",
+            )
+          }}</EmptyTitle>
+          <EmptyContent v-if="!checkingService" class="flex-row flex-wrap justify-center">
+            <Button variant="outline" @click="linkAttempt++">{{ t("common.refresh") }}</Button>
+            <Button variant="link" @click="continueWithoutService">{{
+              t("assistantChat.continueWithoutService")
+            }}</Button>
+          </EmptyContent>
+        </Empty>
         <ChatWelcome
+          v-else
           :active="welcome"
           :name="auth.user?.display_name || auth.user?.name"
+          :subject-name="subjectId ? subject.data.value?.name : undefined"
+          :options-pending="subjectOptionsPending"
           :has-services="mcpEnabled && !!services.data.value?.length"
           :service-selected="!!activeServiceId"
           @select="commandInput?.insertPrompt($event)"
@@ -791,8 +874,9 @@ async function submitFeedbackDialog(submission: ChatFeedbackSubmission) {
               :key="composerRevision"
               :busy="busy"
               :loading="loading || switching || !!runningConversation"
+              :submit-disabled="subjectOptionsPending"
               :input="input"
-              @send="!runningConversation && send(false, $event)"
+              @send="!runningConversation && !subjectOptionsPending && send(false, $event)"
               @stop="stop"
             >
               <template #textarea>
@@ -800,7 +884,7 @@ async function submitFeedbackDialog(submission: ChatFeedbackSubmission) {
                   ref="commandInput"
                   :disabled="busy || loading || switching"
                   :commands-enabled="commandsEnabled"
-                  :mentions-enabled="mcpEnabled"
+                  :mentions-enabled="mcpEnabled && !subjectOptionsPending"
                   :services="services.data.value ?? []"
                   @mention="activeServiceId = $event"
                   @draft="input = $event"

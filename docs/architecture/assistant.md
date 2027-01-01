@@ -122,6 +122,10 @@ XIAOAI 将平台内的 AI 能力明确划分为两个独立场景，共用同一
 
 体验对话选中已发布的 MCP 服务后，优先使用已发布指标。没有合适指标时可以执行临时只读 SQL，结果会标明不是经过认证的指标口径。
 
+从可问主题进入时，`GET /v1/mcp-services?subject_id=…` 先检查主题查看权限，再按当前发布快照过滤和分页。提问上下文同时带有 `subject_id` 和 `mcp_service_id` 时，指标、概念、元数据和 SQL 工具只使用该主题与当前可见范围的交集。共享表的访问规则仍基于完整快照校验。未选服务时只能查看该主题的语义信息。
+
+会话详情的 `scope` 取自最后一轮提问，用于恢复主题和服务。历史查询重跑按对应轮次的原始提问和当前权限重新限定范围。查询结果的归属主题仅用于溯源，不能代替用户当时的选择。
+
 - **启用条件**：行为配置允许 MCP 查询，且发布快照启用了 `execute_sql`（新建服务默认不启用）。满足后提供 `search_tables`、`get_table_schema`、`execute_sql` 三个工具，前两个不需要单独启用。三者都经 `PublishedToolDispatcher` 执行并写入同一审计记录，主题权限、行策略、时间窗、EXPLAIN 限制和截止时间照常生效。
 - **单轮限制**：每次只能提交一条语句；用到的表必须先在本轮由 `get_table_schema` 返回；指标与 SQL 的成功查询合计最多 3 次，SQL 失败最多 3 次。
 - **重复计算检查**（`JoinDuplicateCheck`）：按已确认的表关系检查 `SUM`、`AVG`、`COUNT(列)`。能证明数值被关联重复时，在访问数据库前返回 `JOIN_REPEATS_VALUES`；无法证明时照常执行，`join_check` 记为 `unverified`。外部 MCP 的 `execute_sql` 和 `execute_query_batch` 使用同一检查。

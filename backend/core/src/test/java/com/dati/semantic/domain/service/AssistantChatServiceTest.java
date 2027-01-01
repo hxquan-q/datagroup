@@ -12,6 +12,9 @@ import com.dati.mcp.domain.model.McpToolType;
 import com.dati.mcp.domain.service.InAppSqlGuard;
 import com.dati.mcp.domain.service.McpActiveSnapshotCache;
 import com.dati.mcp.domain.service.PublishedToolDispatcher;
+import com.dati.mcp.domain.model.McpServiceDataScope;
+import com.dati.semantic.domain.model.AssistantArtifacts;
+import com.dati.semantic.domain.service.AssistantConversationService.StartedTurn;
 import com.dati.mcp.repository.dao.McpServiceDAO;
 import com.dati.mcp.server.resolver.SnapshotToolResolver.ResolvedTool;
 import com.dati.mcp.repository.dao.McpServiceDataScopeDAO;
@@ -101,8 +104,9 @@ class AssistantChatServiceTest {
 
     private ChatReply chat(AssistantMode mode, List<Map<String, String>> history, AssistantPageContext context,
                            Consumer<String> deltas) {
-        return service.chat(history, context, model, new AssistantConfigService.BehaviorSettings(null, 120, true, true),
-            mode, deadline, deltas, ignored -> {}, event -> {
+        var started = new StartedTurn("c", "t", "attempt", mode, context, history);
+        return service.chat(started, model, new AssistantConfigService.BehaviorSettings(null, 120, true, true),
+            deadline, deltas, ignored -> {}, event -> {
                 if (event.phase() == Phase.start) {
                     calledTools.add(event.name());
                 }
@@ -208,6 +212,42 @@ class AssistantChatServiceTest {
     }
 
     @Test
+    void chatKeepsTheSelectedSubjectThroughoutPublishedToolCalls() {
+        publishedChat();
+        var content = publish("1", 1);
+        content.setDataScopes(List.of(
+            new McpServiceSnapshot.DataScopeDraft("service", McpDataScopeType.SUBJECT, "s1"),
+            new McpServiceSnapshot.DataScopeDraft("service", McpDataScopeType.SUBJECT, "s2")));
+        when(permissionService.canSubject("s2", Permission.VIEW)).thenReturn(true);
+        var other = new SubjectPO();
+        other.setId("s2");
+        other.setName("Inventory");
+        var original = subjectDAO.findAll().getFirst();
+        when(subjectDAO.findAll()).thenReturn(List.of(original, other));
+        when(llmClient.chat(eq(model), anyList(), anyList(), any(), any(), any())).thenReturn(
+            toolCallResult("list_subjects", "{}"),
+            toolCallResult("search_metrics", "{\"keyword\":\"fpy\"}"), finalReply("Done"));
+
+        var context = new AssistantPageContext("s2", "service", null, null, null);
+        var reply = chat(List.of(), context, ignored -> {});
+        assertThat(reply.artifacts().sources()).extracting(source -> source.id()).containsExactly("s2");
+        assertThat(content.getDataScopes()).hasSize(2);
+        assertThat(content.getMetrics()).hasSize(1);
+    }
+
+    @Test
+    void theSelectedSubjectMustBelongToTheReadableReleaseBeforeCallingTheModel() {
+        publishedChat();
+        publish("1", 1);
+        when(permissionService.canSubject("s2", Permission.VIEW)).thenReturn(true);
+        var context = new AssistantPageContext("s2", "service", null, null, null);
+        assertThatThrownBy(() -> chat(List.of(), context, ignored -> {}))
+            .isInstanceOfSatisfying(DatiException.class,
+                e -> assertThat(e.getCode()).isEqualTo(ErrorCode.PERMISSION_DENIED));
+        verify(llmClient, never()).chat(any(), anyList(), anyList(), any(), any(), any());
+    }
+
+    @Test
     void chatListsPublishedSubjectsInsteadOfDraftBindings() {
         publishedChat();
         publish("1", 1);
@@ -240,8 +280,14 @@ class AssistantChatServiceTest {
         when(dispatcher.resolve(content, type.getToolName())).thenReturn(Optional.of(inspect));
         var detail = new MetricInspection.MetricDetail("m1", "s1", "fpy", "Yield", null, List.of(),
             null, null, null, null, true, null, null, null, null, null, null, 1, null);
-        when(dispatcher.execute(eq("service"), eq(content), eq(inspect), any(), any()))
-            .thenReturn(new MetricInspection(detail, List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), null));
+        var result = new MetricInspection(detail, List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), null);
+        when(dispatcher.execute(eq("service"), eq(content), eq(inspect), any(), any())).thenReturn(result);
+        var scope = new McpServiceDataScope();
+        scope.setScopeType(McpDataScopeType.SUBJECT);
+        scope.setReferenceId("s1");
+        var visible = new PublishedToolDispatcher.VisibleScopes(false, List.of(scope), List.of("s1"));
+        when(dispatcher.visibleScopes("service", content)).thenReturn(visible);
+        when(dispatcher.execute(eq("service"), eq(content), eq(inspect), any(), any(), eq(visible))).thenReturn(result);
     }
 
     @ParameterizedTest
@@ -272,6 +318,48 @@ class AssistantChatServiceTest {
                 return toolCallResult("query_metric", "{\"metric\":\"m1\"}");
             });
         assertAccessNoticeWithoutGatheredData();
+    }
+
+    @Test
+    void theFirstDeltaRechecksHistoryEvenWhenTheCurrentQuestionHasNoService() {
+        publishedChat();
+        var prompt = new AssistantPageContext("s1", null, null, null, null);
+        var started = new StartedTurn("c", "t", "attempt", AssistantMode.chat, prompt,
+            List.of(Map.of("role", "assistant", "content", "Prior answer"), Map.of("role", "user", "content", "Explain it")),
+            new AssistantArtifacts.ReadScope(Set.of("old-service"), Set.of("s1")));
+        var streamed = new StringBuilder();
+        when(permissionService.canMcpService("old-service", Permission.VIEW)).thenReturn(true);
+        when(llmClient.chat(eq(model), anyList(), anyList(), any(), any(), any())).thenAnswer(call -> {
+            when(permissionService.canMcpService("old-service", Permission.VIEW)).thenReturn(false);
+            Consumer<String> delta = call.getArgument(4);
+            delta.accept("Prior answer");
+            return finalReply("Prior answer");
+        });
+        assertThatThrownBy(() -> service.chat(started, model,
+            new AssistantConfigService.BehaviorSettings(null, 120, true, true),
+            deadline, streamed::append, ignored -> {}, ignored -> {}))
+            .isInstanceOfSatisfying(DatiException.class, e -> assertThat(e.getCode()).isEqualTo(ErrorCode.PERMISSION_DENIED));
+        assertThat(streamed).isEmpty();
+    }
+
+    @Test
+    void aRevokedSubjectStopsTheFirstResponseDeltaAfterAQuery() {
+        stubPublishedInspection();
+        var context = new AssistantPageContext("s1", "service", null, null, null);
+        var streamed = new StringBuilder();
+        when(llmClient.chat(eq(model), anyList(), anyList(), any(), any(), any())).thenReturn(
+            toolCallResult("search_metrics", "{}"), toolCallResult("inspect_metric", "{\"metric\":\"m1\"}"))
+            .thenAnswer(invocation -> {
+                List<Map<String, Object>> history = invocation.getArgument(1);
+                assertThat(history.getLast().get("content").toString()).contains("\"metric_id\":\"m1\"").doesNotContain("\"error\"");
+                when(permissionService.canSubject("s1", Permission.VIEW)).thenReturn(false);
+                Consumer<String> delta = invocation.getArgument(4);
+                delta.accept("Restricted definition");
+                return finalReply("Restricted definition");
+            });
+        assertThatThrownBy(() -> chat(List.of(), context, streamed::append))
+            .isInstanceOfSatisfying(DatiException.class, e -> assertThat(e.getCode()).isEqualTo(ErrorCode.PERMISSION_DENIED));
+        assertThat(streamed).isEmpty();
     }
 
     @Test
@@ -324,6 +412,11 @@ class AssistantChatServiceTest {
         AssistantChatLlmClient.ToolCall call = new AssistantChatLlmClient.ToolCall("c1", name, args);
         return new AssistantChatLlmClient.ChatResult(null, List.of(call),
             Map.of("role", "assistant", "content", ""));
+    }
+
+    private static StartedTurn yieldQuestion(AssistantMode mode) {
+        return new StartedTurn("c", "t", "attempt", mode, null,
+            List.of(Map.of("role", "user", "content", "find yield metric")));
     }
 
     private AssistantChatLlmClient.ChatResult finalReply(String text) {
@@ -379,8 +472,8 @@ class AssistantChatServiceTest {
                 ? toolCallResult("search_metrics", "{\"keyword\": \"yield\"}")
                 : finalReply("Finished all searches");
         });
-        ChatReply reply = service.chat(List.of(Map.of("role", "user", "content", "find yield metric")), null, model,
-            new AssistantConfigService.BehaviorSettings(null, 120, true, true), mode, deadline,
+        ChatReply reply = service.chat(yieldQuestion(mode), model,
+            new AssistantConfigService.BehaviorSettings(null, 120, true, true), deadline,
             ignored -> {}, ignored -> {}, ignored -> {});
         assertThat(reply.reply()).isEqualTo("Finished all searches");
         assertThat(reply.trace().completion()).isNull();
@@ -406,9 +499,9 @@ class AssistantChatServiceTest {
             throw new AssistantModelAdapter.StreamTimeout();
         });
 
-        ChatReply reply = service.chat(List.of(Map.of("role", "user", "content", "find yield metric")), null, model,
+        ChatReply reply = service.chat(yieldQuestion(AssistantMode.chat), model,
             new AssistantConfigService.BehaviorSettings(null, 120, true, true),
-            AssistantMode.chat, System.nanoTime() + Duration.ofSeconds(1).toNanos(), ignored -> {}, ignored -> {}, ignored -> {});
+            System.nanoTime() + Duration.ofSeconds(1).toNanos(), ignored -> {}, ignored -> {}, ignored -> {});
 
         assertThat(reply.reply()).isEqualTo("Partial answer from the gathered results");
         assertThat(reply.trace().completion()).isEqualTo(AssistantTrace.Completion.timeout);
@@ -438,9 +531,9 @@ class AssistantChatServiceTest {
             throw new AssistantModelAdapter.StreamTimeout();
         });
 
-        ChatReply reply = service.chat(List.of(Map.of("role", "user", "content", "find yield metric")), null, model,
+        ChatReply reply = service.chat(yieldQuestion(AssistantMode.chat), model,
             new AssistantConfigService.BehaviorSettings(null, 120, true, true),
-            AssistantMode.chat, System.nanoTime() + Duration.ofSeconds(10).toNanos(), ignored -> {}, ignored -> {}, ignored -> {});
+            System.nanoTime() + Duration.ofSeconds(10).toNanos(), ignored -> {}, ignored -> {}, ignored -> {});
 
         assertThat(reply.reply()).startsWith("Partial answer already shown\n\nStart of the closing answer").contains("本轮时限");
         assertThat(reply.trace().completion()).isEqualTo(AssistantTrace.Completion.timeout);
@@ -463,9 +556,9 @@ class AssistantChatServiceTest {
                 : new AssistantChatLlmClient.ChatResult(null, calls, Map.of("role", "assistant", "content", ""));
         });
 
-        ChatReply reply = service.chat(List.of(Map.of("role", "user", "content", "find yield metric")), null, model,
+        ChatReply reply = service.chat(yieldQuestion(AssistantMode.chat), model,
             new AssistantConfigService.BehaviorSettings(null, 120, true, true),
-            AssistantMode.chat, System.nanoTime() + Duration.ofSeconds(2).toNanos(), ignored -> {}, ignored -> {}, ignored -> {});
+            System.nanoTime() + Duration.ofSeconds(2).toNanos(), ignored -> {}, ignored -> {}, ignored -> {});
 
         assertThat(reply.reply()).isEqualTo("Answer without the second search");
         assertThat(reply.trace().completion()).isEqualTo(AssistantTrace.Completion.timeout);
@@ -498,9 +591,9 @@ class AssistantChatServiceTest {
         });
         List<String> streamed = new ArrayList<>();
 
-        ChatReply reply = service.chat(List.of(Map.of("role", "user", "content", "find yield metric")), null, model,
+        ChatReply reply = service.chat(yieldQuestion(AssistantMode.chat), model,
             new AssistantConfigService.BehaviorSettings(null, 120, true, true),
-            AssistantMode.chat, System.nanoTime() + Duration.ofSeconds(1).toNanos(), streamed::add, ignored -> {}, ignored -> {});
+            System.nanoTime() + Duration.ofSeconds(1).toNanos(), streamed::add, ignored -> {}, ignored -> {});
 
         assertThat(streamed).containsExactly("Partial answer");
         assertThat(reply.reply()).startsWith("Partial answer").contains("本轮时限");
@@ -553,8 +646,9 @@ class AssistantChatServiceTest {
 
         var reasoning = new ArrayList<String>();
         var events = new ArrayList<ToolEvent>();
-        var result = service.chat(List.of(), null, model, new AssistantConfigService.BehaviorSettings(null, 120, true, true),
-            AssistantMode.chat, deadline, ignored -> {}, reasoning::add, events::add);
+        var result = service.chat(new StartedTurn("c", "t", "attempt", AssistantMode.chat, null, List.of()),
+            model, new AssistantConfigService.BehaviorSettings(null, 120, true, true),
+            deadline, ignored -> {}, reasoning::add, events::add);
 
         assertThat(reasoning).containsExactly("正在分析问题");
         assertThat(result.trace().reasoning()).isEqualTo(String.join("", reasoning));
@@ -862,8 +956,9 @@ class AssistantChatServiceTest {
             .thenReturn(toolCallResult("query_metric", "{\"metric\":\"m1\"}"))
             .thenReturn(finalReply("Scoped answer"));
         var behavior = new AssistantConfigService.BehaviorSettings(null, 120, true, false);
-        var reply = scopedChat.chat(List.of(), new AssistantPageContext(null, "old-service", null, null, null),
-            model, behavior, AssistantMode.chat, deadline, ignored -> {}, ignored -> {}, ignored -> {});
+        var started = new StartedTurn("c", "t", "attempt", AssistantMode.chat,
+            new AssistantPageContext(null, "old-service", null, null, null), List.of());
+        var reply = scopedChat.chat(started, model, behavior, deadline, ignored -> {}, ignored -> {}, ignored -> {});
 
         verify(queries).search(oldService, "yield", null);
         verify(metricDAO, never()).searchAssistantCatalog(anyList(), any(), any());

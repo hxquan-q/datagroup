@@ -18,7 +18,7 @@ import com.dati.semantic.domain.model.AssistantArtifacts.QueryReference;
 import com.dati.semantic.domain.model.AssistantArtifacts.QueryResult;
 import com.dati.semantic.domain.model.AssistantArtifacts.Source;
 import com.dati.semantic.domain.model.AssistantMode;
-import com.dati.semantic.domain.model.AssistantPageContext;
+import com.dati.semantic.domain.service.AssistantConversationService.StartedTurn;
 import com.dati.semantic.domain.model.AssistantTrace;
 import com.dati.semantic.domain.model.AssistantTrace.Tool;
 import com.dati.semantic.domain.model.AssistantTrace.ToolEvent;
@@ -145,15 +145,17 @@ public class AssistantChatService {
      * feeds results back until the model produces a final reply. System entries of {@code history} are server
      * records appended to the system prompt; user and assistant entries become the conversation.
      */
-    public ChatReply chat(List<Map<String, String>> history, AssistantPageContext context,
-                          AssistantConfigService.ChatModel model, AssistantConfigService.BehaviorSettings behavior,
-                          AssistantMode mode, long deadline,
+    public ChatReply chat(StartedTurn startedTurn, AssistantConfigService.ChatModel model,
+                          AssistantConfigService.BehaviorSettings behavior, long deadline,
                           Consumer<String> deltas, Consumer<String> onReasoning, Consumer<ToolEvent> onTool) {
+        var history = startedTurn.history();
+        var context = startedTurn.context();
+        var mode = startedTurn.mode();
         if (!model.config().usable()) {
             return new ChatReply(null, List.of(), false, AssistantArtifacts.EMPTY, AssistantTrace.EMPTY);
         }
         var publication = mode == AssistantMode.chat && context != null && context.mcpServiceId() != null
-            ? queries.active(context.mcpServiceId()) : null;
+            ? queries.active(context.mcpServiceId()).inSubject(context.subjectId()) : null;
         var scope = publication == null ? scopes.resolve(context, behavior.mcpEnabled())
             : AssistantToolScope.published(publication, behavior.mcpEnabled());
         if (context != null && context.metricId() != null && metricDAO.findById(context.metricId())
@@ -164,7 +166,7 @@ public class AssistantChatService {
         // Tools get three quarters of the remaining time; the rest is kept so the model can still answer
         // from what it has gathered instead of losing the whole turn at the deadline.
         long toolDeadline = deadline - Math.max(0, deadline - System.nanoTime()) / 4;
-        var tools = new TurnTools(scope, publication, mode, toolDeadline);
+        var tools = new TurnTools(scope, publication, startedTurn, toolDeadline);
         List<Map<String, Object>> messages = new ArrayList<>();
         String system = systemPrompt(behavior, mode) + (context == null ? "" :
             "\nCurrent page scope (server-verified): " + JsonUtils.toJson(context));
@@ -210,10 +212,8 @@ public class AssistantChatService {
             checkInterrupted();
             AssistantChatLlmClient.ChatResult result;
             try {
-                result = llmClient.chat(model, messages, schemas, remaining(toolDeadline), text -> {
-                    interruptedAnswer.append(text);
-                    deltas.accept(text);
-                }, trace::reasoning);
+                result = llmClient.chat(model, messages, schemas, remaining(toolDeadline),
+                    answerDeltas(tools, interruptedAnswer, deltas), trace::reasoning);
             } catch (AssistantModelAdapter.StreamTimeout e) {
                 checkInterrupted();
                 break;
@@ -253,7 +253,7 @@ public class AssistantChatService {
                         return new ChatReply(text, List.of(), true, artifacts, trace.snapshot(),
                             tools.referencedSubjects, tools.editServiceIds);
                     }
-                    tools.active = current;
+                    tools.active = current.inSubject(publication.selectedSubjectId());
                 }
                 String toolResult = executeTool(call, proposals, tools, offered);
                 trace.end(traceId, call.name(), toolResult, TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started));
@@ -261,6 +261,27 @@ public class AssistantChatService {
             }
         }
         return finalAnswer(model, messages, deadline, deltas, trace, proposals, tools, interruptedAnswer.toString());
+    }
+
+    /** Recheck the caller's scope before the first text of each model response, including the closing answer. */
+    private Consumer<String> answerDeltas(TurnTools tools, StringBuilder written, Consumer<String> deltas) {
+        return text -> {
+            if (written.isEmpty() && tools.mode == AssistantMode.chat) {
+                if (!AssistantToolScope.canRead(tools.historyScope, permissionService)) {
+                    throw new DatiException(ErrorCode.PERMISSION_DENIED);
+                }
+                if (tools.active != null) {
+                    var current = queries.active(tools.active.serviceId()).inSubject(tools.active.selectedSubjectId());
+                    if (!current.subjects().containsAll(tools.referencedSubjects)) {
+                        throw new DatiException(ErrorCode.PERMISSION_DENIED);
+                    }
+                } else if (tools.scope.subjects() != null) {
+                    tools.scope.subjects().forEach(id -> permissionService.requireSubject(id, Permission.VIEW));
+                }
+            }
+            written.append(text);
+            deltas.accept(text);
+        };
     }
 
     /**
@@ -272,10 +293,7 @@ public class AssistantChatService {
                                   List<Proposal> proposals, TurnTools tools, String interruptedAnswer) {
         messages.add(Map.of("role", "user", "content", TIME_EXHAUSTED_PROMPT));
         StringBuilder written = new StringBuilder();
-        Consumer<String> relay = text -> {
-            written.append(text);
-            deltas.accept(text);
-        };
+        Consumer<String> relay = answerDeltas(tools, written, deltas);
         String content = null;
         if (!expired(deadline)) {
             try {
@@ -864,6 +882,7 @@ public class AssistantChatService {
 
     private static final class TurnTools {
         final AssistantToolScope.Scope scope;
+        final AssistantArtifacts.ReadScope historyScope;
         final AssistantMode mode;
         final long deadline;
         final Map<String, Source> sources = new LinkedHashMap<>();
@@ -878,10 +897,11 @@ public class AssistantChatService {
         int queryCount;
         int failedSql;
 
-        TurnTools(AssistantToolScope.Scope scope, Publication active, AssistantMode mode, long deadline) {
+        TurnTools(AssistantToolScope.Scope scope, Publication active, StartedTurn started, long deadline) {
             this.scope = scope;
             this.active = active;
-            this.mode = mode;
+            this.historyScope = started.historyScope();
+            this.mode = started.mode();
             this.deadline = deadline;
         }
 

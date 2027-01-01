@@ -348,7 +348,7 @@ class McpServiceServiceTest {
         when(mcpServiceDAO.findAllByStatus(eq(McpServiceStatus.PUBLISHED), any(Pageable.class)))
             .thenReturn(new PageImpl<>(List.of(visible, hidden)));
 
-        Page<McpService> result = mcpServiceService.listMcpServices(null, null, pageable);
+        Page<McpService> result = mcpServiceService.listMcpServices(null, null, null, pageable);
 
         assertThat(result.getContent()).extracting(McpService::getId).containsExactly("svc-visible");
         assertThat(result.getTotalElements()).isEqualTo(1);
@@ -364,7 +364,7 @@ class McpServiceServiceTest {
         when(mcpServiceDAO.findAllByStatus(eq(McpServiceStatus.PUBLISHED), any(Pageable.class)))
             .thenReturn(new PageImpl<>(List.of(matching, other)));
 
-        Page<McpService> result = mcpServiceService.listMcpServices("test", null, pageable);
+        Page<McpService> result = mcpServiceService.listMcpServices("test", null, null, pageable);
 
         assertThat(result.getContent()).extracting(McpService::getId).containsExactly("svc-match");
     }
@@ -378,7 +378,7 @@ class McpServiceServiceTest {
         when(mcpServiceDAO.findAllByStatus(eq(McpServiceStatus.PUBLISHED), any(Pageable.class)))
             .thenReturn(new PageImpl<>(List.of(service)));
 
-        Page<McpService> result = mcpServiceService.listMcpServices(null, McpServiceStatus.DRAFT, pageable);
+        Page<McpService> result = mcpServiceService.listMcpServices(null, McpServiceStatus.DRAFT, null, pageable);
 
         assertThat(result.getContent()).extracting(McpService::getId).containsExactly("svc-1");
         verify(mcpServiceDAO).findAllByStatus(eq(McpServiceStatus.PUBLISHED), any(Pageable.class));
@@ -395,7 +395,7 @@ class McpServiceServiceTest {
         when(mcpServiceDAO.findAllByStatus(eq(McpServiceStatus.PUBLISHED), any(Pageable.class)))
             .thenReturn(new PageImpl<>(List.of(first, second, third)));
 
-        Page<McpService> result = mcpServiceService.listMcpServices("test", McpServiceStatus.PUBLISHED,
+        Page<McpService> result = mcpServiceService.listMcpServices("test", McpServiceStatus.PUBLISHED, null,
             PageRequest.of(1, 1));
 
         assertThat(result.getTotalElements()).isEqualTo(3);
@@ -410,11 +410,28 @@ class McpServiceServiceTest {
         when(mcpServiceDAO.findAllByStatus(McpServiceStatus.DRAFT, pageable))
             .thenReturn(new PageImpl<>(List.of(testServicePO)));
 
-        Page<McpService> result = mcpServiceService.listMcpServices(null, McpServiceStatus.DRAFT, pageable);
+        Page<McpService> result = mcpServiceService.listMcpServices(null, McpServiceStatus.DRAFT, null, pageable);
 
         assertThat(result.getContent()).extracting(McpService::getId)
             .containsExactly(TestFixtures.TEST_MCP_SERVICE_ID);
         verifyNoInteractions(subjectDAO, snapshotCache);
+    }
+
+    @Test
+    @DisplayName("A subject filter narrows active releases before keyword filtering and pagination")
+    void listBySubjectAndKeyword() {
+        var other = publishedService("other", "Yield", "s2");
+        var first = publishedService("first", "Yield by line", "s1");
+        var unrelated = publishedService("unrelated", "Orders", "s1");
+        var last = publishedService("last", "Yield by batch", "s1");
+        when(mcpServiceDAO.findAllByStatus(eq(McpServiceStatus.PUBLISHED), any(Pageable.class)))
+            .thenReturn(new PageImpl<>(List.of(other, first, unrelated, last)));
+
+        var page = mcpServiceService.listMcpServices("yield", null, "s1", PageRequest.of(1, 1));
+
+        verify(permissionService).requireSubject("s1", Permission.VIEW);
+        assertThat(page.getTotalElements()).isEqualTo(2);
+        assertThat(page.getContent()).extracting(McpService::getId).containsExactly("last");
     }
 
     @Test

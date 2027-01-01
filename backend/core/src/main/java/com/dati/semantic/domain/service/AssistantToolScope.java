@@ -8,6 +8,7 @@ import com.dati.mcp.repository.dao.McpServiceDataScopeDAO;
 import com.dati.permission.domain.model.Permission;
 import com.dati.permission.domain.service.PermissionService;
 import com.dati.semantic.domain.model.AssistantPageContext;
+import com.dati.semantic.domain.model.AssistantArtifacts.ReadScope;
 import com.dati.semantic.repository.dao.SubjectDAO;
 import com.dati.semantic.repository.dao.SubjectTableDAO;
 import org.springframework.stereotype.Component;
@@ -25,6 +26,12 @@ public class AssistantToolScope {
 
     static Scope published(AssistantGovernedQuery.Publication publication, boolean mcpEnabled) {
         return new Scope(publication.subjects(), publication.serviceId(), mcpEnabled);
+    }
+
+    static boolean canRead(ReadScope scope, PermissionService permissions) {
+        return scope.serviceIds().stream().allMatch(id -> permissions.canMcpService(id, Permission.VIEW))
+            && scope.subjectIds().stream().allMatch(id -> permissions.canSubject(id, Permission.VIEW))
+            && scope.editServiceIds().stream().allMatch(id -> permissions.canMcpService(id, Permission.EDIT));
     }
 
     private final PermissionService permissions;

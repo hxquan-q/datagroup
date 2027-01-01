@@ -175,26 +175,26 @@ public class McpServiceService {
     }
 
     /**
-     * Administrators see every service. Other users see published services whose active snapshot contains at least
-     * one subject they can query, matched by keyword and paged in memory.
+     * An explicit subject selects published snapshots containing that readable subject. Otherwise administrators
+     * see all matching services and other users see publications with at least one readable subject.
      */
-    public Page<McpService> listMcpServices(String keyword, McpServiceStatus status, Pageable pageable) {
+    public Page<McpService> listMcpServices(String keyword, McpServiceStatus status, String subjectId, Pageable pageable) {
         User user = RequestContext.getUser();
-        if (permissionService.isAdmin(user)) {
+        Set<String> readableSubjectIds;
+        if (subjectId != null) {
+            permissionService.requireSubject(subjectId, Permission.VIEW);
+            if (status != null && status != McpServiceStatus.PUBLISHED) return Page.empty(pageable);
+            readableSubjectIds = Set.of(subjectId);
+        } else if (permissionService.isAdmin(user)) {
             return listMcpServicesUnfiltered(keyword, status, pageable);
+        } else {
+            readableSubjectIds = subjectDAO.findAllAccessible(user.getId(),
+                            userGroupService.groupIdsOf(user.getId()), Pageable.unpaged())
+                    .getContent().stream()
+                    .map(SubjectPO::getId)
+                    .collect(Collectors.toSet());
         }
-        Set<String> readableSubjectIds = subjectDAO.findAllAccessible(user.getId(),
-                        userGroupService.groupIdsOf(user.getId()), Pageable.unpaged())
-                .getContent().stream()
-                .map(SubjectPO::getId)
-                .collect(Collectors.toSet());
-        List<McpService> visible = mcpServiceDAO
-                .findAllByStatus(McpServiceStatus.PUBLISHED, Pageable.unpaged(pageable.getSort()))
-                .getContent().stream()
-                .filter(po -> canQueryInSnapshot(po, readableSubjectIds))
-                .map(McpServiceMapper::toModel)
-                .filter(service -> matchesKeyword(service, keyword))
-                .toList();
+        List<McpService> visible = publishedServices(readableSubjectIds, keyword, pageable.getSort());
         long offset = pageable.getOffset();
         int from = offset >= visible.size() ? visible.size() : (int) offset;
         int to = Math.min(from + pageable.getPageSize(), visible.size());
@@ -222,15 +222,17 @@ public class McpServiceService {
             throw new DatiException(ErrorCode.SM_SUBJECT_NOT_FOUND, subjectId);
         }
         Sort newestFirst = Sort.by(Sort.Direction.DESC, BasePO.Fields.createdAt);
-        return mcpServiceDAO.findAllByStatus(McpServiceStatus.PUBLISHED, Pageable.unpaged(newestFirst))
-                .getContent().stream()
-                .filter(po -> activeSnapshotSubjects(po).contains(subjectId))
-                .map(McpServiceMapper::toModel)
-                .toList();
+        return publishedServices(Set.of(subjectId), null, newestFirst);
     }
 
-    private boolean canQueryInSnapshot(McpServicePO po, Set<String> readableSubjectIds) {
-        return !Collections.disjoint(activeSnapshotSubjects(po), readableSubjectIds);
+    private List<McpService> publishedServices(Set<String> subjects, String keyword, Sort sort) {
+        if (subjects.isEmpty()) return List.of();
+        return mcpServiceDAO.findAllByStatus(McpServiceStatus.PUBLISHED, Pageable.unpaged(sort))
+                .getContent().stream()
+                .filter(po -> !Collections.disjoint(activeSnapshotSubjects(po), subjects))
+                .map(McpServiceMapper::toModel)
+                .filter(service -> matchesKeyword(service, keyword))
+                .toList();
     }
 
     private Set<String> activeSnapshotSubjects(McpServicePO po) {

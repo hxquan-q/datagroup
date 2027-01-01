@@ -73,6 +73,8 @@ class AssistantConversationServiceTest {
     @MockitoBean
     private PermissionService permissions;
     @MockitoBean
+    private AssistantGovernedQuery queries;
+    @MockitoBean
     private AssistantGapLogService gaps;
 
     @Test
@@ -248,7 +250,8 @@ class AssistantConversationServiceTest {
             assertThat(turn.artifacts()).isEqualTo(artifacts.persisted().view());
             assertThat(turn.artifacts().queries().getFirst().arguments()).isEqualTo(Map.of("metric", "m1"));
         });
-        assertThat(service.queryReference("alice", conversation.id(), first.turnId(), "query")).isEqualTo(query);
+        assertThat(service.queryReference("alice", conversation.id(), first.turnId(), "query"))
+            .isEqualTo(new AssistantGovernedQuery.SavedQuery(query, null));
         assertThatThrownBy(() -> service.queryReference("bob", conversation.id(), first.turnId(), "query"))
             .isInstanceOf(DatiException.class);
         service.rename("alice", conversation.id(), "Yield investigation");
@@ -311,7 +314,9 @@ class AssistantConversationServiceTest {
         var open = service.read("alice", conversation.id()).turns().getFirst();
         assertThat(open.reply()).isEqualTo("Total 17");
         assertThat(open.artifacts()).isEqualTo(artifacts.forClient());
-        assertThat(service.queryReference("alice", conversation.id(), turn.turnId(), "query").arguments()).containsEntry("sql", "SELECT 1");
+        var saved = service.queryReference("alice", conversation.id(), turn.turnId(), "query");
+        assertThat(saved.reference().arguments()).containsEntry("sql", "SELECT 1");
+        assertThat(saved.selectedSubjectId()).isNull();
         for (String revoked : List.of("s1", "s2")) {
             when(permissions.canSubject(revoked, Permission.VIEW)).thenReturn(false);
             var hidden = service.read("alice", conversation.id()).turns().getFirst();
@@ -390,9 +395,50 @@ class AssistantConversationServiceTest {
     }
 
     @Test
+    void aRevocationDuringAQuestionAlsoRestrictsTheCompletedAnswer() {
+        var id = service.create("alice", AssistantMode.chat).id();
+        var context = new AssistantPageContext("quality", "service", null, null, null);
+        when(permissions.canMcpService("service", Permission.VIEW)).thenReturn(true);
+        when(permissions.canSubject("quality", Permission.VIEW)).thenReturn(true);
+        var first = service.start("alice", id, "Count", false, null, context, TIMEOUT);
+        when(permissions.canSubject("quality", Permission.VIEW)).thenReturn(false);
+        var result = service.finish("alice", first, new ChatReply("Restricted value", List.of(), true,
+            AssistantArtifacts.EMPTY, new AssistantTrace("Restricted reasoning", List.of(), null)));
+        assertThat(result.turn()).isEqualTo(service.read("alice", id).turns().getFirst());
+        assertThat(result.turn().reply()).doesNotContain("Restricted value");
+        assertThat(result.turn().trace()).isEqualTo(AssistantTrace.EMPTY);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void unavailableOriginalServicePreservesTheQuestionAndLaterAnswers(boolean retry) {
+        var id = service.create("alice", AssistantMode.chat).id();
+        var context = new AssistantPageContext("quality", "retired", null, null, null);
+        when(permissions.canMcpService("retired", Permission.VIEW)).thenReturn(true);
+        when(permissions.canSubject("quality", Permission.VIEW)).thenReturn(true);
+        var first = service.start("alice", id, "First question", false, null, context, TIMEOUT);
+        service.finish("alice", first, new ChatReply("First answer", List.of(), true,
+            AssistantArtifacts.EMPTY, AssistantTrace.EMPTY));
+        var second = service.start("alice", id, "Second question", false, null, null, TIMEOUT);
+        service.finish("alice", second, new ChatReply("Second answer", List.of(), true,
+            AssistantArtifacts.EMPTY, AssistantTrace.EMPTY));
+        var before = service.read("alice", id);
+        when(queries.active("retired")).thenThrow(new DatiException(ErrorCode.MS_SERVICE_NOT_PUBLISHED));
+        assertThatThrownBy(() -> service.start("alice", id, retry ? null : "Edited", retry,
+            first.turnId(), null, TIMEOUT)).isInstanceOfSatisfying(DatiException.class,
+                e -> assertThat(e.getCode()).isEqualTo(ErrorCode.MS_SERVICE_NOT_PUBLISHED));
+        entityManager.flush();
+        entityManager.clear();
+        assertThat(service.read("alice", id).turns()).containsExactlyElementsOf(before.turns());
+    }
+
+    @Test
     void editingEarlierTurnReusesContextAndTruncatesMessagesAndUnappliedProposals() {
         var session = service.create("alice", AssistantMode.chat).id();
         var context = new AssistantPageContext(null, "mcp-original", null, null, null);
+        when(permissions.canMcpService("mcp-original", Permission.VIEW)).thenReturn(true);
+        when(queries.active("mcp-original")).thenReturn(
+            new AssistantGovernedQuery.Publication("mcp-original", "snapshot", 1, null, Set.of()));
         var first = service.start("alice", session, "Find yield", false, null, context, TIMEOUT);
         var draft = new Proposal("metric", "m1", "Yield", "description", "old", "new", "test", "v1");
         var firstResult = service.finish("alice", first, new ChatReply("Original", List.of(draft), true, AssistantArtifacts.EMPTY, AssistantTrace.EMPTY));
@@ -706,6 +752,26 @@ class AssistantConversationServiceTest {
             assertThat(item.match().excerpt()).contains("ZX-42").hasSize(72);
         });
         assertThat(service.read("alice", session).conversation().match()).isNull();
+    }
+
+    @Test
+    void restoredChatAndRerunUseTheirOwnPromptScope() {
+        var session = service.create("alice", AssistantMode.chat).id();
+        var firstContext = new AssistantPageContext("s1", "service", null, null, null);
+        var first = service.start("alice", session, "Question", false, null, firstContext, TIMEOUT);
+        var reference = new QueryReference("query", "service", "s1", Map.of("metric", "m1"));
+        var artifacts = new AssistantArtifacts(List.of(), List.of(), List.of(reference));
+        when(permissions.canSubject(any(), eq(Permission.VIEW))).thenReturn(true);
+        when(permissions.canMcpService("service", Permission.VIEW)).thenReturn(true);
+        service.finish("alice", first, new ChatReply("Answer", List.of(), true, artifacts, AssistantTrace.EMPTY));
+        assertThat(service.read("alice", session).scope())
+            .isEqualTo(new AssistantConversationService.ChatScope("s1", "service"));
+        service.start("alice", session, "Follow-up", false, null,
+            new AssistantPageContext("s2", null, null, null, null), TIMEOUT);
+        assertThat(service.read("alice", session).scope())
+            .isEqualTo(new AssistantConversationService.ChatScope("s2", null));
+        assertThat(service.queryReference("alice", session, first.turnId(), "query"))
+            .isEqualTo(new AssistantGovernedQuery.SavedQuery(reference, "s1"));
     }
 
     @Test

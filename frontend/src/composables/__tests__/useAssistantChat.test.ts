@@ -4,6 +4,7 @@ import {
   cancelAssistantTurn,
   createAssistantConversation,
   readAssistantConversation,
+  rerunAssistantQuery,
   streamAssistantTurn,
   type AssistantTurn,
 } from "~/api/assistantChat";
@@ -18,6 +19,7 @@ vi.mock("~/api/assistantChat", async (original) => ({
   ...(await original<typeof import("~/api/assistantChat")>()),
   createAssistantConversation: vi.fn(),
   readAssistantConversation: vi.fn(),
+  rerunAssistantQuery: vi.fn(),
   streamAssistantTurn: vi.fn(),
   cancelAssistantTurn: vi.fn(),
 }));
@@ -78,6 +80,63 @@ it("keeps each failure cause on its own turn through later questions and a reope
   expect(chat.failures.value).toEqual({ a1: "failure.timeout", a2: "failure.model" });
 });
 
+const result = {
+  kind: "metric" as const,
+  columns: ["total"],
+  rows: [[50]],
+  truncated: false,
+  row_filtered: false,
+  sql_evidence: null,
+};
+const queries = [
+  {
+    id: "q",
+    kind: "metric" as const,
+    service_id: "svc",
+    subject_id: "s",
+    arguments: { metric: "units" },
+  },
+];
+const measured = turn("count", {
+  status: "SUCCEEDED",
+  reply: "50 units",
+  reply_id: "count-reply",
+  artifacts: { sources: [], results: [result], queries },
+});
+const restricted = {
+  ...measured,
+  reply: "Access changed",
+  artifacts: { sources: [], results: [], queries },
+};
+
+it("accepts the refreshed history when the same query reference no longer includes rows", async () => {
+  saved(measured);
+  await chat.resume("c");
+  vi.mocked(rerunAssistantQuery).mockResolvedValueOnce([result]);
+  await chat.rerun("count", "q");
+  failsWith(403, "PM001");
+  saved(restricted);
+  await chat.send(false, "more");
+  expect(chat.turns.value).toEqual([restricted]);
+  expect(chat.rerunResults.value).toEqual({});
+  expect(chat.input.value).toBe("more");
+});
+
+it("clears the old rerun and applies the latest visibility after a subject grant changes", async () => {
+  saved(measured);
+  await chat.resume("c");
+  vi.mocked(rerunAssistantQuery).mockResolvedValueOnce([result]);
+  await chat.rerun("count", "q");
+  expect(chat.rerunResults.value.q?.results).toEqual([result]);
+  vi.mocked(rerunAssistantQuery).mockRejectedValueOnce(
+    new ApiError("http", 403, "Denied", { code: "PM001" }),
+  );
+  saved(restricted);
+  await chat.rerun("count", "q");
+  expect(chat.rerunResults.value.q).toEqual({ results: [], denied: true });
+  expect(chat.turns.value).toEqual([restricted]);
+});
+
 it("drops the cause once a retry succeeds", async () => {
   failsWith(403, "MS030");
   saved(turn("b1"));
@@ -90,6 +149,43 @@ it("drops the cause once a retry succeeds", async () => {
   });
   await chat.send(true, "b1", "b1");
   expect(chat.failures.value).toEqual({});
+});
+
+it("hides the prior answer on a permission refusal even if the history refresh fails", async () => {
+  saved(measured);
+  await chat.resume("c");
+  vi.mocked(rerunAssistantQuery).mockResolvedValueOnce([result]);
+  await chat.rerun("count", "q");
+  failsWith(403, "PM001");
+  read.mockRejectedValueOnce(new ApiError("http", 503, "Unavailable"));
+  await chat.send(false, "more");
+  expect(chat.turns.value[0]?.reply).toBeNull();
+  expect(chat.turns.value[0]?.artifacts.results).toEqual([]);
+  expect(chat.rerunResults.value).toEqual({});
+  expect(chat.input.value).toBe("more");
+});
+
+it("refreshes denied answers while keeping a newer question that finishes first", async () => {
+  saved(measured);
+  await chat.resume("c");
+  vi.mocked(rerunAssistantQuery).mockRejectedValueOnce(
+    new ApiError("http", 403, "Denied", { code: "PM001" }),
+  );
+  let release!: () => void;
+  read.mockReturnValueOnce(
+    new Promise((resolve) => {
+      release = () => resolve({ conversation, turns: [restricted] });
+    }),
+  );
+  const retry = chat.rerun("count", "q");
+  await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+  expect(chat.turns.value[0]?.reply).toBeNull();
+  const latest = turn("new", { reply_id: "latest", reply: "New answer", status: "SUCCEEDED" });
+  stream.mockResolvedValueOnce({ turn: latest, llm_configured: true });
+  await chat.send(false, "new");
+  release();
+  await retry;
+  expect(chat.turns.value).toEqual([restricted, latest]);
 });
 
 it("reports a failed regeneration on the turn whose earlier answer was kept", async () => {

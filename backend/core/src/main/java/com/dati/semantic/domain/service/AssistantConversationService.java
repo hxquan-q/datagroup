@@ -9,7 +9,6 @@ import com.dati.permission.domain.service.PermissionService;
 import com.dati.semantic.domain.model.AssistantArtifacts;
 import com.dati.semantic.domain.model.AssistantArtifacts.ReadScope;
 import com.dati.semantic.domain.model.AssistantArtifacts.QueryKind;
-import com.dati.semantic.domain.model.AssistantArtifacts.QueryReference;
 import com.dati.semantic.domain.model.AssistantMode;
 import com.dati.semantic.domain.model.AssistantPageContext;
 import com.dati.semantic.domain.model.AssistantSecret;
@@ -63,7 +62,9 @@ public class AssistantConversationService {
     public record QuestionMatch(String turnId, String excerpt) {}
     public record Conversation(String id, String title, String updatedAt, AssistantMode mode,
                                @JsonInclude(JsonInclude.Include.NON_NULL) QuestionMatch match) {}
-    public record ConversationDetail(Conversation conversation, List<Turn> turns) {}
+    public record ChatScope(String subjectId, @Schema(nullable = true) String mcpServiceId) {}
+    public record ConversationDetail(Conversation conversation, List<Turn> turns,
+                                     @JsonInclude(JsonInclude.Include.NON_NULL) ChatScope scope) {}
     public record Turn(String id, String message, @Schema(nullable = true) String reply, Status status,
                        List<SavedProposal> proposals, AssistantArtifacts artifacts,
                        @Schema(nullable = true) String replyId, @Schema(nullable = true) Feedback feedback,
@@ -128,16 +129,19 @@ public class AssistantConversationService {
     private final PermissionService permissions;
     private final AssistantProposalRegistry registry;
     private final AssistantGapLogService gaps;
+    private final AssistantGovernedQuery queries;
 
     public AssistantConversationService(AssistantSessionDAO sessions, AssistantMessageDAO messages,
                                         AssistantProposalDAO proposals, PermissionService permissions,
-                                        AssistantProposalRegistry registry, AssistantGapLogService gaps) {
+                                        AssistantProposalRegistry registry, AssistantGapLogService gaps,
+                                        AssistantGovernedQuery queries) {
         this.sessions = sessions;
         this.messages = messages;
         this.proposals = proposals;
         this.permissions = permissions;
         this.registry = registry;
         this.gaps = gaps;
+        this.queries = queries;
     }
 
     @Transactional
@@ -186,21 +190,34 @@ public class AssistantConversationService {
             .collect(Collectors.groupingBy(AssistantProposalPO::getTurnId,
                 Collectors.mapping(this::view, Collectors.toList())));
         var stored = rows.stream().map(ConversationRow::getMessage).filter(Objects::nonNull).distinct().toList();
-        return new ConversationDetail(view(rows.getFirst().getConversation()), turns(stored).stream()
-            .map(turn -> view(turn, byTurn.getOrDefault(turn.prompt().getId(), List.of()))).toList());
+        var conversation = rows.getFirst().getConversation();
+        var history = turns(stored);
+        var scope = conversation.getMode() == AssistantMode.chat && !history.isEmpty()
+            ? selectedScope(history.getLast().prompt()) : null;
+        return new ConversationDetail(view(conversation), history.stream()
+            .map(turn -> view(turn, byTurn.getOrDefault(turn.prompt().getId(), List.of()))).toList(), scope);
+    }
+
+    private static ChatScope selectedScope(AssistantMessagePO prompt) {
+        var context = contextOf(prompt);
+        return context == null || context.subjectId() == null ? null
+            : new ChatScope(context.subjectId(), context.mcpServiceId());
     }
 
     @Transactional(readOnly = true)
-    public QueryReference queryReference(String userId, String id, String turnId, String queryId) {
-        owned(userId, id);
+    public AssistantGovernedQuery.SavedQuery queryReference(String userId, String id, String turnId, String queryId) {
+        var session = owned(userId, id);
         var turn = turns(id).stream().filter(item -> item.prompt().getId().equals(turnId)).findFirst()
             .orElseThrow(this::notFound);
         var persisted = turn.answer() == null ? null : turn.answer().getArtifacts();
         if (persisted == null) {
             throw notFound();
         }
-        return persisted.queries().stream().filter(query -> query.id().equals(queryId))
+        var reference = persisted.queries().stream().filter(query -> query.id().equals(queryId))
             .findFirst().orElseThrow(this::notFound);
+        var scope = session.getMode() == AssistantMode.chat ? selectedScope(turn.prompt()) : null;
+        if (scope != null && !Objects.equals(scope.mcpServiceId(), reference.serviceId())) throw notFound();
+        return new AssistantGovernedQuery.SavedQuery(reference, scope == null ? null : scope.subjectId());
     }
 
     @Transactional
@@ -300,7 +317,15 @@ public class AssistantConversationService {
             }
             var target = stored.get(index);
             prompt = target.prompt();
-            context = prompt.getContext() == null ? null : JsonUtils.fromJson(prompt.getContext(), AssistantPageContext.class);
+            context = contextOf(prompt);
+            // An edit or retry replaces later turns in the original scope.
+            if (session.getMode() == AssistantMode.chat && context != null) {
+                if (context.mcpServiceId() != null) {
+                    queries.active(context.mcpServiceId()).inSubject(context.subjectId());
+                } else if (context.subjectId() != null) {
+                    permissions.requireSubject(context.subjectId(), Permission.VIEW);
+                }
+            }
             if (!retry) {
                 prompt.setContent(message.strip());
                 discardReply(target);
@@ -443,11 +468,7 @@ public class AssistantConversationService {
             proposals.save(proposal);
         }
         var finished = new Messages(turn.prompt(), answer);
-        boolean gapReportable = gapReportable(turn.prompt(), answer, SUCCEEDED,
-            answerAccessible(finished, readScope(finished)));
-        return new TurnResult(new Turn(started.turnId(), turn.prompt().getContent(), answer.getContent(), SUCCEEDED,
-            currentProposals(started.turnId()), reply.artifacts().forClient(), answer.getId(), answer.getFeedback(),
-            reply.trace(), gapReportable), true);
+        return new TurnResult(view(finished, currentProposals(started.turnId())), true);
     }
 
     @Transactional
@@ -599,9 +620,7 @@ public class AssistantConversationService {
                 && !(query.kind() == QueryKind.sql && permissions.isAdmin(RequestContext.getUser()))))) {
             return false;
         }
-        return scope.serviceIds().stream().allMatch(id -> permissions.canMcpService(id, Permission.VIEW))
-            && scope.subjectIds().stream().allMatch(id -> permissions.canSubject(id, Permission.VIEW))
-            && scope.editServiceIds().stream().allMatch(id -> permissions.canMcpService(id, Permission.EDIT));
+        return AssistantToolScope.canRead(scope, permissions);
     }
 
     private Messages replyTurn(String sessionId, String replyId) {

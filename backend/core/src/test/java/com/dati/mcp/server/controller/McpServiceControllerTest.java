@@ -382,7 +382,7 @@ class McpServiceControllerTest {
     void listMcpServices_shouldReturnPagedResults() throws Exception {
         // given
         Page<McpService> page = new PageImpl<>(List.of(testService));
-        when(mcpServiceService.listMcpServices(isNull(), isNull(), any())).thenReturn(page);
+        when(mcpServiceService.listMcpServices(isNull(), isNull(), isNull(), any())).thenReturn(page);
 
         McpServiceVO vo = new McpServiceVO();
         vo.setId(TestFixtures.TEST_MCP_SERVICE_ID);
@@ -404,7 +404,7 @@ class McpServiceControllerTest {
     void listMcpServices_withKeywordAndStatus() throws Exception {
         // given
         Page<McpService> page = new PageImpl<>(List.of(testService));
-        when(mcpServiceService.listMcpServices(any(), any(), any())).thenReturn(page);
+        when(mcpServiceService.listMcpServices(any(), any(), isNull(), any())).thenReturn(page);
 
         McpServiceVO vo = new McpServiceVO();
         vo.setId(TestFixtures.TEST_MCP_SERVICE_ID);

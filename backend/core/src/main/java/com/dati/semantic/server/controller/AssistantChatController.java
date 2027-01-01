@@ -238,7 +238,7 @@ public class AssistantChatController {
             if (!conversations.isActive(userId, started)) {
                 throw new CancellationException("Assistant turn ended");
             }
-            var reply = chatService.chat(started.history(), started.context(), model, behavior, started.mode(),
+            var reply = chatService.chat(started, model, behavior,
                 deadline, events.delta(), events.reasoning(), events.tool());
             if (Thread.currentThread().isInterrupted()) {
                 throw new CancellationException("Assistant turn ended");
