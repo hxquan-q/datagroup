@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useI18n } from "vue-i18n";
 import { toast } from "vue-sonner";
 import { useQuery, useQueryClient } from "@tanstack/vue-query";
-import { useElementSize, useEventBus } from "@vueuse/core";
+import { useEventBus } from "@vueuse/core";
 import {
   Dialog,
   DialogContent as ModalContent,
@@ -20,27 +20,23 @@ import {
   SelectItem,
   SelectValue,
 } from "~/components/ui/select";
-import { Skeleton } from "~/components/ui/skeleton";
 import { Textarea } from "~/components/ui/textarea";
 import { DialogContent, DialogDescription, DialogPortal, DialogRoot, DialogTitle } from "reka-ui";
 import {
   BookOpen,
   LoaderCircle,
-  ChevronLeft,
-  ChevronRight,
   History,
   Paperclip,
-  Pencil,
   Plus,
   RotateCcw,
   Settings,
   Sparkles,
-  Trash2,
   X,
 } from "@lucide/vue";
 import {
   listAssistantCapabilities,
   listAssistantConversations,
+  type AssistantConversation,
   type AssistantProposal,
 } from "~/api/assistantChat";
 import { normalizeError, resolveErrorMessage } from "~/api/error";
@@ -69,6 +65,7 @@ import { useDictionaryImport } from "~/components/subject/useDictionaryImport";
 import ChatComposer from "~/components/chat/ChatComposer.vue";
 import ChatTranscript from "~/components/chat/ChatTranscript.vue";
 import { useAssistantChat } from "~/composables/useAssistantChat";
+import { useRunningConversation } from "~/composables/useRunningConversation";
 import {
   assistantDockLaunch,
   assistantWorkspaceChange,
@@ -77,6 +74,8 @@ import {
 } from "~/composables/useAssistantDock";
 import { useTabWork } from "~/plugins/lazy-load";
 import { useAuthStore } from "~/stores/auth";
+import { useChatDrafts } from "~/stores/chatDrafts";
+import AssistantHistoryPanel from "./AssistantHistoryPanel.vue";
 import { assistantPage } from "./assistantRoute";
 import AssistantProposalReview from "./AssistantProposalReview.vue";
 import { dictionaryAfter, type ReviewProposal } from "./assistantDiff";
@@ -87,6 +86,8 @@ const { t } = useI18n();
 const route = useRoute();
 const router = useRouter();
 const auth = useAuthStore();
+const { drafts } = useChatDrafts();
+const owner = auth.user?.id;
 const props = defineProps<{ mobile: boolean; width: number; maxWidth: number }>();
 const open = defineModel<boolean>("open", { default: false });
 const reading = defineModel<boolean>("reading", { default: false });
@@ -154,12 +155,8 @@ const showHistory = ref(false);
 const readingId = "platform-assistant-conversation";
 const conversationActive = computed(() => props.mobile || reading.value);
 const readingToggle = ref<InstanceType<typeof Button>>();
-const historyPanel = ref<HTMLElement>();
-const historyPage = ref(0);
-const { height: historyHeight } = useElementSize(historyPanel);
-const historyPageSize = computed(() =>
-  Math.min(10, Math.max(1, Math.floor((historyHeight.value - 62) / 40))),
-);
+const historyKeyword = ref("");
+const selectedQuestion = ref<{ turnId: string; keyword: string }>();
 const resizeDrag = ref<{ pointerId: number; x: number; width: number }>();
 
 function beginResize(event: PointerEvent) {
@@ -206,6 +203,7 @@ const {
   conflicts,
   conversations,
   current,
+  currentTitle,
   draft,
   failures,
   inFlight,
@@ -231,22 +229,64 @@ const {
   },
   conversationDeleted: () => {
     showHistory.value = false;
+    selectedQuestion.value = undefined;
+    restoreDraft();
   },
+  discardDraft: (id) => drafts.delete(draftKey(id)),
 });
 const title = computed(
   () =>
     conversations.value.find((item) => item.id === current.value)?.title ||
+    currentTitle.value ||
     t("assistantChat.untitled"),
 );
+const runningConversation = computed(() =>
+  open.value && !busy.value && !loading.value && turns.value.at(-1)?.status === "RUNNING"
+    ? current.value
+    : undefined,
+);
+const refreshAttempt = ref(0);
+const refreshFailed = ref(false);
+const { failed: followFailed, retry: retryFollow } = useRunningConversation(
+  runningConversation,
+  (detail) => {
+    refreshFailed.value = false;
+    turns.value = detail.turns;
+    currentTitle.value = detail.conversation.title;
+    if (notice.value === "busyElsewhere") notice.value = "";
+    void loadHistory();
+  },
+);
+watch([open, refreshAttempt], async ([visible], _, onCleanup) => {
+  refreshFailed.value = false;
+  if (!visible || !current.value || busy.value || pendingLaunch.value) return;
+  const controller = new AbortController();
+  onCleanup(() => controller.abort());
+  const loaded = await resume(current.value, controller.signal);
+  if (!controller.signal.aborted) refreshFailed.value = !loaded;
+});
+watch(current, () => (refreshFailed.value = false));
 
-const historyPages = computed(() =>
-  Math.max(1, Math.ceil(conversations.value.length / historyPageSize.value)),
-);
-const historyOffset = computed(() => historyPage.value * historyPageSize.value);
-const visibleHistory = computed(() =>
-  conversations.value.slice(historyOffset.value, historyOffset.value + historyPageSize.value),
-);
-watch(historyPages, (total) => (historyPage.value = Math.min(historyPage.value, total - 1)));
+function draftKey(id?: string) {
+  return "platform:" + (id ?? "");
+}
+
+function saveDraft(key = draftKey(current.value), text = input.value) {
+  if (!owner || auth.user?.id !== owner) return;
+  if (text.trim()) drafts.set(key, { text });
+  else drafts.delete(key);
+}
+
+function restoreDraft() {
+  const key = draftKey(current.value);
+  const saved = drafts.get(key);
+  if (!saved) return;
+  drafts.delete(key);
+  input.value = saved.text;
+  composerRevision.value++;
+}
+
+onBeforeUnmount(saveDraft);
 
 async function openReading(focus = false) {
   if (props.mobile) return;
@@ -263,7 +303,8 @@ async function returnToWorkspace() {
 }
 
 function handleSend(text: string) {
-  if (!text.trim()) return;
+  if (!text.trim() || runningConversation.value || refreshFailed.value) return;
+  selectedQuestion.value = undefined;
   void openReading();
   void send(false, text);
 }
@@ -278,7 +319,9 @@ async function runPendingLaunch(payload: AssistantDockLaunchPayload) {
     return;
   }
   if (payload.startNew) {
-    newChat();
+    saveDraft();
+    newChat(true);
+    selectedQuestion.value = undefined;
     showHistory.value = false;
   }
   open.value = true;
@@ -355,7 +398,10 @@ async function loadHistory() {
   const request = ++historyRequest;
   historyState.value = { status: "loading" };
   try {
-    const items = await listAssistantConversations("platform");
+    const items = await listAssistantConversations(
+      "platform",
+      showHistory.value ? historyKeyword.value || undefined : undefined,
+    );
     if (request !== historyRequest) return;
     conversations.value = items;
     historyState.value = { status: "ready" };
@@ -368,11 +414,22 @@ async function loadHistory() {
   }
 }
 
+function changeHistorySearch(keyword: string) {
+  historyKeyword.value = keyword;
+  void loadHistory();
+}
+
 function toggleHistory() {
   showHistory.value = !showHistory.value;
   if (showHistory.value) {
     reading.value = false;
+    historyKeyword.value = "";
     void loadHistory();
+  } else {
+    historyRequest++;
+    void nextTick(() =>
+      document.querySelector<HTMLElement>("#platform-assistant textarea")?.focus(),
+    );
   }
 }
 
@@ -388,6 +445,7 @@ function closePanel() {
 async function handleOpenChange(value: boolean) {
   if (!value) {
     historyRequest++;
+    showHistory.value = false;
     resizeDrag.value = undefined;
     if (!props.mobile && document.activeElement?.closest("#platform-assistant")) returnFocus();
     return;
@@ -406,6 +464,7 @@ async function handleOpenChange(value: boolean) {
 }
 watch(open, handleOpenChange);
 onMounted(() => {
+  restoreDraft();
   // A lazily mounted dock can render with open already true, before the open watcher runs.
   if (open.value) void handleOpenChange(true);
 });
@@ -515,12 +574,23 @@ async function decideDictionary(ids: string[], action: "apply" | "reject") {
 
 function startNewChat() {
   if (busy.value || loading.value) return;
-  newChat();
+  saveDraft();
+  newChat(true);
+  restoreDraft();
+  selectedQuestion.value = undefined;
   showHistory.value = false;
 }
 
-async function openConversation(id: string) {
-  if (!(await resume(id))) return;
+async function openConversation(item: AssistantConversation, signal: AbortSignal) {
+  const previousKey = draftKey(current.value);
+  const previousText = input.value;
+  if (!(await resume(item.id, signal)) || signal.aborted) return;
+  saveDraft(previousKey, previousText);
+  restoreDraft();
+  refreshFailed.value = false;
+  selectedQuestion.value = item.match
+    ? { turnId: item.match.turn_id, keyword: historyKeyword.value }
+    : undefined;
   showHistory.value = false;
   await openReading(true);
 }
@@ -616,92 +686,19 @@ function openSettings() {
             </div>
           </div>
 
-          <div
+          <AssistantHistoryPanel
             v-if="showHistory"
-            ref="historyPanel"
-            class="history-panel"
-            :aria-busy="historyState.status === 'loading'"
-          >
-            <div v-if="historyState.status === 'loading'" class="space-y-3 p-2" role="status">
-              <span class="sr-only">{{ t("common.loading") }}</span>
-              <Skeleton class="h-5 w-1/2" />
-              <Skeleton class="h-5 w-5/6" />
-              <Skeleton class="h-5 w-4/6" />
-            </div>
-            <div v-else-if="historyState.status === 'failed'" class="p-2 text-body" role="status">
-              <p class="break-words">{{ historyState.message }}</p>
-              <Button type="button" variant="link" @click="loadHistory">
-                {{ t("common.refresh") }}
-              </Button>
-            </div>
-            <p v-else-if="!conversations.length" class="surface-empty" role="status">
-              {{ t("assistantChat.noSessions") }}
-            </p>
-            <template v-else>
-              <div v-if="historyPages > 1" class="history-pagination">
-                <Button
-                  type="button"
-                  size="icon-sm"
-                  variant="outline"
-                  :disabled="historyPage === 0"
-                  :aria-label="t('assistantChat.previousHistoryPage')"
-                  @click="historyPage--"
-                >
-                  <ChevronLeft :size="16" aria-hidden="true" />
-                </Button>
-                <span aria-live="polite">
-                  {{
-                    t("common.tableRange", {
-                      first: historyOffset + 1,
-                      last: historyOffset + visibleHistory.length,
-                      total: conversations.length,
-                    })
-                  }}
-                </span>
-                <Button
-                  type="button"
-                  size="icon-sm"
-                  variant="outline"
-                  :disabled="historyPage + 1 >= historyPages"
-                  :aria-label="t('assistantChat.nextHistoryPage')"
-                  @click="historyPage++"
-                >
-                  <ChevronRight :size="16" aria-hidden="true" />
-                </Button>
-              </div>
-              <div v-for="item in visibleHistory" :key="item.id" class="history-row">
-                <button
-                  type="button"
-                  :disabled="busy || loading"
-                  class="cursor-pointer flex-1 truncate text-left text-body"
-                  :aria-current="current === item.id ? 'true' : undefined"
-                  @click="openConversation(item.id)"
-                >
-                  {{ item.title || t("assistantChat.untitled") }}
-                </button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-sm"
-                  :disabled="busy || loading"
-                  :aria-label="t('assistantChat.rename')"
-                  @click="editConversation(item, false)"
-                >
-                  <Pencil :size="14" aria-hidden="true" />
-                </Button>
-                <Button
-                  type="button"
-                  variant="link-destructive"
-                  size="icon-sm"
-                  :disabled="busy || loading"
-                  :aria-label="t('assistantChat.delete')"
-                  @click="editConversation(item, true)"
-                >
-                  <Trash2 :size="14" aria-hidden="true" />
-                </Button>
-              </div>
-            </template>
-          </div>
+            :items="conversations"
+            :active-id="current"
+            :busy="busy || loading"
+            :keyword="historyKeyword"
+            :loading="historyState.status === 'loading'"
+            :error="historyState.status === 'failed' ? historyState.message : undefined"
+            @search="changeHistorySearch"
+            @retry="loadHistory"
+            @select="openConversation"
+            @manage="editConversation"
+          />
 
           <template v-else>
             <ul
@@ -725,12 +722,13 @@ function openSettings() {
               v-if="conversationActive"
               :scroll-id="readingId"
               :turns="turns"
+              :target-question="selectedQuestion"
               :busy="busy"
               :loading="loading"
               :active-tool="activeTool"
               :draft="draft"
               :in-flight="inFlight"
-              :notice="notice"
+              :notice="runningConversation ? 'busyElsewhere' : notice"
               :failures="failures"
               :rerunning="rerunning"
               :rerun-results="rerunResults"
@@ -771,7 +769,9 @@ function openSettings() {
                   type="button"
                   variant="link"
                   class="self-start"
-                  :disabled="loading || turns[turns.length - 1]?.status === 'RUNNING'"
+                  :disabled="
+                    loading || refreshFailed || turns[turns.length - 1]?.status === 'RUNNING'
+                  "
                   @click="send(true)"
                 >
                   <RotateCcw :size="14" class="mr-1" aria-hidden="true" />{{
@@ -800,7 +800,31 @@ function openSettings() {
               </div>
             </div>
 
-            <div v-if="!busy && !loading" class="dock-suggestions flex flex-wrap gap-2 px-3 py-1">
+            <div
+              v-if="refreshFailed || (runningConversation && followFailed)"
+              role="status"
+              class="flex items-center gap-2 px-3 py-1 text-xs"
+            >
+              {{ t("common.loadFailed") }}
+              <Button
+                type="button"
+                size="sm"
+                variant="link"
+                @click="refreshFailed ? refreshAttempt++ : retryFollow()"
+                >{{ t("common.refresh") }}</Button
+              >
+            </div>
+            <p
+              v-else-if="runningConversation && !conversationActive"
+              role="status"
+              class="px-3 py-1 text-xs text-muted-foreground"
+            >
+              {{ t("assistantChat.busyElsewhere") }}
+            </p>
+            <div
+              v-if="!busy && !loading && !refreshFailed && !runningConversation && !input.trim()"
+              class="dock-suggestions flex flex-wrap gap-2 px-3 py-1"
+            >
               <Suggestion
                 v-for="prompt in prompts"
                 :key="prompt"
@@ -815,7 +839,9 @@ function openSettings() {
               :busy="busy"
               :loading="loading"
               :input="input"
+              :submit-disabled="!!runningConversation || refreshFailed"
               form-class="chat-input"
+              @draft="input = $event"
               @send="handleSend"
               @stop="stop"
             >
@@ -959,14 +985,6 @@ function openSettings() {
   border-bottom: 1px solid var(--stroke-default);
 }
 
-.history-panel {
-  flex: 1;
-  min-block-size: 0;
-  overflow: clip;
-  padding: 8px;
-}
-
-.history-pagination,
 .reading-mode {
   display: flex;
   flex: none;
@@ -980,31 +998,6 @@ function openSettings() {
 
 .reading-mode {
   border-block-end: 1px solid var(--stroke-default);
-}
-
-.history-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-block-size: 40px;
-  padding: 4px 10px;
-  border-radius: var(--radius-control);
-  cursor: pointer;
-  transition: background-color var(--xiaoai-motion);
-}
-
-.history-row:hover {
-  background: var(--surface-subtle);
-}
-
-.history-row:focus-visible,
-.history-row:has(:focus-visible) {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: -2px;
-}
-
-.history-row > button:focus-visible {
-  outline: none;
 }
 
 .assistant-idle {

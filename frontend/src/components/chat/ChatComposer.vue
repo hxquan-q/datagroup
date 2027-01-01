@@ -11,11 +11,12 @@ import {
 interface Props {
   busy: boolean;
   loading: boolean;
+  submitDisabled?: boolean;
   input: string;
   formClass?: string;
 }
 defineProps<Props>();
-const emit = defineEmits<{ send: [text: string]; stop: [] }>();
+const emit = defineEmits<{ send: [text: string]; stop: []; draft: [text: string] }>();
 const { t } = useI18n();
 </script>
 
@@ -28,12 +29,13 @@ const { t } = useI18n();
           maxlength="8000"
           :placeholder="t('assistantChat.placeholder')"
           :aria-label="t('assistantChat.message')"
+          @input="emit('draft', ($event.target as HTMLTextAreaElement).value)"
         />
       </slot>
     </PromptInputBody>
     <PromptInputFooter>
       <div class="flex min-w-0 flex-1"><slot name="tools" /></div>
-      <ChatSubmitAction :busy="busy" :loading="loading" @stop="emit('stop')" />
+      <ChatSubmitAction :busy="busy" :loading="loading || !!submitDisabled" @stop="emit('stop')" />
     </PromptInputFooter>
   </PromptInput>
 </template>

@@ -20,7 +20,11 @@ Editing an earlier question or regenerating an answer replaces that turn. If lat
 
 ## Platform Assistant (Header Button)
 
-Click the ✨ **Platform Assistant** button in the top header, or press `⌘K` (`Ctrl+K` on Windows), to open the assistant panel on the right. Drag the panel's left edge to resize it. The entry is hidden on the Experience Chat page and the login page. The Platform Assistant can help with:
+Administrators can click **Platform Assistant** in the header or press `⌘K` (`Ctrl+K` on Windows) to open the panel on the right. Drag its left edge to resize it. The entry is hidden on the Ask Data, login and password change pages.
+
+Open **History** to search titles and your questions across all pages. Select a matching excerpt to open the question. Unsent text stays with its conversation in this tab when you switch conversations or close the panel. Reloading the page or signing out clears these drafts. If another tab is generating an answer, you can draft your next question and send it when that answer is ready.
+
+The Platform Assistant supports the following tasks.
 
 - **Read-only inspection**: List accessible data sources, see which tables a database has and whether they are imported, search imported tables by data source, subject, or alias, inspect table columns and primary/unique/foreign keys, list subject table relations, and inspect an MCP service's scope, tools, unpublished changes, and whether it can be published. Administrators can also inspect configured model providers and models (API keys are never exposed).
 - **Governed configuration proposals**: Import data dictionaries and draft natural-language proposals to connect a database, import its tables, and re-sync the columns of imported tables; create a subject with the tables it uses, add or remove subject tables, update or delete subjects; describe tables and columns and set their aliases; create, update, or delete table relations; create, update, or delete metrics; create or delete business terms and change their fields; or add model providers and models (admin only). For example, say "connect this MySQL and import the order tables from the sales database", then build a subject step by step in the conversation, from picking tables and describing them to relating them and defining metrics.
@@ -31,7 +35,7 @@ Click the ✨ **Platform Assistant** button in the top header, or press `⌘K` (
 
 ## Configure Providers & Behavior
 
-Administrators open **Settings** at the bottom of the left navigation and pick **Providers** or **Behavior** under **Assistant**:
+Administrators can open **Settings** at the bottom of the left navigation and choose **Model services** or **Assistant behavior**.
 
 - **Providers**: Manage OpenAI-compatible providers and their child models in unified provider cards—test connections, discover or add models, toggle availability, set the system default model, and configure `reasoning_effort` levels. Experience Chat and Platform Assistant share this catalog.
   Disabling the default model or its provider clears the default selection. Chats using the default then use the deployment configuration. To restore the previous default, enable it and select it again. If a model you picked for a chat becomes unavailable, select another model.

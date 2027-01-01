@@ -91,17 +91,20 @@ export function useAssistantChat(options: Options) {
     try {
       const detail = await readAssistantConversation(id, signal);
       if (signal?.aborted) return;
+      if (id !== current.value) {
+        input.value = "";
+        composerRevision.value++;
+      }
       turns.value = detail.turns;
       rerunResults.value = {};
       current.value = id;
       currentTitle.value = detail.conversation.title;
       notice.value = "";
-      input.value = "";
-      composerRevision.value++;
       transcriptRevision.value++;
       return true;
     } catch (error) {
-      if (!signal) notifyError(error, t("common.loadFailed"));
+      if (options.mode === "platform" && !signal?.aborted)
+        notifyError(error, t("common.loadFailed"));
     } finally {
       if (reading === signal) {
         reading = undefined;

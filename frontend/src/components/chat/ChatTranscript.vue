@@ -106,7 +106,7 @@ watch(
       <ChatTurn
         v-for="(turn, index) in displayedTurns"
         :key="turn.id"
-        :data-chat-turn-id="fullPage ? turn.id : undefined"
+        :data-chat-turn-id="ownViewport ? turn.id : undefined"
         :turn="turn"
         :highlight="targetQuestion?.turnId === turn.id ? targetQuestion.keyword : undefined"
         :show-failure="!busy || !!inFlight || index < displayedTurns.length - 1"
