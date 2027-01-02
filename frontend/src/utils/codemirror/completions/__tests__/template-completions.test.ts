@@ -24,6 +24,103 @@ function applyTexts(result: ReturnType<ReturnType<typeof templateCompletions>>):
 const completions = templateCompletions();
 
 describe("templateCompletions", () => {
+  it.each([
+    ["{{班|}}", "{{班次}}"],
+    ["{{{班|}}}", "{{{班次}}}"],
+    ["{{#if 班|}}", "{{#if 班次}}"],
+    ["{{班|", "{{班次}}"],
+    ["{{班|次}}", "{{班次}}"],
+    ["{{班|:早班}}", "{{班次:早班}}"],
+    ["{{|:早班}}", "{{班次:早班}}"],
+    ["{{ | }}", "{{ 班次 }}"],
+    ["{{班|负责人: {{姓名}}", "{{班次}}负责人: {{姓名}}"],
+    ["{{班|: {{姓名}}", "{{班次}}: {{姓名}}"],
+    ["{{班|负责人: {{姓名:匿名}}", "{{班次}}负责人: {{姓名:匿名}}"],
+    ["{{{班|负责人: {{{姓名:匿名}}}", "{{{班次}}}负责人: {{{姓名:匿名}}}"],
+    ["{{班|:按{排班表}确定}}", "{{班次:按{排班表}确定}}"],
+    ["{{{班|次:晚班}}}", "{{{班次:晚班}}}"],
+    ["{{ 班|次 }}", "{{ 班次 }}"],
+    ["{{#if 班|次 }}", "{{#if 班次 }}"],
+  ])("replaces the complete token at %s", (fragment, expected) => {
+    const prefix = "{{班次}} ";
+    const context = ctx(prefix + fragment + " AND x = 1");
+    const result = completions(context);
+    const apply = result?.options.find((option) => option.label === "班次")?.apply;
+    if (!result || typeof apply !== "string") throw new Error("missing variable completion");
+    const doc = context.state.doc;
+    expect(
+      doc.sliceString(0, result.from) + apply + doc.sliceString(result.to ?? context.pos),
+    ).toBe(prefix + expected + " AND x = 1");
+  });
+
+  it("completes an existing where directive without inserting another block", () => {
+    const c = ctx("{{#wh|ere}}AND shift_no={{班次}}{{/where}}");
+    const r = completions(c);
+    const apply = r?.options.find((option) => option.label === "where")?.apply;
+    if (!r || typeof apply !== "string") throw new Error("expected an edit to the opening tag");
+    expect(
+      c.state.doc.sliceString(0, r.from) + apply + c.state.doc.sliceString(r.to ?? c.pos),
+    ).toBe("{{#where}}AND shift_no={{班次}}{{/where}}");
+  });
+
+  it("keeps escaped literals out of variable suggestions", () => {
+    const names = labels(completions(ctx("\\{{班次}} \\{{{产线}}} \\{{#if 车间}} {{|")));
+    for (const literal of ["班次", "产线", "车间"]) expect(names).not.toContain(literal);
+    expect(completions(ctx("\\{{#if 班次}} {{/|"))).toBeNull();
+    expect(completions(ctx("\\{{#|"))).toBeNull();
+  });
+
+  it("completes before prose without taking the following text as a default", () => {
+    const c = ctx("{{班次}} {{班|负责人: 张三");
+    const r = completions(c);
+    expect(r?.to).toBe(c.pos);
+    expect(applyTexts(r)).toContain("{{班次}}");
+  });
+
+  it.each([
+    ["{{前缀}} {{前|:{{}}", "前缀", "{{前缀}} {{前缀:{{}}"],
+    ["{{班次}} {{{班|负责人: {{{姓名}}}", "班次", "{{班次}} {{{班次}}}负责人: {{{姓名}}}"],
+    ["{{姓|负责人: {{姓名}}", "姓名", "{{姓名}}负责人: {{姓名}}"],
+  ])("keeps the matching delimiter with its owner in %s", (doc, label, expected) => {
+    const c = ctx(doc);
+    const r = completions(c);
+    const apply = r?.options.find((option) => option.label === label)?.apply;
+    if (!r || typeof apply !== "string") throw new Error("missing variable completion");
+    expect(
+      c.state.doc.sliceString(0, r.from) + apply + c.state.doc.sliceString(r.to ?? c.pos),
+    ).toBe(expected);
+  });
+
+  it("finds multi-line defaults without offering their literal examples", () => {
+    const r = completions(ctx("{{班次:早班\n晚班}} {{{示例:{{#if 产线}}正文}}} {{|"));
+    expect(labels(r)).toContain("班次");
+    expect(labels(r)).toContain("示例");
+    expect(labels(r)).not.toContain("产线");
+    expect(completions(ctx("{{班次}} {{{示例:{{班|次}}正文}}}"))).toBeNull();
+  });
+
+  it("keeps the condition when completing the name of an existing directive", () => {
+    const c = ctx("{{#i|f 班次}}正文{{/if}}");
+    const result = completions(c);
+    const apply = result?.options.find((option) => option.label === "if")?.apply;
+    if (!result || typeof apply !== "string") throw new Error("missing directive");
+    expect(
+      c.state.doc.sliceString(0, result.from) + apply + c.state.doc.sliceString(result.to ?? c.pos),
+    ).toBe("{{#if 班次}}正文{{/if}}");
+  });
+
+  it("scans tokens with spaces around variable names", () => {
+    const options = labels(completions(ctx("{{ 班次 }} {{#if 产线 }} {{{ 工位 }}} {{ |")));
+    expect(options).toEqual(expect.arrayContaining(["班次", "产线", "工位"]));
+  });
+
+  it("scans Unicode conditions and defaults and filters suggestions by the typed prefix", () => {
+    const source = "{{#if 班次}}{{产线_２.名称:unknown}}{{/if}} {{{𠮷野}}}";
+    expect(applyTexts(completions(ctx(source + " {{产|")))).toEqual(["{{产线_２.名称}}"]);
+    expect(applyTexts(completions(ctx(source + " {{班|")))).toEqual(["{{班次}}"]);
+    expect(applyTexts(completions(ctx(source + " {{{𠮷|")))).toEqual(["{{{𠮷野}}}"]);
+  });
+
   // ---- {{ trigger: variables + directives ----
   describe("{{ trigger", () => {
     it("suggests variables from existing {{var}} in template", () => {
@@ -122,7 +219,7 @@ describe("templateCompletions", () => {
     it("suggests variables with triple-brace insertion", () => {
       const result = completions(ctx("{{dept_id}} {{{|}}}"));
       const deptApply = applyTexts(result).find((a) => a.includes("dept_id"));
-      expect(deptApply).toBe("{{{dept_id}}}}");
+      expect(deptApply).toBe("{{{dept_id}}}");
     });
 
     it("does not suggest directives", () => {

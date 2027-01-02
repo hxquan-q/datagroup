@@ -3,6 +3,40 @@ import { describe, it, expect } from "vitest";
 import { detectIfClose } from "../template-auto-close";
 
 describe("detectIfClose", () => {
+  it("reserves the closing tag of the outer condition when inserting an inner one", () => {
+    const start = "{{#if 产线}}\n  {{#if 班次}}";
+    expect(detectIfClose(start + "\n{{/if}}", start.length)).toBe("  ");
+    expect(detectIfClose(start + "\n  {{ /if }}\n{{/if}}", start.length)).toBeNull();
+  });
+
+  it("treats block examples inside raw defaults as text", () => {
+    const start = "{{{示例:{{#if 产线}}文本}}}{{#if 班次}}";
+    expect(detectIfClose(start + "查看{{班次}}{{/if}}", start.length)).toBeNull();
+  });
+
+  it("keeps a matching end tag after a body with nested and escaped conditions", () => {
+    const start = "{{#if 班次}}";
+    const body = "AND shift_no = {{班次}}\n{{#if 产线}} AND line = {{产线}}{{/if}}";
+    expect(detectIfClose(start + body + "{{/if}}", start.length)).toBeNull();
+    expect(detectIfClose(start + body, start.length)).toBe("");
+    expect(detectIfClose(start + "\\{{#if 产线}}{{/if}}", start.length)).toBeNull();
+    expect(detectIfClose(start + "\\{{/if}}", start.length)).toBe("");
+    const spaced = "  {{#if 班次 }}";
+    expect(detectIfClose(spaced, spaced.length)).toBe("  ");
+  });
+
+  it.each(["班次", "产线_２.名称", "𠮷野"])("closes a condition named %s", (name) => {
+    const doc = "  {{#if " + name + "}}";
+    expect(detectIfClose(doc, doc.length)).toBe("  ");
+  });
+
+  it.each(["\\{{#if 班次}}", "{{#if }}", "{{#if 班-次}}"])(
+    "ignores a literal or invalid %s",
+    (doc) => {
+      expect(detectIfClose(doc, doc.length)).toBeNull();
+    },
+  );
+
   it("returns indent when }} completes {{#if condition", () => {
     const doc = "{{#if status}}";
     expect(detectIfClose(doc, doc.length)).toBe("");

@@ -30,6 +30,29 @@ class SqlRendererTest {
             rendered.usedParameters());
     }
 
+    @Test
+    void bindsUnicodeDimensionFiltersInDeclarationOrder() {
+        var template = parser.parse("SELECT * FROM inspections {{#where}}"
+            + "{{#if 班次}}AND shift_no = {{班次}}{{/if}} "
+            + "{{#if 产线}}AND line_code IN ({{产线}}){{/if}}{{/where}}");
+        var sql = renderer.render(template, Map.of("产线", List.of("L1", "L2"), "班次", 1));
+        assertEquals("SELECT * FROM inspections WHERE shift_no = ? AND line_code IN (?, ?)", sql.sql());
+        assertEquals(List.of(new ParamBinding("班次", 1), new ParamBinding("产线", "L1"),
+            new ParamBinding("产线", "L2")), sql.bindings());
+        assertEquals("SELECT * FROM inspections", renderer.render(template, Map.of()).sql().strip());
+    }
+
+    @Test
+    void bindsOnlyTheActiveBranchesOfNestedConditionsWithSpaces() {
+        var template = parser.parse("{{#where}}{{#if 产线}}AND line_code = {{ 产线 }}"
+            + "{{ #if 班次 }} AND shift_no = {{班次}}{{ /if }}{{/if}}{{ /where }}");
+        var all = renderer.render(template, Map.of("产线", "L1", "班次", 0));
+        assertEquals("WHERE line_code = ? AND shift_no = ?", all.sql());
+        assertEquals(List.of(new ParamBinding("产线", "L1"), new ParamBinding("班次", 0)), all.bindings());
+        assertEquals("WHERE line_code = ?", renderer.render(template, Map.of("产线", "L1")).sql());
+        assertEquals("", renderer.render(template, Map.of("班次", 1)).sql());
+    }
+
     @Test @DisplayName("plain text → as-is, no binding")
     void testPlainText() {
         PreparedSql r = renderer.render(parser.parse("SELECT * FROM t"), Map.of());

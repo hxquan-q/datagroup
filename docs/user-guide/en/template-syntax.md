@@ -7,6 +7,21 @@ In MCP service custom tools (parameterized SQL) and Prompts, you can use templat
 
 Use `{{paramName}}` as a placeholder, replaced with the actual value at runtime.
 
+Names can contain Unicode letters and numbers, underscores and dots. Spaces and hyphens are invalid inside a name. Use the same name in the template and the parameter list. This query filters by shift when the caller supplies the Chinese parameter `班次`.
+
+```sql
+SELECT production_line, SUM(unit_count)
+FROM inspections
+{{#where}}
+  {{#if 班次}}AND shift_no = {{班次}}{{/if}}
+{{/where}}
+GROUP BY production_line
+```
+
+Use **Extract Parameters** to add `班次`, then preview the template with different shift values. In the SQL and Prompt editors, type `{{` and the beginning of a name to complete an existing variable.
+
+You can also use a parameter directly in a condition.
+
 ```sql
 SELECT * FROM users WHERE id = {{userId}}
 ```
@@ -86,7 +101,7 @@ WHERE owner_id = {{_user.id}}
 
 ## Conditional Rendering
 
-`{{#if paramName}}...{{/if}}`: the content is dropped when the parameter is null, otherwise rendered (null check only, no nesting):
+`{{#if paramName}}...{{/if}}` skips its body if the parameter is missing, `null`, an empty string or an empty array. Both `0` and `false` keep the body. Conditions can be nested. An inner condition applies only when the outer condition is met.
 
 ```sql
 SELECT * FROM products

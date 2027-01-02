@@ -7,6 +7,21 @@
 
 使用 `{{参数名}}` 作为占位符，运行时替换为实际值。
 
+参数名可包含中文等文字、数字、下划线和英文句点。名称内部不能有空格或连字符。模板中的名称应与参数列表保持一致。下面的查询在传入班次时按班次筛选。
+
+```sql
+SELECT production_line, SUM(unit_count)
+FROM inspections
+{{#where}}
+  {{#if 班次}}AND shift_no = {{班次}}{{/if}}
+{{/where}}
+GROUP BY production_line
+```
+
+点击 **提取参数** 添加“班次”，再用 **测试渲染** 查看传入不同班次的效果。在 SQL 和 Prompt 编辑器中，输入 `{{` 和名称开头即可补全已有变量。
+
+单个参数也可以直接放入查询条件。
+
 ```sql
 SELECT * FROM users WHERE id = {{userId}}
 ```
@@ -86,7 +101,7 @@ WHERE owner_id = {{_user.id}}
 
 ## 条件渲染
 
-`{{#if 参数名}}...{{/if}}`：参数值为 null 时丢弃内容，否则渲染（仅支持 null 判断，不支持嵌套）：
+`{{#if 参数名}}...{{/if}}` 根据参数是否有值决定是否渲染。参数缺失、为 `null`、空字符串或空数组时跳过正文。`0` 和 `false` 会保留。条件可以嵌套，内层条件仅在外层成立时生效。
 
 ```sql
 SELECT * FROM products

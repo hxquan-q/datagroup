@@ -54,6 +54,26 @@ class HandlebarsStyleParserTest {
     @Test @DisplayName("variable name with multiple dots")
     void testVarNameMultiDot() { assertEquals(Set.of("a.b.c"), parser.parse("{{a.b.c}}").getVariables()); }
 
+    @Test
+    void preservesUnicodeLettersAndNumbersInNamesAndConditions() {
+        var template = "{{#if 班次}}{{产线_２.名称:default}} {{班次}} {{𠮷野}}{{/if}}";
+        assertEquals(Set.of("班次", "产线_２.名称", "𠮷野"), parser.parse(template).getVariables());
+    }
+
+    @Test
+    void nestedDirectivesUseTheSameWhitespaceRulesAsTheOuterBlock() {
+        var template = "{{#if 产线}}{{ #if 班次 }}{{ 工位 }}{{/if}}{{/if}}";
+        assertEquals(Set.of("产线", "班次", "工位"), parser.parse(template).getVariables());
+    }
+
+    @Test
+    void rejectsWhitespaceAndPunctuationInsideNames() {
+        for (String name : Set.of("班 次", "产线-1", "工位，编号", "产线/编号")) {
+            assertThrows(TemplateParseException.class, () -> parser.parse("{{" + name + "}}"));
+            assertThrows(TemplateParseException.class, () -> parser.parse("{{#if " + name + "}}x{{/if}}"));
+        }
+    }
+
     // ---- 变量位置 ----
     @Test @DisplayName("variable at start")
     void testVariableAtStart() { assertEquals(Set.of("var"), parser.parse("{{var}} is the value").getVariables()); }

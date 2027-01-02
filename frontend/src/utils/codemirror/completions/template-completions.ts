@@ -1,6 +1,8 @@
 // frontend/src/utils/codemirror/completions/template-completions.ts
 import { type CompletionContext, type CompletionResult } from "@codemirror/autocomplete";
 import type { EditorView } from "@codemirror/view";
+import { templateTags, type TemplateTag } from "../template-tags";
+import { hasClosingTag } from "./template-auto-close";
 
 const DIRECTIVES = ["if", "where"] as const;
 
@@ -32,32 +34,22 @@ export const SYSTEM_VARIABLES: readonly SystemVariable[] = [
  * and default-value forms like `{{var:default}}` in the template.
  * Returns deduplicated sorted array.
  */
-function scanVariables(text: string, cursorPos: number): string[] {
+function scanVariables(tags: TemplateTag[], cursorPos: number): string[] {
   const names = new Map<string, { dist: number; before: boolean }>();
 
-  const collect = (regex: RegExp) => {
-    for (const m of text.matchAll(regex)) {
-      const name = m[1];
-      const pos = m.index!;
-      const dist = Math.abs(pos - cursorPos);
-      const before = pos <= cursorPos;
-      const existing = names.get(name);
-      if (
-        !existing ||
-        dist < existing.dist ||
-        (dist === existing.dist && before && !existing.before)
-      ) {
-        names.set(name, { dist, before });
-      }
+  for (const tag of tags) {
+    if (tag.kind === "escape" || !tag.name) continue;
+    const dist = Math.abs(tag.from - cursorPos);
+    const before = tag.from <= cursorPos;
+    const existing = names.get(tag.name);
+    if (
+      !existing ||
+      dist < existing.dist ||
+      (dist === existing.dist && before && !existing.before)
+    ) {
+      names.set(tag.name, { dist, before });
     }
-  };
-
-  // {{var}}, {{var:default}}
-  collect(/\{\{(\w[\w.]*)(?::[^}]+)?}}/g);
-  // {{{var}}}, {{{var:default}}}
-  collect(/\{\{\{(\w[\w.]*)(?::[^}]+)?}}}/g);
-  // {{#if var}}
-  collect(/\{\{#if\s+(\w[\w.]*)}}/gi);
+  }
 
   return [...names.entries()]
     .sort((a, b) => {
@@ -76,142 +68,113 @@ function scanVariables(text: string, cursorPos: number): string[] {
  * Returns list of directive names that are still open.
  */
 function analyseUnclosed(textBeforeCursor: string): string[] {
-  const tokens = textBeforeCursor.matchAll(/\{\{([#\/])(if|where)(}})?/g);
-
   const stack: string[] = [];
-  for (const m of tokens) {
-    const prefix = m[1];
-    const name = m[2];
-    if (prefix === "#") {
-      stack.push(name);
-    } else {
-      const top = stack[stack.length - 1];
-      if (top === name) {
-        stack.pop();
-      }
-    }
+  for (const tag of templateTags(textBeforeCursor)) {
+    if (tag.kind !== "directive") continue;
+    if (!tag.closing) stack.push(tag.block);
+    else if (stack.at(-1) === tag.block) stack.pop();
   }
   return [...new Set(stack)];
+}
+
+function insertWhere(view: EditorView, _completion: unknown, from: number, to: number) {
+  const head = "{{#where}}\n  ";
+  view.dispatch({
+    changes: { from, to, insert: head + "\n{{/where}}" },
+    selection: { anchor: from + head.length },
+  });
+}
+
+/** Preserve an existing default or condition. An unfinished tag ends at the cursor. */
+function completionTail(
+  text: string,
+  pos: number,
+  current: TemplateTag | undefined,
+  closing: string,
+) {
+  const end = text.indexOf(closing, pos);
+  if (end >= 0) {
+    const rest = text.slice(pos, end);
+    if (current) {
+      const tail = rest.match(/^[\p{L}\p{N}_.]*/u)?.[0] ?? "";
+      return { suffix: rest.slice(tail.length) + closing, to: current.to };
+    }
+    if (!rest.trim() || rest.startsWith(":")) {
+      return { suffix: rest + closing, to: end + closing.length };
+    }
+  }
+  const partial = text.slice(pos, pos + closing.length).match(/^\}+/u);
+  return { suffix: closing, to: pos + (partial?.[0].length ?? 0) };
 }
 
 export function templateCompletions(
   t?: (key: string) => string,
 ): (ctx: CompletionContext) => CompletionResult | null {
   return (ctx: CompletionContext): CompletionResult | null => {
-    const pos = ctx.pos;
+    const { pos, state } = ctx;
+    const match = ctx.matchBefore(
+      /(?<![\\{])\{\{(?:\{|[ \t]*#if +|[ \t]*[#\/])?[ \t]*[\p{L}\p{N}_.]*$/u,
+    );
+    if (!match) return null;
+    const partial = match.text.match(/[\p{L}\p{N}_.]*$/u)?.[0] ?? "";
+    const open = match.text.slice(0, match.text.length - partial.length);
+    const triple = open.startsWith("{{{");
+    if (triple && !ctx.explicit && !partial && open.length > 3) return null;
+    const closing = triple ? "}}}" : "}}";
 
-    // ----- {{# name| → directive names (opening) -----
-    const hashMatch = ctx.matchBefore(/\{\{#(\w*)$/);
-    if (hashMatch) {
-      const partial = (hashMatch.text.match(/\{\{#(\w*)$/) ?? [])[1] ?? "";
-      const options = DIRECTIVES.filter((d) => d.startsWith(partial)).map((d) => {
-        if (d === "where") {
-          return {
-            label: d,
-            type: "keyword" as const,
-            apply: (view: EditorView, _completion: unknown, from: number, to: number) => {
-              view.dispatch({
-                changes: { from, to, insert: "{{#where}}\n  \n{{/where}}" },
-                selection: { anchor: from + 13 },
-              });
-            },
-          };
-        }
-        return { label: d, type: "keyword" as const, apply: `{{#${d} ` };
-      });
-      return options.length ? { from: hashMatch.from, options, filter: false } : null;
-    }
+    // Complete the whole token when editing a name inside a closed placeholder.
+    const text = state.doc.toString();
+    const tags = [...templateTags(text, match.from)];
+    if (tags.some((tag) => tag.from < match.from && tag.to > match.from)) return null;
+    const current = tags.find((tag) => tag.from === match.from);
+    const next = tags.find((tag) => tag.from > match.from);
+    const { suffix, to } = completionTail(text.slice(0, next?.from), pos, current, closing);
+    const where = () => (hasClosingTag(text, match.from, to, "where") ? "{{#where}}" : insertWhere);
+    const options: Array<CompletionResult["options"][number]> = [];
 
-    // ----- {{/ name| → only unclosed directives -----
-    const slashMatch = ctx.matchBefore(/\{\{\/(\w*)$/);
-    if (slashMatch) {
-      const textBefore = ctx.state.doc.sliceString(0, pos);
-      const unclosed = analyseUnclosed(textBefore);
-      if (unclosed.length === 0) return null;
-
-      const partial = (slashMatch.text.match(/\{\{\/(\w*)$/) ?? [])[1] ?? "";
-      const options = unclosed
-        .filter((d) => d.startsWith(partial))
-        .map((d) => ({ label: d, type: "keyword" as const, apply: `{{/${d}}}` }));
-      return options.length ? { from: slashMatch.from, options, filter: false } : null;
-    }
-
-    // ----- {{{ name| → variables only -----
-    const tripleMatch = ctx.matchBefore(/\{\{\{([\w.]*)$/);
-    if (tripleMatch) {
-      const hasBackslash =
-        ctx.state.doc.sliceString(tripleMatch.from - 1, tripleMatch.from) === "\\";
-      if (hasBackslash) return null;
-
-      const partial = (tripleMatch.text.match(/\{\{\{([\w.]*)$/) ?? [])[1] ?? "";
-      const fullText = ctx.state.doc.toString();
-      const varNames = scanVariables(fullText, pos);
-      const sysNames = SYSTEM_VARIABLES.map((s) => s.name);
-      const combined = [...new Set([...varNames, ...sysNames])];
-
-      const options = combined
-        .filter((v) => v.startsWith(partial))
-        .map((v) => ({ label: v, type: "variable" as const, apply: `{{{${v}}}}}` }));
-      return options.length ? { from: tripleMatch.from, options, filter: false } : null;
-    }
-
-    // ----- {{ name| → variables + directives -----
-    const doubleMatch = ctx.matchBefore(/\{\{(?!\{)([\w.]*)$/);
-    if (doubleMatch) {
-      const hasBackslash =
-        ctx.state.doc.sliceString(doubleMatch.from - 1, doubleMatch.from) === "\\";
-      if (hasBackslash) return null;
-
-      const partial = (doubleMatch.text.match(/\{\{(?!\{)([\w.]*)$/) ?? [])[1] ?? "";
-      const fullText = ctx.state.doc.toString();
-      const varNames = scanVariables(fullText, pos);
-
-      const options: Array<CompletionResult["options"][number]> = [];
-      const seen = new Set<string>();
-      const sysNameSet = new Set(SYSTEM_VARIABLES.map((s) => s.name));
-
-      // 1. Template scanned variables (non-system)
-      for (const v of varNames) {
-        if (v.startsWith(partial) && !sysNameSet.has(v)) {
-          options.push({ label: v, type: "variable" as const, apply: `{{${v}}}` });
-          seen.add(v);
-        }
+    if (open.trimEnd().endsWith("#")) {
+      for (const name of DIRECTIVES) {
+        if (name.startsWith(partial))
+          options.push({
+            label: name,
+            type: "keyword",
+            apply:
+              name === "where"
+                ? where()
+                : current?.kind === "directive" && current.block === "if"
+                  ? "{{#if" + suffix
+                  : "{{#if ",
+          });
       }
-
-      // 2. System built-in variables
+    } else if (open.trimEnd().endsWith("/")) {
+      for (const name of analyseUnclosed(state.doc.sliceString(0, match.from))) {
+        if (name.startsWith(partial))
+          options.push({ label: name, type: "keyword", apply: "{{/" + name + "}}" });
+      }
+    } else {
+      const variables = scanVariables(tags, pos);
+      const builtins = new Set(SYSTEM_VARIABLES.map((variable) => variable.name));
+      for (const name of variables) {
+        if (!builtins.has(name) && name.startsWith(partial))
+          options.push({ label: name, type: "variable", apply: open + name + suffix });
+      }
       for (const sys of SYSTEM_VARIABLES) {
-        if (sys.name.startsWith(partial) && !seen.has(sys.name)) {
+        if (sys.name.startsWith(partial)) {
           options.push({
             label: sys.name,
-            type: "variable" as const,
+            type: "variable",
             detail: t ? t(sys.i18nKey) : sys.detail,
-            apply: `{{${sys.name}}}`,
+            apply: open + sys.name + suffix,
           });
-          seen.add(sys.name);
         }
       }
-
-      // 3. Directive #if
-      if ("if".startsWith(partial)) {
-        options.push({ label: "#if", type: "keyword" as const, apply: "{{#if " });
+      if (!triple && !open.includes("#") && !suffix.startsWith(":")) {
+        if ("if".startsWith(partial))
+          options.push({ label: "#if", type: "keyword", apply: "{{#if " });
+        if ("where".startsWith(partial))
+          options.push({ label: "#where", type: "keyword", apply: where() });
       }
-      // 4. Directive #where
-      if ("where".startsWith(partial)) {
-        options.push({
-          label: "#where",
-          type: "keyword" as const,
-          apply: (view: EditorView, _completion: unknown, from: number, to: number) => {
-            view.dispatch({
-              changes: { from, to, insert: "{{#where}}\n  \n{{/where}}" },
-              selection: { anchor: from + 13 },
-            });
-          },
-        });
-      }
-
-      return options.length ? { from: doubleMatch.from, options, filter: false } : null;
     }
-
-    return null;
+    return options.length ? { from: match.from, to, options, filter: false } : null;
   };
 }

@@ -190,7 +190,7 @@ customToolDAO.delete(po);
 - **`JsonUtils`**: Jackson-based JSON serialization/deserialization helpers
 - **`DateTimeUtils`**: Time formatting, parsing, and timestamp conversion helpers
 - **`HashUtils`**: Cryptographic hash utilities (e.g. SHA-256)
-- **`template` (`com.dati.common.template`)**: Pebble-based SQL template engine and validation rules
+- **`template` (`com.dati.common.template`)**: `HandlebarsStyleParser` parses SQL and text templates for `SqlRenderer` and `TextRenderer`. See [template syntax](../../docs/user-guide/template-syntax.md).
 
 ## Permission Control Standards
 

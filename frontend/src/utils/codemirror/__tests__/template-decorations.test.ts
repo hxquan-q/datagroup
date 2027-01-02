@@ -3,6 +3,27 @@ import { describe, it, expect } from "vitest";
 import { detectUnclosedRanges } from "../template-decorations";
 
 describe("detectUnclosedRanges", () => {
+  it("ignores literal template examples and escaped raw placeholders", () => {
+    expect(detectUnclosedRanges("{{{说明:{{#if 产线}}正文}}}")).toEqual([]);
+    expect(detectUnclosedRanges("\\{{{班次")).toEqual([]);
+  });
+
+  it("requires the third closing brace on a raw variable", () => {
+    expect(detectUnclosedRanges("{{{班次}}")).toEqual([{ from: 0, to: 5 }]);
+  });
+
+  it("includes opening whitespace before the variable in the unclosed range", () => {
+    const line = "{{ 班次";
+    expect(detectUnclosedRanges(line)).toEqual([{ from: 0, to: line.length }]);
+  });
+
+  it.each(["{{产线.名称", "{{{班次_２", "{{#if 𠮷野"])(
+    "underlines the entire variable in %s",
+    (fragment) => {
+      expect(detectUnclosedRanges(fragment + " more")).toEqual([{ from: 0, to: fragment.length }]);
+    },
+  );
+
   // ---- closed: no errors ----
   it("{{a}} {{b}} → all closed", () => {
     expect(detectUnclosedRanges("{{a}} {{b}}")).toEqual([]);

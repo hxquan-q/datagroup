@@ -393,6 +393,73 @@ for (const [width, height, lang] of [
   });
 }
 
+async function openCompletionEditor(t) {
+  const { page, i18n } = await open(t, { lang: "zh" });
+  await page.goto(new URL(base + "/prompts/new", origin).href);
+  const editor = page.getByRole("textbox", { name: i18n.mcpService.prompt.content, exact: true });
+  const complete = async (source, left, label = "班次") => {
+    await editor.press("Control+a");
+    await page.keyboard.insertText(source);
+    assert.equal((await editor.locator(".cm-line").allTextContents()).join("\n"), source);
+    await editor.press("Control+End");
+    for (let i = 0; i < left; i++) await editor.press("ArrowLeft");
+    await editor.press("Control+Space");
+    const option = page.locator(".cm-tooltip-autocomplete li").filter({ hasText: label });
+    await option.click();
+  };
+  return { editor, complete };
+}
+
+test("Chinese template completions preserve balanced braces and close the conditional block", async (t) => {
+  const { editor, complete } = await openCompletionEditor(t);
+  await complete("{{班次}} {{班}}", 2);
+  assert.equal(await editor.innerText(), "{{班次}} {{班次}}");
+  await complete("{{班次}} {{{班", 0);
+  assert.equal(await editor.innerText(), "{{班次}} {{{班次}}}");
+  await complete("{{班次}} {{班:早班}}", ":早班}}".length);
+  assert.equal(await editor.innerText(), "{{班次}} {{班次:早班}}");
+  const body = "}}AND shift_no={{班次}}{{/if}}";
+  await complete("{{#if 班" + body, body.length);
+  assert.equal(await editor.innerText(), "{{#if 班次" + body);
+  const where = "{{#where}}AND shift_no={{班次}}{{/where}}";
+  await complete(where, where.length - "{{#wh".length, "where");
+  assert.equal(await editor.innerText(), where);
+  await complete("{{班次}} {{#if 班", 0);
+  assert.equal(await editor.locator(".cm-line").count(), 3);
+  assert.equal(await editor.locator(".cm-line").first().innerText(), "{{班次}} {{#if 班次}}");
+  assert.equal(await editor.locator(".cm-line").last().innerText(), "{{/if}}");
+  assert.deepEqual(await editor.locator(".cm-tpl-keyword").allTextContents(), [
+    "{{#if 班次}}",
+    "{{/if}}",
+  ]);
+  assert.equal(await editor.locator(".cm-tpl-error").count(), 0);
+});
+
+test("a nested condition keeps the outer end tag when completing its variable", async (t) => {
+  const { editor, complete } = await openCompletionEditor(t);
+  const outer = "{{班次}}{{#if 产线}}";
+  const end = "\n{{/if}}";
+  await complete(outer + "{{#if 班" + end, end.length);
+  assert.deepEqual(await editor.locator(".cm-line").allTextContents(), [
+    outer + "{{#if 班次}}",
+    "",
+    "{{/if}}",
+    "{{/if}}",
+  ]);
+});
+
+test("multi-line defaults remain single variables without highlighting example directives", async (t) => {
+  const { editor } = await openCompletionEditor(t);
+  await editor.fill("{{班次:早班\n晚班}} {{{说明:{{#if 产线}}正文}}}");
+  await editor.locator(".cm-tpl-raw-var").first().waitFor();
+  assert.equal(await editor.locator(".cm-tpl-error").count(), 0);
+  assert.equal(await editor.locator(".cm-tpl-keyword").count(), 0);
+  assert.equal(
+    (await editor.locator(".cm-tpl-var").allTextContents()).join(""),
+    "{{班次:早班晚班}}",
+  );
+});
+
 test("a parameter scan invalidates an in-flight preview and retains entered values", async (t) => {
   const { page, i18n } = await open(t, {});
   await page.goto(new URL(base + "/prompts/new", origin).href);

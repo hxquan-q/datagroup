@@ -170,7 +170,7 @@ class QueryMetricMysqlTest {
         scope.setScopeType(McpDataScopeType.DATA_SOURCE);
         scope.setReferenceId("source");
         scope.setResolvedTables(List.of(new McpResolvedTable("source", source.getDefaultSchema(), table)));
-        var metric = metric(table, "inspect_time");
+        var metric = metric(table, "inspect_time", "line");
 
         assertThat(columnTime.supports(metric)).isTrue();
         var total = query(executor, scope, metric, WINDOW, List.of(), null, null);
@@ -224,8 +224,18 @@ class QueryMetricMysqlTest {
         assertThat(granted.rows().getFirst().get(1)).isEqualTo("L1");
         assertRatio(granted.rows().getFirst(), 2, "1");
 
+        var localized = metric(table, "inspect_time", "产线");
+        when(grants.findByUserIdAndGrantKeyAndDataSourceId("user", "产线", "source")).thenReturn(List.of(grant));
+        var filtered = query(executor, scope, localized, Map.of("start_time", WINDOW.get("start_time"),
+            "end_time", WINDOW.get("end_time"), "产线", List.of("L1", "L2")), List.of("产线"), "day", null);
+        assertThat(filtered.rowFiltered()).isTrue();
+        assertThat(filtered.columns()).containsExactly("bucket_start", "产线", "metric_value");
+        assertThat(filtered.rows()).hasSize(1);
+        assertThat(filtered.rows().getFirst().get(1)).isEqualTo("L1");
+        assertRatio(filtered.rows().getFirst(), 2, "1");
+
         for (String field : List.of("missing_time", "line_code")) {
-            var invalidMetric = metric(table, field);
+            var invalidMetric = metric(table, field, "line");
             assertThatThrownBy(() -> query(executor, scope, invalidMetric, WINDOW, List.of(), null, null))
                 .isInstanceOfSatisfying(ToolExecuteException.class,
                     error -> assertThat(error.getToolError()).isEqualTo(ToolError.PARAM_INVALID));
@@ -239,11 +249,11 @@ class QueryMetricMysqlTest {
         return new QueryMetricExecutor(sqlExecutor, grants, mock(PermissionService.class), new MetricTrendTime(sources));
     }
 
-    private static MetricDraft metric(String table, String timeField) {
+    private static MetricDraft metric(String table, String timeField, String line) {
         return new MetricDraft("metric", "subject", "source", "fpy", "First pass yield", null,
-            List.of(), null, "day", timeField, "Asia/Shanghai", List.of("line"),
-            List.of(new MetricDimension("line", null, table, "line_code", null)),
-            null, "SUM(CASE WHEN passed THEN 1 ELSE 0 END)", "COUNT(*)", "line",
+            List.of(), null, "day", timeField, "Asia/Shanghai", List.of(line),
+            List.of(new MetricDimension(line, null, table, "line_code", null)),
+            null, "SUM(CASE WHEN passed THEN 1 ELSE 0 END)", "COUNT(*)", line,
             null, table, null, List.of(), 10, 100, 1);
     }
 

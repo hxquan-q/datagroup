@@ -1,6 +1,26 @@
 // frontend/src/utils/codemirror/completions/template-auto-close.ts
 import { EditorState } from "@codemirror/state";
 import type { Extension } from "@codemirror/state";
+import { templateTags } from "../template-tags";
+
+/** Keeps an existing outer block's end tag available when adding an inner block. */
+export function hasClosingTag(
+  text: string,
+  from: number,
+  to: number,
+  block: "if" | "where",
+): boolean {
+  let depth = 1;
+  for (const tag of templateTags(text)) {
+    if (tag.from < from && tag.to > from) return true;
+    if (tag.kind !== "directive" || tag.block !== block || (tag.from >= from && tag.from < to))
+      continue;
+    if (!tag.closing) depth++;
+    else if (tag.from < from) depth = Math.max(1, depth - 1);
+    else if (--depth === 0) return true;
+  }
+  return false;
+}
 
 /**
  * Pure logic: given full document text and cursor position,
@@ -18,34 +38,12 @@ export function detectIfClose(fullDocText: string, cursorPos: number): string | 
   const last2 = fullDocText.slice(cursorPos - 2, cursorPos);
   if (last2 !== "}}") return null;
 
-  // Ensure {{/if}} isn't already immediately after cursor
-  const textAfter = fullDocText.slice(cursorPos, cursorPos + 20);
-  if (/^{{\s*\/\s*if\s*}}/i.test(textAfter)) return null;
-
-  // Scan backwards from cursor (skipping the `}}`) to find `{{#if variable`
-  let i = cursorPos - 2;
-
-  // Walk backwards through variable name chars (word, dot)
-  while (i > 0 && /[\w.]/.test(fullDocText[i - 1])) {
-    i--;
-  }
-  // Now i points to just before the variable name; expect `{{#if ` (with space)
-  const ifOpenLen = 6; // '{{#if '.length
-  if (i < ifOpenLen) return null;
-  const before = fullDocText.slice(i - ifOpenLen, i);
-  if (!/^\{\{#if\s$/i.test(before)) return null;
-
-  // No other `{{` between this `{{#if` and cursor (to avoid ambiguity)
-  const between = fullDocText.slice(i - ifOpenLen, cursorPos);
-  if (/\{\{/.test(between.slice(ifOpenLen))) return null;
-
-  // Extract indent from the start of THIS line (where {{#if appears)
-  let lineStart = i - ifOpenLen;
-  while (lineStart > 0 && fullDocText[lineStart - 1] !== "\n") {
-    lineStart--;
-  }
-  const indentMatch = fullDocText.slice(lineStart).match(/^(\s*)/);
-  return indentMatch?.[1] ?? "";
+  const lineStart = fullDocText.lastIndexOf("\n", cursorPos - 1) + 1;
+  const line = fullDocText.slice(lineStart, cursorPos);
+  const opening = /(?<!\\)\{\{[ \t]*#if +[\p{L}\p{N}_.]+[ \t]*\}\}$/iu.exec(line);
+  if (!opening || hasClosingTag(fullDocText, lineStart + opening.index, cursorPos, "if"))
+    return null;
+  return line.match(/^\s*/)?.[0] ?? "";
 }
 
 /**
