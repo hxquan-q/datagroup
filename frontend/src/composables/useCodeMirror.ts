@@ -1,10 +1,35 @@
 // frontend/src/composables/useCodeMirror.ts
 import { ref, watch, onMounted, onBeforeUnmount, type Ref, shallowRef } from "vue";
-import { EditorView, placeholder as cmPlaceholder } from "@codemirror/view";
+import { history, historyKeymap, standardKeymap } from "@codemirror/commands";
+import { EditorView, keymap, placeholder as cmPlaceholder } from "@codemirror/view";
 import { EditorState } from "@codemirror/state";
 import type { Extension } from "@codemirror/state";
 import type { ViewUpdate } from "@codemirror/view";
 import { xiaoaiEditorTheme } from "~/components/editor/xiaoaiCmTheme";
+
+/** Replace a cross-line selection from the input event before the browser joins line elements. */
+const replaceSelectedLines = EditorView.domEventHandlers({
+  beforeinput(event, view) {
+    const { state } = view;
+    if (
+      event.inputType !== "insertText" ||
+      event.data === null ||
+      !event.cancelable ||
+      event.isComposing ||
+      view.composing ||
+      state.readOnly ||
+      !state.facet(EditorView.editable)
+    )
+      return false;
+    const { from, to } = state.selection.main;
+    if (to <= state.doc.lineAt(from).to) return false;
+    view.dispatch(state.replaceSelection(event.data), {
+      userEvent: "input.type",
+      scrollIntoView: true,
+    });
+    return true;
+  },
+});
 
 interface UseCodeMirrorOptions {
   modelValue: Ref<string>;
@@ -19,11 +44,9 @@ export function useCodeMirror(options: UseCodeMirrorOptions) {
   const editorView = shallowRef<EditorView | null>(null);
   let cleanupMousedown: (() => void) | null = null;
 
-  onMounted(() => {
-    if (!containerRef.value) return;
-
-    const state = EditorState.create({
-      doc: options.modelValue.value,
+  function createState(doc: string) {
+    return EditorState.create({
+      doc,
       extensions: [
         xiaoaiEditorTheme,
         options.labelledBy
@@ -34,6 +57,9 @@ export function useCodeMirror(options: UseCodeMirrorOptions) {
             })
           : [],
         ...options.extensions,
+        history(),
+        keymap.of([...historyKeymap, ...standardKeymap]),
+        replaceSelectedLines,
         options.placeholder ? cmPlaceholder(options.placeholder) : [],
         EditorView.updateListener.of((update: ViewUpdate) => {
           if (update.docChanged && !update.state.readOnly) {
@@ -45,9 +71,12 @@ export function useCodeMirror(options: UseCodeMirrorOptions) {
         }),
       ],
     });
+  }
 
+  onMounted(() => {
+    if (!containerRef.value) return;
     editorView.value = new EditorView({
-      state,
+      state: createState(options.modelValue.value),
       parent: containerRef.value,
     });
 
@@ -69,13 +98,11 @@ export function useCodeMirror(options: UseCodeMirrorOptions) {
     cleanupMousedown = () => editorDom.removeEventListener("mousedown", handleMousedown);
   });
 
-  // External changes → write back to editor (e.g. loadForm reset)
+  // Each document loaded by the parent has its own undo history.
   watch(options.modelValue, (newVal) => {
     const view = editorView.value;
     if (view && newVal !== view.state.doc.toString()) {
-      view.dispatch({
-        changes: { from: 0, to: view.state.doc.length, insert: newVal },
-      });
+      view.setState(createState(newVal));
     }
   });
 

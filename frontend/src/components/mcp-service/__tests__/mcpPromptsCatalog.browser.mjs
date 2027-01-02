@@ -393,6 +393,37 @@ for (const [width, height, lang] of [
   });
 }
 
+test("replacing a multiline prompt preserves exactly the typed text and explicit line breaks", async (t) => {
+  const original = "Production report\nTeam {{team}}\nInclude rejected batches.";
+  const { page, i18n, edits } = await open(t, {
+    allowEdit: true,
+    rows: [{ ...fixture, name: "team_report", content: original }],
+  });
+  await page.goto(new URL(base + "/prompts/" + fixture.id, origin).href);
+  const editor = page.getByRole("textbox", { name: i18n.mcpService.prompt.content, exact: true });
+  const read = async () => (await editor.locator(".cm-line").allTextContents()).join("\n");
+  const text = "汇总 {{team}} 的送检数量";
+  await editor.press("Control+a");
+  await page.keyboard.insertText(text);
+  assert.equal(await read(), text);
+  assert.equal(await page.evaluate(() => window.getSelection().isCollapsed), true);
+  await editor.press("Control+z");
+  assert.equal(await read(), original);
+  await editor.press("Control+Shift+z");
+  assert.equal(await read(), text);
+  await editor.press("Control+End");
+  await editor.press("Enter");
+  assert.equal(await read(), text + "\n");
+  const save = page.waitForResponse(
+    (r) =>
+      r.request().method() === "PUT" &&
+      new URL(r.url()).pathname === api + "/prompts/" + fixture.id,
+  );
+  await page.getByRole("button", { name: i18n.common.save, exact: true }).click();
+  await save;
+  assert.equal(edits[0].content, text + "\n");
+});
+
 async function openCompletionEditor(t) {
   const { page, i18n } = await open(t, { lang: "zh" });
   await page.goto(new URL(base + "/prompts/new", origin).href);

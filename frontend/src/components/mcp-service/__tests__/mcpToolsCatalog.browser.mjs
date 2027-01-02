@@ -940,6 +940,39 @@ for (const mobile of [false, true]) {
   });
 }
 
+test("SQL editor restores deleted lines and keeps paste and undo local to the draft", async (t) => {
+  const { page, locale, effects } = await toolCatalog(t, { mobile: false });
+  const original = "SELECT production_line\nFROM inspections\nWHERE shift_no = {{shift}}";
+  const config = { sql_template: original, parameters: [{ name: "shift", type: "Number" }] };
+  await page.route("**/v1" + base + "/tools", (route) =>
+    route.fulfill({ json: { prebuilt: [], custom: [{ ...boardTool, config }] } }),
+  );
+  await page.goto(new URL(base + "/tools/" + boardTool.id, origin).href);
+  const editor = page.getByRole("textbox", {
+    name: locale.mcpService.tool.sqlTemplate,
+    exact: true,
+  });
+  const read = async () => (await editor.locator(".cm-line").allTextContents()).join("\n");
+  await editor.press("Control+a");
+  await editor.press("Backspace");
+  await editor.locator(".cm-placeholder").waitFor();
+  assert.equal(await editor.locator(".cm-line").count(), 1);
+  await editor.press("Control+z");
+  assert.equal(await read(), original);
+  const replacement = "SELECT shift_no\nFROM inspections";
+  await page.evaluate((value) => navigator.clipboard.writeText(value), replacement);
+  await editor.press("Control+a");
+  await editor.press("Control+v");
+  await page.waitForFunction(
+    () => document.querySelector(".cm-line")?.textContent === "SELECT shift_no",
+  );
+  assert.equal(await read(), replacement);
+  await editor.press("Control+z");
+  assert.equal(await read(), original);
+  assert.deepEqual(effects.writes, []);
+  assert.deepEqual(effects.errors, []);
+});
+
 test("SQL defaults match the visible tags, switch and numeric literal", async (t) => {
   const parameters = [
     { name: "sites", type: "Array", default_value: " A, , B " },

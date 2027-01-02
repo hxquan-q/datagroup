@@ -1455,6 +1455,12 @@ for (const { locale, dark, viewport } of [
     await page.keyboard.press("Enter");
     await sql.locator(".copy-button[data-copied]").waitFor();
     assert.equal(await page.evaluate(() => navigator.clipboard.readText()), outputSql);
+    const viewer = sql.locator(".sql-viewer .cm-content");
+    const source = await viewer.textContent();
+    assert.equal(await viewer.getAttribute("contenteditable"), "false");
+    await viewer.press("Control+z");
+    await viewer.press("Backspace");
+    assert.equal(await viewer.textContent(), source);
     if (shots) {
       await toggle.scrollIntoViewIfNeeded();
       await page.screenshot({ path: path.join(shots, `${name}-expanded.png`) });
