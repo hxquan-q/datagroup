@@ -2,6 +2,7 @@
 import { Input } from "~/components/ui/input";
 import { confirm } from "~/composables/confirm";
 import { computed, nextTick, ref, watch } from "vue";
+import { useRoute } from "vue-router";
 import { useSectionCatalog } from "~/composables/useSectionCatalog";
 import { subjectKeys } from "~/api/query-keys";
 import { maxCatalogPage } from "~/utils/catalog-query";
@@ -50,9 +51,10 @@ import { normalizeError, resolveErrorMessage } from "~/api/error";
 import { allPages, notifyError } from "~/api/http";
 import { listTableColumns, type TableColumnVO } from "~/api/column";
 import { useAuthStore } from "~/stores/auth";
-import { qualifiedTableName } from "~/utils/table-name";
+import { qualifiedTableName, qualifiedTermRelation } from "~/utils/table-name";
 
 const { t } = useI18n();
+const route = useRoute();
 const { compactActions } = useTableDensity();
 const auth = useAuthStore();
 const editable = computed(() => auth.isAdmin);
@@ -71,6 +73,7 @@ const { filters, keyword, submitSearch, clearSearch, changePage, changeSize } =
 const client = useQueryClient();
 const directory = useQuery({
   queryKey: computed(() => subjectKeys.terms(props.subjectId, filters.value)),
+  staleTime: 0,
   queryFn: ({ queryKey: [, id, , { page, size, q }], signal }) =>
     getTermsBySubject(id, page, size, q || undefined, signal),
   placeholderData: (previous, query) => {
@@ -81,9 +84,19 @@ const directory = useQuery({
   },
   meta: { inlineError: true },
 });
-const termList = computed(() => directory.data.value?.data ?? []);
+const unavailable = computed(
+  () =>
+    directory.isError.value &&
+    (!editable.value || [401, 403, 404].includes(normalizeError(directory.error.value).status)),
+);
+const termList = computed(() =>
+  unavailable.value || (!editable.value && directory.isFetching.value)
+    ? []
+    : (directory.data.value?.data ?? []),
+);
 const lastCount = ref<{ subjectId: string; q: string; total: number }>();
 const total = computed(() => {
+  if (unavailable.value) return 0;
   const known = lastCount.value;
   return (
     directory.data.value?.total ??
@@ -156,17 +169,6 @@ const getTermRelations = (term?: TermVO) => {
 
 const getTermDisplayRelations = (term: TermVO) => {
   return getTermRelations(term).slice(0, 1);
-};
-
-const getRelationDisplayText = (relation: TermRelationVO) => {
-  const tableName = qualifiedTableName({
-    schema: relation.schema,
-    name: relation.table_name ?? "",
-  });
-  if (relation.entity_type === "TABLE") {
-    return tableName;
-  }
-  return `${tableName}.${relation.field_name}`;
 };
 
 /** Opens the related table, and its field for a field relation, on the data source page. */
@@ -651,6 +653,9 @@ const handleRemoveRelation = async (termId: string, relation: TermRelationVO) =>
           <template #default="{ row }">
             <ListIdentityCell
               :label="row.name"
+              :to="
+                editable ? undefined : { path: route.path, query: { ...route.query, term: row.id } }
+              "
               :on-open="editable ? () => handleOpenTermDialog(row) : undefined"
             />
           </template>
@@ -684,11 +689,11 @@ const handleRemoveRelation = async (termId: string, relation: TermRelationVO) =>
                     v-if="getRelationLink(rel)"
                     class="relation-link truncate"
                     :to="getRelationLink(rel)!"
-                    :title="getRelationDisplayText(rel)"
-                    >{{ getRelationDisplayText(rel) }}</RouterLink
+                    :title="qualifiedTermRelation(rel)"
+                    >{{ qualifiedTermRelation(rel) }}</RouterLink
                   >
-                  <span v-else class="truncate" :title="getRelationDisplayText(rel)">{{
-                    getRelationDisplayText(rel)
+                  <span v-else class="truncate" :title="qualifiedTermRelation(rel)">{{
+                    qualifiedTermRelation(rel)
                   }}</span>
                 </span>
 
@@ -743,14 +748,14 @@ const handleRemoveRelation = async (termId: string, relation: TermRelationVO) =>
                               v-if="getRelationLink(rel)"
                               class="relation-link truncate text-xs"
                               :to="getRelationLink(rel)!"
-                              :title="getRelationDisplayText(rel)"
-                              >{{ getRelationDisplayText(rel) }}</RouterLink
+                              :title="qualifiedTermRelation(rel)"
+                              >{{ qualifiedTermRelation(rel) }}</RouterLink
                             >
                             <span
                               v-else
                               class="text-xs truncate"
-                              :title="getRelationDisplayText(rel)"
-                              >{{ getRelationDisplayText(rel) }}</span
+                              :title="qualifiedTermRelation(rel)"
+                              >{{ qualifiedTermRelation(rel) }}</span
                             >
                           </div>
                           <Button

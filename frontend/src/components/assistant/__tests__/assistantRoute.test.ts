@@ -36,4 +36,10 @@ it("builds an encoded subject catalog link from a tool source", () => {
   expect(assistantSourcePath({ kind: "metric", id: "m", subject_id: "s#1", label: "Yield" })).toBe(
     "/subjects/s%231/metrics?metric=m",
   );
+  expect(
+    assistantSourcePath({ kind: "term", id: "a/b&c", subject_id: "s#1", label: "Batch" }),
+  ).toBe("/subjects/s%231/terms?term=a%2Fb%26c");
+  expect(
+    assistantSourcePath({ kind: "subject", id: "s#1", subject_id: "s#1", label: "Yield" }),
+  ).toBe("/subjects/s%231");
 });

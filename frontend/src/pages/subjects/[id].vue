@@ -235,7 +235,9 @@ async function runValidations() {
     <div
       data-section-workspace-view
       :class="[
-        SURFACE_TABS.includes(segment) ? 'surface-tab' : 'scope-panel',
+        SURFACE_TABS.includes(segment) || (segment === 'terms' && route.query.term !== undefined)
+          ? 'surface-tab'
+          : 'scope-panel',
         { 'fill-section': ['impact', 'concepts', 'validation', 'members'].includes(segment) },
       ]"
     >

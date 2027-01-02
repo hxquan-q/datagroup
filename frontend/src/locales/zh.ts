@@ -848,6 +848,10 @@ export default {
     addRelation: "添加关联",
     removeRelation: "移除关联",
     linkedEntities: "已关联实体",
+    termDetail: "术语详情",
+    termDefinition: "业务定义",
+    backToTerms: "返回术语列表",
+    termUnavailable: "当前主题中找不到该术语，或你没有查看权限。",
 
     // 术语关联
     selectTable: "请选择表",

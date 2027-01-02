@@ -875,6 +875,10 @@ export default {
     addRelation: "Link Entity",
     removeRelation: "Remove Link",
     linkedEntities: "Linked Entities",
+    termDetail: "Term details",
+    termDefinition: "Business definition",
+    backToTerms: "Back to terms",
+    termUnavailable: "This term is unavailable in the current subject or you do not have access.",
 
     // Term Relations
     selectTable: "Please select a table",

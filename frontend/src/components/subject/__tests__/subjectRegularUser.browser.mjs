@@ -55,6 +55,15 @@ const term = {
       table_name: "orders",
       schema: "sales",
     },
+    {
+      id: "rel2",
+      term_id: "term1",
+      entity_type: "FIELD",
+      table_id: "t1",
+      table_name: "orders",
+      schema: "sales",
+      field_name: "customer_id",
+    },
   ],
   updated_at: "2026-12-01T08:00:00Z",
 };
@@ -374,6 +383,149 @@ test("a deleted or mismatched item offers a retry or a clean question in the ori
     f.responses.filter((response) => response.method !== "GET"),
     [],
   );
+  assert.deepEqual(f.errors, []);
+});
+
+test("a term citation opens the current definition by ID without loading the directory", async (t) => {
+  const f = await fixture(t, { allowChat: true });
+  const { page } = f;
+  await page.route("**/v1/assistant/sessions/answer", (route) =>
+    route.fulfill({
+      json: {
+        conversation: { id: "answer", mode: "chat", title: "A question" },
+        turns: [
+          {
+            id: "first",
+            message: "Which order?",
+            reply: "An order is a business document.",
+            status: "SUCCEEDED",
+            proposals: [],
+            artifacts: {
+              sources: [
+                { id: term.id, kind: "term", subject_id: subject.id, label: "Old term name" },
+              ],
+              results: [],
+              queries: [],
+            },
+          },
+        ],
+      },
+    }),
+  );
+  await f.open("/chat?c=answer");
+  const citation = page.getByRole("link", { name: "Old term name", exact: true });
+  assert.equal(
+    new URL(await citation.getAttribute("href"), origin).searchParams.get("term"),
+    term.id,
+  );
+  await citation.click();
+  await page.waitForURL((url) => url.pathname === "/subjects/quality/terms");
+  assert.equal(new URL(page.url()).searchParams.get("term"), term.id);
+  await page.getByRole("heading", { name: term.name, exact: true }).waitFor();
+  await page.getByText(term.description, { exact: true }).waitFor();
+  await page.getByText(term.aliases[0], { exact: true }).waitFor();
+  await page.getByText("sales.orders", { exact: true }).waitFor();
+  await page.getByText("sales.orders.customer_id", { exact: true }).waitFor();
+  assert.equal(f.responses.filter(({ path }) => path === "/v1/subjects/quality/terms").length, 0);
+  assert.equal(await page.locator('a[href^="/datasources/"]').count(), 0);
+  await page
+    .getByRole("link", { name: labels.subjectWorkspace.overview.askTerm, exact: true })
+    .click();
+  assert.ok((await page.locator('textarea[name="message"]').inputValue()).includes(term.name));
+  await page.goBack();
+  await page.getByRole("heading", { name: term.name, exact: true }).waitFor();
+  await page.goBack();
+  await citation.waitFor();
+  assert.deepEqual(
+    f.responses.filter(({ method }) => method !== "GET"),
+    [],
+  );
+  assert.deepEqual(f.errors, []);
+});
+
+test("the term detail preserves its directory search and shows no foreign content after a failed lookup", async (t) => {
+  const f = await fixture(t, { allowChat: true, dark: true });
+  const { page } = f;
+  await f.open("/subjects/quality/terms?term_q=order&term_size=20");
+  await page.getByRole("link", { name: term.name, exact: true }).first().click();
+  await page.getByRole("heading", { name: term.name, exact: true }).waitFor();
+  await page.getByRole("link", { name: zh.subject.backToTerms, exact: true }).click();
+  await page.waitForURL((url) => !url.searchParams.has("term"));
+  assert.equal(new URL(page.url()).searchParams.get("term_q"), "order");
+  assert.equal(new URL(page.url()).searchParams.get("term_size"), "20");
+  const unavailable = page.getByText(zh.subject.termUnavailable, { exact: true });
+  let denied = true;
+  await page.route("**/v1/terms/term1", (route) =>
+    denied
+      ? route.fulfill({ status: 403, json: { code: "PM001" } })
+      : route.fulfill({ json: { ...term, subject_id: "elsewhere", name: "Foreign term" } }),
+  );
+  await page.getByRole("link", { name: term.name, exact: true }).first().click();
+  await unavailable.waitFor();
+  assert.equal(await page.getByText(term.description, { exact: true }).count(), 0);
+  denied = false;
+  await page.getByRole("button", { name: zh.common.refresh, exact: true }).click();
+  await unavailable.waitFor();
+  assert.equal(await page.getByText("Foreign term", { exact: true }).count(), 0);
+  assert.equal(
+    await page
+      .getByRole("link", { name: labels.subjectWorkspace.overview.askTerm, exact: true })
+      .count(),
+    0,
+  );
+  await page.unroute("**/v1/terms/term1");
+  await page.getByRole("button", { name: zh.common.refresh, exact: true }).click();
+  await page.getByRole("heading", { name: term.name, exact: true }).waitFor();
+  assert.deepEqual(
+    f.responses.filter(({ method }) => method !== "GET"),
+    [],
+  );
+  assert.deepEqual(f.errors, []);
+});
+
+test("returning to the term directory after access changes hides cached names and actions", async (t) => {
+  const f = await fixture(t, { allowChat: true });
+  const { page } = f;
+  await f.open("/subjects/quality/terms");
+  const name = page.getByRole("link", { name: term.name, exact: true }).first();
+  await name.waitFor();
+  const search = page.getByPlaceholder(zh.common.search, { exact: true });
+  await search.fill("order");
+  await search.press("Enter");
+  await page.waitForURL((url) => url.searchParams.get("term_q") === "order");
+  await name.waitFor();
+  const forbidden = (route) =>
+    route.fulfill({ status: 403, json: { code: "PM001", message: "Denied" } });
+  await page.route("**/v1/terms/term1", forbidden);
+  await page.route("**/v1/subjects/quality/terms?**", forbidden);
+  await name.click();
+  await page.getByText(zh.subject.termUnavailable, { exact: true }).waitFor();
+  await page.getByRole("link", { name: zh.subject.backToTerms, exact: true }).click();
+  const retry = page.getByRole("button", { name: zh.common.refresh, exact: true });
+  await retry.waitFor({ timeout: 4000 });
+  assert.equal(await name.count(), 0);
+  assert.equal(await page.getByText(term.description, { exact: true }).count(), 0);
+  assert.equal(await page.locator('a[href="/chat?subject=quality&term=term1"]').count(), 0);
+  const rejected = page.waitForResponse(
+    (response) => {
+      const url = new URL(response.url());
+      return (
+        url.pathname === "/v1/subjects/quality/terms" &&
+        !url.searchParams.get("keyword") &&
+        response.status() === 403
+      );
+    },
+    { timeout: 4000 },
+  );
+  await search.fill("");
+  await search.press("Enter");
+  await rejected;
+  await retry.waitFor();
+  assert.equal(await name.count(), 0);
+  assert.equal(await page.locator('a[href="/chat?subject=quality&term=term1"]').count(), 0);
+  await page.unroute("**/v1/subjects/quality/terms?**");
+  await retry.click();
+  await name.waitFor();
   assert.deepEqual(f.errors, []);
 });
 

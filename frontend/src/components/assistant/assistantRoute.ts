@@ -35,7 +35,8 @@ export function assistantPage(
 export function assistantSourcePath(source: AssistantSource) {
   const subject = `/subjects/${encodeURIComponent(source.subject_id)}`;
   if (source.kind === "metric") return `${subject}/metrics?metric=${encodeURIComponent(source.id)}`;
-  return source.kind === "term" ? `${subject}/terms` : subject;
+  if (source.kind === "term") return `${subject}/terms?term=${encodeURIComponent(source.id)}`;
+  return subject;
 }
 
 export function subjectTab(path: string, query: unknown) {

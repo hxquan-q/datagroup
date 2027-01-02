@@ -18,6 +18,8 @@ For a definition, choose **Ask about metric** or **Ask about term** on the overv
 
 These shortcuts use the current subject definitions. Select a service to query business data using its published metric definitions. The two can differ when an administrator has edited a definition and has yet to publish it.
 
+Select a term under **Sources** to see its current definition, aliases and related tables and fields. The link follows the same record even if the term is renamed. Choose **Ask about term** to open a new question or **Back to terms** to browse the directory.
+
 The picker lists the services you can use whose published version contains this subject. **Start asking** automatically selects a single match. If several match, choose one before querying business data. When none are available or you choose **No service selected**, you can still ask about metrics and terms within this subject.
 
 Follow-up questions and reopened conversations keep the subject. If the original service is unavailable, refresh or choose **Continue without this service**. Re-running a saved query checks your current permissions within its original subject scope. Choose **New chat** to leave the subject.
