@@ -469,7 +469,7 @@ class AssistantGapLogServiceTest {
     private static QueryResult result(String name, String code, Integer revision, Integer serviceVersion,
                                       Map<String, Object> filters, List<List<Object>> rows) {
         MetricEvidence evidence = new MetricEvidence(name, code, revision, serviceVersion,
-                "Asia/Shanghai", List.of("workshop"), filters);
+                "Asia/Shanghai", null, List.of("workshop"), filters);
         return new QueryResult(List.of("yield"), rows, false, true, evidence);
     }
 

@@ -369,7 +369,7 @@ class ChatGapHttpWorkflowIntegrationTest {
             var context = new AssistantPageContext(null, serviceId, null, null, null);
             StartedTurn started = conversations.start(actor.getName(), sessionId, question, false, null, context, TIMEOUT);
             var evidence = new MetricEvidence("First Pass Yield", "fpy", 7, serviceVersion,
-                    "Asia/Shanghai", List.of("workshop"), Map.of("workshop", "SECRET_FILTER_VALUE"));
+                    "Asia/Shanghai", null, List.of("workshop"), Map.of("workshop", "SECRET_FILTER_VALUE"));
             var artifacts = new AssistantArtifacts(
                     List.of(new Source("metric", "m-1", "First Pass Yield", subjectId)),
                     List.of(new QueryResult(List.of("fpy"), List.of(List.of("SECRET_ROW_VALUE")), false, true, evidence)),

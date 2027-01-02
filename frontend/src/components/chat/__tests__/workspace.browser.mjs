@@ -2128,7 +2128,9 @@ test("metric trend labels match across the table and chart while exports keep th
     name: "送检数量",
     code: "inspected_units",
     dimensions: [],
-    filters: {},
+    time_grain: "day",
+    time_zone: "Asia/Shanghai",
+    filters: { start_time: "2026-12-17", end_time: "2026-12-20" },
     revision: 1,
     service_version: 2,
   };
@@ -2147,12 +2149,11 @@ test("metric trend labels match across the table and chart while exports keep th
     },
   );
   const table = page.locator(".query-result");
-  await table
-    .locator("figcaption")
-    .getByText("按 周期开始 查看 送检数量", { exact: true })
-    .waitFor();
+  await table.locator("figcaption").getByText("送检数量变化趋势", { exact: true }).waitFor();
+  await table.getByText("按日统计", { exact: true }).waitFor();
+  await table.getByText("2026-12-17（含）至 2026-12-20（不含）", { exact: true }).waitFor();
   await page.waitForFunction(() => window.chartLabels.includes("送检数量"));
-  const period = table.getByRole("columnheader", { name: "周期开始", exact: true });
+  const period = table.getByRole("columnheader", { name: "日期", exact: true });
   const metric = table.getByRole("columnheader", { name: "送检数量", exact: true });
   assert.equal(await period.getByRole("button").getAttribute("title"), "bucket_start");
   const sorter = metric.getByRole("button");

@@ -31,6 +31,7 @@ export type AssistantMetricEvidence = {
   revision?: number;
   service_version?: number;
   time_zone?: string;
+  time_grain?: components["schemas"]["MetricEvidence"]["time_grain"];
   dimensions: string[];
   filters: Record<string, AssistantCell | AssistantCell[]>;
 };

@@ -50,6 +50,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -95,8 +96,35 @@ class AssistantGovernedQueryTest {
         assertThat(result.evidence().name()).isEqualTo("Average order value");
         assertThat(result.evidence().code()).isEqualTo("aov");
         assertThat(result.evidence().serviceVersion()).isEqualTo(12);
+        assertThat(result.evidence().timeGrain()).isNull();
         assertThat(result.evidence().dimensions()).containsExactly("category");
         assertThat(result.evidence().filters()).isEmpty();
+    }
+
+    @Test
+    void trendEvidenceUsesTheExecutedGroupingAndKeepsTheOriginalTimeWindowOnReplay() {
+        var content = stubActiveSnapshot();
+        var tool = stubTool(content, McpToolType.QUERY_METRIC);
+        var window = Map.<String, Object>of("start_time", "2026-12-07", "end_time", "2026-12-21");
+        var args = new QueryMetricArgs("yield", window, List.of(), "week", null, null);
+        var metric = new MetricExecution.MetricInfo("yield", "s1", "fpy", "Yield", null, null,
+            "day", "checked_at", "Asia/Shanghai", List.of(), 2);
+        var row = StatementResult.select(List.of("bucket_start", "metric_value"), List.of(List.of("2026-12-07", 25)), false);
+        var value = com.dati.common.template.PreparedSql.ParameterUse.VALUE;
+        var executed = new MetricExecution(metric, window, List.of(),
+            new SqlExecution("SELECT", List.of(row), null, Map.of("start_time", value, "end_time", value)),
+            "week", Map.of(), args);
+        var arguments = Map.<String, Object>of("metric", "yield", "time_grain", "week", "arguments", window);
+        when(tools.execute(eq("service"), eq(content), eq(tool), eq(arguments), any())).thenReturn(executed);
+        var live = query.run(query.active("service"), arguments, null);
+        var evidence = live.results().getFirst().evidence();
+        assertThat(JsonUtils.parseJson(JsonUtils.toJson(evidence)).path("time_grain").asText()).isEqualTo("week");
+        assertThat(evidence.filters()).isEqualTo(window);
+        assertThat(evidence.timeZone()).isEqualTo("Asia/Shanghai");
+        var ref = new QueryReference("q", "service", "s1", live.replayArguments());
+        assertThat(query.rerun(new AssistantGovernedQuery.SavedQuery(ref, null), null).getFirst().evidence())
+            .isEqualTo(evidence);
+        verify(tools, times(2)).execute(eq("service"), eq(content), eq(tool), eq(arguments), any());
     }
 
     @Test

@@ -130,11 +130,17 @@ describe("result table", () => {
         ["2026-12-19", 18],
       ],
     };
-    const html = await show(input, "zh");
-    expect(html).toContain("按 周期开始 查看 Yield");
+    const html = await show(
+      {
+        ...input,
+        evidence: { name: "Yield", code: "yield", dimensions: [], filters: {}, time_grain: "day" },
+      },
+      "zh",
+    );
+    expect(html).toContain("Yield变化趋势");
     expect(html).toContain('title="bucket_start"');
     expect(html).toContain('title="metric_value"');
-    expect(html).toContain(">周期开始<");
+    expect(html).toContain(">日期<");
     expect(html).toContain(">Yield<");
     const sql = await render(AssistantQueryResult, {
       result: { ...sqlResult("verified"), ...input },
@@ -142,6 +148,57 @@ describe("result table", () => {
     expect(sql).toContain(">bucket_start<");
     expect(sql).toContain(">metric_value<");
     expect(await show({ ...input, evidence: null })).toContain(">metric_value<");
+    expect(await show(input)).toContain(">bucket_start<");
+  });
+
+  it.each([
+    ["day", "Date", "Grouped by day"],
+    ["week", "Week starting", "Grouped by week (Monday start)"],
+    ["month", "Month starting", "Grouped by month"],
+  ] as const)(
+    "explains the %s window without shifting offsets or dropping other filters",
+    async (grain, heading, label) => {
+      const start = "2026-11-30T16:00:00Z";
+      const end = "2027-01-01T00:00:00+08:00";
+      const html = await show({
+        columns: ["bucket_start", "metric_value"],
+        rows: [["2026-12-01", 12]],
+        evidence: {
+          name: "Yield",
+          code: "fpy",
+          dimensions: [],
+          time_zone: "Asia/Shanghai",
+          time_grain: grain,
+          filters: { start_time: start, end_time: end, line: ["A", "B"] },
+        },
+      });
+      expect(html).toContain(label);
+      expect(html).toContain(">" + heading + "<");
+      expect(html).not.toContain("<figure");
+      expect(html).toContain(start + " (inclusive) to " + end + " (exclusive)");
+      expect(html).toContain("Asia/Shanghai");
+      expect(html).toContain("line = A, B");
+      expect(html).not.toContain("start_time =");
+      expect(html).not.toContain("end_time =");
+    },
+  );
+
+  it("keeps literal filter names when a window or the executed grouping is missing", async () => {
+    const base = {
+      name: "Yield",
+      code: "fpy",
+      dimensions: [],
+      filters: { start_time: "2026-12-01" },
+    };
+    const partial = await show({ evidence: { ...base, time_grain: "day" } });
+    expect(partial).toContain("start_time = 2026-12-01");
+    expect(partial).not.toContain("(exclusive)");
+    const ordinary = await show({
+      evidence: { ...base, filters: { ...base.filters, end_time: "2027-01-01" } },
+    });
+    expect(ordinary).toContain("start_time = 2026-12-01");
+    expect(ordinary).toContain("end_time = 2027-01-01");
+    expect(ordinary).not.toContain("Grouped by");
   });
 
   it("keeps raw columns and shows the code when the metric name is missing", async () => {

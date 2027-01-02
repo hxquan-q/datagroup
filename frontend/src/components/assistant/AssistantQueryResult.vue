@@ -53,7 +53,26 @@ watch(
   () => props.result,
   () => (sqlOpen.value = false),
 );
-const labels = computed(() => resultColumnLabels(props.result, t("assistantChat.periodStart")));
+const trend = computed(() => {
+  const evidence = props.result.evidence;
+  const grain = evidence?.time_grain;
+  if (!grain) return;
+  const { start_time: start, end_time: end } = evidence.filters;
+  return {
+    column: t(`assistantChat.periodStart.${grain}`),
+    grouping: t(`assistantChat.grouping.${grain}`),
+    interval:
+      typeof start === "string" && start.trim() && typeof end === "string" && end.trim()
+        ? t("assistantChat.timeInterval", { start, end })
+        : undefined,
+  };
+});
+const filters = computed(() =>
+  Object.entries(props.result.evidence?.filters ?? {}).filter(
+    ([key]) => !trend.value?.interval || (key !== "start_time" && key !== "end_time"),
+  ),
+);
+const labels = computed(() => resultColumnLabels(props.result, trend.value?.column));
 const chart = computed(() => recommendQueryChart(props.result, props.question, labels.value));
 const chartColors = useChartSeriesColors();
 const chartComponent = useTemplateRef<{ pngDataUrl?: () => string | undefined }>("chart");
@@ -75,13 +94,18 @@ const caption = computed(() => {
   const summary =
     current.type === "scatter"
       ? t("assistantChat.chartCorrelation", { x: current.xMeasure, y: current.yMeasure })
-      : t("assistantChat.chartBy", {
-          measures:
-            current.type === "pie"
-              ? current.measure
-              : current.series.map((series) => series.measure).join(t("common.listSeparator")),
-          dimension: current.dimension,
-        });
+      : t(
+          current.type === "line" && current.dimension === trend.value?.column
+            ? "assistantChat.metricTrend"
+            : "assistantChat.chartBy",
+          {
+            measures:
+              current.type === "pie"
+                ? current.measure
+                : current.series.map((series) => series.measure).join(t("common.listSeparator")),
+            dimension: current.dimension,
+          },
+        );
   const count =
     current.type === "scatter"
       ? current.points.length
@@ -219,7 +243,9 @@ const option = computed<EChartsOption>(() => {
         <span>{{ t("mcpService.toolTest.metricDimensionsLabel") }}</span>
         <span class="font-mono">{{ result.evidence.dimensions.join(", ") }}</span>
       </span>
-      <span v-for="(value, key) in result.evidence.filters" :key="key"
+      <span v-if="trend">{{ trend.grouping }}</span>
+      <span v-if="trend?.interval" class="break-normal wrap-anywhere">{{ trend.interval }}</span>
+      <span v-for="[key, value] in filters" :key="key"
         >{{ key }} = {{ Array.isArray(value) ? value.join(", ") : value }}</span
       >
       <span v-if="result.evidence.time_zone">{{ result.evidence.time_zone }}</span>

@@ -9,6 +9,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -61,13 +62,16 @@ public class SpringDocConfig {
         };
     }
 
-    private void renameProperties(Schema<?> schema) {
+    private <T> void renameProperties(Schema<T> schema) {
         if (schema == null) return;
 
-        // OpenAPI 3.1 applies enum and type together; a nullable type alone does not admit null.
-        if (schema.getTypes() != null && schema.getTypes().contains("null")
-                && schema.getEnum() != null && !schema.getEnum().contains(null)) {
-            schema.addEnumItemObject(null);
+        // OpenAPI 3.1 checks enum and type together. Annotation-backed choices can be immutable.
+        if (schema.getTypes() != null && schema.getTypes().contains("null") && schema.getEnum() != null) {
+            var choices = new ArrayList<>(schema.getEnum());
+            if (!choices.contains(null)) {
+                choices.add(null);
+                schema.setEnum(choices);
+            }
         }
 
         if (schema.getProperties() != null) {

@@ -156,7 +156,7 @@ class AssistantGapRetentionIntegrationTest {
                         List.<List<Object>>of(List.<Object>of("SECRET_ROW_VALUE")),
                         false,
                         true,
-                        new MetricEvidence("First Pass Yield", "fpy", 7, 19, "Asia/Shanghai",
+                        new MetricEvidence("First Pass Yield", "fpy", 7, 19, "Asia/Shanghai", null,
                                 List.of("workshop"), Map.<String, Object>of("workshop", "SECRET_FILTER_VALUE"))));
 
         gapLogs.report(prompt, answer, "WRONG_ANSWER", "SECRET_DESCRIPTION_SUMMARY");

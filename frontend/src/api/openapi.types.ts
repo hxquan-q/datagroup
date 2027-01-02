@@ -3987,6 +3987,8 @@ export interface components {
             /** Format: int32 */
             service_version?: number;
             time_zone?: string;
+            /** @enum {string|null} */
+            time_grain?: "day" | "week" | "month" | null;
             dimensions?: string[];
             filters?: {
                 [key: string]: unknown;

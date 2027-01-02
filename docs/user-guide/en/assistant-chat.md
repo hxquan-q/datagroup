@@ -30,7 +30,9 @@ Expand **Process** on any response to inspect tool calls and status. Query resul
 
 For a result with multiple rows, use **Filter table rows** to find a production line, order ID or value within the returned data. Both `12345` and `12,345` match a value displayed as `12,345`. Click a column heading to cycle through ascending, descending and original order. **Copy table** and **Export CSV** include only matching rows in the order shown. Filtering and sorting affect just that table. The chart stays the same and the query does not run again.
 
-For a single metric total, use **Copy metric value** next to the number to copy its exact value without thousands separators. Metric tables and charts show the metric name for `metric_value` and **Period start** for a trend's `bucket_start`. Hover over a column heading to see its original name. When labels would collide, the original names remain visible. Table copies and CSV exports always keep the original column names.
+For a single metric total, use **Copy metric value** next to the number to copy its exact value without thousands separators. Metric tables and charts show the metric name for `metric_value`. Hover over a column heading to see its original name. When labels would collide, the original names remain visible. Table copies and CSV exports always keep the original column names.
+
+Trend results show how the data was grouped. The time column shows the date, the Monday of each week or the first day of each month. The start is inclusive and the end is exclusive. For example, **2026-12-17 (inclusive) to 2026-12-20 (exclusive)** covers December 17, 18 and 19. The weekly row starts on Monday, December 14, and counts only those three days. A single period appears as a table without a trend line. Timestamps keep their original offsets.
 
 Editing an earlier question or regenerating an answer replaces that turn. If later turns exist, confirmation is requested before removing them.
 

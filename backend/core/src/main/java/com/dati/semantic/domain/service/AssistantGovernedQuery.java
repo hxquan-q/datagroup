@@ -360,7 +360,7 @@ public class AssistantGovernedQuery {
             });
         }
         return new MetricEvidence(metric.name(), metric.code(), metric.revision(), version,
-            metric.timeZone(), result.dimensions(), filters);
+            metric.timeZone(), result.timeGrain(), result.dimensions(), filters);
     }
 
     /** Restrict executable scopes while keeping the complete snapshot for shared-table policies. */

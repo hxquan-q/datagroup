@@ -62,17 +62,21 @@ export function recommendQueryChart(
 ): QueryChart | undefined {
   const { columns, rows } = result;
   if (!columns.length || !rows.length) return;
+  if (result.evidence?.time_grain) {
+    const bucket = columns.findIndex((name) => name.toLowerCase() === "bucket_start");
+    if (bucket < 0 || rows.every((row) => row[bucket] === rows[0][bucket])) return;
+  }
 
   const profiles = columns.map((name, index) => profileColumn(name, labels[index], index, rows));
   const numeric = profiles.filter((profile) => profile.numeric);
   const categorical = profiles.filter((profile) => profile.category);
   if (!numeric.length) return;
 
-  const hint = questionHint(question);
-  if (rows.length === 1 && numeric.length > 1) {
-    return metricComparison(labels, rows[0], numeric);
+  if (rows.length === 1) {
+    return numeric.length > 1 ? metricComparison(labels, rows[0], numeric) : undefined;
   }
 
+  const hint = questionHint(question);
   if (hint === "correlation" && numeric.length >= 2) {
     return scatterChart(numeric[0], numeric[1], rows);
   }
@@ -101,9 +105,7 @@ export function recommendQueryChart(
     return lineChart(dimension, measures, rows);
   }
 
-  if (rows.length >= 2) {
-    return barChart(dimension, measures, rows, question);
-  }
+  return barChart(dimension, measures, rows, question);
 }
 
 function metricComparison(

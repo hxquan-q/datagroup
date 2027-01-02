@@ -4,16 +4,45 @@ import { parseExactJson } from "~/utils/decimal";
 import { sortRows } from "~/components/assistant/queryResultTable";
 import { recommendQueryChart } from "../queryResultChart";
 
-const result = (columns: string[], rows: AssistantResult["rows"]): AssistantResult => ({
+const result = (
+  columns: string[],
+  rows: AssistantResult["rows"],
+  evidence?: AssistantResult["evidence"],
+): AssistantResult => ({
   columns,
   rows,
   truncated: false,
   row_filtered: false,
   kind: "metric",
+  evidence,
   sql_evidence: null,
 });
 
 describe("query result chart recommendation", () => {
+  it("keeps a single time period in the table even when the question requests a trend", () => {
+    const week = result(["bucket_start", "metric_value"], [["2026-12-14", 50]]);
+    expect(recommendQueryChart(week)).toBeUndefined();
+    expect(recommendQueryChart(week, "weekly trend")).toBeUndefined();
+  });
+
+  it("counts distinct periods before charting grouped metrics", () => {
+    const columns = ["bucket_start", "line", "metric_value"];
+    const evidence = {
+      code: "units",
+      dimensions: ["line"],
+      time_grain: "week" as const,
+      filters: {},
+    };
+    const lines = [
+      ["2026-12-14", "A", 31],
+      ["2026-12-14", "B", 19],
+    ];
+    const workshop = [["2026-12-14", 2, 50]];
+    for (const rows of [lines, workshop]) {
+      expect(recommendQueryChart(result(columns, rows, evidence), "trend")).toBeUndefined();
+    }
+  });
+
   it("labels metric trends while still selecting charts from the original fields", () => {
     const values = result(
       ["bucket_start", "metric_value"],

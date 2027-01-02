@@ -126,6 +126,8 @@ XIAOAI 将平台内的 AI 能力明确划分为两个独立场景，共用同一
 
 会话详情的 `scope` 取自最后一轮提问，用于恢复主题和服务。历史查询重跑按对应轮次的原始提问和当前权限重新限定范围。查询结果的归属主题仅用于溯源，不能代替用户当时的选择。
 
+指标结果中的 `evidence.time_grain` 取自执行器实际采用的分组。按周查询日指标时，该字段为 `week`。趋势查询的筛选区间为左闭右开，保留调用方提交的原始时间边界。普通指标的同名参数按原文展示。
+
 - **启用条件**：行为配置允许 MCP 查询，且发布快照启用了 `execute_sql`（新建服务默认不启用）。满足后提供 `search_tables`、`get_table_schema`、`execute_sql` 三个工具，前两个不需要单独启用。三者都经 `PublishedToolDispatcher` 执行并写入同一审计记录，主题权限、行策略、时间窗、EXPLAIN 限制和截止时间照常生效。
 - **单轮限制**：每次只能提交一条语句；用到的表必须先在本轮由 `get_table_schema` 返回；指标与 SQL 的成功查询合计最多 3 次，SQL 失败最多 3 次。
 - **重复计算检查**（`JoinDuplicateCheck`）：按已确认的表关系检查 `SUM`、`AVG`、`COUNT(列)`。能证明数值被关联重复时，在访问数据库前返回 `JOIN_REPEATS_VALUES`；无法证明时照常执行，`join_check` 记为 `unverified`。外部 MCP 的 `execute_sql` 和 `execute_query_batch` 使用同一检查。

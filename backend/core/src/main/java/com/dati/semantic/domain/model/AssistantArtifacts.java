@@ -100,7 +100,9 @@ public record AssistantArtifacts(List<Source> sources, List<QueryResult> results
     public record SqlEvidence(String sql, String dataSourceName, List<String> tables, String executedAt,
                               Integer rowLimit, Integer serviceVersion, JoinCheck joinCheck) {}
     public record MetricEvidence(String name, String code, Integer revision, Integer serviceVersion,
-                                 String timeZone, List<String> dimensions, Map<String, Object> filters) {}
+                                 String timeZone,
+                                 @Schema(nullable = true, allowableValues = {"day", "week", "month"})
+                                 String timeGrain, List<String> dimensions, Map<String, Object> filters) {}
 
     /**
      * A query that can be run again.

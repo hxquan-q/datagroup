@@ -6,11 +6,29 @@ import io.swagger.v3.oas.models.media.ObjectSchema;
 import io.swagger.v3.oas.models.media.Schema;
 import org.junit.jupiter.api.Test;
 
+import java.util.Arrays;
+import java.util.List;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 class SpringDocConfigTest {
+
+    @Test
+    void nullableStringEnumsAcceptNullOnceWithoutMutatingTheDeclaredChoices() {
+        for (var choices : List.of(Arrays.asList("day", "week", "month"), List.of("day", "week", "month"))) {
+            var grain = new Schema<String>();
+            grain.setTypes(Set.of("string", "null"));
+            grain.setEnum(choices);
+            var openApi = new OpenAPI().components(new Components()
+                .addSchemas("MetricEvidence", new ObjectSchema().addProperty("timeGrain", grain)));
+            var customize = new SpringDocConfig().snakeCaseSchemaCustomizer();
+            customize.customise(openApi);
+            customize.customise(openApi);
+            assertThat(grain.getEnum()).containsExactly("day", "week", "month", null);
+            assertThat(choices).containsExactly("day", "week", "month");
+        }
+    }
 
     @Test
     void usesAUnionForNullableReferences() {

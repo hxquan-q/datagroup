@@ -23,7 +23,7 @@ class AssistantArtifactsTest {
         var evidence = new SqlEvidence("SELECT 1", "Shop", List.of("shop.orders"), "2026-12-29T00:00:00Z", 50, 3, JoinCheck.not_needed);
         var sql = new QueryResult(QueryKind.sql, List.of("n"), List.of(List.of(1)), false, false, null, evidence);
         var metric = new QueryResult(List.of("n"), List.of(List.of(2)), false, false,
-            new MetricEvidence("Yield", "fpy", 1, 3, "UTC", List.of(), Map.of()));
+            new MetricEvidence("Yield", "fpy", 1, 3, "UTC", "month", List.of(), Map.of()));
         var secret = Map.<String, Object>of("data_source_id", "ds", "sql", "SELECT 1");
         var artifacts = new AssistantArtifacts(List.of(), List.of(sql, metric), List.of(
             new QueryReference("q1", QueryKind.sql, "service", "s1", secret),
@@ -37,6 +37,7 @@ class AssistantArtifactsTest {
              "executed_at":"2026-12-29T00:00:00Z","row_limit":50,"service_version":3,"join_check":"not_needed"}}
             """).toString());
         assertThat(json.path("results").path(1).path("kind").asText()).isEqualTo("metric");
+        assertThat(json.path("results").path(1).path("evidence").path("time_grain").asText()).isEqualTo("month");
         assertThat(json.path("results").path(1).path("sql_evidence").isNull()).isTrue();
         assertThat(json.path("queries").path(0)).isEqualTo(JsonUtils.parseJson(
             "{\"id\":\"q1\",\"kind\":\"sql\",\"service_id\":\"service\",\"subject_id\":\"s1\",\"arguments\":{}}"));
