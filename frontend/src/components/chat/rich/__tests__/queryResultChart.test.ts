@@ -43,6 +43,148 @@ describe("query result chart recommendation", () => {
     }
   });
 
+  it("compares numeric grouping keys as categories without rounding long identifiers", () => {
+    const rows = parseExactJson<AssistantResult["rows"]>(
+      "[[9007199254740993,71],[9007199254740992,79]]",
+    );
+    const evidence = { code: "units", dimensions: ["line"], filters: {} };
+    const input = result(["LINE", "metric_value"], rows, evidence);
+    expect(recommendQueryChart(input, "compare", ["Line", "Units"])).toEqual({
+      type: "bar",
+      dimension: "Line",
+      categories: ["9007199254740992", "9007199254740993"],
+      series: [{ measure: "Units", values: [79, 71] }],
+      sampled: false,
+    });
+    expect(recommendQueryChart(input, "lowest first")).toMatchObject({
+      categories: ["9007199254740993", "9007199254740992"],
+    });
+    expect(recommendQueryChart(result(input.columns, [[1001, 71]], evidence))).toBeUndefined();
+  });
+
+  it("treats identifiers as labels and preserves chronological fiscal years", () => {
+    const by = (name: string, a: string, b: string) =>
+      result(
+        [name, "metric_value"],
+        [
+          [a, 30],
+          [b, 12],
+        ],
+        { code: "units", dimensions: [name], filters: {} },
+      );
+    expect(recommendQueryChart(by("line_code", "1001-01", "1001-02"))?.type).toBe("bar");
+    expect(recommendQueryChart(by("line", "1001", "1002"))?.type).toBe("bar");
+    expect(recommendQueryChart(by("fiscal_year", "2026", "2025"), "yearly trend")).toMatchObject({
+      type: "line",
+      categories: ["2025", "2026"],
+    });
+    expect(recommendQueryChart(by("fiscal_year", "2026", "2025"), "ranking")?.type).toBe("bar");
+  });
+
+  it("uses the executed dimension to align each series by date and leaves absent cells empty", () => {
+    const input = result(
+      ["bucket_start", "line", "metric_value"],
+      [
+        ["2026-12-19", 1001, 10],
+        ["2026-12-17", 1002, 7],
+        ["2026-12-17", 1001, 0],
+        ["2026-12-18", 1001, 11],
+        ["2026-12-19", 1002, 12],
+      ],
+      { code: "units", dimensions: ["line"], filters: {}, time_grain: "day" },
+    );
+    expect(recommendQueryChart(input, "trend", ["Date", "Line", "Units"])).toEqual({
+      type: "line",
+      dimension: "Date",
+      categories: ["2026-12-17", "2026-12-18", "2026-12-19"],
+      grouped: { dimension: "Line", metric: "Units" },
+      series: [
+        { measure: "1001", values: [0, 11, 10] },
+        { measure: "1002", values: [7, null, 12] },
+      ],
+      sampled: false,
+    });
+    expect(input.rows[0]).toEqual(["2026-12-19", 1001, 10]);
+  });
+
+  it.each([
+    ["day", "2024-02-28", "2024-02-29", "2024-03-01"],
+    ["week", "2026-12-28", "2027-01-04", "2027-01-11"],
+    ["month", "2026-12-01", "2027-01-01", "2027-02-01"],
+  ] as const)(
+    "leaves an empty %s when no group reported a value",
+    (time_grain, first, missing, last) => {
+      for (const dimensions of [[], ["line"]]) {
+        const line = dimensions.length ? ["A"] : [];
+        const input = result(
+          ["bucket_start", ...dimensions, "metric_value"],
+          [
+            [last, ...line, 0],
+            [first, ...line, 11],
+          ],
+          { code: "units", dimensions, filters: {}, time_grain },
+        );
+        expect(recommendQueryChart(input)).toMatchObject({
+          type: "line",
+          categories: [first, missing, last],
+          series: [{ values: [11, null, 0] }],
+          sampled: false,
+        });
+        expect(input.rows).toHaveLength(2);
+      }
+    },
+  );
+
+  it("does not infer a missing date from a truncated set of observations", () => {
+    const dates = result(
+      ["bucket_start", "metric_value"],
+      [
+        ["2026-12-17", 100],
+        ["2026-12-19", 95],
+      ],
+      { code: "qty", dimensions: [], filters: {}, time_grain: "day" },
+    );
+    expect(recommendQueryChart({ ...dates, truncated: true })).toBeUndefined();
+  });
+
+  it("keeps ambiguous groups, incomplete trends and unsafe totals in the table", () => {
+    const columns = ["bucket_start", "line", "metric_value"];
+    const evidence = { code: "qty", dimensions: ["line"], filters: {}, time_grain: "day" as const };
+    const rows = [
+      ["2026-12-17", "A", 10],
+      ["2026-12-18", "A", 12],
+    ];
+    const grouped = result(columns, rows, evidence);
+    const unsafe = parseExactJson<AssistantResult["rows"]>(
+      '[["2026-12-17","A",9007199254740993],["2026-12-18","A",12]]',
+    );
+    for (const input of [
+      { ...grouped, truncated: true },
+      result(columns, [...rows, rows[0]], evidence),
+      result(columns, [rows[0], ["2026-12-18", null, 15]], evidence),
+      result(columns, [rows[0], ["2026-12-18", " A", 15]], evidence),
+      result(
+        columns,
+        [
+          ["2026-12-17", 1001, 12],
+          ["2026-12-18", "1001", 15],
+        ],
+        evidence,
+      ),
+      result(columns, [rows[0], ["invalid", "A", 15]], evidence),
+      result(columns, unsafe, evidence),
+      result(columns, rows, { ...evidence, dimensions: ["line", "shift"] }),
+      result(columns, rows, { ...evidence, dimensions: ["zone"] }),
+      result(
+        columns,
+        [...rows, ...["B", "C", "D", "E"].map((v) => ["2026-12-18", v, 5])],
+        evidence,
+      ),
+    ]) {
+      expect(recommendQueryChart(input)).toBeUndefined();
+    }
+  });
+
   it("labels metric trends while still selecting charts from the original fields", () => {
     const values = result(
       ["bucket_start", "metric_value"],

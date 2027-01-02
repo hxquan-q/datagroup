@@ -1301,6 +1301,7 @@ export default {
     grouping: { day: "按日统计", week: "按周统计（周一开始）", month: "按月统计" },
     timeInterval: "{start}（含）至 {end}（不含）",
     metricTrend: "{measures}变化趋势",
+    groupedMetricTrend: "{metric}变化趋势（按{dimension}）",
     copyMetricValue: "复制指标值",
     chartCorrelation: "{x} 与 {y} 的关系",
     chartRows: "{summary}（仅展示 {count} 行）",

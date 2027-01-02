@@ -91,6 +91,8 @@ const caption = computed(() => {
     return t(
       sqlEvidence.value ? "assistantChat.valueComparison" : "assistantChat.metricComparison",
     );
+  if (current.type === "line" && current.grouped)
+    return t("assistantChat.groupedMetricTrend", current.grouped);
   const summary =
     current.type === "scatter"
       ? t("assistantChat.chartCorrelation", { x: current.xMeasure, y: current.yMeasure })
@@ -174,18 +176,21 @@ const option = computed<EChartsOption>(() => {
       animation: false,
       grid: { top: 20, right: 24, bottom: 34, left: 48 },
       tooltip: { trigger: "axis", confine: true },
-      legend: current.series.length > 1 ? { bottom: 0, type: "scroll" } : undefined,
+      legend:
+        current.grouped || current.series.length > 1 ? { bottom: 0, type: "scroll" } : undefined,
       xAxis: { type: "category", data: current.categories, boundaryGap: false },
       yAxis: {
         type: "value",
-        name: current.series.length === 1 ? current.series[0].measure : undefined,
+        name:
+          current.grouped?.metric ??
+          (current.series.length === 1 ? current.series[0].measure : undefined),
         ...axisNameLayout,
       },
       series: current.series.map((series) => ({
         type: "line",
         name: series.measure,
         data: series.values,
-        showSymbol: current.categories.length <= 24,
+        showSymbol: current.categories.length <= 24 || series.values.includes(null),
         symbolSize: 5,
       })),
     };

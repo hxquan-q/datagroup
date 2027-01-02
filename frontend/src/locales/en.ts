@@ -1356,6 +1356,7 @@ export default {
     },
     timeInterval: "{start} (inclusive) to {end} (exclusive)",
     metricTrend: "{measures} over time",
+    groupedMetricTrend: "{metric} over time by {dimension}",
     copyMetricValue: "Copy metric value",
     chartCorrelation: "{x} versus {y}",
     chartRows: "{summary} (only {count} row shown) | {summary} (only {count} rows shown)",

@@ -2178,6 +2178,60 @@ test("metric trend labels match across the table and chart while exports keep th
   assert.deepEqual(errors, []);
 });
 
+test("a metric grouped by numeric production lines shows one series per line and exports only observed rows", async (t) => {
+  const turn = tableTurn({ count: 3, truncated: false });
+  turn.message = "两条产线每天送检多少件？";
+  turn.reply = "按产线统计如下。\n<!-- query_result:1 -->";
+  const result = turn.artifacts.results[0];
+  result.columns = ["bucket_start", "产线", "metric_value"];
+  result.rows = [
+    ["2026-12-17", 1001, 10],
+    ["2026-12-17", 1002, 7],
+    ["2026-12-18", 1001, 11],
+  ];
+  result.evidence = {
+    name: "送检数量",
+    code: "inspected_units",
+    dimensions: ["产线"],
+    time_grain: "day",
+    filters: { start_time: "2026-12-17", end_time: "2026-12-19" },
+  };
+  const { page, errors } = await workspace(
+    t,
+    { width: 1366, height: 768 },
+    {
+      locale: "zh",
+      readOnly: true,
+      dark: true,
+      recordChartLabels: true,
+      sessionDetail: (conversation) => ({ conversation, turns: [turn] }),
+    },
+  );
+  const table = page.locator(".query-result");
+  await table
+    .locator("figcaption")
+    .getByText("送检数量变化趋势（按产线）", { exact: true })
+    .waitFor();
+  await page.waitForFunction(() =>
+    ["送检数量", "1001", "1002", "2026-12-17", "2026-12-18"].every((label) =>
+      window.chartLabels.includes(label),
+    ),
+  );
+  assert.equal(await table.locator("tbody tr").count(), 3);
+  if (shots) {
+    await table.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: path.join(shots, "grouped-metric-dark.png") });
+  }
+  await table.getByRole("searchbox", { name: zh.assistantChat.filterRows }).fill("1002");
+  const download = page.waitForEvent("download");
+  await table.getByRole("button", { name: zh.assistantChat.exportCsv }).click();
+  assert.equal(
+    await readFile(await (await download).path(), "utf8"),
+    "\uFEFFbucket_start,产线,metric_value\r\n2026-12-17,1002,7",
+  );
+  assert.deepEqual(errors, []);
+});
+
 test("sorting the table leaves the chart alone and a short result needs no expansion", async (t) => {
   const { turn } = originAnswer("verified");
   const { page } = await workspace(

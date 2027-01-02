@@ -183,6 +183,27 @@ describe("result table", () => {
     },
   );
 
+  it("names the metric and grouping without counting dates as omitted rows", async () => {
+    const html = await show({
+      columns: ["bucket_start", "line", "metric_value"],
+      rows: [
+        ["2026-12-18", 1001, 12],
+        ["2026-12-18", 1002, 17],
+        ["2026-12-19", 1001, 18],
+      ],
+      evidence: {
+        name: "Output",
+        code: "units",
+        dimensions: ["line"],
+        filters: {},
+        time_grain: "day",
+      },
+    });
+    expect(html).toContain("Output over time by line");
+    expect(html).not.toContain("only 2 rows");
+    expect(html).toContain("3 rows returned");
+  });
+
   it("keeps literal filter names when a window or the executed grouping is missing", async () => {
     const base = {
       name: "Yield",

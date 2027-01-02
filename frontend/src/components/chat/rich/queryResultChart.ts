@@ -1,10 +1,11 @@
-import type { AssistantCell, AssistantResult } from "~/api/assistantChat";
+import type { AssistantCell, AssistantMetricEvidence, AssistantResult } from "~/api/assistantChat";
+import { cellText } from "~/components/assistant/queryResultTable";
 import { compareTimes, parseTime, type ResultTime } from "~/components/assistant/queryResultTime";
 import { exactNumberText } from "~/utils/decimal";
 
 export interface QueryChartSeries {
   measure: string;
-  values: number[];
+  values: (number | null)[];
 }
 
 export type QueryChart =
@@ -21,6 +22,7 @@ export type QueryChart =
       dimension: string;
       categories: string[];
       series: QueryChartSeries[];
+      grouped?: { dimension: string; metric: string };
       sampled: boolean;
     }
   | {
@@ -62,12 +64,26 @@ export function recommendQueryChart(
 ): QueryChart | undefined {
   const { columns, rows } = result;
   if (!columns.length || !rows.length) return;
-  if (result.evidence?.time_grain) {
-    const bucket = columns.findIndex((name) => name.toLowerCase() === "bucket_start");
-    if (bucket < 0 || rows.every((row) => row[bucket] === rows[0][bucket])) return;
+  const profiles = columns.map((name, index) => profileColumn(name, labels[index], index, rows));
+  const findColumn = (name: string) =>
+    profiles.find((profile) => profile.name.toLowerCase() === name.toLowerCase());
+  const metric = findColumn("metric_value");
+  const { time_grain: grain, dimensions = [] } = result.evidence ?? {};
+  if (grain || (metric && dimensions.length)) {
+    if (!metric?.numeric || rows.length < 2 || dimensions.length > 1) return;
+    const group = dimensions.length ? findColumn(dimensions[0]) : undefined;
+    if (dimensions.length && (!group || group === metric)) return;
+    if (columns.length !== dimensions.length + (grain ? 2 : 1)) return;
+    if (grain) {
+      const bucket = findColumn("bucket_start");
+      if (!bucket || bucket === group) return;
+      if (!group && bucket.times && questionHint(question) === "ranking")
+        return barChart(bucket, [metric], rows, question);
+      return metricTrendChart(result, grain, bucket, metric, group);
+    }
+    if (group) return groupedMetricChart(rows, group, metric, question);
   }
 
-  const profiles = columns.map((name, index) => profileColumn(name, labels[index], index, rows));
   const numeric = profiles.filter((profile) => profile.numeric);
   const categorical = profiles.filter((profile) => profile.category);
   if (!numeric.length) return;
@@ -108,6 +124,84 @@ export function recommendQueryChart(
   return barChart(dimension, measures, rows, question);
 }
 
+/** A dimension identifies a group even when its values are numbers. */
+function groupedMetricChart(
+  rows: AssistantCell[][],
+  group: ColumnProfile,
+  metric: ColumnProfile,
+  question?: string,
+): QueryChart | undefined {
+  const names = rows.map((row) => cellText(row, group.index).trim());
+  if (names.some((name) => !name) || new Set(names).size !== rows.length) return;
+  const year = /(?:year|(?:^|_)yr|年度?|年份)$/i.test(group.name);
+  if (
+    group.category &&
+    group.times &&
+    (year || names.every((name) => !/^\d{4}$/.test(name))) &&
+    questionHint(question) !== "ranking"
+  )
+    return lineChart(group, [metric], rows);
+  return barChart(group, [metric], rows, question);
+}
+
+type TimeGrain = NonNullable<AssistantMetricEvidence["time_grain"]>;
+
+/** The backend returns calendar dates in the metric's time zone. UTC arithmetic keeps them independent of the browser's time zone. */
+function calendarAxis(dates: string[], grain: TimeGrain): string[] | undefined {
+  const cursor = new Date(dates[0] + "T00:00:00Z");
+  const categories: string[] = [];
+  for (const date of dates) {
+    let next: string;
+    do {
+      next = cursor.toISOString().slice(0, 10);
+      if (next > date || categories.length === MAX_LINE_POINTS) return;
+      categories.push(next);
+      if (grain === "month") cursor.setUTCMonth(cursor.getUTCMonth() + 1);
+      else cursor.setUTCDate(cursor.getUTCDate() + (grain === "week" ? 7 : 1));
+    } while (next < date);
+  }
+  return categories;
+}
+
+function metricTrendChart(
+  { rows, truncated }: AssistantResult,
+  grain: TimeGrain,
+  bucket: ColumnProfile,
+  metric: ColumnProfile,
+  group?: ColumnProfile,
+): QueryChart | undefined {
+  if (group && truncated) return;
+  const periods = new Set<string>();
+  const groups = new Map<string, { key: AssistantCell; values: Map<string, number> }>();
+  for (const row of rows) {
+    const period = cellText(row, bucket.index).trim();
+    const name = group ? cellText(row, group.index).trim() : metric.label;
+    const key = group ? row[group.index] : metric.label;
+    if (!name || !/^\d{4}-\d\d-\d\d$/.test(period) || !parseTime(period)) return;
+    periods.add(period);
+    const series = groups.get(name) ?? { key, values: new Map<string, number>() };
+    if (series.key !== key || series.values.has(period)) return;
+    series.values.set(period, row[metric.index] as number);
+    groups.set(name, series);
+    if (groups.size > MAX_SERIES || (group && periods.size > MAX_LINE_POINTS)) return;
+  }
+  if (periods.size < 2) return;
+  const observed = [...periods].sort().slice(0, MAX_LINE_POINTS);
+  const categories = calendarAxis(observed, grain);
+  if (!categories || (truncated && categories.length > observed.length)) return;
+  return {
+    type: "line",
+    dimension: bucket.label,
+    grouped: group ? { dimension: group.label, metric: metric.label } : undefined,
+    categories,
+    series: [...groups].map(([measure, { values }]) => ({
+      measure,
+      values: categories.map((period) => values.get(period) ?? null),
+    })),
+    sampled: periods.size > MAX_LINE_POINTS,
+  };
+}
+
 function metricComparison(
   columns: string[],
   row: AssistantCell[],
@@ -144,7 +238,7 @@ function barChart(
   return {
     type: "bar",
     dimension: dimension.label,
-    categories: selected.map((row) => String(row[dimension.index]).trim()),
+    categories: selected.map((row) => cellText(row, dimension.index).trim()),
     series: measures.map((measure) => ({
       measure: measure.label,
       values: selected.map((row) => row[measure.index] as number),

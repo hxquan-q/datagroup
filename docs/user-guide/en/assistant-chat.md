@@ -34,6 +34,10 @@ For a single metric total, use **Copy metric value** next to the number to copy 
 
 Trend results show how the data was grouped. The time column shows the date, the Monday of each week or the first day of each month. The start is inclusive and the end is exclusive. For example, **2026-12-17 (inclusive) to 2026-12-20 (exclusive)** covers December 17, 18 and 19. The weekly row starts on Monday, December 14, and counts only those three days. A single period appears as a table without a trend line. Timestamps keep their original offsets.
 
+Numeric identifiers such as production line numbers serve as category labels. A bar chart compares totals across lines. A daily trend shows a separate series for each line. Missing periods between observations leave gaps, while measured zeros appear at zero. Tables, copies and CSV exports contain only the rows returned by the query.
+
+Grouped trends support up to four groups and 60 consecutive periods. For larger ranges, results grouped by multiple business dimensions or truncated grouped trends, use the table or ask again with a narrower scope.
+
 Editing an earlier question or regenerating an answer replaces that turn. If later turns exist, confirmation is requested before removing them.
 
 ## Platform Assistant (Header Button)
