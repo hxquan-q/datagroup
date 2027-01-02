@@ -1348,6 +1348,8 @@ export default {
     metricComparison: "Metric comparison",
     valueComparison: "Value comparison",
     chartBy: "{measures} by {dimension}",
+    periodStart: "Period start",
+    copyMetricValue: "Copy metric value",
     chartCorrelation: "{x} versus {y}",
     chartRows: "{summary} (only {count} row shown) | {summary} (only {count} rows shown)",
     prompts: {

@@ -5,6 +5,7 @@ import { useI18n } from "vue-i18n";
 import { toast } from "vue-sonner";
 import type { AssistantResult } from "~/api/assistantChat";
 import ListToolbar from "~/components/common/ListToolbar.vue";
+import CopyButton from "~/components/common/CopyButton.vue";
 import { Button } from "~/components/ui/button";
 import { Empty, EmptyDescription } from "~/components/ui/empty";
 import { copyToClipboard } from "~/utils/clipboard";
@@ -21,6 +22,7 @@ import {
 
 interface Props {
   result: AssistantResult;
+  labels: string[];
 }
 
 /** Results up to this many rows show completely. */
@@ -36,6 +38,22 @@ const toolbar = useTemplateRef<InstanceType<typeof ListToolbar>>("toolbar");
 const region = useTemplateRef<HTMLDivElement>("region");
 const toggle = useTemplateRef<{ $el: HTMLElement }>("toggle");
 const profiles = computed(() => props.result.columns.map((_, i) => profileColumn(props.result, i)));
+const scalar = computed(() => {
+  const result = props.result;
+  if (
+    result.kind !== "metric" ||
+    !result.evidence?.name?.trim() ||
+    result.evidence.dimensions.length ||
+    result.truncated ||
+    result.columns.length !== 1 ||
+    result.columns[0].toLowerCase() !== "metric_value" ||
+    result.rows.length !== 1 ||
+    !profiles.value[0].numeric
+  )
+    return;
+  const row = result.rows[0];
+  return { raw: cellText(row, 0), text: formatCell(row, 0, profiles.value[0], locale.value) };
+});
 const ordered = computed(() => sortRows(props.result, sort.value, locale.value));
 const rows = computed(() => filterRows(ordered.value, profiles.value, keyword.value, locale.value));
 const long = computed(() => rows.value.length > COMPACT_ROWS);
@@ -92,7 +110,22 @@ async function toggleRows() {
         :placeholder="t('assistantChat.filterRows')"
         @clear="focusFilter"
       />
-      <span role="status" class="text-xs text-[var(--ink-secondary)]">
+      <dl v-if="scalar" class="min-w-0">
+        <dt class="sr-only">{{ labels[0] }}</dt>
+        <dd class="flex min-w-0 items-center gap-1.5">
+          <span
+            class="min-w-0 text-page font-semibold tabular-nums wrap-anywhere text-[var(--ink-heading)]"
+            :title="scalar.raw"
+            >{{ scalar.text }}</span
+          >
+          <CopyButton :text="scalar.raw" :label="t('assistantChat.copyMetricValue')" />
+        </dd>
+      </dl>
+      <span
+        role="status"
+        class="text-xs text-[var(--ink-secondary)]"
+        :class="{ 'sr-only': scalar }"
+      >
         {{
           keyword.trim()
             ? t("assistantChat.matchedRows", { count: rows.length, total: result.rows.length })
@@ -130,7 +163,7 @@ async function toggleRows() {
       <EmptyDescription>{{ t("assistantChat.noMatchingRows") }}</EmptyDescription>
     </Empty>
     <div
-      v-else-if="rows.length"
+      v-else-if="rows.length && !scalar"
       :id="regionId"
       ref="region"
       class="result-table"
@@ -149,8 +182,13 @@ async function toggleRows() {
               :aria-sort="ariaSort(i)"
               :class="{ 'is-numeric': profiles[i].numeric }"
             >
-              <button type="button" class="sort-button" @click="sort = nextSort(sort, i)">
-                <span>{{ column }}</span>
+              <button
+                type="button"
+                class="sort-button"
+                :title="labels[i] === column ? undefined : column"
+                @click="sort = nextSort(sort, i)"
+              >
+                <span class="min-w-0 wrap-anywhere">{{ labels[i] }}</span>
                 <component :is="sortIcon(i)" :size="12" class="sort-icon" aria-hidden="true" />
               </button>
             </th>

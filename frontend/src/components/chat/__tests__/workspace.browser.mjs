@@ -2074,6 +2074,109 @@ for (const [width, dark] of [
   });
 }
 
+test("a single metric total copies every digit without separators and still exports its raw field", async (t) => {
+  const turn = tableTurn({ count: 1, truncated: false });
+  const raw = "9007199254740993.10";
+  const result = turn.artifacts.results[0];
+  result.columns = ["metric_value"];
+  result.rows = [[JSON.rawJSON(raw)]];
+  result.evidence = {
+    name: "Inspected units",
+    code: "inspected_units",
+    dimensions: [],
+    filters: {},
+  };
+  const { page, errors } = await workspace(
+    t,
+    { width: 390, height: 844 },
+    {
+      readOnly: true,
+      dark: true,
+      sessionDetail: (conversation) => ({ conversation, turns: [turn] }),
+    },
+  );
+  const card = page.locator(".query-result");
+  await card.getByText("9,007,199,254,740,993.10", { exact: true }).waitFor();
+  assert.equal(await card.locator("table").count(), 0);
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  const copy = card.getByRole("button", { name: en.assistantChat.copyMetricValue, exact: true });
+  await copy.press("Enter");
+  await card.locator('[data-copied="true"]').waitFor();
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), raw);
+  const download = page.waitForEvent("download");
+  await card.getByRole("button", { name: en.assistantChat.exportCsv }).click();
+  assert.equal(
+    await readFile(await (await download).path(), "utf8"),
+    "\uFEFFmetric_value\r\n" + raw,
+  );
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  assert.deepEqual(errors, []);
+});
+
+test("metric trend labels match across the table and chart while exports keep the source fields", async (t) => {
+  const turn = tableTurn({ count: 3, truncated: false });
+  turn.message = "近三天的送检数量趋势如何？";
+  turn.reply = "送检数量逐日增加。\n<!-- query_result:1 -->";
+  const result = turn.artifacts.results[0];
+  result.columns = ["bucket_start", "metric_value"];
+  result.rows = [
+    ["2026-12-17", 17],
+    ["2026-12-18", 20],
+    ["2026-12-19", 31],
+  ];
+  result.evidence = {
+    name: "送检数量",
+    code: "inspected_units",
+    dimensions: [],
+    filters: {},
+    revision: 1,
+    service_version: 2,
+  };
+  const { page, errors } = await workspace(
+    t,
+    { width: 1366, height: 768 },
+    {
+      locale: "zh",
+      readOnly: true,
+      recordChartLabels: true,
+      sessionList: (conversation) => ({ json: [{ ...conversation, title: turn.message }] }),
+      sessionDetail: (conversation) => ({
+        conversation: { ...conversation, title: turn.message },
+        turns: [turn],
+      }),
+    },
+  );
+  const table = page.locator(".query-result");
+  await table
+    .locator("figcaption")
+    .getByText("按 周期开始 查看 送检数量", { exact: true })
+    .waitFor();
+  await page.waitForFunction(() => window.chartLabels.includes("送检数量"));
+  const period = table.getByRole("columnheader", { name: "周期开始", exact: true });
+  const metric = table.getByRole("columnheader", { name: "送检数量", exact: true });
+  assert.equal(await period.getByRole("button").getAttribute("title"), "bucket_start");
+  const sorter = metric.getByRole("button");
+  assert.equal(await sorter.getAttribute("title"), "metric_value");
+  await table.scrollIntoViewIfNeeded();
+  if (shots) await page.screenshot({ path: path.join(shots, "metric-trend.png") });
+  await sorter.press("Enter");
+  await sorter.press("Enter");
+  assert.equal(await metric.getAttribute("aria-sort"), "descending");
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await table.getByRole("button", { name: zh.assistantChat.copyTable, exact: true }).click();
+  await page.locator("[data-sonner-toast]").first().waitFor();
+  const copied = await page.evaluate(() => navigator.clipboard.readText());
+  assert.ok(copied.startsWith("bucket_start\tmetric_value\n2026-12-19\t31\n"));
+  await table.getByRole("searchbox", { name: zh.assistantChat.filterRows }).fill("2026-12-17");
+  const saved = page.waitForEvent("download");
+  await table.getByRole("button", { name: zh.assistantChat.exportCsv }).click();
+  assert.equal(
+    await readFile(await (await saved).path(), "utf8"),
+    "\uFEFFbucket_start,metric_value\r\n2026-12-17,17",
+  );
+  assert.deepEqual(errors, []);
+});
+
 test("sorting the table leaves the chart alone and a short result needs no expansion", async (t) => {
   const { turn } = originAnswer("verified");
   const { page } = await workspace(

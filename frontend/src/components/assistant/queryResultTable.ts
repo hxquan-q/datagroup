@@ -3,6 +3,24 @@ import { compareDecimals, exactNumberText, parseDecimal, type Decimal } from "~/
 import { compareTimes, parseTime, type ResultTime } from "./queryResultTime";
 
 export type ResultTable = Pick<AssistantResult, "columns" | "rows">;
+
+/** Label the standard output columns without changing the column identities used for sorting and export. */
+export function resultColumnLabels(result: AssistantResult, periodStart: string): string[] {
+  const { columns, evidence } = result;
+  const metricName = evidence?.name?.trim();
+  if (result.kind !== "metric" || !evidence || !metricName) return columns;
+  const names = columns.map((column) => column.toLowerCase());
+  const dimensions = new Set(evidence.dimensions.map((dimension) => dimension.toLowerCase()));
+  if (!names.includes("metric_value") || dimensions.has("metric_value")) return columns;
+  const labels = columns.map((column, i) => {
+    if (names[i] === "metric_value") return metricName;
+    if (names[i] === "bucket_start" && !dimensions.has("bucket_start")) return periodStart;
+    return column;
+  });
+  const unique = new Set(labels.map((label) => label.trim().toLowerCase()));
+  return unique.size === labels.length ? labels : columns;
+}
+
 export interface ResultSort {
   column: number;
   direction: "asc" | "desc";

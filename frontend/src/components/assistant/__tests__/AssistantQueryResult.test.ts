@@ -122,6 +122,71 @@ describe("result table", () => {
   const show = (patch: Partial<AssistantResult>, locale: "zh" | "en" = "en") =>
     render(AssistantQueryResult, { result: { ...metricResult, ...patch } }, locale);
 
+  it("uses the published metric name and localized time heading only for governed columns", async () => {
+    const input = {
+      columns: ["bucket_start", "metric_value"],
+      rows: [
+        ["2026-12-18", 12],
+        ["2026-12-19", 18],
+      ],
+    };
+    const html = await show(input, "zh");
+    expect(html).toContain("按 周期开始 查看 Yield");
+    expect(html).toContain('title="bucket_start"');
+    expect(html).toContain('title="metric_value"');
+    expect(html).toContain(">周期开始<");
+    expect(html).toContain(">Yield<");
+    const sql = await render(AssistantQueryResult, {
+      result: { ...sqlResult("verified"), ...input },
+    });
+    expect(sql).toContain(">bucket_start<");
+    expect(sql).toContain(">metric_value<");
+    expect(await show({ ...input, evidence: null })).toContain(">metric_value<");
+  });
+
+  it("keeps raw columns and shows the code when the metric name is missing", async () => {
+    const details = { code: "units", dimensions: [], filters: {} };
+    for (const evidence of [details, { ...details, name: null }, { ...details, name: "  " }]) {
+      const html = await show({ columns: ["metric_value"], rows: [[7]], evidence });
+      expect(html).toContain(">units<");
+      expect(html).toContain(">metric_value<");
+      expect(html).not.toContain("Copy metric value");
+    }
+  });
+
+  it("does not relabel a user-defined time dimension or produce duplicate display names", async () => {
+    const rows = [
+      ["Left", 1],
+      ["Right", 2],
+    ];
+    const withDimension = await show({
+      columns: ["bucket_start", "metric_value"],
+      rows,
+      evidence: { name: "Yield", code: "yield", dimensions: ["bucket_start"], filters: {} },
+    });
+    expect(withDimension).toContain(">bucket_start<");
+    expect(withDimension).toContain(">Yield<");
+    const duplicate = await show({ columns: ["yield", "metric_value"], rows });
+    expect(duplicate).toContain(">metric_value<");
+  });
+
+  it("shows a complete numeric total directly and leaves ambiguous values in the table", async () => {
+    const input = { columns: ["metric_value"], rows: [[0]] };
+    const total = await show(input);
+    expect(total).toContain('aria-label="Copy metric value"');
+    expect(total).toContain('title="0"');
+    expect(total).not.toContain("<table");
+    for (const patch of [
+      { rows: [[null]] },
+      { rows: [[""]] },
+      { truncated: true },
+      { evidence: null },
+      { columns: ["custom_value"] },
+    ]) {
+      expect(await show({ ...input, ...patch })).toContain("<table");
+    }
+  });
+
   it.each([
     ["zh", "返回 1 行"],
     ["en", "1 row returned"],

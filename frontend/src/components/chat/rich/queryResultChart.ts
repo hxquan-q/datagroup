@@ -49,6 +49,7 @@ type QuestionHint = "trend" | "ranking" | "comparison" | "correlation" | "propor
 interface ColumnProfile {
   index: number;
   name: string;
+  label: string;
   numeric: boolean;
   category: boolean;
   times?: ResultTime[];
@@ -57,18 +58,19 @@ interface ColumnProfile {
 export function recommendQueryChart(
   result: AssistantResult,
   question?: string,
+  labels: string[] = result.columns,
 ): QueryChart | undefined {
   const { columns, rows } = result;
   if (!columns.length || !rows.length) return;
 
-  const profiles = columns.map((name, index) => profileColumn(name, index, rows));
+  const profiles = columns.map((name, index) => profileColumn(name, labels[index], index, rows));
   const numeric = profiles.filter((profile) => profile.numeric);
   const categorical = profiles.filter((profile) => profile.category);
   if (!numeric.length) return;
 
   const hint = questionHint(question);
   if (rows.length === 1 && numeric.length > 1) {
-    return metricComparison(columns, rows[0], numeric);
+    return metricComparison(labels, rows[0], numeric);
   }
 
   if (hint === "correlation" && numeric.length >= 2) {
@@ -139,10 +141,10 @@ function barChart(
   const selected = ordered.slice(0, MAX_CATEGORY_POINTS);
   return {
     type: "bar",
-    dimension: dimension.name,
+    dimension: dimension.label,
     categories: selected.map((row) => String(row[dimension.index]).trim()),
     series: measures.map((measure) => ({
-      measure: measure.name,
+      measure: measure.label,
       values: selected.map((row) => row[measure.index] as number),
     })),
     sampled: rows.length > selected.length,
@@ -163,10 +165,10 @@ function lineChart(
   const selected = ordered.slice(0, MAX_LINE_POINTS);
   return {
     type: "line",
-    dimension: dimension.name,
+    dimension: dimension.label,
     categories: selected.map((row) => String(row[dimension.index]).trim()),
     series: measures.map((measure) => ({
-      measure: measure.name,
+      measure: measure.label,
       values: selected.map((row) => row[measure.index] as number),
     })),
     sampled: rows.length > selected.length,
@@ -185,8 +187,8 @@ function pieChart(
     .slice(0, 10);
   return {
     type: "pie",
-    dimension: dimension.name,
-    measure: measure.name,
+    dimension: dimension.label,
+    measure: measure.label,
     labels: selected.map((row) => String(row[dimension.index]).trim()),
     values: selected.map((row) => row[measure.index] as number),
     sampled: rows.length > selected.length,
@@ -197,8 +199,8 @@ function scatterChart(x: ColumnProfile, y: ColumnProfile, rows: AssistantCell[][
   const selected = rows.slice(0, MAX_SCATTER_POINTS);
   return {
     type: "scatter",
-    xMeasure: x.name,
-    yMeasure: y.name,
+    xMeasure: x.label,
+    yMeasure: y.label,
     points: selected.map((row) => [row[x.index] as number, row[y.index] as number]),
     sampled: rows.length > selected.length,
   };
@@ -251,7 +253,12 @@ function choosePieMeasure(measures: ColumnProfile[]) {
   return candidates.length === 1 ? candidates[0] : undefined;
 }
 
-function profileColumn(name: string, index: number, rows: AssistantCell[][]): ColumnProfile {
+function profileColumn(
+  name: string,
+  label: string,
+  index: number,
+  rows: AssistantCell[][],
+): ColumnProfile {
   const values = rows.map((row) => row[index]);
   const numeric =
     !identifierLike(name) &&
@@ -273,6 +280,7 @@ function profileColumn(name: string, index: number, rows: AssistantCell[][]): Co
   return {
     index,
     name,
+    label,
     numeric,
     category: !identifierLike(name) && strings && unique,
     times: times?.every((time) => time !== undefined) ? times : undefined,

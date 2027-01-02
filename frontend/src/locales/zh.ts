@@ -1297,6 +1297,8 @@ export default {
     metricComparison: "指标对比",
     valueComparison: "数值对比",
     chartBy: "按 {dimension} 查看 {measures}",
+    periodStart: "周期开始",
+    copyMetricValue: "复制指标值",
     chartCorrelation: "{x} 与 {y} 的关系",
     chartRows: "{summary}（仅展示 {count} 行）",
     prompts: {

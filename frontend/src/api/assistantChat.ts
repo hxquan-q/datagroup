@@ -26,7 +26,7 @@ export type AssistantSource = {
 };
 export type AssistantCell = string | number | boolean | null;
 export type AssistantMetricEvidence = {
-  name: string;
+  name?: string | null;
   code: string;
   revision?: number;
   service_version?: number;

@@ -14,6 +14,37 @@ const result = (columns: string[], rows: AssistantResult["rows"]): AssistantResu
 });
 
 describe("query result chart recommendation", () => {
+  it("labels metric trends while still selecting charts from the original fields", () => {
+    const values = result(
+      ["bucket_start", "metric_value"],
+      [
+        ["2026-12-19", 18],
+        ["2026-12-18", 12],
+      ],
+    );
+    expect(recommendQueryChart(values, "trend", ["Period start", "Completed units"])).toMatchObject(
+      {
+        type: "line",
+        dimension: "Period start",
+        categories: ["2026-12-18", "2026-12-19"],
+        series: [{ measure: "Completed units", values: [12, 18] }],
+      },
+    );
+    const grouped = result(
+      ["line", "metric_value"],
+      [
+        ["A", 0.2],
+        ["B", 0.8],
+      ],
+    );
+    expect(recommendQueryChart(grouped, "show share", ["Line", "Quantity"])).toMatchObject({
+      type: "bar",
+      dimension: "Line",
+      series: [{ measure: "Quantity", values: [0.8, 0.2] }],
+    });
+    expect(grouped.columns).toEqual(["line", "metric_value"]);
+  });
+
   it("orders offset timestamps and sub-second points on the same time line as the table", () => {
     const input = result(
       ["time", "output"],

@@ -14,11 +14,13 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "~/component
 import { downloadQueryResultChart } from "~/components/assistant/queryResultExport";
 import { formatDateTime } from "~/composables/datetime";
 import AssistantResultTable from "./AssistantResultTable.vue";
+import { resultColumnLabels } from "./queryResultTable";
 
 const SqlViewer = defineAsyncComponent(() => import("~/components/common/editors/SqlViewer.vue"));
 
 const { t } = useI18n();
 const props = defineProps<{ result: AssistantResult; question?: string }>();
+const metricName = computed(() => props.result.evidence?.name?.trim());
 const sqlEvidence = computed(() =>
   props.result.kind === "sql" ? props.result.sql_evidence : undefined,
 );
@@ -51,7 +53,8 @@ watch(
   () => props.result,
   () => (sqlOpen.value = false),
 );
-const chart = computed(() => recommendQueryChart(props.result, props.question));
+const labels = computed(() => resultColumnLabels(props.result, t("assistantChat.periodStart")));
+const chart = computed(() => recommendQueryChart(props.result, props.question, labels.value));
 const chartColors = useChartSeriesColors();
 const chartComponent = useTemplateRef<{ pngDataUrl?: () => string | undefined }>("chart");
 function downloadChartPng() {
@@ -198,9 +201,11 @@ const option = computed<EChartsOption>(() => {
       v-if="result.evidence"
       class="flex flex-wrap gap-x-3 gap-y-1 break-all text-xs text-[var(--ink-secondary)]"
     >
-      <span
-        >{{ result.evidence.name
-        }}<template v-if="result.evidence.code && result.evidence.name !== result.evidence.code">
+      <span v-if="metricName || result.evidence.code"
+        >{{ metricName || result.evidence.code
+        }}<template
+          v-if="metricName && result.evidence.code && metricName !== result.evidence.code"
+        >
           ({{ result.evidence.code }})</template
         ></span
       >
@@ -280,7 +285,7 @@ const option = computed<EChartsOption>(() => {
         />
       </figure>
     </template>
-    <AssistantResultTable :result="result" />
+    <AssistantResultTable :result="result" :labels="labels" />
   </section>
 </template>
 
